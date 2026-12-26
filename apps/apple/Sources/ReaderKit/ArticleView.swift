@@ -4,22 +4,23 @@ struct ArticleView: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @Environment(\.colorScheme) var scheme
-    @ScaledMetric(relativeTo:.body) private var bodySize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 18
     var body: some View {
-        VStack(spacing:0) {
+        VStack(spacing: 0) {
             if let article = reader.pinned, let current = reader.current {
                 if current.revision != article.revision {
                     Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(8)
                 }
-                ReaderText(article:article,current:current,bodySize:bodySize)
+                ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
                 Divider()
-                Actions(article:article,current:current)
+                Actions(article: article, current: current)
             } else {
-                ContentUnavailableView("記事を選択",systemImage:"text.alignleft",description:Text("J / K で前後の記事に移動します。"))
+                ContentUnavailableView(
+                    "記事を選択", systemImage: "text.alignleft", description: Text("J / K で前後の記事に移動します。"))
             }
-        }.frame(maxWidth:.infinity,maxHeight:.infinity)
-        .background(Color.paper(scheme))
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.paper(scheme))
     }
 }
 
@@ -33,65 +34,85 @@ private struct ReaderText: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment:.leading,spacing:20) {
+                VStack(alignment: .leading, spacing: 20) {
                     header
-                    Media("article",id:article.id,key:article.image,maximum:1500) { image in
+                    Media("article", id: article.id, key: article.image, maximum: 1500) { image in
                         if let image {
-                            image.resizable().scaledToFit().clipShape(.rect(cornerRadius:12))
+                            image.resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
                         }
                     }.accessibilityHidden(true)
-                    LazyVStack(alignment:.leading,spacing:bodySize*1.1) {
-                        ForEach(Array(article.paragraphs.enumerated()),id:\.offset) { i, paragraph in
-                            Text(paragraph).font(.system(size:bodySize)).lineSpacing(bodySize*0.54)
-                                .frame(maxWidth:.infinity,alignment:.leading)
+                    LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
+                        ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
+                            Text(paragraph).font(.system(size: bodySize)).lineSpacing(bodySize * 0.54)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .background {
                                     if reader.selectedParagraph == i {
-                                        RoundedRectangle(cornerRadius:6).fill(.yellow.opacity(0.2)).padding(-5)
+                                        RoundedRectangle(cornerRadius: 6).fill(.yellow.opacity(0.2)).padding(-5)
                                     }
                                 }
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
-                                    Button("この段落に質問") { reader.panel = .chat(Discussion(title:article.title,ids:[article.id],selection:paragraph,revision:article.revision)) }
-                                    Button("この段落を Wiki に追加") { reader.panel = .note(Note(title:article.title,markdown:paragraph,citations:[article.cite(i)].compactMap{$0})) }
+                                    Button("この段落に質問") {
+                                        reader.panel = .chat(
+                                            Discussion(
+                                                title: article.title, ids: [article.id], selection: paragraph,
+                                                revision: article.revision))
+                                    }
+                                    Button("この段落を Wiki に追加") {
+                                        reader.panel = .note(
+                                            Note(
+                                                title: article.title, markdown: paragraph,
+                                                citations: [article.cite(i)].compactMap { $0 }))
+                                    }
                                 }
-                                .accessibilityAction(named:"この段落を選択") { reader.selectedParagraph = i }
+                                .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                                 .id(i)
                         }
                     }.scrollTargetLayout()
-                    if let link = article.url.link { Link("原文を開く ↗",destination:link).padding(.top) }
-                }.padding(.horizontal,24).padding(.vertical,34)
-                .frame(maxWidth:bodySize*37+48,alignment:.leading).frame(maxWidth:.infinity)
+                    ForEach(Array((article.attachments ?? []).enumerated()), id: \.offset) { i, attachment in
+                        if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
+                    }
+                    if let link = article.url.link { Link("原文を開く ↗", destination: link).padding(.top) }
+                }.padding(.horizontal, 24).padding(.vertical, 34)
+                    .frame(maxWidth: bodySize * 37 + 48, alignment: .leading).frame(maxWidth: .infinity)
             }
-            .scrollPosition(id:$position,anchor:.top)
-            .onChange(of:reader.selectedParagraph) { _, next in if let next { proxy.scrollTo(next) } }
+            .scrollPosition(id: $position, anchor: .top)
+            .onChange(of: reader.selectedParagraph) { _, next in if let next { proxy.scrollTo(next) } }
             .onAppear {
-                if let target = reader.paragraph, article.paragraphs.indices.contains(target) { proxy.scrollTo(target,anchor:.top) }
+                if let target = reader.paragraph, article.paragraphs.indices.contains(target) {
+                    proxy.scrollTo(target, anchor: .top)
+                }
             }
-            .task(id:position) {
+            .task(id: position) {
                 guard let position, article.revision == current.revision else { return }
                 reader.paragraph = position
-                do { try await Task.sleep(for:.seconds(1)) } catch { return }
-                let next = ReadingPosition(revision:article.revision,paragraph:position,offset:0)
-                if next != current.position { library.update(current,"position",.position(next)) }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                let next = ReadingPosition(revision: article.revision, paragraph: position, offset: 0)
+                if next != current.position { library.update(current, "position", .position(next)) }
             }
         }
     }
 
     @ViewBuilder private var header: some View {
         HStack {
-            SourceIcon(title:article.source,id:article.sourceId,url:library.state.sources.first { $0.id == article.sourceId }?.icon)
+            SourceIcon(
+                title: article.source, id: article.sourceId,
+                url: library.state.sources.first { $0.id == article.sourceId }?.icon)
             Text(article.source).fontWeight(.medium)
-            Text(article.date,format:.dateTime.month().day().hour().minute()).foregroundStyle(.secondary)
+            Text(article.date, format: .dateTime.month().day().hour().minute()).foregroundStyle(.secondary)
         }.font(.subheadline)
-        Text(article.title).font(.system(size:bodySize*1.65,weight:.bold)).lineSpacing(5).textSelection(.enabled)
+        if let author = article.author, !author.isEmpty {
+            Text(author).font(.subheadline).foregroundStyle(.secondary)
+        }
+        Text(article.title).font(.system(size: bodySize * 1.65, weight: .bold)).lineSpacing(5).textSelection(.enabled)
         if !current.tags.isEmpty || current.level != "off" {
             HStack {
                 if current.level != "off" {
-                    Image(systemName:current.level == "star" ? "star.fill" : "highlighter").foregroundStyle(.orange)
+                    Image(systemName: current.level == "star" ? "star.fill" : "highlighter").foregroundStyle(.orange)
                 }
-                Text(current.tags.map { "#"+$0 }.joined(separator:"  ")).foregroundStyle(.secondary)
+                Text(current.tags.map { "#" + $0 }.joined(separator: "  ")).foregroundStyle(.secondary)
             }.font(.subheadline)
         }
     }
@@ -101,30 +122,30 @@ private struct Actions: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var evaluating = false
-    let article,current: Article
+    let article, current: Article
     private var selected: Citation? {
         guard let i = reader.selectedParagraph else { return nil }
         return article.cite(i)
     }
 
     var body: some View {
-        VStack(spacing:0) {
+        VStack(spacing: 0) {
             if let selected {
                 HStack {
-                    Label("段落 \(selected.paragraph + 1) を選択中",systemImage:"text.quote").font(.caption)
+                    Label("段落 \(selected.paragraph + 1) を選択中", systemImage: "text.quote").font(.caption)
                     Spacer()
-                    IconButton("選択を解除","xmark") { reader.selectedParagraph = nil }
+                    IconButton("選択を解除", "xmark") { reader.selectedParagraph = nil }
                 }.padding(.horizontal)
             }
-            ViewThatFits(in:.horizontal) {
-                HStack(spacing:0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
                     traversal
                     Spacer()
                     marks
                     Spacer()
                     tools
                 }
-                HStack(spacing:0) {
+                HStack(spacing: 0) {
                     traversal
                     Spacer()
                     compactMarks
@@ -132,52 +153,66 @@ private struct Actions: View {
                     tools
                 }
                 VStack {
-                    HStack(spacing:0) { traversal; Spacer(); tools }
-                    HStack(spacing:0) { marks }
+                    HStack(spacing: 0) {
+                        traversal
+                        Spacer()
+                        tools
+                    }
+                    HStack(spacing: 0) { marks }
                 }
-            }.padding(.horizontal,8).padding(.vertical,4)
+            }.padding(.horizontal, 8).padding(.vertical, 4)
         }
     }
 
     @ViewBuilder private var traversal: some View {
-        IconButton("前の記事","chevron.up") { reader.navigate(-1) }
-        IconButton("次の記事","chevron.down") { reader.navigate(1) }
+        IconButton("前の記事", "chevron.up") { reader.navigate(-1) }
+        IconButton("次の記事", "chevron.down") { reader.navigate(1) }
     }
 
     @ViewBuilder private var marks: some View {
-        IconButton(current.read ? "未読に戻す" : "既読にする",current.read ? "envelope.open" : "envelope.badge") { reader.perform("m") }
+        IconButton(current.read ? "未読に戻す" : "既読にする", current.read ? "envelope.open" : "envelope.badge") {
+            reader.perform("m")
+        }
         compactMarks
     }
 
     @ViewBuilder private var compactMarks: some View {
-        IconButton(current.saved ? "保存を解除" : "あとで読む",current.saved ? "bookmark.fill" : "bookmark") { reader.perform("s") }
-            .foregroundStyle(current.saved ? Color.accentColor : .primary)
-        IconButton("スター",current.level == "star" ? "star.fill" : "star") { reader.perform("f") }
+        IconButton(current.saved ? "保存を解除" : "あとで読む", current.saved ? "bookmark.fill" : "bookmark") {
+            reader.perform("s")
+        }
+        .foregroundStyle(current.saved ? Color.accentColor : .primary)
+        IconButton("スター", current.level == "star" ? "star.fill" : "star") { reader.perform("f") }
             .foregroundStyle(current.level == "star" ? Color.orange : .primary)
-        IconButton("印を調整","slider.horizontal.3") { evaluating = true }
-            .popover(isPresented:$evaluating) { Feedback(article:current).presentationDetents([.medium,.large]) }
+        IconButton("印を調整", "slider.horizontal.3") { evaluating = true }
+            .popover(isPresented: $evaluating) { Feedback(article: current).presentationDetents([.medium, .large]) }
     }
 
     @ViewBuilder private var tools: some View {
-        IconButton("質問","bubble.left") {
-            reader.panel = .chat(Discussion(title:article.title,ids:[article.id],
-                selection:reader.selectedParagraph.map { article.paragraphs[$0] },revision:article.revision))
+        IconButton("質問", "bubble.left") {
+            reader.panel = .chat(
+                Discussion(
+                    title: article.title, ids: [article.id],
+                    selection: reader.selectedParagraph.map { article.paragraphs[$0] }, revision: article.revision))
         }
-        IconButton("Wiki に追加","book.closed") {
-            reader.panel = .note(Note(title:article.title,markdown:selected?.quote ?? article.title,
-                        citations:[selected ?? article.cite(0)].compactMap { $0 }))
+        IconButton("Wiki に追加", "book.closed") {
+            reader.panel = .note(
+                Note(
+                    title: article.title, markdown: selected?.quote ?? article.title,
+                    citations: [selected ?? article.cite(0)].compactMap { $0 }))
         }
         Menu {
             if let url = article.url.link {
-                Link("原文を開く",destination:url)
-                ShareLink(item:url)
+                Link("原文を開く", destination: url)
+                ShareLink(item: url)
             }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button("タグを編集") { reader.panel = .tags(current) }
-            Button(current.muted ? "ミュートを解除" : "ミュート") { library.update(current,"muted",.flag(!current.muted)) }
+            Button(current.muted ? "ミュートを解除" : "ミュート") { library.update(current, "muted", .flag(!current.muted)) }
             Button("この購読元の記事") { reader.filter(.source(current.sourceId)) }
-        } label: { Image(systemName:"ellipsis.circle").frame(minWidth:minimumTarget,minHeight:minimumTarget) }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("記事の操作")
+        } label: {
+            Image(systemName: "ellipsis.circle").frame(minWidth: minimumTarget, minHeight: minimumTarget)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("記事の操作")
     }
 }
 
@@ -187,32 +222,32 @@ private struct Feedback: View {
     let article: Article
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:14) {
+            VStack(alignment: .leading, spacing: 14) {
                 Text("印を調整").font(.headline)
                 Text("\(article.score) 点　\(article.reason)").foregroundStyle(.secondary)
                 HStack {
-                    change("読みたい","feedback","more")
-                    change("今は違う","feedback","less")
+                    change("読みたい", "feedback", "more")
+                    change("今は違う", "feedback", "less")
                 }.buttonStyle(.bordered)
-                change("評価を取り消す","feedback","clear")
+                change("評価を取り消す", "feedback", "clear")
                 Divider()
-                change("スター","manual","star")
-                change("強調","manual","highlight")
-                change("印を外す","manual","off")
-                change("自動に戻す","manual","inherit")
-            }.padding(22).frame(maxWidth:.infinity,alignment:.leading)
-        }.frame(idealWidth:310,idealHeight:360).scrollBounceBehavior(.basedOnSize)
+                change("スター", "manual", "star")
+                change("強調", "manual", "highlight")
+                change("印を外す", "manual", "off")
+                change("自動に戻す", "manual", "inherit")
+            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(idealWidth: 310, idealHeight: 360).scrollBounceBehavior(.basedOnSize)
     }
 
-    private func change(_ caption:String,_ field:String,_ value:String) -> some View {
+    private func change(_ caption: String, _ field: String, _ value: String) -> some View {
         Button {
-            library.update(article,field,.text(value))
+            library.update(article, field, .text(value))
             dismiss()
         } label: {
             HStack {
                 Text(caption)
-                if field == "manual" && value == article.manual { Image(systemName:"checkmark") }
-            }.frame(minHeight:minimumTarget)
+                if field == "manual" && value == article.manual { Image(systemName: "checkmark") }
+            }.frame(minHeight: minimumTarget)
         }
     }
 }

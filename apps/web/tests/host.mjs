@@ -1,36 +1,62 @@
 // Integration-only HTTP server, one in-memory database per invocation.
 // External network and delivery workers are never started.
-import { createServer,request } from 'node:http'
-import { fileURLToPath } from 'node:url'
-process.chdir(fileURLToPath(new URL('../../../',import.meta.url)))
-process.env.YOMU_MOCK='1'
-process.env.NODE_ENV='test'
-process.env.YOMU_ORIGIN='http://127.0.0.1:3399'
-const {api}=await import('../../../services/host/api.ts')
-const {Store}=await import('../../../services/host/store.ts')
-const {Collector}=await import('../../../services/host/collector.ts')
-const {code}=await import('../../../services/host/auth.ts')
-const db=new Store()
-let version=-1
-const articles=()=>Array.from({length:3},(_,i)=>
- '<item><guid>'+i+'</guid><link>/posts/'+i+'</link><title>航海日誌 '+i+'（第'+version+'版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は '+(12+version)+' 度です。</p>]]></description><category>旅</category></item>').join('')
-const collector=new Collector(db,async url=>{
- const feed=String(url).endsWith('/feed')
- const plain=String(url).endsWith('/news')
- if(feed)version++
- return {url,status:feed||plain?200:404,headers:{},bytes:Buffer.from(feed?
- '<rss version="2.0"><channel><title>紀行</title>'+articles()+'</channel></rss>':
- '<html><head><title>新聞</title></head><body>'+Array.from({length:5},(_,i)=>'<article><h2><a href="/stories/'+i+'">記事タイトル '+i+'</a></h2></article>').join('')+'</body></html>')}
-})
-const host=api(db,collector)
-host.listen(0,'127.0.0.1',()=>{
- const proxy=createServer((req,res)=>{
- const target=request({method:req.method,headers:req.headers,path:req.url,host:'127.0.0.1',port:req.url.startsWith('/v1/')?host.address().port:3398},remote=>{
- res.writeHead(remote.statusCode,remote.headers)
- remote.pipe(res)
- })
- target.on('error',()=>{res.writeHead(502);res.end()})
- req.pipe(target)
- })
- proxy.listen(3399,'127.0.0.1',()=>console.log(code(db).code))
-})
+import { createServer, request } from "node:http";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
+process.env.YOMU_MOCK = "1";
+process.env.NODE_ENV = "test";
+process.env.YOMU_ORIGIN = "http://127.0.0.1:3399";
+const { api } = await import("../../../services/host/api.ts");
+const { Store } = await import("../../../services/host/store.ts");
+const { Collector } = await import("../../../services/host/collector.ts");
+const { code } = await import("../../../services/host/auth.ts");
+const db = new Store();
+let version = -1;
+const articles = () =>
+  Array.from(
+    { length: 3 },
+    (_, i) =>
+      `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>]]></description><category>旅</category></item>`
+  ).join("");
+const collector = new Collector(db, (url) => {
+  const feed = String(url).endsWith("/feed");
+  const plain = String(url).endsWith("/news");
+  if (feed) {
+    version+=1;
+  }
+  return Promise.resolve({
+    url,
+    status: feed || plain ? 200 : 404,
+    headers: {},
+    bytes: Buffer.from(
+      feed
+        ? `<rss version="2.0"><channel><title>紀行</title>${articles()}</channel></rss>`
+        : `<html><head><title>新聞</title></head><body>${Array.from({ length: 5 }, (_,i)=>`<article><h2><a href="/stories/${i}">記事タイトル ${i}</a></h2></article>`).join("")}</body></html>`
+    ),
+  });
+});
+const host = api(db, collector);
+host.listen(0, "127.0.0.1", () => {
+  const proxy = createServer((req, res) => {
+    const target = request(
+      {
+        method: req.method,
+        headers: req.headers,
+        path: req.url,
+        host: "127.0.0.1",
+        port: req.url.startsWith("/v1/") ? host.address().port : 3398,
+      },
+      (remote) => {
+        res.writeHead(remote.statusCode, remote.headers);
+        remote.pipe(res);
+      }
+    );
+    target.on("error", () => {
+      res.writeHead(502);
+      res.end();
+    });
+    req.pipe(target);
+  });
+  proxy.listen(3399, "127.0.0.1", () => console.log(code(db).code));
+});

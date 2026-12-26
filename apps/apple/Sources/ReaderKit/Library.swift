@@ -1,13 +1,13 @@
-import Foundation
 import CoreGraphics
+import Foundation
 import Observation
 
 @Observable @MainActor
 final class Library {
     static let shared = Library()
-    let images: NSCache<NSString,CGImage> = {
-        let cache = NSCache<NSString,CGImage>()
-        cache.totalCostLimit = 32*1024*1024
+    let images: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 32 * 1024 * 1024
         return cache
     }()
     private var cache: Cache?
@@ -32,8 +32,11 @@ final class Library {
         do {
             let cache = try Cache.open()
             self.cache = cache
-            guard let session = try Credentials.load() else { try cache.clear(); return }
-            let owner = try cache.read(.owner,fallback:"")
+            guard let session = try Credentials.load() else {
+                try cache.clear()
+                return
+            }
+            let owner = try cache.read(.owner, fallback: "")
             if owner != session.deviceId {
                 try cache.clear()
                 try cache.write(.owner, session.deviceId)
@@ -50,11 +53,11 @@ final class Library {
         struct Pairing: Decodable { let token, deviceId: String }
         guard let cache else { throw Problem("端末のデータ領域を開けません。") }
         let origin = try API.origin(host)
-        let pairing: Pairing = try await API(origin: origin, token:nil)
-            .post("pair",["code":code.trimmingCharacters(in:.whitespacesAndNewlines),"name":name])
-        let session = Session(origin:origin, deviceId:pairing.deviceId, token:pairing.token)
+        let pairing: Pairing = try await API(origin: origin, token: nil)
+            .post("pair", ["code": code.trimmingCharacters(in: .whitespacesAndNewlines), "name": name])
+        let session = Session(origin: origin, deviceId: pairing.deviceId, token: pairing.token)
         try cache.clear()
-        try cache.write(.owner,session.deviceId)
+        try cache.write(.owner, session.deviceId)
         try Credentials.save(session)
         self.session = session
         await sync()
@@ -62,7 +65,7 @@ final class Library {
 
     func signOut() async {
         guard let session else { return }
-        let api = API(origin:session.origin, token:session.token)
+        let api = API(origin: session.origin, token: session.token)
         forget()
         do {
             let _: Empty = try await api.post("logout", Empty())
@@ -82,35 +85,36 @@ final class Library {
         do { try Credentials.remove() } catch { notice = error.localizedDescription }
         do { try cache?.clear() } catch { notice = error.localizedDescription }
         #if os(iOS)
-        for url in Self.sharedLinks { try? FileManager.default.removeItem(at: url) }
+            for url in Self.sharedLinks { try? FileManager.default.removeItem(at: url) }
         #endif
     }
 
     #if os(iOS)
-    static var sharedLinks: [URL] {
-        let fm = FileManager.default
-        guard let dir = fm.containerURL(forSecurityApplicationGroupIdentifier:"group.app.upamune.yomu"),
-              let files = try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.creationDateKey]) else { return [] }
-        return files.filter { $0.pathExtension == "yomu" }.sorted {
-            let lhs = try? $0.resourceValues(forKeys:[.creationDateKey]).creationDate
-            let rhs = try? $1.resourceValues(forKeys:[.creationDateKey]).creationDate
-            return lhs ?? .distantPast < rhs ?? .distantPast
+        static var sharedLinks: [URL] {
+            let fm = FileManager.default
+            guard let dir = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.app.upamune.yomu"),
+                let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.creationDateKey])
+            else { return [] }
+            return files.filter { $0.pathExtension == "yomu" }.sorted {
+                let lhs = try? $0.resourceValues(forKeys: [.creationDateKey]).creationDate
+                let rhs = try? $1.resourceValues(forKeys: [.creationDateKey]).creationDate
+                return lhs ?? .distantPast < rhs ?? .distantPast
+            }
         }
-    }
     #endif
 
     func update(_ article: Article, _ field: String, _ value: Change.Value) {
-        enqueue([Change(target:article.id,field:field,value:value,base:article.version)])
+        enqueue([Change(target: article.id, field: field, value: value, base: article.version)])
     }
 
     func update(_ source: Source, _ field: String, _ value: Change.Value) {
-        enqueue([Change(target:source.id,field:field,value:value,base:0)])
+        enqueue([Change(target: source.id, field: field, value: value, base: 0)])
     }
 
     func enqueue(_ edits: [Change]) {
         guard session != nil, let cache else { return }
         do {
-            try cache.write(.pending,pending + edits)
+            try cache.write(.pending, pending + edits)
             pending += edits
             for edit in edits { state.apply(edit) }
             Task { await sync() }
@@ -128,7 +132,7 @@ final class Library {
         }
         let unresolved = conflicts.filter { $0.id != conflict.id }
         do {
-            try cache.commit(state:nil,pending:next,conflicts:unresolved)
+            try cache.commit(state: nil, pending: next, conflicts: unresolved)
             pending = next
             conflicts = unresolved
             rebuild()
@@ -144,7 +148,10 @@ final class Library {
     func sync() async {
         struct Acknowledgement: Decodable { let conflicts: [Change] }
         guard let cache, let owner = session?.deviceId else { return }
-        guard !syncing else { repeatSync = true; return }
+        guard !syncing else {
+            repeatSync = true
+            return
+        }
         syncing = true
         defer {
             syncing = false
@@ -155,11 +162,22 @@ final class Library {
         }
         do {
             let connection = try api
-            let sent = Array(pending.prefix(500))
+            var sent = Array(pending.prefix(500))
             var rejected = [Change]()
-            if !sent.isEmpty {
-                let result: Acknowledgement = try await connection.post("operations",["operations":sent])
-                rejected = result.conflicts
+            // A rejected atomic batch may include a deleted article. Find a
+            // committable prefix, then keep the isolated bad edit for review.
+            while !sent.isEmpty {
+                do {
+                    let result: Acknowledgement = try await connection.post("operations", ["operations": sent])
+                    rejected = result.conflicts
+                    break
+                } catch let error as Problem where [400, 404, 409, 413, 422].contains(error.status ?? 0) {
+                    guard sent.count > 1 else {
+                        rejected = sent
+                        break
+                    }
+                    sent = Array(sent.prefix(sent.count / 2))
+                }
             }
             let delta: Snapshot = try await connection.get("changes?after=\(committed.cursor)")
             guard owner == session?.deviceId else { return }
@@ -169,7 +187,7 @@ final class Library {
                 confirmed.merge(delta)
                 let next = Array(pending.dropFirst(sent.count))
                 let unresolved = conflicts + rejected
-                try cache.commit(state:confirmed,pending:next,conflicts:unresolved)
+                try cache.commit(state: confirmed, pending: next, conflicts: unresolved)
                 committed = confirmed
                 pending = next
                 conflicts = unresolved
@@ -189,19 +207,24 @@ final class Library {
     }
 
     func send(_ path: String, _ body: some Encodable & Sendable) async throws {
-        let _: Empty = try await api.post(path,body)
+        let _: Empty = try await api.post(path, body)
         await sync()
     }
 
     func settings(_ body: some Encodable & Sendable) async throws {
-        let _: Preferences = try await api.post("settings",body,method:"PUT")
+        let _: Preferences = try await api.post("settings", body, method: "PUT")
         await sync()
     }
 
     func revision(_ id: String, _ revision: Int?) async throws -> Article {
         if let current = state.articles.first(where: { $0.id == id }),
-           revision == nil || revision == current.revision { return current }
-        guard let encoded = id.addingPercentEncoding(withAllowedCharacters:.alphanumerics) else { throw Problem("記事 ID が不正です。") }
+            revision == nil || revision == current.revision
+        {
+            return current
+        }
+        guard let encoded = id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
+            throw Problem("記事 ID が不正です。")
+        }
         let suffix = revision.map { "?revision=\($0)" } ?? ""
         let article: Article = try await api.get("articles/\(encoded)\(suffix)")
         guard article.id == id, revision == nil || article.revision == revision else {

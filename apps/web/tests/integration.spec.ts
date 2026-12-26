@@ -1,122 +1,196 @@
-import {spawn} from 'node:child_process'
-import {once} from 'node:events'
-import {test,expect,type Page} from '@playwright/test'
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 
-async function pair(page:Page,code:string){
- await page.goto('http://127.0.0.1:3399/')
- await expect(page.getByText('このブラウザーを登録')).toBeVisible()
- await page.screenshot({path:'.local/pair.png'})
- await page.getByLabel('使い切りコード').fill(code)
- await page.getByRole('button',{name:'ライブラリを開く'}).click()
- await expect(page.locator('.workspace')).toBeVisible()
+import { test, expect } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+async function pair(page: Page, code: string) {
+  await page.goto("http://127.0.0.1:3399/");
+
+  await expect(page.getByText("このブラウザーを登録")).toBeVisible();
+
+  await page.screenshot({ path: ".local/pair.png" });
+  await page.getByLabel("使い切りコード").fill(code);
+  await page.getByRole("button", { name: "ライブラリを開く" }).click();
+
+  await expect(page.locator(".workspace")).toBeVisible();
 }
-test('Nitro → host → Blood → SQLite, offline replay and citation',async({page,context})=>{
- const host=spawn(process.execPath,['tests/host.mjs'],{stdio:['ignore','pipe','inherit']})
- try{
- const [data]=await once(host.stdout,'data')
- const button=(name:string)=>page.getByRole('button',{name,exact:true}).first()
- const dialog=page.getByRole('dialog')
- await pair(page,data.toString().trim())
- await expect(page.locator('.test-switch')).toHaveCount(0)
- await button('購読を追加').click()
- await page.getByLabel('サイトまたはフィードの URL').fill('https://example.org/feed')
- await button('記事を探す').click()
- await expect(dialog).toContainText('航海日誌')
- await button('購読する').click()
- await expect(page.locator('.entry')).toHaveCount(3)
- await page.locator('.entry').first().click()
- const story=page.locator('article.story')
- await expect(story).toContainText('明日の始発')
- const path=page.url()
- await page.keyboard.press('j')
- await expect(page).not.toHaveURL(path)
- await page.goBack()
- await expect(page).toHaveURL(path)
- await page.keyboard.press('/')
- const query=page.getByLabel('検索語')
- await query.fill('気温')
- await query.press('Enter')
- await expect(page.locator('.entry')).toHaveCount(3)
- await button('一覧の操作').click()
- await button('この検索を保存').click()
- await expect(dialog).toHaveCount(0)
- await page.locator('.entry').first().click()
- await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.ready).active))
- await context.setOffline(true)
- await page.keyboard.press('s')
- await expect(button('保存を解除（S）')).toBeVisible()
- await page.reload({waitUntil:'domcontentloaded'})
- await expect(button('保存を解除（S）')).toBeVisible()
- await expect(page.getByRole('status')).toContainText('未同期')
- await context.setOffline(false)
- await expect(page.getByRole('status')).toHaveCount(0)
- await page.reload()
- await expect(button('保存を解除（S）')).toBeVisible()
- await page.keyboard.press('r')
- await dialog.getByRole('button',{name:'読みたい'}).click()
- await expect(dialog).toHaveCount(0)
- await button('この記事に質問').click()
- await page.getByLabel('質問',{exact:true}).fill('明日の始発は？')
- await dialog.getByRole('button',{name:'送信'}).click()
- await expect(dialog).toContainText('確認用')
- await dialog.getByRole('button',{name:'Wiki に保存'}).click()
- await page.getByLabel('ページ名').fill('旅の予定')
- await button('差分を確認').click()
- await expect(dialog.locator('ins')).toContainText('明日の始発')
- await button('承認して反映').click()
- await page.locator('.shelf').getByRole('button',{name:/Wiki/}).click()
- await expect(story).toContainText('旅の予定')
- await page.locator('.shelf').getByRole('button',{name:/紀行/}).click()
- await button('一覧の操作').click()
- await button('購読元を管理').click()
- await button('今すぐ更新').click()
- await expect(page.locator('.entry').first()).toContainText('第2版')
- await button('閉じる').click()
- await page.locator('.shelf').getByRole('button',{name:/Wiki/}).click()
- await story.locator('.reference').first().click()
- await expect(story).toContainText('第1版')
- await expect(story.locator('.cited')).toContainText('明日の始発')
- await button('最新版を開く').click()
- await expect(story).toContainText('第2版')
- await button('設定').click()
- await dialog.getByRole('button',{name:'判定を検証'}).click()
- await button('評価する記事を選ぶ').click()
- await button('読みたい').click()
- await expect(dialog).toContainText('スター的中率')
- await button('閉じる').click()
- await button('メール・Webhook').click()
- await page.getByLabel('追加する時刻').fill('19:30')
- await button('時刻を追加').click()
- await button('配信設定を保存').click()
- await button('メール・Webhook').click()
- await expect(dialog).toContainText('19:30')
- await button('閉じる').click()
- await button('メール・Webhook').click()
- await dialog.getByText('条件別の定時便').click()
- await dialog.getByLabel('定時便の名前').fill('旅の週報')
- await button('定時便を追加').click()
- await expect(dialog.getByText('旅の週報')).toBeVisible()
- await button('閉じる').click()
- await button('購読を追加').click()
- await page.getByLabel('サイトまたはフィードの URL').fill('https://example.org/news')
- await button('記事を探す').click()
- await dialog.getByText('記事タイトル 0').click()
- await dialog.getByText('記事タイトル 1').click()
- await button('抽出結果を試し読み').click()
- await expect(dialog).toContainText('抽出した記事（5）')
- await button('購読する').click()
- await expect(page.locator('.entry')).toHaveCount(5)
- await button('登録端末').click()
- await button('登録コードを発行').click()
- await expect(dialog.locator('.code svg')).toBeVisible()
- await button('閉じる').click()
- await button('設定').click()
- page.once('dialog',d=>d.accept())
- await button('ログアウト').click()
- await page.waitForURL('http://127.0.0.1:3399/')
- await page.waitForLoadState()
- await expect(page.getByLabel('使い切りコード')).toBeVisible()
- await page.reload()
- await expect(page.getByLabel('使い切りコード')).toBeVisible()
- }finally{host.kill()}
-})
+
+test("Nitro → host → Blood → SQLite, offline replay and citation", async ({
+  page,
+  context,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    const dialog = page.getByRole("dialog");
+    await pair(page, data.toString().trim());
+
+    await expect(page.locator(".test-switch")).toHaveCount(0);
+
+    await button("購読を追加").click();
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await button("記事を探す").click();
+
+    await expect(dialog).toContainText("航海日誌");
+
+    await button("購読する").click();
+
+    await expect(page.locator(".entry")).toHaveCount(3);
+
+    await page.locator(".entry").first().click();
+    const story = page.locator("article.story");
+
+    await expect(story).toContainText("明日の始発");
+
+    const path = page.url();
+    await page.keyboard.press("j");
+
+    await expect(page).not.toHaveURL(path);
+
+    await page.goBack();
+
+    await expect(page).toHaveURL(path);
+
+    await page.keyboard.press("/");
+    const query = page.getByLabel("検索語");
+    await query.fill("気温");
+    await query.press("Enter");
+
+    await expect(page.locator(".entry")).toHaveCount(3);
+
+    await button("一覧の操作").click();
+    await button("この検索を保存").click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await page.locator(".entry").first().click();
+    await page.waitForFunction(async () =>{
+      const registration=await navigator.serviceWorker.ready
+      return Boolean(registration.active)
+    });
+    await context.setOffline(true);
+    await page.keyboard.press("s");
+
+    await expect(button("保存を解除（S）")).toBeVisible();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    await expect(button("保存を解除（S）")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("未同期");
+
+    await context.setOffline(false);
+
+    await expect(page.getByRole("status")).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(button("保存を解除（S）")).toBeVisible();
+
+    await page.keyboard.press("r");
+    await dialog.getByRole("button", { name: "読みたい" }).click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await button("この記事に質問").click();
+    await page.getByLabel("質問", { exact: true }).fill("明日の始発は？");
+    await dialog.getByRole("button", { name: "送信" }).click();
+
+    await expect(dialog).toContainText("確認用");
+
+    await dialog.getByRole("button", { name: "Wiki に保存" }).click();
+    await page.getByLabel("ページ名").fill("旅の予定");
+    await button("差分を確認").click();
+
+    await expect(dialog.locator("ins")).toContainText("明日の始発");
+
+    await button("承認して反映").click();
+    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
+
+    await expect(story).toContainText("旅の予定");
+
+    await page.locator(".shelf").getByRole("button", { name: /紀行/u }).click();
+    await button("一覧の操作").click();
+    await button("購読元を管理").click();
+    await button("今すぐ更新").click();
+
+    await expect(page.locator(".entry").first()).toContainText("第2版");
+
+    await button("閉じる").click();
+    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
+    await story.locator(".reference").first().click();
+
+    await expect(story).toContainText("第1版");
+    await expect(story.locator(".cited")).toContainText("明日の始発");
+
+    await button("最新版を開く").click();
+
+    await expect(story).toContainText("第2版");
+
+    await button("設定").click();
+    await dialog.getByRole("button", { name: "判定を検証" }).click();
+    await button("評価する記事を選ぶ").click();
+    await button("読みたい").click();
+
+    await expect(dialog).toContainText("スター的中率");
+
+    await button("閉じる").click();
+    await button("メール・Webhook").click();
+    await page.getByLabel("追加する時刻").fill("19:30");
+    await button("時刻を追加").click();
+    await button("配信設定を保存").click();
+    await button("メール・Webhook").click();
+
+    await expect(dialog).toContainText("19:30");
+
+    await button("閉じる").click();
+    await button("メール・Webhook").click();
+    await dialog.getByText("条件別の定時便").click();
+    await dialog.getByLabel("定時便の名前").fill("旅の週報");
+    await button("定時便を追加").click();
+
+    await expect(dialog.getByText("旅の週報")).toBeVisible();
+
+    await button("閉じる").click();
+    await button("購読を追加").click();
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/news");
+    await button("記事を探す").click();
+    await dialog.getByText("記事タイトル 0").click();
+    await dialog.getByText("記事タイトル 1").click();
+    await button("抽出結果を試し読み").click();
+
+    await expect(dialog).toContainText("抽出した記事（5）");
+
+    await button("購読する").click();
+
+    await expect(page.locator(".entry")).toHaveCount(5);
+
+    await button("登録端末").click();
+    await button("登録コードを発行").click();
+
+    await expect(dialog.locator(".code svg")).toBeVisible();
+
+    await button("閉じる").click();
+    await button("設定").click();
+    page.once("dialog", (d) => d.accept());
+    await button("ログアウト").click();
+    await page.waitForURL("http://127.0.0.1:3399/");
+    await page.waitForLoadState();
+
+    await expect(page.getByLabel("使い切りコード")).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.getByLabel("使い切りコード")).toBeVisible();
+  } finally {
+    host.kill();
+  }
+});

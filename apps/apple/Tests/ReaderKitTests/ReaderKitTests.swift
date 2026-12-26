@@ -1,17 +1,22 @@
 import Foundation
 import Testing
+
 @testable import ReaderKit
 
 private func story(_ id: String, revision: Int = 1) -> Article {
-    Article(id:id,sourceId:"port",source:"港の便り",title:"フェリー時刻表",url:"https://example.org/",
-            published:1000,paragraphs:["朝の便は七時から出航します。","第二便は十二時です。"],
-            revision:revision,tags:["旅"],read:false,saved:false,muted:false,
-            level:"off",manual:"inherit",score:30,reason:"評価履歴なし",version:revision)
+    Article(
+        id: id, sourceId: "port", source: "港の便り", title: "フェリー時刻表", url: "https://example.org/",
+        published: 1000, paragraphs: ["朝の便は七時から出航します。", "第二便は十二時です。"],
+        revision: revision, tags: ["旅"], read: false, saved: false, muted: false,
+        level: "off", manual: "inherit", score: 30, reason: "評価履歴なし", version: revision)
 }
 
 @Test func originAndLinkBoundary() throws {
-    for bad in ["http://example.org","https://a@b.test","https://example.org/a","https://example.org?q=x","javascript:alert(1)","file:///etc"] {
-        #expect(throws:Problem.self) { try API.origin(bad) }
+    for bad in [
+        "http://example.org", "https://a@b.test", "https://example.org/a", "https://example.org?q=x",
+        "javascript:alert(1)", "file:///etc",
+    ] {
+        #expect(throws: Problem.self) { try API.origin(bad) }
     }
     #expect(try API.origin("https://yomu.example.org").host == "yomu.example.org")
     #expect(try API.origin("http://127.0.0.1:4318").host == "127.0.0.1")
@@ -20,73 +25,77 @@ private func story(_ id: String, revision: Int = 1) -> Article {
 }
 
 @Test func deltaMergeReplayAndReset() {
-    var state = Snapshot(articles:[story("a"),story("b")])
-    let next = Snapshot(cursor:3,deleted:[.init(kind:"articles",id:"a")],articles:[story("b",revision:2)])
+    var state = Snapshot(articles: [story("a"), story("b")])
+    let next = Snapshot(cursor: 3, deleted: [.init(kind: "articles", id: "a")], articles: [story("b", revision: 2)])
     state.merge(next)
     state.merge(next)
     #expect(state.articles.count == 1)
     #expect(state.articles[0].revision == 2)
     #expect(state.cursor == 3)
-    let edits = [Change(target:"b",field:"read",value:.flag(false),base:2),
-                 Change(target:"b",field:"manual",value:.text("star"),base:2)]
-    state.merge(Snapshot(cursor:9,reset:true,articles:[story("b",revision:4)]))
+    let edits = [
+        Change(target: "b", field: "read", value: .flag(false), base: 2),
+        Change(target: "b", field: "manual", value: .text("star"), base: 2),
+    ]
+    state.merge(Snapshot(cursor: 9, reset: true, articles: [story("b", revision: 4)]))
     for change in edits { state.apply(change) }
     #expect(!state.articles[0].read)
     #expect(state.articles[0].level == "star")
     #expect(state.articles[0].revision == 4)
-    state.merge(Snapshot(reset:true))
+    state.merge(Snapshot(reset: true))
     #expect(state.articles.isEmpty)
 }
 
 @Test func sqliteRestartKeepsOperationIDsAndCursor() throws {
-    let directory = URL.temporaryDirectory.appending(path:UUID().uuidString,directoryHint:.isDirectory)
-    try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-    defer { try? FileManager.default.removeItem(at:directory) }
-    let path = directory.appending(path:"library.sqlite").path
+    let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appending(path: "library.sqlite").path
     let changes = [
-        Change(target:"a",field:"saved",value:.flag(true),base:4),
-        Change(target:"a",field:"tags",value:.tags(["旅","新着"]),base:4),
-        Change(target:"a",field:"position",value:.position(.init(revision:4,paragraph:1,offset:3)),base:4)
+        Change(target: "a", field: "saved", value: .flag(true), base: 4),
+        Change(target: "a", field: "tags", value: .tags(["旅", "新着"]), base: 4),
+        Change(
+            target: "a", field: "position", value: .position(.init(revision: 4, paragraph: 1, offset: 3)), base: 4),
     ]
-    let conflict = Change(target:"a",field:"manual",value:.text("off"),base:3)
+    let conflict = Change(target: "a", field: "manual", value: .text("off"), base: 3)
     do {
-        let cache = try Cache(path:path)
-        try cache.commit(state:Snapshot(cursor:88,articles:[story("a",revision:4)]),pending:changes,conflicts:[conflict])
+        let cache = try Cache(path: path)
+        try cache.commit(
+            state: Snapshot(cursor: 88, articles: [story("a", revision: 4)]), pending: changes, conflicts: [conflict])
     }
-    let cache = try Cache(path:path)
-    var state = try cache.read(.state,fallback:Snapshot())
-    let queue = try cache.read(.pending,fallback:[Change]())
-    #expect(try cache.read(.conflicts,fallback:[Change]()).first?.id == conflict.id)
+    let cache = try Cache(path: path)
+    var state = try cache.read(.state, fallback: Snapshot())
+    let queue = try cache.read(.pending, fallback: [Change]())
+    #expect(try cache.read(.conflicts, fallback: [Change]()).first?.id == conflict.id)
     #expect(queue.map(\.id) == changes.map(\.id))
     #expect(state.cursor == 88)
     for op in queue { state.apply(op) }
     #expect(state.articles[0].saved)
-    #expect(state.articles[0].tags == ["旅","新着"])
+    #expect(state.articles[0].tags == ["旅", "新着"])
     #expect(state.articles[0].position?.paragraph == 1)
     try cache.clear()
-    #expect(try cache.read(.state,fallback:Snapshot()).articles.isEmpty)
-    #expect(try cache.read(.pending,fallback:[Change]()).isEmpty)
+    #expect(try cache.read(.state, fallback: Snapshot()).articles.isEmpty)
+    #expect(try cache.read(.pending, fallback: [Change]()).isEmpty)
 }
 
 @Test func preservesHistoricalCitation() {
-    let old = story("a", revision:2)
-    #expect(old.cite(1,quote:"十二時") == Citation(articleId:"a",revision:2,paragraph:1,quote:"十二時"))
+    let old = story("a", revision: 2)
+    #expect(old.cite(1, quote: "十二時") == Citation(articleId: "a", revision: 2, paragraph: 1, quote: "十二時"))
     #expect(old.cite(-1) == nil)
     #expect(old.cite(999) == nil)
-    #expect(old.cite(1,quote:"七時") == nil)
+    #expect(old.cite(1, quote: "七時") == nil)
 }
 
 @Test func rejectsEscapingMarkdownPaths() throws {
-    for path in ["../secret.md","/abs.md","a/../../b.md","wiki//a.md","wiki/t:evil.md","secret.key"] {
-        #expect(throws:Problem.self) { try MarkdownFolder(files:[path:"bad"]) }
+    for path in ["../secret.md", "/abs.md", "a/../../b.md", "wiki//a.md", "wiki/t:evil.md", "secret.key"] {
+        #expect(throws: Problem.self) { try MarkdownFolder(files: [path: "bad"]) }
     }
     #expect(MarkdownFolder.safePath("wiki/topics/冬ダイヤ.md"))
     #expect(MarkdownFolder.safePath("raw/abc/5.md"))
 }
 
 @Test func scheduleInputRejectsBadValuesAndMergesDuplicates() throws {
-    let times = try parseTimes("12:15, 07:30、12:15",zone:"Asia/Tokyo")
-    #expect(times == ["07:30","12:15"])
-    #expect(throws:Problem.self) { try parseTimes("25:00",zone:"Asia/Tokyo") }
-    #expect(throws:Problem.self) { try parseTimes("08:00",zone:"Yomu/Unknown") }
+    let times = try parseTimes("12:15, 07:30、12:15", zone: "Asia/Tokyo")
+    #expect(times == ["07:30", "12:15"])
+    #expect(throws: Problem.self) { try parseTimes("25:00", zone: "Asia/Tokyo") }
+    #expect(throws: Problem.self) { try parseTimes("08:00", zone: "Yomu/Unknown") }
 }

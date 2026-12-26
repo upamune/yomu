@@ -1,63 +1,222 @@
-import type {CSSProperties} from 'react'
-import {useEffect,useRef} from 'react'
-import {useVirtualizer} from '@tanstack/react-virtual'
-import {Bookmark,BookOpen,Ellipsis,Highlighter,PanelLeft,Plus,Search,Star} from 'lucide-react'
-import {useReader,viewTitle} from '../lib/view'
-import {dateLabel,title,type Article} from '../lib/library'
-import {Action,Blank,IconButton,SafeImage,Stamp} from './common'
+import { useVirtualizer } from "@tanstack/react-virtual";
+import {
+  Bookmark,
+  BookOpen,
+  Ellipsis,
+  Highlighter,
+  PanelLeft,
+  Plus,
+  Search,
+  Star,
+} from "lucide-react";
+import type { CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 
-function vars(key:string,value:number):CSSProperties{return {[key]:value+'px'}}
-function Entry({article,selected,onClick}:{article:Article;selected:boolean;onClick:()=>void}){
- return <button type="button" className="entry" aria-current={selected?'true':undefined} data-unread={!article.read} onClick={onClick}>
- <span className="by"><Stamp id={article.sourceId}/><span dir="auto" className="one-line" title={article.source}>{title(article.source)}</span>
- {article.level==='star'&&<Star aria-label="スター" className="star"/>}
- {article.level==='highlight'&&<Highlighter aria-label="強調" className="highlight"/>}
- {article.saved&&<Bookmark aria-label="保存済み" fill="currentColor"/>}
- <time title={dateLabel(article.published)}>{dateLabel(article.published,true)}</time></span>
- <span className="extract"><span><strong dir="auto">{title(article.title)}</strong><span dir="auto" className="summary">{article.paragraphs[0]}</span></span>
- <SafeImage target={'article/'+encodeURIComponent(article.id)} url={article.image}/></span></button>
+import { dateLabel, title } from "../lib/library";
+import type { Article } from "../lib/library";
+import { useReader, viewTitle } from "../lib/view";
+import { Action, Blank, IconButton, SafeImage, Stamp } from "./common";
+
+function Entry({
+  article,
+  selected,
+  onClick,
+}: {
+  article: Article;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="entry"
+      aria-current={selected ? "true" : undefined}
+      data-unread={!article.read}
+      onClick={onClick}
+    >
+      <span className="by">
+        <Stamp id={article.sourceId} />
+        <span dir="auto" className="one-line" title={article.source}>
+          {title(article.source)}
+        </span>
+        {article.level === "star" && (
+          <Star aria-label="スター" className="star" />
+        )}
+        {article.level === "highlight" && (
+          <Highlighter aria-label="強調" className="highlight" />
+        )}
+        {article.saved && (
+          <Bookmark aria-label="保存済み" fill="currentColor" />
+        )}
+        <time title={dateLabel(article.published)}>
+          {dateLabel(article.published, true)}
+        </time>
+      </span>
+      <span className="extract">
+        <span>
+          <strong dir="auto">{title(article.title)}</strong>
+          <span dir="auto" className="summary">
+            {article.paragraphs[0]}
+          </span>
+        </span>
+        <SafeImage
+          target={`article/${encodeURIComponent(article.id)}`}
+          url={article.image}
+        />
+      </span>
+    </button>
+  );
 }
-export function ArticleList({current,select}:{current?:string;select:(row:Article)=>void}){
- const {open,place,library,results,navigate}=useReader()
- const {view,filter}=place
- const wiki=view==='wiki'
- const scroll=useRef<HTMLDivElement>(null)
- const virtual=useVirtualizer({
- count:results.length,getScrollElement:()=>scroll.current,estimateSize:()=>154,overscan:5,
- getItemKey:index=>results[index].id,
- })
- const name=viewTitle(library,place)
- const issue=view==='issue'?library.issues.find(item=>item.id===filter):null
- const index=results.findIndex(item=>item.id===current)
- useEffect(()=>{
- if(index>=0)virtual.scrollToIndex(index,{align:'auto'})
- },[index,virtual,view,filter])
- return <section className="library-list" aria-label="見出し">
- <header><IconButton label="メニュー" className="compact" onClick={()=>open({kind:'menu'})}><PanelLeft/></IconButton>
- <h2 className="one-line" title={name}>{title(name)}</h2><small>{(wiki?library.pages.length:results.length).toLocaleString('ja-JP')}</small>
- <IconButton label="記事を検索（/）" onClick={()=>open({kind:'search'})}><Search/></IconButton>
- {wiki?<IconButton label="Wiki の新規ページ" onClick={()=>open({kind:'wiki'})}><Plus/></IconButton>:<IconButton label="一覧の操作" onClick={()=>open({kind:'batch'})}><Ellipsis/></IconButton>}
- </header>
- {issue?.summary&&<details className="digest" open><summary>{dateLabel(issue.at)}</summary><p>{issue.summary}</p></details>}
- <div className="list-scroll" ref={scroll}>
- {wiki?library.pages.map(page=><button type="button" className="entry" key={page.id} aria-current={page.id===current?'true':undefined} onClick={()=>navigate({...place,item:page.id})}>
- <span className="by"><BookOpen/>Wiki · 第{page.version}版</span>
- <span className="extract"><span><strong>{title(page.title)}</strong><span className="summary">{page.markdown}</span></span></span></button>):
- <div className="virtual-list" style={vars('--height',virtual.getTotalSize())}>
- {virtual.getVirtualItems().map(row=><div className="virtual-row" key={row.key} data-index={row.index} ref={virtual.measureElement} style={vars('--start',row.start)}>
- <Entry article={results[row.index]} selected={results[row.index].id===current} onClick={()=>select(results[row.index])}/></div>)}
- </div>}
- <EmptyList/>
- </div>
- </section>
+export function ArticleList({
+  current,
+  select,
+}: {
+  current?: string;
+  select: (row: Article) => void;
+}) {
+  const { open, place, library, results, navigate } = useReader();
+  const { view, filter } = place;
+  const wiki = view === "wiki";
+  const scroll = useRef<HTMLDivElement>(null);
+  const virtual = useVirtualizer({
+    count: results.length,
+    getScrollElement: () => scroll.current,
+    estimateSize: () => 154,
+    overscan: 5,
+    getItemKey: (index) => results[index].id,
+  });
+  const name = viewTitle(library, place);
+  const issue =
+    view === "issue" ? library.issues.find((item) => item.id === filter) : null;
+  const index = results.findIndex((item) => item.id === current);
+  useEffect(() => {
+    if (index !== -1) {
+      virtual.scrollToIndex(index, { align: "auto" });
+    }
+  }, [index, virtual, view, filter]);
+  return (
+    <section className="library-list" aria-label="見出し">
+      <header>
+        <IconButton
+          label="メニュー"
+          className="compact"
+          onClick={() => open({ kind: "menu" })}
+        >
+          <PanelLeft />
+        </IconButton>
+        <h2 className="one-line" title={name}>
+          {title(name)}
+        </h2>
+        <small>
+          {(wiki ? library.pages.length : results.length).toLocaleString(
+            "ja-JP"
+          )}
+        </small>
+        <IconButton
+          label="記事を検索（/）"
+          onClick={() => open({ kind: "search" })}
+        >
+          <Search />
+        </IconButton>
+        {wiki ? (
+          <IconButton
+            label="Wiki の新規ページ"
+            onClick={() => open({ kind: "wiki" })}
+          >
+            <Plus />
+          </IconButton>
+        ) : (
+          <IconButton
+            label="一覧の操作"
+            onClick={() => open({ kind: "batch" })}
+          >
+            <Ellipsis />
+          </IconButton>
+        )}
+      </header>
+      {issue?.summary && (
+        <details className="digest" open>
+          <summary>{dateLabel(issue.at)}</summary>
+          <p>{issue.summary}</p>
+        </details>
+      )}
+      <div className="list-scroll" ref={scroll}>
+        {wiki ? (
+          library.pages.map((page) => (
+            <button
+              type="button"
+              className="entry"
+              key={page.id}
+              aria-current={page.id === current ? "true" : undefined}
+              onClick={() => navigate({ ...place, item: page.id })}
+            >
+              <span className="by">
+                <BookOpen />
+                Wiki · 第{page.version}版
+              </span>
+              <span className="extract">
+                <span>
+                  <strong>{title(page.title)}</strong>
+                  <span className="summary">{page.markdown}</span>
+                </span>
+              </span>
+            </button>
+          ))
+        ) : (
+          <div
+            className="virtual-list"
+            style={{"--height":`${virtual.getTotalSize()}px`} as CSSProperties}
+          >
+            {virtual.getVirtualItems().map((row) => (
+              <div
+                className="virtual-row"
+                key={row.key}
+                data-index={row.index}
+                ref={virtual.measureElement}
+                style={{"--start":`${row.start}px`} as CSSProperties}
+              >
+                <Entry
+                  article={results[row.index]}
+                  selected={results[row.index].id === current}
+                  onClick={() => select(results[row.index])}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <EmptyList />
+      </div>
+    </section>
+  );
 }
-function EmptyList(){
- const {open,library,results,navigate,place:{view}}=useReader()
- const wiki=view==='wiki'
- const empty=view==='unread'?'未読はありません':'記事はありません'
- return <>
- {wiki&&!library.pages.length&&<Blank title="まだページはありません"><Action onClick={()=>open({kind:'wiki'})}>ページを作る</Action></Blank>}
- {!wiki&&!results.length&&<Blank title={view==='search'?'一致する記事がありません':empty}>
- {view==='all'?<Action onClick={()=>open({kind:'add'})}>購読を追加</Action>:<Action onClick={()=>navigate({view:'all'})}>すべての記事へ</Action>}</Blank>}
- </>
+function EmptyList() {
+  const {
+    open,
+    library,
+    results,
+    navigate,
+    place: { view },
+  } = useReader();
+  const wiki = view === "wiki";
+  const empty = view === "unread" ? "未読はありません" : "記事はありません";
+  return (
+    <>
+      {wiki && !library.pages.length && (
+        <Blank title="まだページはありません">
+          <Action onClick={() => open({ kind: "wiki" })}>ページを作る</Action>
+        </Blank>
+      )}
+      {!wiki && !results.length && (
+        <Blank title={view === "search" ? "一致する記事がありません" : empty}>
+          {view === "all" ? (
+            <Action onClick={() => open({ kind: "add" })}>購読を追加</Action>
+          ) : (
+            <Action onClick={() => navigate({ view: "all" })}>
+              すべての記事へ
+            </Action>
+          )}
+        </Blank>
+      )}
+    </>
+  );
 }

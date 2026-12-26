@@ -1,7 +1,10 @@
 import SwiftUI
 
 enum Shelf: Hashable {
-    case all, unread, saved, picks, stars, muted, source(String), folder(String), tag(String)
+    case all, unread, saved, picks, stars, muted
+    case source(String)
+    case folder(String)
+    case tag(String)
     var label: String {
         switch self {
         case .all: "すべての記事"
@@ -46,8 +49,15 @@ struct Note {
 }
 
 enum Panel: Identifiable {
-    case sidebar, subscribe(String, Source? = nil), sources, preferences, devices, issue, conflicts, assessment, keys
-    case chat(Discussion), wiki, note(Note), tags(Article), proposals, review(Proposal)
+    case sidebar
+    case subscribe(String, Source? = nil)
+    case sources, preferences, devices, issue, conflicts, assessment, keys
+    case chat(Discussion)
+    case wiki
+    case note(Note)
+    case tags(Article)
+    case proposals
+    case review(Proposal)
     var id: String {
         switch self {
         case .sidebar: "ライブラリ"
@@ -90,29 +100,31 @@ final class Reader {
     init(library: Library) { self.library = library }
 
     var title: String {
-        if case let .source(id) = shelf { return library.state.sources.first { $0.id == id }?.title ?? "購読" }
+        if case .source(let id) = shelf { return library.state.sources.first { $0.id == id }?.title ?? "購読" }
         return shelf.label
     }
 
     var rows: [Article] {
-        let sources = Dictionary(library.state.sources.map { ($0.id,$0) }, uniquingKeysWith: { a,_ in a })
-        let keys = search.split(whereSeparator:\.isWhitespace).map { $0.precomposedStringWithCompatibilityMapping }
+        let sources = Dictionary(library.state.sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let keys = search.split(whereSeparator: \.isWhitespace).map { $0.precomposedStringWithCompatibilityMapping }
         let rows = library.state.articles.filter { item in
             let source = sources[item.sourceId]
             let muted = item.muted || source?.muted == true
-            let match: Bool = switch shelf {
-            case .all: true
-            case .unread: (!item.read || item.id == pinned?.id) && !muted
-            case .saved: item.saved
-            case .picks: item.level != "off" && !muted
-            case .stars: item.level == "star"
-            case .muted: muted
-            case .source(let id): item.sourceId == id
-            case .folder(let folder): source?.folder == folder
-            case .tag(let tag): item.tags.contains(tag)
-            }
+            let match: Bool =
+                switch shelf {
+                case .all: true
+                case .unread: (!item.read || item.id == pinned?.id) && !muted
+                case .saved: item.saved
+                case .picks: item.level != "off" && !muted
+                case .stars: item.level == "star"
+                case .muted: muted
+                case .source(let id): item.sourceId == id
+                case .folder(let folder): source?.folder == folder
+                case .tag(let tag): item.tags.contains(tag)
+                }
             guard match, !keys.isEmpty else { return match }
-            let text = ([item.title,item.source] + item.tags + item.paragraphs).joined(separator:" ").precomposedStringWithCompatibilityMapping
+            let text = ([item.title, item.source] + item.tags + item.paragraphs).joined(separator: " ")
+                .precomposedStringWithCompatibilityMapping
             return keys.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }
         return shelf == .picks ? rows.sorted { $0.score > $1.score } : rows
@@ -123,7 +135,7 @@ final class Reader {
         return library.state.articles.first(where: { $0.id == pinned.id }) ?? pinned
     }
 
-    func filter(_ shelf: Shelf,query: String = "") {
+    func filter(_ shelf: Shelf, query: String = "") {
         self.shelf = shelf
         search = query
         isSearching = !query.isEmpty
@@ -137,11 +149,16 @@ final class Reader {
         opening = UUID()
         pinned = article
         selectedParagraph = target.flatMap { article.paragraphs.indices.contains($0) ? $0 : nil }
-        if let selectedParagraph { paragraph = selectedParagraph }
-        else if let position = article.position, position.revision == article.revision,
-                article.paragraphs.indices.contains(position.paragraph) { paragraph = position.paragraph }
-        else { paragraph = nil }
-        if let current, !current.read { library.update(current,"read",.flag(true)) }
+        if let selectedParagraph {
+            paragraph = selectedParagraph
+        } else if let position = article.position, position.revision == article.revision,
+            article.paragraphs.indices.contains(position.paragraph)
+        {
+            paragraph = position.paragraph
+        } else {
+            paragraph = nil
+        }
+        if let current, !current.read { library.update(current, "read", .flag(true)) }
         panel = nil
     }
 
@@ -149,8 +166,8 @@ final class Reader {
         let request = UUID()
         opening = request
         do {
-            let article = try await library.revision(id,revision)
-            if opening == request, library.session != nil { select(article, at:paragraph) }
+            let article = try await library.revision(id, revision)
+            if opening == request, library.session != nil { select(article, at: paragraph) }
         } catch { library.notice = error.localizedDescription }
     }
 
@@ -165,22 +182,27 @@ final class Reader {
         switch key {
         case "j": navigate(1)
         case "k": navigate(-1)
-        case "m": if let current { library.update(current,"read",.flag(!current.read)) }
-        case "s": if let current { library.update(current,"saved",.flag(!current.saved)) }
-        case "f": if let current { library.update(current,"manual",.text(current.level == "star" ? "off" : "star")) }
-        case "/": isSearching = true; searchFocused = true
+        case "m": if let current { library.update(current, "read", .flag(!current.read)) }
+        case "s": if let current { library.update(current, "saved", .flag(!current.saved)) }
+        case "f":
+            if let current { library.update(current, "manual", .text(current.level == "star" ? "off" : "star")) }
+        case "/":
+            isSearching = true
+            searchFocused = true
         case "?": panel = .keys
         default: break
         }
     }
 
     func fromURL(_ url: URL) async {
-        guard url.scheme == "yomu", let parts = URLComponents(url:url,resolvingAgainstBaseURL:false) else { return }
-        func value(_ name:String) -> String? { parts.queryItems?.first { $0.name == name }?.value }
+        guard url.scheme == "yomu", let parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return
+        }
+        func value(_ name: String) -> String? { parts.queryItems?.first { $0.name == name }?.value }
         switch parts.host {
         case "article":
             guard let id = url.pathComponents.dropFirst().first else { return }
-            await open(id,revision:value("revision").flatMap(Int.init),at:value("paragraph").flatMap(Int.init))
+            await open(id, revision: value("revision").flatMap(Int.init), at: value("paragraph").flatMap(Int.init))
         case "subscribe":
             if let link = value("url") { panel = .subscribe(link) }
         case "wiki": panel = .wiki
@@ -191,10 +213,11 @@ final class Reader {
 }
 
 extension String {
-    var trimmed: String { trimmingCharacters(in:.whitespacesAndNewlines) }
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var link: URL? {
-        guard let url = URL(string:self), ["https","http"].contains(url.scheme), url.host != nil,
-              url.user == nil, url.password == nil else { return nil }
+        guard let url = URL(string: self), ["https", "http"].contains(url.scheme), url.host != nil,
+            url.user == nil, url.password == nil
+        else { return nil }
         return url
     }
 }

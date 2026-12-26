@@ -7,6 +7,8 @@ struct ReadingPosition: Codable, Hashable, Sendable {
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
     var image: String?
+    var author: String?
+    var attachments: [String]?
     var published: Int64
     var position: ReadingPosition?
     var paragraphs: [String]
@@ -17,7 +19,7 @@ struct Article: Identifiable, Codable, Sendable {
     var score: Int
     var reason: String
     var version: Int
-    var date: Date { Date(timeIntervalSince1970: Double(published)/1000) }
+    var date: Date { Date(timeIntervalSince1970: Double(published) / 1000) }
 
     func cite(_ index: Int, quote: String? = nil) -> Citation? {
         guard paragraphs.indices.contains(index) else { return nil }
@@ -90,7 +92,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var enabled = true
     var searches: [String] = []
     var times = ["07:30"]
-    var weekdays = [1,2,3,4,5]
+    var weekdays = [1, 2, 3, 4, 5]
     var zone = "Asia/Tokyo"
     var email = Route()
     var webhook = Route()
@@ -112,7 +114,8 @@ struct Snapshot: Codable, Sendable {
     var deliveries: [Delivery] = []
 
     mutating func merge(_ delta: Snapshot) {
-        func apply<Row: Identifiable>(_ kind: String, _ rows: [Row], _ changes: [Row]) -> [Row] where Row.ID == String {
+        func apply<Row: Identifiable>(_ kind: String, _ rows: [Row], _ changes: [Row]) -> [Row]
+        where Row.ID == String {
             let removed = Set(delta.deleted.filter { $0.kind == kind }.map(\.id))
             let updated = Set(changes.map(\.id))
             let retained = delta.reset ? [] : rows.filter { !updated.contains($0.id) && !removed.contains($0.id) }
@@ -161,14 +164,22 @@ struct Change: Identifiable, Codable, Sendable {
     var base: Int
 
     enum Value: Codable, Sendable {
-        case flag(Bool), text(String), tags([String]), position(ReadingPosition)
+        case flag(Bool)
+        case text(String)
+        case tags([String])
+        case position(ReadingPosition)
 
         init(from decoder: Decoder) throws {
             let single = try decoder.singleValueContainer()
-            if let b = try? single.decode(Bool.self) { self = .flag(b) }
-            else if let s = try? single.decode(String.self) { self = .text(s) }
-            else if let t = try? single.decode([String].self) { self = .tags(t) }
-            else { self = .position(try single.decode(ReadingPosition.self)) }
+            if let b = try? single.decode(Bool.self) {
+                self = .flag(b)
+            } else if let s = try? single.decode(String.self) {
+                self = .text(s)
+            } else if let t = try? single.decode([String].self) {
+                self = .tags(t)
+            } else {
+                self = .position(try single.decode(ReadingPosition.self))
+            }
         }
 
         func encode(to encoder: Encoder) throws {
@@ -184,9 +195,12 @@ struct Change: Identifiable, Codable, Sendable {
 }
 
 struct Empty: Codable, Sendable {}
-struct Device: Identifiable, Decodable, Sendable { let id,name: String }
-struct LinkCandidate: Decodable, Sendable { let url,title: String; let headlines: [String]? }
-struct Discovery: Decodable, Sendable { let feeds,links: [LinkCandidate] }
+struct Device: Identifiable, Decodable, Sendable { let id, name: String }
+struct LinkCandidate: Decodable, Sendable {
+    let url, title: String
+    let headlines: [String]?
+}
+struct Discovery: Decodable, Sendable { let feeds, links: [LinkCandidate] }
 struct Subscription: Encodable, Sendable {
     let url, folder: String
     let render: Bool
@@ -208,4 +222,4 @@ struct Patch: Encodable, Sendable {
     let citations: [Citation]
     let pageId: String?
 }
-struct FileExport: Decodable, Sendable { let files: [String:String] }
+struct FileExport: Decodable, Sendable { let files: [String: String] }

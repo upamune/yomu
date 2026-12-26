@@ -1,92 +1,202 @@
-import type {Article,Op,Snapshot,Source} from '../../../../packages/contracts/api'
-export type * from '../../../../packages/contracts/api'
-export interface LocalCopy { deviceId:string; snapshot?:Snapshot; pending:Op[]; conflicts:Op[] }
+import type {
+  Article,
+  Op,
+  Snapshot,
+  Source,
+} from "../../../../packages/contracts/api";
 
-export function merge(current:Snapshot|undefined,delta:Snapshot):Snapshot{
- if(!current||delta.reset) return delta
- function combine<T extends {id:string}>(kind:string,prev:T[],next:T[]){
-  const map=new Map(prev.map(row=>[row.id,row]))
-  for(const row of next)map.set(row.id,row)
-  for(const deleted of delta.deleted)if(deleted.kind===kind)map.delete(deleted.id)
-  return Array.from(map.values())
- }
- return {...delta,articles:combine('articles',current.articles,delta.articles),
- sources:combine('sources',current.sources,delta.sources),
- issues:combine('issues',current.issues,delta.issues),deliveries:combine('deliveries',current.deliveries,delta.deliveries),
- messages:combine('messages',current.messages,delta.messages),
- proposals:combine('proposals',current.proposals,delta.proposals),pages:combine('pages',current.pages,delta.pages)}
+export type * from "../../../../packages/contracts/api";
+export interface LocalCopy {
+  deviceId: string;
+  snapshot?: Snapshot;
+  pending: Op[];
+  conflicts: Op[];
 }
 
-function mergeSource(source:Source,{field,value}:Op){
- switch(field){
- case 'folder':return {...source,folder:String(value)}
- case 'sourceMuted':return {...source,muted:Boolean(value)}
- case 'blocked':return {...source,blocked:Boolean(value)}
- default:return source
- }
+export function merge(
+  current: Snapshot | undefined,
+  delta: Snapshot
+): Snapshot {
+  if (!current || delta.reset) {
+    return delta;
+  }
+  function combine<T extends { id: string }>(
+    kind: string,
+    prev: T[],
+    next: T[]
+  ) {
+    const map = new Map(prev.map((row) => [row.id, row]));
+    for (const row of next) {
+      map.set(row.id, row);
+    }
+    for (const deleted of delta.deleted) {
+      if (deleted.kind === kind) {map.delete(deleted.id);}
+    }
+    return [...map.values()];
+  }
+  return {
+    ...delta,
+    articles: combine("articles", current.articles, delta.articles),
+    sources: combine("sources", current.sources, delta.sources),
+    issues: combine("issues", current.issues, delta.issues),
+    deliveries: combine("deliveries", current.deliveries, delta.deliveries),
+    messages: combine("messages", current.messages, delta.messages),
+    proposals: combine("proposals", current.proposals, delta.proposals),
+    pages: combine("pages", current.pages, delta.pages),
+  };
 }
-function setManual(article:Article,value:Op['value']):Article{
- if(value==='inherit')return {...article,manual:value}
- if(value==='star'||value==='highlight'||value==='off')return {...article,manual:value,level:value}
- return article
+
+function mergeSource(source: Source, { field, value }: Op) {
+  switch (field) {
+    case "folder": {
+      return { ...source, folder: String(value) };
+    }
+    case "sourceMuted": {
+      return { ...source, muted: Boolean(value) };
+    }
+    case "blocked": {
+      return { ...source, blocked: Boolean(value) };
+    }
+    default: {
+      return source;
+    }
+  }
 }
-function mergeArticle(article:Article,{field,value}:Op){
- switch(field){
- case 'read':case 'saved':case 'muted':return {...article,[field]:Boolean(value)}
- case 'tags':return Array.isArray(value)?{...article,tags:value}:article
- case 'manual':return setManual(article,value)
- default:return article
- }
+function setManual(article: Article, value: Op["value"]): Article {
+  if (value === "inherit") {
+    return { ...article, manual: value };
+  }
+  if (value === "star" || value === "highlight" || value === "off") {
+    return { ...article, manual: value, level: value };
+  }
+  return article;
+}
+function mergeArticle(article: Article, { field, value }: Op) {
+  switch (field) {
+    case "read":
+    case "saved":
+    case "muted": {
+      return { ...article, [field]: Boolean(value) };
+    }
+    case "tags": {
+      return Array.isArray(value) ? { ...article, tags: value } : article;
+    }
+    case "manual": {
+      return setManual(article, value);
+    }
+    default: {
+      return article;
+    }
+  }
 }
 // The queue overlays the authoritative snapshot. A reset never drops unsent edits.
-export function optimistic(snapshot:Snapshot,pending:Op[]):Snapshot{
- if(!pending.length)return snapshot
- const articles = new Map(snapshot.articles.map(row=>[row.id,row]))
- const sources = new Map(snapshot.sources.map(row=>[row.id,row]))
- for(const item of pending){
- const article=articles.get(item.target)
- const source=sources.get(item.target)
- if(source)sources.set(item.target,mergeSource(source,item))
- if(article)articles.set(item.target,mergeArticle(article,item))
- }
- return {...snapshot,articles:Array.from(articles.values()),sources:Array.from(sources.values())}
+export function optimistic(snapshot: Snapshot, pending: Op[]): Snapshot {
+  if (!pending.length) {
+    return snapshot;
+  }
+  const articles = new Map(snapshot.articles.map((row) => [row.id, row]));
+  const sources = new Map(snapshot.sources.map((row) => [row.id, row]));
+  for (const item of pending) {
+    const article = articles.get(item.target);
+    const source = sources.get(item.target);
+    if (source) {
+      sources.set(item.target, mergeSource(source, item));
+    }
+    if (article) {
+      articles.set(item.target, mergeArticle(article, item));
+    }
+  }
+  return {
+    ...snapshot,
+    articles: [...articles.values()],
+    sources: [...sources.values()],
+  };
 }
 
-export function op(item:Article|Source,field:Op['field'],value:Op['value']):Op{
- return {id:crypto.randomUUID(),target:item.id,field,value,base:'version' in item?item.version:0}
+export function op(
+  item: Article | Source,
+  field: Op["field"],
+  value: Op["value"]
+): Op {
+  return {
+    id: crypto.randomUUID(),
+    target: item.id,
+    field,
+    value,
+    base: "version" in item ? item.version : 0,
+  };
 }
-export function safeUrl(url?:string){
- if(!url)return
- try{const parsed=new URL(url)
- if(['https:','http:'].includes(parsed.protocol)&&!parsed.username&&!parsed.password)return parsed.href
- }catch{return}
+export function safeUrl(url?: string) {
+  if (!url) {
+    return;
+  }
+  try {
+    const parsed = new URL(url);
+    if (
+      ["https:", "http:"].includes(parsed.protocol) &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.href;
+    }
+  } catch {
+    // Invalid URLs are omitted at the rendering boundary.
+  }
 }
-export function normalize(text:string){return text.normalize('NFKC').toLocaleLowerCase('ja-JP').trim()}
-export function matches(article:Article,search:string){
- const fields=normalize([article.source,article.title,...article.tags,...article.paragraphs].join(' '))
- return normalize(search).split(/\s+/u).every(term=>fields.includes(term))
+export function normalize(text: string) {
+  return text.normalize("NFKC").toLocaleLowerCase("ja-JP").trim();
 }
-export function title(value:string){return value.trim()||'無題'}
-export function dateLabel(ms:number,short=false){
- if(!ms||!Number.isFinite(new Date(ms).getTime()))return '日時不明'
- const today=new Date(),date=new Date(ms)
- const now=today.toDateString()===date.toDateString()
- const opts:Intl.DateTimeFormatOptions={}
- if(!short||!now){opts.month='numeric';opts.day='numeric'}
- if(date.getFullYear()!==today.getFullYear())opts.year='numeric'
- if(!short||now){opts.hour='2-digit';opts.minute='2-digit'}
- return new Intl.DateTimeFormat('ja-JP',opts).format(date)
+export function matches(article: Article, search: string) {
+  const fields = normalize(
+    [
+      article.source,
+      article.title,
+      ...article.tags,
+      ...article.paragraphs,
+    ].join(" ")
+  );
+  return normalize(search)
+    .split(/\s+/u)
+    .every((term) => fields.includes(term));
+}
+export function title(value: string) {
+  return value.trim() || "無題";
+}
+export function dateLabel(ms: number, short = false) {
+  if (!ms || !Number.isFinite(new Date(ms).getTime())) {
+    return "日時不明";
+  }
+  const today = new Date();
+  const date = new Date(ms);
+  const now = today.toDateString() === date.toDateString();
+  const opts: Intl.DateTimeFormatOptions = {};
+  if (!short || !now) {
+    opts.month = "numeric";
+    opts.day = "numeric";
+  }
+  if (date.getFullYear() !== today.getFullYear()) {
+    opts.year = "numeric";
+  }
+  if (!short || now) {
+    opts.hour = "2-digit";
+    opts.minute = "2-digit";
+  }
+  return new Intl.DateTimeFormat("ja-JP", opts).format(date);
 }
 
 // An interrupted response can replay an edit that the server already applied.
 // Never ask for a conflict decision when both copies contain the same value.
-export function unresolved(snapshot:Snapshot|undefined,conflicts:Op[]){
- if(!snapshot||!conflicts.length)return conflicts
- const articles=new Map(snapshot.articles.map(item=>[item.id,item]))
- return conflicts.filter(row=>{
- const article=articles.get(row.target)
- if(!article||row.field==='feedback')return true
- const current=Reflect.get(article,row.field)
- return JSON.stringify(current)!==JSON.stringify(row.value)
- })
+export function unresolved(snapshot: Snapshot | undefined, conflicts: Op[]) {
+  if (!snapshot || !conflicts.length) {
+    return conflicts;
+  }
+  const articles = new Map(snapshot.articles.map((item) => [item.id, item]));
+  return conflicts.filter((row) => {
+    const article = articles.get(row.target);
+    if (!article || row.field === "feedback") {
+      return true;
+    }
+    const current = Reflect.get(article, row.field);
+    return JSON.stringify(current) !== JSON.stringify(row.value);
+  });
 }

@@ -2,6 +2,7 @@ name: yomu
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", ".agents/**"]
   pull_request:
   workflow_dispatch:
   schedule:

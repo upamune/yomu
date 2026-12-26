@@ -1,78 +1,156 @@
-import {createContext,useContext} from 'react'
-import {matches,type Article,type Citation,type Page,type Proposal,type Snapshot,type Source,type Op} from './library'
+import { createContext, useContext } from "react";
+
+import { matches } from "./library";
+import type {
+  Article,
+  Citation,
+  Page,
+  Proposal,
+  Snapshot,
+  Source,
+  Op,
+} from "./library";
 
 export interface Place {
- view?:string
- filter?:string
- q?:string
- item?:string
- revision?:string
- p?:string
- data?:string
+  view?: string;
+  filter?: string;
+  q?: string;
+  item?: string;
+  revision?: string;
+  p?: string;
+  data?: string;
 }
 export type Panel =
- | {kind:'add';source?:Source}
- | {kind:'source';source:Source}
- | {kind:'taste'|'article';article:Article}
- | {kind:'wiki';page?:Page;citations?:Citation[];text?:string}
- | {kind:'proposal';proposal:Proposal}
- | {kind:'chat';article?:Article;page?:Page;selection?:string;thread?:string}
- | {kind:'settings'|'delivery'|'devices'|'evaluation'|'keys'|'conflicts'|'menu'|'search'|'batch'|'issues'|'threads'|'review'}
+  | { kind: "add"; source?: Source }
+  | { kind: "source"; source: Source }
+  | { kind: "taste" | "article"; article: Article }
+  | { kind: "wiki"; page?: Page; citations?: Citation[]; text?: string }
+  | { kind: "proposal"; proposal: Proposal }
+  | {
+      kind: "chat";
+      article?: Article;
+      page?: Page;
+      selection?: string;
+      thread?: string;
+    }
+  | {
+      kind:
+        | "settings"
+        | "delivery"
+        | "devices"
+        | "evaluation"
+        | "keys"
+        | "conflicts"
+        | "menu"
+        | "search"
+        | "batch"
+        | "issues"
+        | "threads"
+        | "review";
+    };
 export interface Reader {
- library:Snapshot
- place:Place
- panel?:Panel
- results:Article[]
- active?:Article
- navigate:(place:Place,replace?:boolean)=>void
- open:(panel?:Panel)=>void
- visit:(citation:Citation)=>void
- notify:(text:string)=>void
- deviceId:string
- conflicts:Op[]
+  library: Snapshot;
+  place: Place;
+  panel?: Panel;
+  results: Article[];
+  active?: Article;
+  navigate: (place: Place, replace?: boolean) => void;
+  open: (panel?: Panel) => void;
+  visit: (citation: Citation) => void;
+  notify: (text: string) => void;
+  deviceId: string;
+  conflicts: Op[];
 }
-export const ReaderContext=createContext<Reader|null>(null)
-export function useReader(){
- const reader=useContext(ReaderContext)
- if(!reader)throw new Error('Reader context missing')
- return reader
+export const ReaderContext = createContext<Reader | null>(null);
+export function useReader() {
+  const reader = useContext(ReaderContext);
+  if (!reader) {
+    throw new Error("Reader context missing");
+  }
+  return reader;
 }
-export const labels:Record<string,string>={
- all:'すべての記事',unread:'未読',picks:'ピックアップ',stars:'スター',saved:'あとで読む',wiki:'Wiki',search:'検索結果',muted:'ミュート',
+export const labels: Record<string, string> = {
+  all: "すべての記事",
+  unread: "未読",
+  picks: "ピックアップ",
+  stars: "スター",
+  saved: "あとで読む",
+  wiki: "Wiki",
+  search: "検索結果",
+  muted: "ミュート",
+};
+function searchLabel(q?: string) {
+  return q || labels.search;
 }
-function defaultName(view:string){return Object.hasOwn(labels,view)?labels[view]:labels.all}
-export function viewTitle(library:Snapshot,{view='all',filter,q}:Place){
- if(view==='search')return q||labels.search
- if(view==='source')return library.sources.find(source=>source.id===filter)?.title||'購読元'
- if(view==='issue')return library.issues.find(issue=>issue.id===filter)?.title||'定時便'
- if(['folder','tag'].includes(view))return String(filter)
- return defaultName(view)
+function defaultName(view: string) {
+  return Object.hasOwn(labels, view) ? labels[view] : labels.all;
 }
-export function articlesIn(library:Snapshot,{view='all',filter,q}:Place){
- const bySource=new Map(library.sources.map(source=>[source.id,source]))
- if(view==='issue'){
- const byId=new Map(library.articles.map(article=>[article.id,article]))
- return library.issues.find(issue=>issue.id===filter)?.items.flatMap(({articleId})=>{
- const row=byId.get(articleId)
- return row?[row]:[]
- })??[]
- }
- const muted=(row:Article)=>row.muted||bySource.get(row.sourceId)?.muted===true
- const filters:Record<string,(row:Article)=>boolean>={
- search:row=>matches(row,q??''),
- source:row=>row.sourceId===filter,
- folder:row=>bySource.get(row.sourceId)?.folder===filter,
- tag:row=>row.tags.includes(filter??''),
- muted,
- unread:row=>!row.read&&!muted(row),
- picks:row=>row.level!=='off'&&!muted(row),
- stars:row=>row.level==='star',
- saved:row=>row.saved,
- wiki:()=>false,
- }
- const include=Object.hasOwn(filters,view)?filters[view]:()=>true
- return library.articles.filter(include).sort((a,b)=>b.published-a.published)
+export function viewTitle(
+  library: Snapshot,
+  { view = "all", filter, q }: Place
+) {
+  if (view === "search") {
+    return searchLabel(q);
+  }
+  if (view === "source") {
+    return (
+      library.sources.find((source) => source.id === filter)?.title || "購読元"
+    );
+  }
+  if (view === "issue") {
+    return (
+      library.issues.find((issue) => issue.id === filter)?.title || "定時便"
+    );
+  }
+  if (["folder", "tag"].includes(view)) {
+    return filter ?? "";
+  }
+  return defaultName(view);
 }
-export function citationFor(article:Article,index=0):Citation{
- return {articleId:article.id,revision:article.revision,paragraph:index,quote:article.paragraphs[index]?.slice(0,240)??''}
+export function articlesIn(
+  library: Snapshot,
+  { view = "all", filter, q }: Place
+) {
+  const bySource = new Map(
+    library.sources.map((source) => [source.id, source])
+  );
+  if (view === "issue") {
+    const byId = new Map(
+      library.articles.map((article) => [article.id, article])
+    );
+    return (
+      library.issues
+        .find((issue) => issue.id === filter)
+        ?.items.flatMap(({ articleId }) => {
+          const row = byId.get(articleId);
+          return row ? [row] : [];
+        }) ?? []
+    );
+  }
+  const muted = (row: Article) =>
+    row.muted || bySource.get(row.sourceId)?.muted === true;
+  const filters: Record<string, (row: Article) => boolean> = {
+    search: (row) => matches(row, q ?? ""),
+    source: (row) => row.sourceId === filter,
+    folder: (row) => bySource.get(row.sourceId)?.folder === filter,
+    tag: (row) => row.tags.includes(filter ?? ""),
+    muted,
+    unread: (row) => !row.read && !muted(row),
+    picks: (row) => row.level !== "off" && !muted(row),
+    stars: (row) => row.level === "star",
+    saved: (row) => row.saved,
+    wiki: () => false,
+  };
+  const include = Object.hasOwn(filters, view) ? filters[view] : () => true;
+  return library.articles
+    .filter(include)
+    .toSorted((a, b) => b.published - a.published);
+}
+export function citationFor(article: Article, index = 0): Citation {
+  return {
+    articleId: article.id,
+    revision: article.revision,
+    paragraph: index,
+    quote: article.paragraphs[index]?.slice(0, 240) ?? "",
+  };
 }
