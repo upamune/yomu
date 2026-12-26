@@ -1,0 +1,16 @@
+.codex-attachments/
+.env*
+!.env.example
+*.sqlite*
+*.db*
+.DS_Store
+node_modules/
+.output/
+dist/
+coverage/
+.local/
+*.log
+*.pem
+*.key
+__pycache__/
+.cache/

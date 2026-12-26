@@ -1,0 +1,23 @@
+{
+  "id": "evt_example_001",
+  "type": "edition.ready",
+  "title": "朝便 07:30",
+  "articles": [
+    {
+      "id": "a1",
+      "title": "フィヨルドを渡る、35分の通勤",
+      "source": "Passage",
+      "url": "https://example.org/ferry",
+      "starred": true,
+      "highlighted": false
+    },
+    {
+      "id": "a3",
+      "title": "Foldable UI で読書位置を復元する",
+      "source": "Stack Notes",
+      "url": "https://example.org/fold",
+      "starred": false,
+      "highlighted": true
+    }
+  ]
+}

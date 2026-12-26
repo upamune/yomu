@@ -1,0 +1,1 @@
+設計書指定の [upamune/skills](https://github.com/upamune/skills/tree/bf4f97a50b4673e92d6620024030216a45bc9d7c/skills) から engineering/init-project、external/{break-ui,create-formal-verification-skill,principle-prove-it-works,swarm} を同梱。個人設定には依存しない。

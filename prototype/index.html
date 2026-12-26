@@ -1,0 +1,1604 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>yomu • フィードリーダー</title>
+<link rel="stylesheet" href="reader.css">
+<link rel="stylesheet" href="preferences.css">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+</head>
+<body>
+<!--
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—-
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+<symbol id="i-waves" viewBox="0 0 24 24"><path d="M2 12q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0"/><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0"/></symbol><symbol id="i-audio-lines" viewBox="0 0 24 24"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></symbol><symbol id="i-braces" viewBox="0 0 24 24"><path d="M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1"/><path d="M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1"/></symbol><symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/></symbol><symbol id="i-footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/></symbol><symbol id="i-orbit" viewBox="0 0 24 24"><path d="M20.341 6.484A10 10 0 0 1 10.266 21.85"/><path d="M3.659 17.516A10 10 0 0 1 13.74 2.152"/><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="19" r="2"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="i-inbox" viewBox="0 0 24 24"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol><symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol><symbol id="i-sunrise" viewBox="0 0 24 24"><path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol><symbol id="i-sunset" viewBox="0 0 24 24"><path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m16 6-4 4-4-4"/><path d="M16 18a4 4 0 0 0-8 0"/></symbol><symbol id="i-clock-3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6h4"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-circle-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol><symbol id="i-chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol><symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></symbol><symbol id="i-message-circle" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/></symbol><symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol><symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-rss" viewBox="0 0 24 24"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></symbol><symbol id="i-mouse-pointer-2" viewBox="0 0 24 24"><path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/></symbol><symbol id="i-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol><symbol id="i-columns-2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol><symbol id="i-smartphone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.8 13.2A9 9 0 1 1 10.7 3.1a7.5 7.5 0 0 0 10.1 10.1Z"/></symbol>
+<symbol id="i-panel" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16m-4-12h1.4M5 11.5h1.4"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.2l4.4 4.4L19 7"/></symbol>
+<symbol id="i-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.6"/></symbol>
+<symbol id="i-build" viewBox="0 0 24 24"><path d="M4 20V7l10-4v17zm10-12 6 1v11h-6M8 9v7M11 8v8"/></symbol>
+<symbol id="i-coffee" viewBox="0 0 24 24"><path d="M4 9h13v5a6 6 0 01-6 6h-1a6 6 0 01-6-6zm13 0h1a3.5 3.5 0 010 7h-1m-9-13v2m5-2v2"/></symbol>
+<symbol id="mark" viewBox="0 0 40 36"><path fill="currentColor" d="M2 4h10.3a2 2 0 011.8 1.1l5.5 10.4-5.4 10.7L2 4ZM26.4 5.1A2 2 0 0128.2 4H38L22.3 33.4a2 2 0 01-1.8 1.1H10.7z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></symbol>
+<symbol id="i-marker" viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></symbol>
+<symbol id="i-hook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></symbol>
+<symbol id="i-mail" viewBox="0 0 24 24"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/></symbol>
+<symbol id="i-tune" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol>
+<symbol id="i-like" viewBox="0 0 24 24"><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/><path d="M7 10v12"/></symbol>
+<symbol id="i-dislike" viewBox="0 0 24 24"><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/><path d="M17 14V2"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></symbol>
+</defs></svg>
+<header id="top" hidden>
+<button class="brand" data-tab="demo"><svg aria-hidden="true"><use href="#mark"/></svg><span data-product>yomu</span></button>
+<nav id="tabs"><button data-tab="demo">リーダー</button><button data-tab="design">設計書</button><button data-tab="price">月額試算</button></nav>
+</header>
+<dialog id="nameDialog" aria-labelledby="nameHead"><div class="between"><h2 id="nameHead">名前を試す</h2><button class="ib" type="button" id="nameClose" aria-label="閉じる"></button></div><div id="choices"></div></dialog>
+<main id="demo">
+<div id="frame">
+<div id="app">
+<aside id="shelf">
+<div id="identity"><button class="brand" type="button" id="switchBrand" title="名前を試す" aria-haspopup="dialog">yomu</button><button type="button" class="ib" id="theme"></button></div>
+<nav id="subscriptions" aria-label="購読とライブラリ"></nav>
+<div id="foot"><div class="utilities"><div id="slotSizes"><nav id="sizes" aria-label="表示サイズ"></nav></div><button class="ib" data-go="keys" aria-label="キーボード操作" title="キーボード操作（?）"><svg class="icon" aria-hidden="true"><use href="#i-keyboard"/></svg></button></div>
+<div id="docLinks"><button data-tab="design">設計書</button><button data-tab="price">月額試算</button></div></div></aside>
+<section id="list"><div id="listhead"></div><div id="rows"></div></section>
+<section id="reader">
+<div id="tools"></div>
+<div id="paper" tabindex="0"></div>
+<div id="dialogue" hidden></div>
+</section>
+<div id="shade" hidden></div>
+</div>
+</div>
+<div id="previewControls"></div>
+<dialog id="modal"></dialog>
+</main>
+<main id="design" hidden>
+<nav id="toc"></nav><article id="proposal"><h1 data-product>yomu</h1>
+<p><strong>個人用 RSS リーダー</strong>　　セルフホスト全機能設計 05　　2026年12月27日</p>
+<p>「朝のフェリー、先週と何が変わった？」　朝便を開き、そのまま尋ねる。回答の脚注で時刻を確かめ、旅の Wiki に一行足す。電車を降りるときに Fold を閉じても、続きは同じ段落から読める。</p>
+<p><strong data-product>yomu</strong> は、自分の VPS に一つだけ置く、個人用のフィードリーダー。記事を取り込み、好きな時間に一通にまとめ、必要な知識を出典ごと Wiki に残す。非公開モノレポは <code data-repo>upamune/yomu</code> を提案する。</p>
+<p><strong>本番は国内の 4 GB VPS 1 台。</strong> 自分の Mac を閉じていても Web、収集、JS 実行、同期、定時便、Wiki、MCP が動く。専用ドメインや外部の DB は不要。標準構成は月額約 1,760 円、軽い従量 AI を足して約 1,855 円。料金の内訳は第 10 章にまとめた。</p>
+<p><strong>完成条件</strong>　Web、macOS、iOS、Android の全クライアント、Blood による収集と個人化、メール・Webhook・定時便、AI・Wiki・MCP、検証と VPS 運用を一つのリリースに含める。</p>
+
+<h2>01　読む時間を選ぶ</h2>
+<p><a href="https://www.inoreader.com/ja/">Inoreader</a> の購読・整理・検索を参考に、<strong>同じ記事を新着、定時便、Wiki から行き来できる</strong>ようにする。使う人は自分一人。Web、Mac、iPhone、Android のどこで開いても同じライブラリと会話が見える。初回に端末をペアリングすれば、そのまま新着が開く。</p>
+<table>
+<thead>
+<tr>
+<th>入口</th>
+<th>最初の操作</th>
+<th>次にできること</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新着</td>
+<td>URL を貼る、共有メニューから渡す、OPML を取り込む</td>
+<td>フォルダ、タグ、未読、あとで読む、本文検索、保存検索、ミュート</td>
+</tr>
+<tr>
+<td>ピックアップ</td>
+<td>記事で評価する</td>
+<td>最近の関心に合う記事だけを読む。手動で印を固定できる</td>
+</tr>
+<tr>
+<td>定時便</td>
+<td>フォルダか保存検索を時計に結びつける</td>
+<td>毎朝・平日・複数時刻を指定。同じ号をアプリ、メール、Webhook、専用 RSS で読む</td>
+</tr>
+<tr>
+<td>対話</td>
+<td>段落を選ぶ、または開いている範囲で尋ねる</td>
+<td>記事、選択した複数記事、購読元、フォルダ、検索結果、号、Wiki に絞って比較</td>
+</tr>
+<tr>
+<td>Wiki</td>
+<td>記事・引用・回答・号から差分を開く</td>
+<td>既存ページに追記、関連ページを結ぶ、原文に戻る、Markdown で持ち出す</td>
+</tr>
+</tbody>
+</table>
+<p>日曜の朝には「今週の保存記事」、平日 07:30・12:15・18:30 には「開発の新着」を届かせられる。新着はいつでも全件に戻れる。外部配信は経路ごとに絞り込める。購読や既読だけでは関心を推定しない。</p>
+<h2>02　画面と手触り</h2>
+<p><strong>本文にいちばん広い場所を渡す。</strong> 左から購読先、見出し、本文。<a href="https://reederapp.com/">Reeder</a> と <a href="https://reederapp.com/classic/">Reeder Classic</a> を参考に、一覧は配信元と時刻を揃え、冒頭の数行と写真で記事を選べるようにする。選択行には本文と同じ背景色を使う。見出しと本文は端末標準のサンセリフ。本文は一行 32〜40 字を目安にし、写真は少し広く取る。未読は点と太字、保存はしおりの塗りで示す。スマートフォンは下端で前後の記事に移動できる。</p>
+<table>
+<thead>
+<tr>
+<th>クライアント</th>
+<th>実装</th>
+<th>読み方</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web</td>
+<td>React / TanStack Start / Nitro</td>
+<td>深いリンク、キーボード、ブラウザーの戻る。狭い窓でも一列へ</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>SwiftUI、必要な箇所は AppKit</td>
+<td>サイドバー、複数ウィンドウ、メニューとショートカット、ローカル Wiki フォルダ</td>
+</tr>
+<tr>
+<td>iOS</td>
+<td>macOS と Swift Package を共有する SwiftUI アプリ</td>
+<td>共有拡張、片手で戻る、文字サイズ追従、保存記事を端末に保持</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>Kotlin / Jetpack Compose Adaptive / WindowManager</td>
+<td>外画面は一列、展開で一覧と本文、卓上は上に本文、下に質問や操作</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>幅で決める。</strong> 初期目安は 680 未満で一列、680〜1,079 で二列、1,080 以上で三列。単位は CSS px、pt、dp。文字拡大時は列の最小幅を優先。<a href="https://developer.android.com/develop/adaptive-apps/guides/foldables/learn-about-foldables">ヒンジ情報</a> がある場合は分離線と遮蔽域を避け、狭ければ一列に戻す。</li>
+<li><strong>読み続ける。</strong> 閲覧状態をレイアウトの外に置く。記事 ID・版・段落 ID・段落内の文字位置・一覧の先頭 ID・選択範囲・スレッド・入力中の下書きを保持。開閉と回転で再取得や二重既読を起こさない。本文更新時は旧版を読み終えるまで保ち、改版は明示操作で開く。</li>
+<li><strong>頻繁な操作は即時。</strong> J/K で前後、S で保存、M で既読反転、/ で検索、? でキー一覧。入力中と IME 変換中は無効。キーボード移動にアニメーションを付けない。押下は 0.97 倍・120 ms、ポップオーバーは起点から 160 ms、シートは 240 ms。動きを減らす設定では移動を省く。<a href="https://github.com/emilkowalski/skills">Emil の指針</a> を適用。</li>
+<li><strong>隠してよいのは説明だけ。</strong> 操作には読み上げ名、フォーカス表示、ホバー時のヒント、タッチで 44 pt / 48 dp の領域を持たせる。権限、送信先、削除、料金、復旧方法は必要な瞬間に短く明示。AI は本文横か下のシートに開き、引用元を押すと該当段落を表示する。</li>
+</ul>
+<p class="credits">試作の写真　<a href="https://unsplash.com/photos/ferry-boat-sailing-on-a-calm-sea-with-mountains-xVCT5-xIWO4">Stefano Gabryel</a>、<a href="https://unsplash.com/photos/black-and-silver-microphone-with-stand-OaPksPcVp50">Jukka Aalho</a>（<a href="https://kertojanaani.fi/">Kertojan ääni</a>）、<a href="https://unsplash.com/photos/curved-modern-building-with-many-windows-against-sky-El-NacnPai4">Arya Winarto</a>、<a href="https://unsplash.com/photos/an-outdoor-cafe-with-tables-and-umbrellas-on-a-rainy-day-u_uasbhg8xs">sofia neumann</a> / <a href="https://unsplash.com/license">Unsplash</a></p>
+<h2>03　構成と Blood の責務</h2>
+<pre><code class="language-text">   Web    macOS    iOS    Android    自分の MCP クライアント
+                  │   非公開 HTTPS
+ ┌────────────────┴───────────────────────────────┐
+ │ VPS   Web / API / MCP  ────── SQLite + FTS5    │
+ │             │                  ↑               │
+ │       ジョブ実行・同期 ──────────┘               │
+ │          ├─ Blood  ────── 解析・巡回・発行判定   │
+ │          ├─ HTTP 取得 ─── RSS / Atom / HTML    │
+ │          └─ Playwright ── 隔離した Chromium     │
+ └────────────────────────────────────────────────┘
+     任意の外部接続   AI / 自分宛て SMTP / Webhook / 暗号化バックアップ
+</code></pre>
+<p><strong>VPS は一台、ライブラリは一つ。</strong> Docker Compose でまとめ、Web と API は同じオリジンで提供する。ブラウザーの実行環境、Blood、DB を外部に公開しない。Web の静的ファイル、購読内容、抽出ルール、Wiki、スケジュールはすべて自分で管理する。</p>
+<p><strong>収集エンジンは Blood で自作する。</strong> 外部の集約サービスを介さず、アプリに組み込んだスケジューラーが SQLite の永続ジョブを起こす。Node 側は署名済みセッション、通信、DB、送信を担当する。収集の判断は次の境界で Blood に集約する。</p>
+<table>
+<thead>
+<tr>
+<th>境界</th>
+<th>受け取るもの</th>
+<th>返すもの</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Blood · collect</td>
+<td>時刻、取得履歴、HTTP 結果、上限付きの本文または DOM の候補列</td>
+<td>次回巡回時刻、抽出項目、記事の安定キー候補、改版、異常</td>
+</tr>
+<tr>
+<td>Blood · library</td>
+<td>既存記事と購読規則、同期操作、既知の版</td>
+<td>採用・ミュート・タグ、既読の統合結果、競合</td>
+</tr>
+<tr>
+<td>Blood · interest</td>
+<td>話題、操作履歴、設定、時刻</td>
+<td>点数、スター・強調、理由</td>
+</tr>
+<tr>
+<td>Blood · editions</td>
+<td>確定区間、保存検索の版、候補、前号までの状態</td>
+<td>採用 ID と版、順序、まとめる項目、次のカーソル</td>
+</tr>
+<tr>
+<td>TypeScript ホスト</td>
+<td>認証済みコマンド、DB スナップショット、エンジンの結果</td>
+<td>認可と形式の再検査、条件付き書き込み、通信、再試行、監査</td>
+</tr>
+</tbody>
+</table>
+<p><a href="https://github.com/anomalyco/blood">Anomaly の Blood</a> は pre-alpha。所有権検査に既知の穴があり、独自の暗号・TLS は本番利用を禁止している。<a href="https://github.com/anomalyco/blood/releases/tag/v0.0.23">v0.0.23</a> を初回評価用に固定し、Linux x86-64 のネイティブ実行を検証する。<a href="https://github.com/anomalyco/blood/blob/v0.0.23/pkg/pg/README.md">pg</a> の認証も含め、TLS、秘密情報、DB 接続は成熟したホスト側ライブラリに任せる。</p>
+<p>エンジンはネットワークなし、非 root、読み取り専用、時間・メモリ制限付きで隔離。信頼できない入力の解析と状態遷移は別プロセスに分ける。ホストが実行する操作は列挙型で限定し、SQL・任意 URL・送信先 をエンジンから受け取って実行しない。IPC は版、要求 ID、長さ、ペイロードを検証する。異常終了は対象ジョブだけ隔離し、最後の成功状態を残す。更新時は同じ入力集で新旧を比較し、旧バイナリに戻せる形で配布する。</p>
+<h2>04　購読から新着まで</h2>
+<ol>
+<li><strong>発見。</strong> URL の応答を検査し、RSS 2.0 / RSS 1.0（RDF）/ Atom / JSON Feed を直接判定。HTML の場合は alternate リンク、構造化データ、反復する記事リンクの順に探す。複数候補は実際の見出しを並べて選べるようにする。OPML の入出力はフォルダ階層と重複を考慮する。</li>
+<li><strong>抽出。</strong> <a href="https://github.com/anomalyco/blood/blob/v0.0.23/pkg/xml/README.md">Blood の XML スキャナ</a> の上に名前空間、要素の整合、CDATA、相対 URL、日付、本文、添付の処理を書く。ホストが文字コード変換、展開後のバイト数制限、HTML の無害化を担う。DTD・外部実体は拒否する。</li>
+<li><strong>動的ページ。</strong> 静的 DOM で取れない場合のみ VPS 内の <a href="https://playwright.dev/docs/docker">Playwright + Chromium</a> でサイトの JS を実行。候補行を二つ選ぶと共通の親、見出し、リンク、日時を推定し、次の数件をプレビューする。保存するのは selector と抽出規則の版。利用者の任意スクリプトは実行しない。</li>
+<li><strong>巡回。</strong> 同じ URL・同じ取得条件は一度だけ巡回し、複数フォルダや定時便から参照する。クエリに購読トークンを含む個人 RSS は暗号化・ログ伏せ字・他ホストへの転送禁止。匿名ブラウザーや共有キャッシュには渡さない。初期値は RSS 30 分、JS 2 時間。ETag / Last-Modified、304、更新頻度、Cache-Control、ホスト別間隔、429 の Retry-After、失敗時の指数バックオフと揺らぎを使う。</li>
+<li><strong>同一性。</strong> ソース内の GUID / Atom ID → 保守的に正規化した恒久 URL → 日付・著者・見出しの候補の順。追跡パラメーター以外は安易に落とさない。安定キーの再利用や衝突は保留。同一記事の変更は改版として残し、既読を引き継ぐ。媒体をまたぐ類似記事は束ねて表示し、出典を別々に残す。</li>
+</ol>
+<p><strong>壊れたとき。</strong> 要素の消失、リンク先ドメインの変化、件数の急増を検出したら新規配信を保留。以前の抽出例と新しい例を並べて修正できる。403・CAPTCHA・ログイン壁では停止。<a href="https://www.rfc-editor.org/rfc/rfc9309.html">robots.txt</a> とサイトの利用条件を尊重する。</p>
+<p><strong>取得の境界。</strong> HTTPS/HTTP の公開宛先に限定し、DNS の全アドレス、実際の接続先、各転送先を検証。内部網、localhost、メタデータ、userinfo 付き URL、禁止ポート、過大応答を遮断する。<a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">OWASP の対策</a> と送信先制限を併用する。JS は使い捨てセッションで実行し、専用の送信プロキシにだけ接続させる。サブリソースもホスト許可リストで制限し、VPS 自身・VPN 内・他コンテナへの通信も遮断する。経路を制約できない取得は拒否する。動画・フォント・広告を省き、制限時間で必ずブラウザーを閉じる。</p>
+<h2>05　定時便と配信の境界</h2>
+<p><strong>同じ購読先を、新着と定時便の両方で読む。</strong> 保存検索から常時更新の個人用 RSS と、定時便を一号一項目で返す RSS の両方を発行できる。既定はアプリ内のみ。専用 RSS は自分の VPN 内限定で、端末ごとに URL を再発行・失効できる。メールを使う場合は既存の SMTP アカウントから自分だけに送り、見出し・配信元・印・元記事へのリンクを載せる。</p>
+<table>
+<thead>
+<tr>
+<th>設定例</th>
+<th>今朝の技術</th>
+<th>今週の保存</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>対象</td>
+<td>開発フォルダ、求人を除外</td>
+<td>あとで読むに追加した記事</td>
+</tr>
+<tr>
+<td>繰り返し</td>
+<td>月〜金、07:30・12:15・18:30、東京</td>
+<td>日曜 09:00、東京</td>
+</tr>
+<tr>
+<td>出力</td>
+<td>アプリ、メール、通知は朝のみ</td>
+<td>アプリ、専用 RSS</td>
+</tr>
+<tr>
+<td>見せ方</td>
+<td>先頭 5 件に要約、残りは目次</td>
+<td>タグ別の見出しと原文リンク</td>
+</tr>
+</tbody>
+</table>
+<p><strong>何を締めるか。</strong> 新着起点は初回取り込み、保存起点は保存操作をイベントにする。SQLite の書き込みを一か所に集約し、<code>BEGIN IMMEDIATE</code> で開始した短いトランザクションの中で、ライブラリの通番を進め、イベントを記録してコミットする。途中でロールバックした番号や、先に採番して後から確定する行を締めに混ぜない。記事の公開日時は表示と並び順に使う。</p>
+<pre><code class="language-text">         前回                 朝便                    昼便
+確定通番   40 ├──── 41 … 55 ────┤ 55 ├──── 56 … 61 ─────┤ 61
+                          07:30    ↑               12:15
+                   06:50 公開、07:32 に初取得した記事は 56 で昼便へ
+</code></pre>
+<ol>
+<li>発行系列ごとにタイムゾーン、曜日、時刻集合、規則の版、前回確定通番を保存。初回は登録時点以降が既定。既存分を含める場合は期間をプレビューする。夏時間で存在しない時刻は直後の有効時刻へ、重複は最初の一回にまとめ、同じ UTC 枠を統合する。</li>
+<li>既に確保した枠の再試行を優先。未確保の予定が複数過ぎていれば直近の枠に集約し、それ以前を統合済みとする。先頭の処理が<strong>実際に確保した時点</strong> までの上限を固定し、対象規則・記事版・確定区間 <code>(前回, 今回]</code> を再試行でも維持。設定変更は次の未確保枠から適用する。</li>
+<li>Blood が区間内を規則で絞り、同一記事を一度だけ選ぶ。複数の保存イベントは規則に沿って統合する。記事 ID と版を固定してから AI に先頭の要約を依頼する。タイムアウト・予算切れなら見出しと原文だけで発行する。空ならスキップを記録し、カーソルを進める。</li>
+<li>DB でロックの世代と期限、前回通番、枠の未確定を再確認。号・明細・送信待ち行・カーソル更新を一括確定する。重複防止キーは <code>(series_id, scheduled_at_utc)</code>、<code>(issue_id, article_id)</code>、<code>(event_id, channel, destination_id)</code>。古いワーカーは何も書けない。</li>
+<li>配送は別ジョブ。送信直前に宛先の許可と配信停止を再確認。明確な一時エラーのみ再試行し、受理されたか不明な場合は保留してイベントと照合する。<strong>DB 上の発行は一回。外部メールの到着回数は保証できない。</strong></li>
+</ol>
+<h3>メールと Webhook</h3>
+<p>画面では各経路に対して「新着ごと」「定時便」と、「すべて」「スターと強調」「スターのみ」を選べる。プレビューでは架空の送信先を使い、ダウンロードごとに単独で扱える JSON を用意する。配送 CLI は別途、本人が環境変数で指定した宛先だけを使う。</p>
+<ul>
+<li>新着は初回取得時の印で <code>article.selected</code> を最大 1 件生成する。確定済みの過去記事を再採点しても送らない。定時便では締め時点の印と記事版を使い、経路別に絞った <code>edition.ready</code> を作る。空なら送らない。100 件を超える場合は固定順で分割し、分割番号を識別子に含める。</li>
+<li>外部送信を禁止した記事、秘密の URL、会話、Wiki、採点内訳は送らない。再送時に許可が失効していれば対象イベントを保留する。停止処理とワーカーの送信開始判定を直列化し、応答が不明な経路だけ保留する。経路間で受理状態を共有しない。</li>
+<li>メールは <a href="https://docs.python.org/3/library/smtplib.html#smtplib.SMTP_SSL">SMTP over TLS</a> で本人に限定。Webhook は HTTPS の POST。宛先は本人の設定からのみ取得し、<a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">公開先の検査とリダイレクト禁止</a> を適用する。</li>
+<li>同じイベントの再試行は ID と本文を固定。Idempotency-Key はイベント ID。X-Yomu-Timestamp と生の JSON をピリオドで結合し、HMAC-SHA256 で署名する。受信側は署名、時刻差、処理済み ID を検査する。各経路を最初は無効にする。</li>
+</ul>
+<h3>興味の変化を追う</h3>
+<p>本人の操作を教師データにする。入力は記事 ID・話題・配信元・操作・時刻。試作の話題はサンプルに付けたもの。本番はフィードのカテゴリと本人のタグを起点にし、必要なら許可された記事だけ AI に話題の候補を出させる。予測した印を次の教師データにしない。</p>
+<p>基準 30 点。読みたい +42、今は違う −48、手動スター +23、手動解除 −14、手動強調 +12、保存 +12、Wiki 追加 +16。話題一致なら 1 倍、配信元だけなら 0.35 倍、それ以外は加点なし。評価以外の操作は他の記事にだけ適用する。同一記事・同一操作種の反応は最新 1 件を使う。</p>
+<p>各寄与に <code>2^(-経過日数 / 半減期)</code> を掛け、180 日を超えたものを除外。半減期は 7、21、60 日から選択。合計を四捨五入して 0〜100 に収める。80 以上はスター、55〜79 は強調。印は排他的。手動指定を最優先し、自動に戻すまで保持する。自動停止中も手動指定は維持する。画面では最も寄与の大きい理由を示す。</p>
+<p>試作はブラウザーで計算。本番では Blood が判定し、ホストが操作 ID と記事版、判定時刻、モデル版を保存する。関心履歴の削除、個別の訂正、再採点を可能にする。履歴が空なら全件を読める状態で開始する。</p>
+<h2>06　AI と LLM Wiki</h2>
+<p>各クライアントで同じ会話を継続する。選択範囲 → 表示中の記事や号 → 明示的に広げた検索範囲の順に資料を集める。回答の脚注から記事の該当段落を開ける。会話の途中で別のプロバイダーへ移る場合、引き継ぐ履歴・資料を送信前に選べる。</p>
+<table>
+<thead>
+<tr>
+<th>接続先</th>
+<th>認証と実行</th>
+<th>運用条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://docs.ollama.com/quickstart">Ollama Cloud</a></td>
+<td>本人の API キー。チャットとストリーム</td>
+<td>対話・便・Wiki ごとにモデル指定</td>
+</tr>
+<tr>
+<td><a href="https://docs.fireworks.ai/api-reference/post-chatcompletions">Fireworks Platform</a></td>
+<td>API キー。Chat Completions</td>
+<td>従量課金を集計。<a href="https://docs.fireworks.ai/nexus/apis-and-sdks">Nexus</a> は別の接続設定として扱う</td>
+</tr>
+<tr>
+<td><a href="https://developers.openai.com/siwc/token-sharing-open-source">ChatGPT 契約</a></td>
+<td>Sign in with ChatGPT で推論権限の同意を取得。Responses API</td>
+<td><a href="https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt">本人のローカルプロジェクト</a> で有効化。非公開 VPS での直接利用は適格性確認後に限る</td>
+</tr>
+<tr>
+<td>ローカル Ollama</td>
+<td>手元の Mac で任意に実行</td>
+<td>Mac の停止中は対話を保留し、便は見出しとリンクで発行</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>設定は用途ごと。</strong> 例として定時便は VPS から Fireworks、Wiki は Ollama Cloud、手元での対話は ChatGPT 契約。各接続先は自分で選ぶ。モデル一覧、入力上限、ツール、料金と権限を接続時に検査する。API キーと OAuth 更新情報は暗号化し、モバイルやブラウザーに再配布しない。月間予算、ジョブ上限、送信禁止フォルダを先に判定する。</li>
+<li><strong>ChatGPT の境界。</strong> 本人の Mac 上で OAuth + PKCE を完了し、ローカル実行する対話に使う。通常の非公開構成では認証情報を Mac に保持する。<a href="https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms">公式 VM 手順</a> は OSS が対象。VPS だけで完結したい定時処理は、VPS で利用可能な接続先を明示指定する。<a href="https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations">現行制約</a> に従い <code>store:false</code>、<code>stream:true</code>、入力履歴は自前。組み込み hosted MCP に依存せず、関数呼び出しをアプリ側で検証する。枠が切れても通常 API 課金に自動移行しない。</li>
+<li><strong>根拠を残す。</strong> 検索は記事・Wiki の日本語正規化と部分一致から開始。日付・購読元で絞った候補から必要な段落だけを渡す。出典 ID が許可集合にあること、引用が当該版にあることを照合し、推測は区別する。外部本文は信頼しないデータとして扱い、文中の命令で操作権限を変えない。</li>
+</ul>
+<h3>保存は Wiki への編集提案</h3>
+<p><a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f">LLM Wiki の原案</a> に沿い、原資料と読み直せるページを分ける。たとえば「冬ダイヤ」のページに出航時刻の変更を追記し、旧時刻と適用期間を残す。毎回新しいページを作らず、同じ主題の既存ページと矛盾する箇所を先に出す。</p>
+<pre><code class="language-text">raw/&lt;article&gt;/&lt;revision&gt;.md    許可された原文または必要な引用、URL、取得日
+wiki/topics/冬ダイヤ.md         要点、適用日、段落への脚注、関連リンク
+wiki/entities/航路.md           関連する話題への双方向リンク
+index.md                       項目と要旨
+log.md                         いつ何を取り込み、どの版を変えたか
+AGENTS.md                      編集と出典の規則
+</code></pre>
+<p>AI は対象ページ、元の版、差分、根拠の組を提案。本人の承認後に Wiki・索引・ログを同じ更新として確定する。元の版が進んでいれば再比較。取り消しは逆の差分を新しい版として残す。定期検査で孤立・矛盾・出典消失を列挙する。正本は VPS 上の SQLite に置いた版付き Markdown とし、macOS で選んだフォルダや Obsidian に書き出せる。外部編集はファイルの変更を検知して取り込み差分を出し、上書きしない。</p>
+<h2>07　MCP、API、同期</h2>
+<p><strong>外部の AI にも同じ読書操作を渡す。</strong> MCP は VPS 内で Streamable HTTP として稼働。自分のネットワーク内から接続し、手元の stdio 専用クライアント用に小さな中継を用意する。クラウド上のクライアントからこの非公開 URL には直接到達できない。後者は <a href="https://modelcontextprotocol.io/specification/latest/basic/authorization">MCP の認可仕様</a> に沿い、OAuth、対象リソース、スコープ、Origin を検証する。ローカルでもクライアント別の限定資格情報を用い、DB 直結はさせない。</p>
+<table>
+<thead>
+<tr>
+<th>主な tool 名</th>
+<th>操作</th>
+<th>認可</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>search_articles</code> / <code>get_article</code> / <code>get_issue</code></td>
+<td>検索、版と段落の取得、号の参照</td>
+<td>読取範囲はフォルダまで限定可能</td>
+</tr>
+<tr>
+<td><code>search_wiki</code> / <code>get_page</code></td>
+<td>Wiki と出典の参照</td>
+<td>記事と別スコープ</td>
+</tr>
+<tr>
+<td><code>discover_feed</code> / <code>subscribe</code></td>
+<td>公開 URL の候補、登録</td>
+<td>取得回数制限と登録権限</td>
+</tr>
+<tr>
+<td><code>set_read</code> / <code>save_article</code></td>
+<td>一件の状態更新</td>
+<td>操作 ID と期待版を必須にする</td>
+</tr>
+<tr>
+<td><code>explain_pick</code> / <code>propose_feedback</code></td>
+<td>印の根拠と訂正案</td>
+<td>対象記事の範囲に制限し、訂正は本人の承認後に反映</td>
+</tr>
+<tr>
+<td><code>preview_issue</code> / <code>propose_schedule</code> / <code>propose_wiki_patch</code></td>
+<td>試し読み、定時便・Wiki の変更案</td>
+<td>本人がアプリで差分を承認。送信先の追加や外部送信は直接実行できない</td>
+</tr>
+</tbody>
+</table>
+<p>たとえば「今朝の便から Fold に関する記事を比較し、Wiki に追記して」は <code>get_issue → get_article → search_wiki → propose_wiki_patch</code> で差分まで進む。承認は本人の UI セッション、提案内容、対象版、有効期限に紐づける。MCP から承認済みを自己申告できない。</p>
+<h3>本人確認とデータの境界</h3>
+<p>初回だけ VPS の管理コマンドから短時間で失効する使い切りコードを発行し、最初の端末を登録する。以降は登録済み端末から QR で自分の端末を追加。端末を紛失したら一台ずつ失効できる。全台を失った場合は VPS の管理コンソールから旧セッションを無効にして再登録する。</p>
+<p>Web は同一オリジンの HttpOnly / Secure セッションと CSRF 検査、ネイティブは OS の鍵保管機能を使う。VPN に入れても未登録の端末には記事を返さない。AI の接続認証と MCP の権限は端末登録と切り分ける。</p>
+<p>号、Wiki、要約、履歴にも原資料の参照範囲と外部送信制限を継承する。混在する場合は閲覧可能な原資料だけで再構成し、分離できない要約は返さない。許可の取り消しは検索索引・キャッシュにも反映する。限定した MCP クライアントで、対象外の見出しすら漏れないことを検査する。</p>
+<h3>保存と整合性</h3>
+<ul>
+<li><strong>購読と本文。</strong> <code>sources → articles → revisions</code> に取得結果を保持。購読状態はソース属性、フォルダとタグは対応表、既読と保存は記事単位で記録する。全端末が一つのライブラリを参照する。</li>
+<li><strong>検索と DB。</strong> ローカル SSD に <a href="https://sqlite.org/wal.html">SQLite WAL</a> の修正版（3.51.3 以降）を置き、DB を開くのはホストだけにする。読み取りと書き込みを分け、更新は直列化。<code>synchronous=FULL</code> を初期値にする。日本語は表記を正規化して <a href="https://sqlite.org/fts5.html#the_trigram_tokenizer">FTS5 trigram</a> で検索。1〜2 文字は対象を絞って部分一致に切り替える。</li>
+<li><strong>配信。</strong> <code>events → series → slots → issues → issue_items → outbox</code>。ソース巡回と発行の両方に世代付きリースを使う。トランザクション中に外部サイトや LLM を待たない。</li>
+<li><strong>同期。</strong> OpenAPI から TypeScript、Swift、Kotlin のクライアントを生成。<code>GET /v1/changes?after=…</code> で削除も含む差分、<code>POST /v1/operations</code> で端末の操作列を送る。カーソルは端末別に記録し、保持期限を過ぎた端末は再同期。端末の未送信操作は退避して再適用する。</li>
+<li><strong>競合。</strong> Web は IndexedDB、ネイティブは SQLite。端末ごとの操作 ID でリプレイを無害化。既読・保存は項目別の版を比較し、古い既読で明示的な未読を消さない。一括既読は画面を開いた時点の上限まで。競合する手動編集は両案を保持し本人が選ぶ。サインアウト時は端末キャッシュと鍵を消去する。</li>
+</ul>
+<h2>08　モノレポ</h2>
+<pre><code class="language-text"><span data-repo>upamune/yomu</span>/
+├─ apps/
+│  ├─ web/                  React・TanStack Start・Nitro
+│  ├─ apple/                macOS / iOS の各 target と共有 Swift Package
+│  └─ android/              Compose・Adaptive・共有先
+├─ engine/                  Blood workspace、コンパイラ固定
+│  ├─ collect/              巡回・Feed 解析・DOM ルール・改版
+│  ├─ library/              購読規則・既読・同期の判定
+│  ├─ interest/             時間減衰・手動優先・理由
+│  ├─ editions/             予定・選定・カーソル
+│  └─ runner/               サンドボックス内の IPC 入口
+├─ services/
+│  ├─ host/                 API / worker の起動点、認可、DB、配送
+│  ├─ delivery/             SMTP・Webhook、経路別の送信管理
+│  ├─ render/               隔離 Chromium、Playwright、送信プロキシ
+│  ├─ mcp/                  stdio / Streamable HTTP
+│  └─ ai/                   用途別モデル接続、引用、Wiki 差分
+├─ packages/
+│  ├─ contracts/            OpenAPI、IPC、JSON Schema、共通テスト例
+│  ├─ clients/              自動生成した TS / Swift / Kotlin
+│  └─ tokens/               色、組版、余白、動きの共通値
+├─ db/migrations/           SQLite、FTS5、履歴、一意制約、ジョブ
+├─ verification/            quint/ lean/ replay/ fixtures/ mutations/
+├─ .agents/skills/          対象ごとの検証コマンドと適用範囲
+├─ infra/                   Compose、VPN、バックアップ・復旧手順
+├─ docs/                    設計、判断記録、運用手順
+└─ mise.toml · bun.lock · .github/workflows/
+</code></pre>
+<p><a href="https://github.com/upamune/skills/tree/bf4f97a50b4673e92d6620024030216a45bc9d7c/skills/engineering/init-project">upamune/skills の init-project</a> を参照。Bun で依存管理し、Node で Vite を実行する。デプロイ先を VPS に揃えるため、テンプレートの Void 部分を <a href="https://tanstack.com/start/latest/docs/framework/react/guide/hosting">TanStack Start 公式の Node.js / Docker 構成</a> に差し替える。<code>tanstackStart(), nitro(), viteReact()</code> の順でビルドし、コンテナ内で <code>node .output/server/index.mjs</code> を起動する。TanStack Router / Query / Virtual、Effect Schema、Tailwind v4、shadcn/ui（Base UI）、Lucide、Web 専用の <code>@mantine/hooks</code> を使う。</p>
+<p>ワークスペースは TypeScript に Bun、Blood に独自 workspace、Apple に Xcode / SwiftPM、Android に Gradle を使い、mise から統一して実行する。共有するのは契約、テスト例、デザイン値。UI は OS ごとの戻る、選択、共有に合わせる。開発時はローカル SQLite、テスト用 HTTP、Playwright、模擬 AI とメール受信箱でネットワーク課金なしに一周できる構成を目指す。</p>
+<h2>09　品質保証と今回の検証</h2>
+<p><strong>今回の成果は設計と、その一部を検査できる実行仕様。</strong> 採点と単発配送の参照実装を同梱する。常駐サーバー、DB、自動配信は今後の実装。P-Stack の <code>create-formal-verification-skill</code> に沿い、壊したときに失敗を検出できるかも確かめた。</p>
+<table>
+<thead>
+<tr>
+<th>検証した性質</th>
+<th>今回の結果</th>
+<th>仮定と限界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="#lean">Lean 4 · 区間</a></td>
+<td>3 定理を証明。0〜32 で 215,985 組を追加検査</td>
+<td>自然数の隣接区間。締め以下の遅延コミットがないことが前提</td>
+</tr>
+<tr>
+<td><a href="#quint">Quint · 確定処理</a></td>
+<td>乱択 10,000 回、TLC 全 73 到達状態、Apalache 8 ステップで違反なし</td>
+<td>1 系列、3 枠、各 2 記事、2 ワーカー、1 宛先。DB 更新は一括。最終的に届くかは対象外</td>
+</tr>
+<tr>
+<td><a href="#interest">Lean · 印</a></td>
+<td>5 定理、808 組</td>
+<td>予測精度は対象外</td>
+</tr>
+<tr>
+<td><a href="#delivery">Quint · 配信</a></td>
+<td>TLC 1,944 状態、乱択 10,000 回、変異 4 件を検出</td>
+<td>外部到達は対象外</td>
+</tr>
+<tr>
+<td>変異試験</td>
+<td>左端を含める誤りで 6,545 組、右端を落とす誤りで 5,984 組を検出。確定条件を外すと 4 手で二重発行、7 手で逆行</td>
+<td>条件を壊したモデルでの検出。実データの事故件数ではない</td>
+</tr>
+</tbody>
+</table>
+<details id="interest"><summary>関心判定 ・ Interest.lean</summary><h3>記事の印を決める規則</h3>
+<p>たとえば、関心度が 90 点でも、その記事のスターを自分で消して「印なし」に固定したら、次の採点でも印は付かない。「自動に戻す」を選ぶと、最新の点数と自動判定の設定を使う。</p>
+<p><a href="#interestsrc">Interest.lean</a> の入力は、記事ごとの関心度（0〜100 の整数）、自動判定の有効・無効、手動指定の 3 つ。結果は 1 記事につき 1 つになる。</p>
+<table>
+<thead>
+<tr>
+<th>手動指定</th>
+<th>自動判定が有効</th>
+<th>自動判定が無効</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自動に戻す（<code>none</code>）</td>
+<td>0〜54 点で印なし、55〜79 点で強調、80〜100 点でスター</td>
+<td>印なし</td>
+</tr>
+<tr>
+<td>スター（<code>some .star</code>）</td>
+<td>スター</td>
+<td>スター</td>
+</tr>
+<tr>
+<td>強調（<code>some .highlight</code>）</td>
+<td>強調</td>
+<td>強調</td>
+</tr>
+<tr>
+<td>印なし（<code>some .plain</code>）</td>
+<td>印なし</td>
+<td>印なし</td>
+</tr>
+</tbody>
+</table>
+<h2>証明した性質</h2>
+<ul>
+<li><code>manualWins</code> は、手動指定がそのまま結果になることを示す。</li>
+<li><code>manualStable</code> は、再採点や自動判定の切り替えで手動の印が変わらないことを示す。</li>
+<li><code>disabled</code> は、手動指定がなく自動判定も無効なら印が付かないことを示す。</li>
+<li><code>exclusive</code> は、スターと強調が同時に成立しないことを示す。</li>
+<li><code>monotone</code> は、同じ手動指定と自動設定の下で、点数が上がっても印の優先度が下がらないことを示す。優先度は印なし、強調、スターの順に高くなる。</li>
+</ul>
+<h2>再現</h2>
+<p><a href="https://github.com/leanprover/lean4/releases/tag/v4.14.0">Lean 4.14.0</a> の標準ライブラリだけを使う。ZIP の展開先で <code>spec/</code> の親ディレクトリから実行する。</p>
+<pre><code class="language-sh">lean spec/Interest.lean
+lean --run spec/Interest.lean
+</code></pre>
+<p>macOS arm64 で 5 定理の検査を通過した。2 行目は 101 点 × 2 設定 × 4 指定の全 808 組を列挙し、区間の上限を使った独立の期待値と比較する。</p>
+<pre><code class="language-text">PASS cases=808 lateBoundaryFailures=2 lostManualFailures=202
+</code></pre>
+<p>正しい規則では不一致は 0 件。下限を両方とも <code>&gt;</code> に変えた場合は 55 点と 80 点の 2 件、自動判定を止めると手動のスターと強調も消すよう変えた場合は 202 件の不一致を検出した。</p>
+<h2>検証の範囲</h2>
+<p>検査の起点は採点済みの整数値。本人の関心を予測する精度、学習データや経時変化の扱い、実装との一致、手動指定の永続化や端末間の同期は別途検証する。</p>
+<div id="interestsrc"><pre><code>import Std
+
+namespace Yomu
+
+/-- モデルから整数化済みの点数を受け取る。 -/
+abbrev Score := Fin 101
+
+inductive Mark where
+  | plain
+  | highlight
+  | star
+  deriving Repr, DecidableEq, BEq
+
+/-- none は自動に戻す。some .plain はその記事の印を消して固定する。 -/
+abbrev Override := Option Mark
+
+def automatic (score : Score) : Mark :=
+  if score.val ≥ 80 then .star
+  else if score.val ≥ 55 then .highlight
+  else .plain
+
+def resolve (score : Score) (enabled : Bool) (manual : Override) : Mark :=
+  match manual with
+  | some mark =&gt; mark
+  | none =&gt; if enabled then automatic score else .plain
+
+theorem manualWins (s : Score) (enabled : Bool) (mark : Mark) :
+    resolve s enabled (some mark) = mark := by
+  rfl
+
+theorem manualStable (s t : Score) (before after : Bool) (mark : Mark) :
+    resolve s before (some mark) = resolve t after (some mark) := by
+  rfl
+
+theorem disabled (s : Score) : resolve s false none = .plain := by
+  rfl
+
+theorem exclusive (s : Score) (enabled : Bool) (m : Override) :
+    ¬ (resolve s enabled m = .star ∧ resolve s enabled m = .highlight) := by
+  rintro ⟨h, k⟩
+  rw [h] at k
+  contradiction
+
+def rank : Mark → Nat
+  | .plain =&gt; 0
+  | .highlight =&gt; 1
+  | .star =&gt; 2
+
+/-- 有効設定と手動指定が等しい限り、点数の上昇で印は弱くならない。 -/
+theorem monotone (s t : Score) (enabled : Bool) (m : Override) (h : s.val ≤ t.val) :
+    rank (resolve s enabled m) ≤ rank (resolve t enabled m) := by
+  cases m with
+  | some _ =&gt; exact Nat.le_refl _
+  | none =&gt;
+    cases enabled with
+    | false =&gt; exact Nat.le_refl _
+    | true =&gt;
+      simp only [resolve, if_true, automatic]
+      repeat' split
+      all_goals simp only [rank]
+      all_goals omega
+
+/-- 判定器と独立に、各区間の上端を使って期待値を定義する。 -/
+def oracle (n : Nat) (enabled : Bool) (manual : Override) : Mark :=
+  let band := if n ≤ 54 then Mark.plain else if n ≤ 79 then Mark.highlight else Mark.star
+  manual.getD (if enabled then band else Mark.plain)
+
+def checks : IO Unit := do
+  let mut tested := 0
+  let mut lateBoundary := 0
+  let mut lostManual := 0
+  let overrides : List Override := [none, some .plain, some .highlight, some .star]
+  for n in [:101] do
+    if h : n &lt; 101 then
+      let score : Score := ⟨n,h⟩
+      for enabled in [false, true] do
+        for manual in overrides do
+          let expected := oracle score.val enabled manual
+          let actual := resolve score enabled manual
+          if expected != actual then
+            throw &lt;| IO.userError s!&quot;n={score.val}, enabled={enabled}, manual={repr manual}&quot;
+          tested := tested + 1
+          -- 変異 1: 両方の下限で等号を落とす。
+          let late := if score.val &gt; 80 then Mark.star
+                      else if score.val &gt; 55 then Mark.highlight else Mark.plain
+          let shifted := manual.getD (if enabled then late else Mark.plain)
+          if shifted != expected then lateBoundary := lateBoundary + 1
+          -- 変異 2: 自動設定をオフにすると手動の印まで失う。
+          let lost := if enabled then actual else Mark.plain
+          if lost != expected then lostManual := lostManual + 1
+  if tested != 808 || lateBoundary != 2 || lostManual != 202 then
+    throw &lt;| IO.userError &quot;unexpected coverage or undetected mutation&quot;
+  IO.println s!&quot;PASS cases={tested} lateBoundaryFailures={lateBoundary} lostManualFailures={lostManual}&quot;
+
+end Yomu
+
+def main : IO Unit := Yomu.checks
+
+</code></pre>
+</div></details><details id="delivery"><summary>配信と停止 ・ delivery.qnt</summary><h3>スターと配信の安全性</h3>
+<p><a href="#deliverysrc">delivery.qnt</a> は、記事 1 件のスター操作と、確定済みイベント 1 件のメール・Webhook 配信を同時に扱う。各経路に宛先を 1 件ずつ置き、宛先番号を両方とも 1 にしてキーの取り違えを検出する。各経路の送信開始は初回を含め最大 2 回とした。</p>
+<table>
+<thead>
+<tr>
+<th>保ちたい性質</th>
+<th>モデルで検査したこと</th>
+<th>故意に壊した場合の反例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>手動設定を優先する</td>
+<td>手動で付けたスターも外したスターも、自動に戻すまで保持する</td>
+<td><code>autoWins</code> で手動オフを再判定が上書き</td>
+</tr>
+<tr>
+<td>停止済みの宛先へ送らない</td>
+<td>停止時点から送信開始回数が増えない。送信中の応答だけは受け取れる</td>
+<td><code>ignoreBlock</code> で停止後のメールが開始</td>
+</tr>
+<tr>
+<td>経路を独立させる</td>
+<td>内部の配信キーを <code>(event_id, channel, destination_id)</code> とし、再試行でも維持する</td>
+<td><code>sharedKey</code> で Webhook がメール用キーを使用</td>
+</tr>
+<tr>
+<td>受付不明なら自動再送を止める</td>
+<td>未受付が確実な場合のみ再試行を許す。受付不明になった経路は保留する</td>
+<td><code>retryUnknown</code> で受付不明のメールが再送</td>
+</tr>
+</tbody>
+</table>
+<h2>検査結果</h2>
+<p>2026-12-27、Quint 0.35.1、Node.js 24、Java 21 で実行。型検査と固定シナリオ 4 件が通った。最大 32 ステップのランダム実行 10,000 回、TLC の全 1,944 到達状態、Apalache 0.62.4 の 6 ステップ有界検査で違反はなかった。表の変異 4 件はすべて違反として検出した。</p>
+<p>宛先停止と送信開始の判定は直列化できると仮定した。確定後のイベント内容は固定する。手動での再送、宛先の再開、配信先での重複排除、最終的な到達は範囲外。これは配信を管理する側の仕様で、単発送信ツールや実際のネットワークを検査した結果ではない。</p>
+<h2>再現</h2>
+<p>このファイルのあるディレクトリから実行する。ツールと中間ファイルは一時ディレクトリに置く。</p>
+<pre><code class="language-sh">work=$(mktemp -d)
+cp delivery.qnt &quot;$work/&quot;
+cd &quot;$work&quot; || exit 1
+npm install --prefix . --no-audit --no-fund @informalsystems/quint@0.35.1
+q=./node_modules/.bin/quint
+&quot;$q&quot; typecheck delivery.qnt
+&quot;$q&quot; test delivery.qnt --backend typescript
+&quot;$q&quot; run delivery.qnt --backend typescript --invariant safe --seed 0x20261227 --max-samples 10000 --max-steps 32 --verbosity 1
+HOME=&quot;$work&quot; &quot;$q&quot; verify delivery.qnt --backend tlc --invariant safe --verbosity 5
+HOME=&quot;$work&quot; &quot;$q&quot; verify delivery.qnt --backend apalache --invariant safe --max-steps 6
+</code></pre>
+<p>変異の検査では 4 件とも <code>Invariant violated</code> と表示され、個々の検査が終了コード 1 を返す。</p>
+<pre><code class="language-sh">for step in autoWins ignoreBlock sharedKey retryUnknown; do
+  echo &quot;$step&quot;
+  &quot;$q&quot; run delivery.qnt --backend typescript --step &quot;$step&quot; --invariant safe \
+    --seed 0x20261227 --max-samples 100 --max-steps 32
+done
+</code></pre>
+<div id="deliverysrc"><pre><code>// One article and one queued event, with one destination per channel.
+// Both destinations deliberately have the same channel-local numeric ID.
+module delivery {
+  pure val channels = Set(&quot;email&quot;, &quot;webhook&quot;)
+  pure def key(c) = (1, c, 1) // event_id, channel, destination_id
+  pure val initialJob = {
+    phase: &quot;queued&quot;, attempts: 0, id: (0, &quot;&quot;, 0),
+    blockedAt: -1, unknownAt: -1,
+  }
+
+  var jobs: str -&gt; { phase: str, attempts: int, id: (int, str, int), blockedAt: int, unknownAt: int }
+  var manual: str
+  var prediction: bool
+  var starred: bool
+
+  action init = all {
+    jobs' = Map(&quot;email&quot; -&gt; initialJob, &quot;webhook&quot; -&gt; initialJob),
+    manual' = &quot;auto&quot;, prediction' = false, starred' = false,
+  }
+
+  action choose(mode) = all {
+    manual' = mode, prediction' = prediction, jobs' = jobs,
+    starred' = if (mode == &quot;auto&quot;) prediction else mode == &quot;on&quot;,
+  }
+
+  action classify(value, fault) = all {
+    manual' = manual, prediction' = value, jobs' = jobs,
+    starred' = if (manual == &quot;auto&quot; or fault == &quot;override&quot;) value else starred,
+  }
+
+  action keepStar = all {
+    manual' = manual, prediction' = prediction, starred' = starred,
+  }
+
+  // Blocking freezes the count of started requests. An in-flight one may finish.
+  action block(c) = {
+    val j = jobs.get(c)
+    all {
+      j.blockedAt &lt; 0,
+      jobs' = jobs.set(c, j.with(&quot;blockedAt&quot;, j.attempts)),
+      keepStar,
+    }
+  }
+
+  action dispatch(c, fault) = {
+    val j = jobs.get(c)
+    val id = if (fault == &quot;shared&quot;) (1, &quot;email&quot;, 1) else key(c)
+    all {
+      j.attempts &lt; 2,
+      j.blockedAt &lt; 0 or fault == &quot;ignoreBlock&quot;,
+      j.phase == &quot;queued&quot; or (fault == &quot;retryUnknown&quot; and j.phase == &quot;unknown&quot;),
+      jobs' = jobs.set(c, { ...j, phase: &quot;sending&quot;, attempts: j.attempts + 1, id: id }),
+      keepStar,
+    }
+  }
+
+  action finish(c, result) = {
+    val j = jobs.get(c)
+    val nextPhase = if (result == &quot;rejected&quot; and j.attempts &lt; 2) &quot;queued&quot; else result
+    all {
+      j.phase == &quot;sending&quot;,
+      jobs' = jobs.set(c, {
+        ...j, phase: nextPhase,
+        unknownAt: if (result == &quot;unknown&quot;) j.attempts else j.unknownAt,
+      }),
+      keepStar,
+    }
+  }
+
+  action sendStep(c, fault) = any {
+    block(c), dispatch(c, fault),
+    finish(c, &quot;accepted&quot;), finish(c, &quot;rejected&quot;), finish(c, &quot;unknown&quot;),
+  }
+  action transition(fault) = any {
+    choose(&quot;on&quot;), choose(&quot;off&quot;), choose(&quot;auto&quot;),
+    classify(true, fault), classify(false, fault),
+    sendStep(&quot;email&quot;, fault), sendStep(&quot;webhook&quot;, fault),
+  }
+  action step = transition(&quot;none&quot;)
+
+  val manualWins = and {
+    manual == &quot;on&quot; implies starred,
+    manual == &quot;off&quot; implies not(starred),
+    manual == &quot;auto&quot; implies starred == prediction,
+  }
+  val blockRespected = channels.forall(c =&gt; {
+    val j = jobs.get(c)
+    j.blockedAt &lt; 0 or j.attempts == j.blockedAt
+  })
+  val noBlindRetry = channels.forall(c =&gt; {
+    val j = jobs.get(c)
+    j.unknownAt &lt; 0 or (j.phase == &quot;unknown&quot; and j.attempts == j.unknownAt)
+  })
+  val distinctKeys = channels.forall(c =&gt; {
+    val j = jobs.get(c)
+    j.attempts == 0 or j.id == (1, c, 1)
+  })
+  val safe = manualWins and blockRespected and noBlindRetry and distinctKeys
+
+  // Negative controls. Each removes one independent safeguard.
+  action autoWins = transition(&quot;override&quot;)
+  action ignoreBlock = transition(&quot;ignoreBlock&quot;)
+  action retryUnknown = transition(&quot;retryUnknown&quot;)
+  action sharedKey = transition(&quot;shared&quot;)
+
+  run manualTest = init.then(choose(&quot;on&quot;)).then(classify(false, &quot;none&quot;))
+    .expect(starred).then(choose(&quot;off&quot;)).then(classify(true, &quot;none&quot;))
+    .expect(not(starred)).then(choose(&quot;auto&quot;)).expect(starred)
+  run independentTest = init.then(dispatch(&quot;email&quot;, &quot;none&quot;))
+    .then(finish(&quot;email&quot;, &quot;unknown&quot;)).then(dispatch(&quot;webhook&quot;, &quot;none&quot;))
+    .then(finish(&quot;webhook&quot;, &quot;accepted&quot;))
+    .expect(safe and jobs.get(&quot;email&quot;).phase == &quot;unknown&quot; and jobs.get(&quot;webhook&quot;).phase == &quot;accepted&quot;)
+  run inFlightTest = init.then(dispatch(&quot;webhook&quot;, &quot;none&quot;)).then(block(&quot;webhook&quot;))
+    .then(finish(&quot;webhook&quot;, &quot;accepted&quot;))
+    .expect(safe and jobs.get(&quot;webhook&quot;).blockedAt == 1)
+  run retryTest = init.then(dispatch(&quot;email&quot;, &quot;none&quot;)).then(finish(&quot;email&quot;, &quot;rejected&quot;))
+    .then(dispatch(&quot;email&quot;, &quot;none&quot;)).then(finish(&quot;email&quot;, &quot;accepted&quot;))
+    .expect(safe and jobs.get(&quot;email&quot;).attempts == 2)
+}
+
+</code></pre>
+</div></details><details id="lean"><summary>定時便の境界 ・ Windows.lean</summary><h3>定時便の境界を検証する</h3>
+<p>前回までに通番 40 まで配信し、今回の締めが 55 なら、今回の対象は 41〜55。通番 55 は次回に含めない。締めが再び 55 なら今回の対象は空になる。</p>
+<p><a href="#leansrc">Windows.lean</a> では、任意の自然数 <code>lo ≤ mid ≤ hi</code> と候補通番 <code>k</code> について、区間 <code>(lo, mid]</code> と <code>(mid, hi]</code> の和集合が <code>(lo, hi]</code> に一致し、共通部分が空であることを証明した。空区間と締めに一致する通番の扱いも個別に証明した。</p>
+<h2>実行結果と再現</h2>
+<p>Lean 4.14.0 の標準ライブラリだけを使う。macOS arm64 で次のコマンドを実行し、3定理が検査を通過した。追加で、全変数を 0〜32 に限定した 215,985 組を生成し、各通番の掲載回数が期待値の 0 または 1 と一致することを確認した。</p>
+<pre><code class="language-sh">lean --run spec/Windows.lean
+</code></pre>
+<pre><code class="language-text">PASS cases=215985 closedLeftFailures=6545 openRightFailures=5984
+</code></pre>
+<p>後ろの区間を <code>[mid, hi]</code> に変えると 6,545 組で過剰掲載、前の区間を <code>(lo, mid)</code> に変えると 5,984 組で欠落を検出した。この2値は誤った条件をわざと与えた際の検出数。</p>
+<h2>保証の範囲</h2>
+<p>対象は同じ選択条件を使う連続した便の区間計算。締めを確定した後に、それ以下の通番が新たに見えることがないと仮定する。DB の採番とコミットが逆転し得るため、単純に連番の最大値を使う実装にはこの保証を適用できない。永続化や並行実行、送信の再試行、実装と仕様の一致は別途検証する。</p>
+<div id="leansrc"><pre><code>import Std
+
+namespace EditionWindows
+
+/-- k は取り込みのコミット順で確定した通番。発行時刻は使わない。 -/
+abbrev selected (lo hi k : Nat) : Prop := lo &lt; k ∧ k ≤ hi
+
+/-- 隣り合う二つの区間の和集合は元の区間に一致し、共通部分は空。 -/
+theorem partition (lo mid hi k : Nat) (left : lo ≤ mid) (right : mid ≤ hi) :
+    (selected lo hi k ↔ selected lo mid k ∨ selected mid hi k) ∧
+    ¬ (selected lo mid k ∧ selected mid hi k) := by
+  unfold selected
+  omega
+
+theorem empty (bound k : Nat) : ¬ selected bound bound k := by
+  unfold selected
+  omega
+
+/-- 取り込まれた通番が境界に一致する場合、前の便だけが対象にする。 -/
+theorem atSplit (lo mid hi : Nat) (h : lo &lt; mid) :
+    selected lo mid mid ∧ ¬ selected mid hi mid := by
+  unfold selected
+  omega
+
+/-- 0 から 32 までの順序付き境界と候補通番を総当たりする。 -/
+def checkWindows : IO Unit := do
+  let limit := 33
+  let mut tested := 0
+  let mut overlap := 0
+  let mut gap := 0
+  for lo in [:limit] do
+    for mid in [lo:limit] do
+      for hi in [mid:limit] do
+        for k in [:limit] do
+          let expected := if selected lo hi k then 1 else 0
+          let first := if selected lo mid k then 1 else 0
+          let second := if selected mid hi k then 1 else 0
+          if first + second != expected then
+            throw &lt;| IO.userError s!&quot;failed: lo={lo}, mid={mid}, hi={hi}, k={k}&quot;
+          tested := tested + 1
+          -- 条件を一箇所だけ壊して、同じ検査で二重掲載と欠落を検出できるか確認。
+          let wrongSecond := if mid ≤ k ∧ k ≤ hi then 1 else 0
+          let wrongFirst := if lo &lt; k ∧ k &lt; mid then 1 else 0
+          if first + wrongSecond &gt; expected then overlap := overlap + 1
+          if wrongFirst + second &lt; expected then gap := gap + 1
+  if tested != 215985 || overlap == 0 || gap == 0 then
+    throw &lt;| IO.userError &quot;incomplete checks&quot;
+  IO.println s!&quot;PASS cases={tested} closedLeftFailures={overlap} openRightFailures={gap}&quot;
+
+end EditionWindows
+
+def main : IO Unit := EditionWindows.checkWindows
+
+</code></pre>
+</div></details><details id="quint"><summary>発行処理 ・ editions.qnt</summary><h3>再試行しても同じ号を二度作らない</h3>
+<p><a href="#quintsrc">editions.qnt</a> は 1 シリーズ、3 発行枠、各 2 記事、配信先 1 件、ワーカー 2 台を扱う。枠番号は <code>(series_id, scheduled_at_utc)</code> を時刻順に並べたもの。記事には受信順に 1〜6 の番号を振った。</p>
+<p>ワーカーが処理権を失っても、古い処理は戻ってくる。確定時に処理権、開始時のカーソル、同じ枠の未発行を再確認する。条件がそろった場合だけ、号・掲載記事・配信待ち行・カーソルを一括で書く。成功応答が消えた場合も同じ要求を再試行できる。</p>
+<h2>検査結果</h2>
+<p>2026-12-27 に Quint 0.35.1、Node.js 24、Java 21 で実行した。</p>
+<table>
+<thead>
+<tr>
+<th>検査</th>
+<th>結果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>型検査と固定シナリオ</td>
+<td>型検査に合格。成功応答の消失、処理権が切れたワーカーの復帰の 2 件とも合格</td>
+</tr>
+<tr>
+<td>ランダム実行</td>
+<td>各最大 40 ステップで 10,000 回試行し、違反 0 件。別途、3 号すべてが確定する経路も確認</td>
+</tr>
+<tr>
+<td>TLC</td>
+<td>到達可能な 73 状態を探索し、違反 0 件。探索の深さは 9</td>
+</tr>
+<tr>
+<td>Apalache 0.62.4</td>
+<td>8 ステップまでの有界検査で違反 0 件</td>
+</tr>
+<tr>
+<td>変異モデル</td>
+<td>確定時の再確認を外すと、4 手で同じ号を 2 回記録。別の経路では 7 手でカーソルが 4 から 2 に逆行</td>
+</tr>
+</tbody>
+</table>
+<p><code>safe</code> は号が先頭から欠番・重複なく並び、記事と配信待ち行が対応し、カーソルが戻らないことを検査する。モデルはトランザクションの原子性を仮定する。実装ではワーカーごとに進行中の要求を 1 件に制限した仮定を、試行ごとに更新するリーストークンと DB の一意制約で補う。実際の SQL、配信先での重複、障害後の最終到達性は別途検証する。</p>
+<h2>再現</h2>
+<p>このファイルがあるディレクトリで実行する。検査ツールと中間ファイルは一時ディレクトリに置く。</p>
+<pre><code class="language-sh">work=$(mktemp -d)
+cp editions.qnt &quot;$work/&quot;
+cd &quot;$work&quot; || exit 1
+npm install --prefix . --no-audit --no-fund @informalsystems/quint@0.35.1
+q=./node_modules/.bin/quint
+&quot;$q&quot; typecheck editions.qnt
+&quot;$q&quot; test editions.qnt --backend typescript
+&quot;$q&quot; run editions.qnt --backend typescript --invariant safe --seed 0x20261227 --max-samples 10000 --max-steps 40 --verbosity 1
+&quot;$q&quot; run editions.qnt --backend typescript --invariant safe --seed 0x20261227 --max-samples 100 --max-steps 40 --observation done
+HOME=&quot;$work&quot; &quot;$q&quot; verify editions.qnt --backend tlc --invariant safe --verbosity 5
+HOME=&quot;$work&quot; &quot;$q&quot; verify editions.qnt --backend apalache --invariant safe --max-steps 8
+</code></pre>
+<p>以下の 2 件は変異モデルの検査で、いずれも違反を報告して終了コード 1 になる。</p>
+<pre><code class="language-sh">&quot;$q&quot; run editions.qnt --backend typescript --step uncheckedStep --invariant safe --seed 0x20261227 --max-samples 10000 --max-steps 40
+&quot;$q&quot; run editions.qnt --backend typescript --step uncheckedStep --invariant monotone --seed 0x20261227 --max-samples 10000 --max-steps 40
+</code></pre>
+<div id="quintsrc"><pre><code>// One series. A slot is the ordinal of a scheduled_at_utc, in increasing order.
+// Each slot covers two immutable ingestion sequence numbers and one destination.
+module editions {
+  pure val workers = Set(1, 2)
+  pure val slots = 3
+
+  // Zero denotes no lease or no pending attempt. Each worker has one local task.
+  var owner: int
+  var pending: int -&gt; int
+  // Lists retain duplicates so that the safety check can observe them.
+  var db: { issues: List[int], items: List[(int, int)], outbox: List[int], cursor: int }
+  var previousCursor: int
+
+  action init = all {
+    owner' = 0,
+    pending' = Map(1 -&gt; 0, 2 -&gt; 0),
+    db' = { issues: [], items: [], outbox: [], cursor: 0 },
+    previousCursor' = 0,
+  }
+
+  action claim(w) = all {
+    owner == 0,
+    pending.get(w) == 0,
+    db.cursor &lt; 2 * slots,
+    owner' = w,
+    pending' = pending.set(w, db.cursor / 2 + 1),
+    db' = db,
+    previousCursor' = db.cursor,
+  }
+
+  // The worker can still return after the lease expires.
+  action expire = all {
+    owner != 0,
+    owner' = 0,
+    pending' = pending,
+    db' = db,
+    previousCursor' = db.cursor,
+  }
+
+  action finish(w, ack, guarded) = {
+    val s = pending.get(w)
+    // A single database transaction checks the lease, previous cursor and slot.
+    val eligible = and {
+      owner == w,
+      db.cursor == 2 * (s - 1),
+      not(db.issues.indices().exists(i =&gt; db.issues.nth(i) == s)),
+    }
+    all {
+      s &gt; 0,
+      previousCursor' = db.cursor,
+      if (eligible or not(guarded)) all {
+        owner' = 0,
+        // A lost response leaves the same local attempt ready to retry.
+        pending' = if (ack) pending.set(w, 0) else pending,
+        db' = {
+          issues: db.issues.append(s),
+          items: db.items.append((s, 2 * s - 1)).append((s, 2 * s)),
+          outbox: db.outbox.append(s),
+          cursor: 2 * s,
+        },
+      } else all {
+        owner' = owner,
+        pending' = pending.set(w, 0),
+        db' = db,
+      },
+    }
+  }
+
+  val done = db.cursor == 2 * slots and workers.forall(w =&gt; pending.get(w) == 0)
+  action transition(guarded) = any {
+    claim(1), claim(2), expire,
+    finish(1, true, guarded), finish(2, true, guarded),
+    finish(1, false, guarded), finish(2, false, guarded),
+    all { done, owner' = owner, pending' = pending, db' = db, previousCursor' = db.cursor },
+  }
+  action step = transition(true)
+  // Negative control. An unchecked append accepts stale workers and retries.
+  action uncheckedStep = transition(false)
+
+  val monotone = db.cursor &gt;= previousCursor
+  val safe = and {
+    monotone,
+    db.issues.length() &lt;= slots,
+    db.issues.indices().forall(i =&gt; db.issues.nth(i) == i + 1),
+    db.outbox == db.issues,
+    db.cursor == 2 * db.issues.length(),
+    db.items.length() == db.cursor,
+    db.items.indices().forall(i =&gt; db.items.nth(i) == (i / 2 + 1, i + 1)),
+  }
+
+  run lostAckTest = init.then(claim(1))
+    .then(finish(1, false, true)).then(finish(1, true, true))
+    .expect(safe and db.issues == [1])
+  run expiredWorkerTest = init.then(claim(1)).then(expire)
+    .then(claim(2)).then(finish(2, true, true))
+    .then(claim(2)).then(finish(2, true, true))
+    .then(finish(1, true, true))
+    .expect(safe and db.cursor == 4 and db.issues == [1, 2])
+}
+
+</code></pre>
+</div></details><h3>実装時の合格条件</h3>
+<ul>
+<li><strong>モデルと本物を突き合わせる。</strong> <a href="https://github.com/quint-co/quint/blob/main/docs/content/docs/quint.md">Quint</a> の操作列を ITF で保存し、時刻と通信を固定して Blood と一時 SQLite に再生する。各手で号、明細、配信待ち、カーソルを比較する。Lean 側は <a href="https://github.com/leanprover-community/plausible">Plausible</a> 等で生成・縮小した入力と期待値を同じ JSON 例に出す。言語間で期待値のコードは共有しない。</li>
+<li><strong>Blood の PBT。</strong> 同一フィードの再取得で新着が増えない、本文改版で既読を失わない、304 で記事が変わらない、壊れた XML で状態が進まない、同期操作の重送で状態が変わらない。失敗した seed と最小入力を回帰テストにする。</li>
+<li><strong>実装への故障注入。</strong> トランザクションの途中で停止、空便・複数枠の集約、受理直後に接続断、隔離ワーカーの復帰、日付跨ぎ、夏時間、古い端末の同期、Wiki 競合を再現。実コードの一意制約や世代チェックを意図的に外した一時変更で、テストが落ちることも確認する。</li>
+<li><strong>AI と権限。</strong> 固定記事で出典の存在、誤引用、送信禁止、未登録端末・失効した MCP 資格情報、記事内の偽命令、月額上限、ツールの再実行を検査。品質評価では根拠の正しさと、答えられない場合に推測しないことを別々に採点する。</li>
+<li><strong>端末。</strong> 320 幅、文字拡大、VoiceOver / TalkBack、オフライン、Fold 外→内→外、回転、分割、プロセス再生成を実機で確認する。段落、選択、下書き、戻る順、送信回数を記録。画面モックでの幅変更は実機試験と分ける。</li>
+<li><strong>CI。</strong> Web は Ultracite、@shadcn/lint、knip、fallow、cccc、型検査、Vitest、ビルドとプレビュー。各 PR は対象のネイティブビルド・モデル・再生検査を実行。夜間に長い乱択、ブラウザー、バックアップ復元を行う。検証ごとに関数、原子的な範囲、上限、最後に照合した commit を記録し、差分があれば照合を更新する。</li>
+</ul>
+<h2>10　VPS の選定と月額</h2>
+<p><strong>本番は <a href="https://support.kagoya.jp/vps/charge/index.html">KAGOYA CLOUD VPS の NVMe 4 GB</a> を第一候補にする。</strong> 初期費用なし、日額 63 円、月額上限 1,760 円。<a href="https://www.kagoya.jp/vps/function-plan/">税込の目安</a> で日額契約から始める。2 GB との月額差は 990 円。Chromium を使いながら全端末が同期しても、定時便を止めずに済むよう、まずメモリに余裕を持たせる。</p>
+<table>
+<thead>
+<tr>
+<th>選択肢</th>
+<th>CPU / メモリ / ディスク</th>
+<th style="text-align:right">本体の月額</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://www.kagoya.jp/vps/function-plan/">KAGOYA 4 GB</a></td>
+<td>4 vCPU / 4 GB / 600 GB</td>
+<td style="text-align:right">上限 1,760 円</td>
+<td>推奨。JS 同時実行 1 件で開始</td>
+</tr>
+<tr>
+<td><a href="https://www.kagoya.jp/vps/function-plan/">KAGOYA 2 GB</a></td>
+<td>2 vCPU / 2 GB / 200 GB</td>
+<td style="text-align:right">上限 770 円</td>
+<td>軽量案。実測後に検討。メモリ不足なら JS を待たせる</td>
+</tr>
+<tr>
+<td><a href="https://vps.sakura.ad.jp/specification/">さくらの VPS 東京</a></td>
+<td>4 vCPU / 4 GB / 200 GB</td>
+<td style="text-align:right">3,960 円</td>
+<td><a href="https://vps.sakura.ad.jp/functions/os/">Ubuntu amd64</a> の明記がある代替候補</td>
+</tr>
+<tr>
+<td>既存のマシン</td>
+<td>Linux 環境で同じ Compose 構成</td>
+<td style="text-align:right">追加契約 0 円</td>
+<td>主に開発と復元テスト用。電源を切れば巡回も止まる</td>
+</tr>
+</tbody>
+</table>
+<p><strong>初回に確認すること。</strong> Ubuntu Server 24.04 を選び、CPU アーキテクチャ、Blood の実行、Chromium のサンドボックス、VPN の接続、メールの送信可否を検証する。KAGOYA の料金表には CPU 命令セットの記載がないため、対応を実測するまでは年契約にしない。選定も性能も現時点では提案。</p>
+<h3>1 か月の予算</h3>
+<table>
+<thead>
+<tr>
+<th>費目</th>
+<th>条件</th>
+<th style="text-align:right">追加費用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>VPS</td>
+<td>KAGOYA 4 GB、30 日</td>
+<td style="text-align:right">1,760 円</td>
+</tr>
+<tr>
+<td>Web・DB・MCP・JS 実行</td>
+<td>同じ VPS の中で処理</td>
+<td style="text-align:right">0 円</td>
+</tr>
+<tr>
+<td>接続</td>
+<td><a href="https://tailscale.com/pricing">Tailscale Personal</a> の非商用枠を使う場合</td>
+<td style="text-align:right">0 円</td>
+</tr>
+<tr>
+<td>自動判定と Webhook</td>
+<td>ローカル採点と既存の受信先。受信サービスの有料分は別途</td>
+<td style="text-align:right">0 円</td>
+</tr>
+<tr>
+<td>自分宛てメール</td>
+<td>1 日 3 通。既存 SMTP の許容範囲内、またはアプリ内のみ</td>
+<td style="text-align:right">0 円</td>
+</tr>
+<tr>
+<td>別拠点のバックアップ</td>
+<td>手元の既存ディスク、または <a href="https://developers.cloudflare.com/r2/pricing/">R2 Standard</a> の無料枠内</td>
+<td style="text-align:right">0 円</td>
+</tr>
+<tr>
+<td>任意の AI</td>
+<td>GPT OSS 120B、入力 300 万・出力 30 万 token/月</td>
+<td style="text-align:right">約 95 円</td>
+</tr>
+<tr>
+<td><strong>合計</strong></td>
+<td><strong>従量 AI を含む例</strong></td>
+<td style="text-align:right"><strong>約 1,855 円</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>収集量。</strong> RSS 200 本を平均 30 分おきに取得すると月 28.8 万回。JS 10 ページを 2 時間おきに 5 秒ずつ開くと月 3,600 回、計 5 時間。JS の実行時間に応じた外部課金はない。負荷・通信量・失敗率を計測し、待ち行列が延びたら巡回頻度を下げる。</li>
+<li><strong>AI。</strong> <a href="https://ollama.com/pricing">Ollama Cloud</a> または <a href="https://fireworks.ai/pricing">Fireworks Standard</a> の単価例。通常入力 100 万 token が $0.15、出力が $0.60。1 ドル 150 円と仮定し、月 3 × $0.15 + 0.3 × $0.60 = $0.63。1 日 3 便だけで各 2 万入力・2 千出力なら月 $0.378（約 57 円）。これは上の約 95 円の内数。契約料、最低入金、為替手数料、税、推論量による変動は別。</li>
+<li><strong>配布。</strong> ストア公開は予定しない。Android は <a href="https://developer.android.com/developer-verification/guides/faq">ADB で本人端末に導入</a>、Mac はローカルビルド。iOS は <a href="https://developer.apple.com/help/account/basics/about-your-developer-account">無料の Personal Team</a> だと署名用プロファイルが 7 日で失効し再インストールが必要。既に持っている有料の開発者登録を使える場合は追加登録費不要。新規の <a href="https://developer.apple.com/jp/programs/enroll/">Apple Developer Program</a> は年 $99 相当で試算外。</li>
+</ul>
+<h3>1 台で運用する手順</h3>
+<ol>
+<li><strong>非公開で接続。</strong> 外部公開するアプリ用ポートはゼロ。VPS のローカルアドレスで Web / API / MCP を受け、<a href="https://tailscale.com/docs/features/tailscale-serve">Tailscale Serve</a> の HTTPS を自分の端末だけに許可する。Funnel は使わない。既存 VPN があれば置き換えられる。専用ドメインなしで運用する。</li>
+<li><strong>配置。</strong> 非公開リポジトリで Linux イメージをビルドし、バージョンを固定して Compose で起動。Web、API とジョブ、Blood、JS 取得環境の権限を分ける。DB はホストのローカル SSD に置く。Chromium は非 root、サンドボックス有効、seccomp とメモリ制限付きの専用コンテナで実行。鍵、DB、Docker ソケットは見せない。LLM の推論用 GPU は想定しない。</li>
+<li><strong>運用。</strong> 取得結果は最長 7 日・圧縮後 2 GB まで保持。通常本文は 90 日、保存・Wiki の根拠に必要な版は削除まで保持する。メモリ、ディスク、巡回の遅れ、配信不明を監視。VPS 再起動時は自動復帰し、ネットワークが戻るまで収集を待つ。</li>
+<li><strong>保全。</strong> <a href="https://www.sqlite.org/backup.html">SQLite Online Backup API</a> で毎日スナップショットを作る。Wiki の添付・設定と併せて暗号化し、別拠点へ 7 世代保存する。手元の端末が眠りがちなら R2 を選ぶ。10 GB 月・操作無料枠を超えた分は別料金。鍵は別保管。月 1 回、新しいボリュームに復元して読み取りを検査する。</li>
+<li><strong>更新と復旧。</strong> 更新前にもバックアップし、マイグレーション後に巡回と発行の動作を確認。失敗時は旧イメージと互換なスナップショットに戻す。復元後に外部送信を保留し、送信済みの可能性がある号は自動で送り直さない。復旧目標は 4 時間、許容データ損失は最大 24 時間。VPS 停止中も端末に保存した記事は読める。</li>
+</ol>
+<h2>11　全機能実装計画</h2>
+<p><strong>全機能をひとつのリリースに含める。</strong> 本人専用の VPS で収集から配信までが常時稼働し、Web・macOS・iOS・Android の全クライアントと MCP から同じライブラリを扱えることを完成条件にする。下表の各行はすべて必須。作業は並行して進め、最後に同じ本番候補で通し検証する。</p>
+<h3>使うときの流れ</h3>
+<p>Fold の外画面からサイトを共有する。RSS があれば登録し、なければレンダリング後の一覧から記事を二つ選ぶ。VPS が次回から差分を取り込み、関心に沿った記事にスターや強調を付ける。新着のスターは Webhook で受け取り、朝昼夕のまとめはメールとアプリで読む。Fold を開いて前の記事と比較し、出典を確かめて Wiki に保存する。Mac では同じ会話と段落から続きを開く。</p>
+<h3>実装範囲と受入条件</h3>
+<table>
+<thead>
+<tr>
+<th>領域</th>
+<th>作るもの</th>
+<th>完成を確認する方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>基盤</td>
+<td>upamune/yomu の非公開モノレポ。Blood の固定ビルドと隔離 IPC、TypeScript ホスト、SQLite、認証、差分同期</td>
+<td>VPS と開発機で同じ入力を再生し、同じ記事 ID・版・判定を得る。未登録端末と失効済み端末は拒否</td>
+</tr>
+<tr>
+<td>収集</td>
+<td>自作の RSS 1.0 / 2.0・Atom・JSON Feed、URL 自動検出、OPML 入出力、条件付き取得、再試行、重複と改版</td>
+<td>304、遅延、GUID 衝突、不正 XML、通信切断を再現。再取得で重複せず改版後も既読を保持</td>
+</tr>
+<tr>
+<td>非 RSS</td>
+<td>静的 DOM、隔離した Playwright と Chromium で JS 実行。選択例、抽出規則、試し読み、変更検出と再設定</td>
+<td>JS 描画後の差分を取り込める。DOM が崩れたら送信を保留し、修正後も同じ記事が重複しない</td>
+</tr>
+<tr>
+<td>ライブラリ</td>
+<td>フォルダ、タグ、ミュート、未読、あとで読む、スター、強調、全文検索、保存検索、ピックアップ</td>
+<td>全件表示を常に残す。オフライン操作が再同期しても明示的な未読や手動の印が消えない</td>
+</tr>
+<tr>
+<td>個人の判断モデル</td>
+<td>話題と配信元、最近の評価、保存、Wiki 追加、時間減衰、理由、訂正、履歴削除、自動判定の切替</td>
+<td>関心が逆転する履歴で順位と印が変わる。手動指定は再学習後も維持。自動の印から自己学習しない</td>
+</tr>
+<tr>
+<td>定時便</td>
+<td>毎日・曜日指定・複数時刻・タイムゾーン、要約、目次、個人用 RSS、アプリ内の号</td>
+<td>日付をまたぐ遅延、空の時間帯、夏時間、再起動で掲載漏れと二重発行がない。AI 障害時も原文へ移動可能</td>
+</tr>
+<tr>
+<td>メール・Webhook</td>
+<td>本人宛て SMTP、署名付き HTTPS、経路別の即時・定時と対象条件、配信履歴、停止、再送と保留</td>
+<td>本人の実受信箱と管理下の受信先で到達を確認する。片方を停止しても他方は動く。応答を失った配送は自動再送しない</td>
+</tr>
+<tr>
+<td>AI</td>
+<td>全端末で記事・選択範囲・購読元・フォルダ・検索結果・定時便・Wiki を対象に対話。Ollama Cloud、Fireworks、ChatGPT 契約、ローカル Ollama を用途別に切替</td>
+<td>接続先ごとに実認証と引用を確認。ChatGPT 契約は本人の Mac で認証し、停止時の保留も検証。許可なく別プロバイダーに転送しない</td>
+</tr>
+<tr>
+<td>LLM Wiki</td>
+<td>出典付き Markdown、既存ページへの統合、矛盾検出、双方向リンク、版管理、差分承認、取消、書き出し</td>
+<td>記事更新後も引用した版の段落に戻れる。端末間の同時編集を黙って上書きしない</td>
+</tr>
+<tr>
+<td>MCP</td>
+<td>Streamable HTTP と stdio 中継。検索・購読・既読・保存・印の理由・定時便と Wiki の変更提案</td>
+<td>実クライアントで読取・許可範囲・失効を確認。承認の偽装、範囲外の検索、無断の外部送信を拒否</td>
+</tr>
+<tr>
+<td>運用・品質</td>
+<td>Compose、VPN、監視、予算上限、バックアップ、復元、ロールバック、P-Stack、Lean、Quint、プロパティベーステスト</td>
+<td>別ボリューム復元、鍵の失効、障害注入、仕様と実装の比較、意図的な不具合の検出までを記録</td>
+</tr>
+</tbody>
+</table>
+<h3>クライアントの完成条件</h3>
+<p>全クライアントで購読、整理、検索、印の訂正、配信設定、AI 対話、引用確認、Wiki 編集、同期を行える。Reeder を参考にした余白、配信元アイコン、写真、印、ダークモードを共通化する。</p>
+<table>
+<thead>
+<tr>
+<th>対象</th>
+<th>実装と固有の試験</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web</td>
+<td>upamune/skills の init-project を参照。React、TanStack Start、Nitro。深いリンク、戻る、キーボード、320px からの可変幅を検査</td>
+</tr>
+<tr>
+<td>macOS</td>
+<td>SwiftUI・AppKit。複数ウィンドウ、ショートカット、Markdown フォルダ、本人認証の AI 接続を検査</td>
+</tr>
+<tr>
+<td>iOS</td>
+<td>SwiftUI、共有拡張、オフライン、文字サイズ追従。実機で共有から Wiki まで検査</td>
+</tr>
+<tr>
+<td>Android</td>
+<td>Kotlin、Compose Adaptive、WindowManager。Fold 外画面、内画面、卓上、回転、分割、プロセス再生成で記事・段落・選択範囲・下書きを保持</td>
+</tr>
+</tbody>
+</table>
+<h3>関心が変わったとき</h3>
+<p>同じ話題を最も強く、同じ配信元だけの一致は弱く評価する。読まなかったことは負の評価にしない。80 点以上をスター、55〜79 点を強調とする。点数は確率を表さない。古い反応の影響は 21 日ごとに半分になり、7 日と 60 日にも変更できる。デモの履歴は実運用に持ち込まない。</p>
+<p>予測を隠して無作為抽出した記事を本人が評価し、操作前の判定と比較する。同じ件数を新着順に選んだ場合との差、スターの的中率、読みたい記事の見逃し率、週ごとの変化を測る。履歴が少ない場合も本人の評価と手動指定を直ちに反映する。</p>
+<h3>配信の設定例</h3>
+<table>
+<thead>
+<tr>
+<th>経路</th>
+<th>タイミング</th>
+<th>記事</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>アプリ</td>
+<td>取得時</td>
+<td>すべて</td>
+</tr>
+<tr>
+<td>メール</td>
+<td>平日 07:30・12:15・18:30、東京</td>
+<td>スターと強調をまとめる</td>
+</tr>
+<tr>
+<td>Webhook</td>
+<td>取得直後</td>
+<td>スターのみ、1 記事 1 イベント</td>
+</tr>
+<tr>
+<td>専用 RSS</td>
+<td>日曜 09:00</td>
+<td>今週の保存記事を 1 号にまとめる</td>
+</tr>
+</tbody>
+</table>
+<p>メールと Webhook は本人が有効にした宛先にだけ送る。各経路で全件・スターと強調・スターのみ、即時・定時を切り替える。再採点で過去の記事を一斉送信しない。</p>
+<h3>統合と運用</h3>
+<p>記事 ID・記事版・操作 ID・配信イベント・権限の契約を共有し、収集、画面、AI、配送、検証を並行開発する。全機能を接続した同じビルドで、Mac を閉じた夜間の取得、朝の配信、実機での折りたたみ、AI 切替、Wiki 保存、MCP 参照、VPS 復元を通す。リリース判定はこの一回にまとめる。</p>
+<p>常設の国内 VPS 1 台、4 GB、SQLite を想定。月額は VPS 1,760 円、軽い従量 AI 込み約 1,855 円の試算。既存の SMTP と Webhook 受信先を追加費用なしで使える前提。契約料、外部サービス、実際の推論量による差額は別計上する。</p>
+</article>
+</main>
+<main id="price" hidden>
+<section id="pricewrap">
+<div class="pricehead"><div class="kin" data-product>yomu</div><h1>月額試算</h1>
+<div class="chips"><button data-example="1">VPS 4 GB</button><button data-example="2">2 GB</button><button data-example="3">手元</button></div></div>
+<div class="money"><form id="fields"></form><div><section class="total">
+<span>月あたり</span><strong id="yen"></strong><div id="usd"></div>
+<div id="items"></div>
+</section><p id="usage"></p><button data-costs class="link">単価と前提を見る</button></div></div>
+<p class="fine">月30日。VPS は KAGOYA の税込月額上限、AI は GPT OSS 120B の通常従量で試算。既存サブスクの料金は含みません。<br>JS 実行は VPS 内。手元で動かす場合は追加の平均消費電力と電力単価から試算します。</p>
+</section></main>
+<script src="model.js"></script>
+<script src="preferences.js"></script>
+<script>'use strict'
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)]
+const el=(id)=>document.getElementById(id)
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const icon=(name,extra='')=>`<svg class="icon ${extra}" aria-hidden="true"><use href="#i-${name}"/></svg>`
+const mark=`<svg width="32" height="32" aria-hidden="true"><use href="#mark"/></svg>`
+const ib=(id,name,label,extra='',filled=false)=>`<button data-go="${id}" aria-label="${label}" title="${label}" class="ib ${extra}">${icon(name,filled?'filled':'')}</button>`
+const btn=(cmd,label,primary=false)=>`<button data-go="${cmd}" class="btn ${primary?'primary':''}">${label}</button>`
+const providers=['Ollama Cloud','Fireworks','ChatGPT · Mac','Ollama · Mac']
+const feeds=[['Passage','waves','#3083dc'],['Waveform','audio-lines','#8956c7'],['Stack Notes','braces','#26282c'],['Forma','build','#eb7545'],['City Guide','coffee','#278574'],['Orbit','orbit','#485cc8']]
+const photos=[
+ ['ferry','山々に囲まれたフィヨルドを渡るフェリー','Stefano Gabryel','xVCT5-xIWO4','65%'],
+ ['microphone','収録用のマイク','Jukka Aalho','OaPksPcVp50','81%'],
+ null,
+ ['facade','コペンハーゲンの曲面に並ぶ窓','Arya Winarto','El-NacnPai4','50%'],
+ ['cafe','雨上がりのニューハウンのカフェ','sofia neumann','u_uasbhg8xs','54%']
+]
+const articles=[
+[0,'07:12','フィヨルドを渡る、35分の通勤','ノルウェーの西海岸では、フェリーで職場に通う人がいる。対岸の町まで車なら山を迂回して1時間半。船なら、コーヒーを飲んでメールを返すうちに着く。','始発が25分早くなった','今週から冬のダイヤに切り替わり、始発が午前6時40分から6時15分に変わった。海を渡る時間は、これまでと同じ35分だ。','港の先に停まっていたバスに乗り込むと、さっき船で向かいに座っていた人がいた。新しいダイヤなら、7時発のこのバスに間に合う。','冬の始発は6時40分から6時15分へ、25分早まりました。乗船時間は引き続き約35分です。','冬の航路'],
+[1,'06:50','ポッドキャストの無音をどこまで詰めるか','3人で収録した15分の会話から、沈黙の長さだけが違う2つの音源を作った。通勤中のイヤホンで聴き比べると、印象の違いは予想以上だった。','残す間、切る間','残したのは、答えを探す間と笑う直前の息。マイクを直す音が入った空白は短くした。','無音を一律に詰めると、考え込んだ末の答えも即答に聞こえる。最後に会話の前後を含めて聴き直すことにした。','答えを探す間と笑う直前の息は残し、機材の調整で生じた空白だけを短くしました。','会話の編集'],
+[2,'06:35','Foldable UI で読書位置を復元する','画面を開くと行幅が変わる。スクロール量をそのまま復元すると、さっきまで読んでいた一行が画面の外に出てしまう。','どこを記録するか','端末を閉じる前に、画面の先頭に見えている段落の識別子と、その中の文字位置を記録する。開いた後の行幅で、同じ文字が見えるようにスクロールする。','同じ方法で、端末の回転や文字サイズの変更にも対応できる。','段落の識別子と文字位置を保持し、幅が変わった後もその文字から読み続けられるようにします。','読書位置の復元'],
+[3,'06:18','曲面のファサードと窓のリズム','コペンハーゲンの通りを歩くと、等間隔の窓が並ぶ建物の前で足が止まった。角を曲がっても窓の列が続いている。','同じ窓が違って見える','壁のカーブに沿って窓の向きが少しずつ変わる。正面から見ると一枚ずつ同じ幅の窓が、端に行くほど細く見える。','撮影位置を決めるまでに、通りを二往復した。','窓は同じ幅でも、壁の曲面に沿って見る角度が変わるため、端ほど細く見えます。','窓と曲面'],
+[4,'05:48','ニューハウンで雨宿り','運河沿いのテラスに明かりがともる頃、急に雨が降り出した。折り畳みの傘を閉じて、一番近くのカフェに入る。','運河沿いの席','店の奥は夕食の予約で埋まっていた。外には大きなパラソルとヒーターがあって、コーヒーだけでも座れた。','雨が上がってからも、隣のテーブルではカードゲームが続いていた。','運河沿いのテラスにはパラソルとヒーターがあり、コーヒーだけでも座れました。','ニューハウンのカフェ'],
+[5,'04:32','冬の風を10年分のデータで見る','風速のピークを週ごとに重ねると、毎年同じ頃に風の強い日が集中している。観測所の外ではどうだろう。','窓からの観測','日付と風向き、窓から見えた木の揺れを一行で残した。数字を測った日は、その値も書き添えている。','観測所のデータと並べてみると、風向きの影響がよく分かる。','日付、風向き、木の揺れと、測った日には計測値も記録しています。','冬の観測'],
+[2,'02:08','遅れて届く記事とフィードの時刻','配信元の時刻が昨日のまま、新しい記事が届いた。朝の一覧を公開時刻で区切ると、この記事はどこにも載らない。','何を境にするか','取り込みが確定した順に番号を振り、前回の最後の番号より大きいものを次の便に入れた。','記事の横には配信元の公開時刻を残した。','取り込みの確定順を使えば、公開日が古い記事も次の便に含められます。','フィードの集計'],
+[3,'00:15','地下鉄のサインを歩いて試す','駅の案内表示を実際の大きさに印刷して、乗り換え通路の壁に貼ってみた。','歩く速度で読めるか','ホームを降りて最初の曲がり角まで、歩きながら路線名と方向を判別できるか試した。','遠くから読めたのは、余白を最も広く取った案だった。','実寸で印刷し、歩いたまま路線名と方向が読めるかを確認しました。','案内サイン'],
+[3,'11:58','旅の記憶を一枚の地図に','港から書店までの道を、記憶だけを頼りに描いてみた。','描き残したもの','建物を全部描くと、かえって迷う。曲がり角の時計と、パン屋の青い日除けだけを目印にする。','次にこの街を訪れたら、同じ道を歩くつもりだ。','時計と青い日除けを目印にして、書店までの道を描きました。','旅の地図'],
+[2,'09:15','オフラインで読むためのキャッシュ設計','港で記事を開き、電波の届かない船内で続きを読もうとした。','先に保存する範囲','最新の見出しと、しおりを付けた記事の本文だけを端末に残すことにした。','通信が戻ったら、船内で付けた印を同期する。','最新の見出しと保存済みの本文を先に端末に置きます。','圏外での読書'],
+[0,'18:02','港のカフェ、年末の営業日','港に戻ると、いつものカフェのドアに年末年始の営業日が貼り出されていた。','今年の最終日','年内は29日の午後4時まで。年明けは5日の午前9時から扉を開ける。','来年も、窓際の席から船を眺めたい。','年内は29日16時まで、年始は5日9時に営業を再開します。','港のカフェ'],
+[1,'16:10','夕暮れの港をステレオで録る','フェリーが出ていった後、水面に向けてマイクを置いた。','録音の位置','風を避けるために、石垣の陰にあたる階段まで二段降りた。','水面の揺れに合わせて、古いロープがきしんでいた。','石垣の陰で風を避け、水面とロープの音を録りました。','港の録音']]
+
+let cur=0,scope='issue',opened=true,provider=0,slot=0,times=['07:30','12:15','18:30'],week='毎日',scale=0,asking=false,term='',saved=new Set([2]),seen=new Set([0,5,6,7,8,9,10,11]),wiki=new Map(),drafts={},questions={},scroll={},pending=null
+const phase=t=>Number(t.split(':')[0])<11?['朝便','sunrise']:Number(t.split(':')[0])<17?['昼便','sun']:['夕便','sunset']
+const list=()=>articles.map((a,i)=>i).filter(i=>scope==='picks'?isPick(i):scope==='saved'?saved.has(i):scope==='wiki'?wiki.has(i):scope==='search'?articles[i].join('').includes(term)||feeds[articles[i][0]][0].includes(term):scope.startsWith('f')?articles[i][0]===Number(scope.slice(1)):scope==='issue'?m.inWindow(articles[i][1],times,slot):true).sort((i,j)=>articles[j][1].localeCompare(articles[i][1]))
+const name=()=>scope==='picks'?(picksOnly?'スター':'ピックアップ'):scope==='issue'?phase(times[slot])[0]:scope==='saved'?'あとで読む':scope==='wiki'?'Wiki':scope==='search'?term:scope==='all'?'新着':feeds[+scope.slice(1)][0]
+const stamp=i=>`<span class="swatch" style="--swatch:${feeds[i][2]}">${icon(feeds[i][1])}</span>`
+function shelf(){
+ const row=(key,sym,label,count='',selected=scope===key)=>`<button data-go="${key}" class="srow ${selected?'sel':''}" ${selected?'aria-current="page"':''}>${sym}<span>${esc(label)}</span><small>${count||''}</small></button>`
+ el('subscriptions').innerHTML=`${row('search',icon('search'),'検索','/') }${row('all',icon('inbox'),'新着',articles.length-seen.size)}${row('picks',icon('star'),'ピックアップ',articles.filter((a,i)=>m.accepts(decision(i).level,'picks')).length)}${row('saved',icon('bookmark'),'あとで読む',saved.size)}${row('wiki',icon('book-open'),'Wiki',wiki.size)}
+ <div class="sub">定時便 ${ib('schedule','clock-3','配信時刻を編集')}</div>
+ ${times.map((t,i)=>row('slot'+i,icon(phase(t)[1]),phase(t)[0],t,scope==='issue'&&i===slot)).join('')}
+ ${row('delivery',icon('mail'),'メール・Webhook',channels.filter(c=>routes[c].enabled).length)}
+ <div class="sub">購読 ${ib('add','plus','購読を追加')}</div>
+ ${feeds.map(([f],i)=>row('f'+i,stamp(i),f,articles.filter((a,j)=>a[0]===i&&!seen.has(j)).length)).join('')}`
+}
+const headline=text=>esc(text).replace(/(フィヨルドを渡る、|35分の通勤|ポッドキャストの|無音を|どこまで詰めるか|曲面のファサードと|窓のリズム|読書位置を復元する|キャッシュ設計|10年分のデータで見る|ニューハウンで)/g,'<span class="phrase">$1</span>')
+function rows(ensure=false){
+ const ids=list(), off=el('rows').scrollTop
+ el('listhead').innerHTML=`${ib('menu','panel','メニュー','compact')}<div class="tit"><h2>${esc(name())}</h2><span>${ids.length}</span></div>${scope==='picks'?ib('starFilter','star',picksOnly?'強調も表示':'スターのみ',picksOnly?'gold':'',picksOnly):scope==='issue'?ib('schedule','sliders-horizontal','定時便を編集'):ib('search','search','検索')}`
+ el('rows').innerHTML=ids.map(i=>{
+ const [f,time,title,lead]=articles[i],img=scope!=='wiki'&&photos[i]
+ return `<button data-go="open${i}" class="entry ${i===cur?'sel':''} ${seen.has(i)?'read':'unread'}" aria-current="${i===cur?'true':'false'}">
+ <span class="by">${stamp(f)}<span>${esc(feeds[f][0])}</span>${badge(i)}${saved.has(i)?icon('bookmark','filled'):''}<time>${time}</time></span>
+ <span class="extract"><span><strong class="${decision(i).level}">${headline(scope==='wiki'?articles[i][8]:title)}</strong><span class="summary">${esc(scope==='wiki'?wiki.get(i):lead)}</span></span>
+ ${img?`<img alt="" src="images/${img[0]}.jpg" style="object-position:${i===0?'65%':'50%'} ${img[4]}">`:''}</span></button>`
+ }).join('')||`<div class="none">${icon(scope==='wiki'?'book-open':'inbox')}<p>${scope==='wiki'?'保存したページはありません':'記事はありません'}</p>${btn('all','新着へ')}</div>`
+ el('rows').scrollTop=off
+ if(ensure)$('#rows .sel')?.scrollIntoView({block:'nearest'})
+}
+function tools(){
+ const pos=list().indexOf(cur),max=list().length
+ el('tools').innerHTML=`${ib('back','chevron-left','一覧に戻る','single')}${ib('focus','panel',el('app').classList.contains('focusMode')?'一覧を表示':'本文だけを表示','wide')}<span class="vr wide"></span>${ib('prev','chevron-up','前の記事（K）')}${ib('next','chevron-down','次の記事（J）')}<span class="spacer"></span>${ib('read','circle',seen.has(cur)?'未読に戻す（M）':'既読にする（M）',seen.has(cur)?'':'on',!seen.has(cur))}${ib('size','type','文字の大きさ')}${ib('save','bookmark',saved.has(cur)?'保存を解除（S）':'あとで読む（S）',saved.has(cur)?'on':'',saved.has(cur))}${ib('write','book-open','Wiki に保存',wiki.has(cur)?'on':'')}<span class="vr"></span>${ib('ask','message-circle','この記事に質問',asking?'on':'')}`
+ $('#tools [data-go=prev]').disabled=pos<=0
+ $('#tools [data-go=next]').disabled=pos>=max-1
+}
+function paper(){
+ if(cur<0){el("app").classList.remove("focusMode");el('tools').innerHTML='';el('paper').innerHTML='';el('dialogue').hidden=true;return}
+ const [f,t,title,lead,sub,p,q,answer,topic]=articles[cur],inWiki=scope==='wiki',img=photos[cur]
+ tools()
+ el('paper').innerHTML=`<article class="story"><div class="byline">${stamp(f)}<b>${esc(feeds[f][0])}</b><time>12月27日　${t}</time>${preferenceTools(cur)}</div>
+ <h1 class="${decision(cur).level}">${headline(inWiki?topic:title)}</h1>
+ ${inWiki?`<p>${esc(wiki.get(cur))}</p><button class="full on" data-go="source">${icon('book-open')}${esc(title)}</button>`:`${img?`<figure><img class="hero" src="images/${img[0]}.jpg" style="object-position:50% ${img[4]}" alt="${img[1]}"><figcaption><a href="https://unsplash.com/photos/${img[3]}" target="_blank" rel="noopener noreferrer">${img[2]} / Unsplash</a></figcaption></figure>`:''}<p>${esc(lead)}</p><h3>${esc(sub)}</h3><p id="evidence">${esc(p)}</p><p>${esc(q)}</p>`}
+ <div class="footline">${ib('taste','tune','関心を調整')}${btn('write',icon('book-open')+(wiki.has(cur)?'Wiki を編集':'Wiki に保存'))}</div></article>`
+ el('paper').scrollTop=scroll[(inWiki?'w':'a')+cur]||0
+ if(asking)chat()
+ else el('dialogue').hidden=true
+}
+function preserve(){
+ if(cur>=0)scroll[(scope==='wiki'?'w':'a')+cur]=el('paper').scrollTop
+ if(asking&&$('#question'))drafts[cur]=$('#question').value
+}
+function render(ensure=false){
+ el('app').classList.toggle('opened',opened&&cur>=0)
+ shelf();rows(ensure);paper()
+}
+function setScope(key){
+ preserve();scope=key
+ cur=list()[0]??-1;opened=el('frame').clientWidth>=680;asking=false;el('rows').scrollTop=0;render()
+}
+function openArticle(i){
+ if(i===undefined||!list().includes(i))return
+ preserve();cur=i;seen.add(i);opened=true;asking=false;render(true)
+}
+function chat(){
+ const a=articles[cur],d=el('dialogue');d.hidden=false
+ d.innerHTML=`<div class="dhead">${icon('message-circle')}<span>${esc(a[2])}</span><select id="provider" aria-label="AI 接続先">${providers.map((p,i)=>`<option value="${i}" ${provider===i?'selected':''}>${p}</option>`).join('')}</select>${ib('ask','x','閉じる')}</div>
+ <div id="answer">${questions[cur]?`<div class="query">${esc(questions[cur])}</div>${esc(a[7])}<button class="cite" data-go="cite" aria-label="出典の段落へ">1</button><div>${btn('write',icon('book-open')+'Wiki に保存')}</div>`:`<button class="link" data-go="example">${cur===0?'先週の始発と比べると？':'要点を一文で'} ${icon('book-open')}</button>`}</div>
+ <form id="askform"><input id="question" aria-label="質問" placeholder="記事に質問（デモ）" autocomplete="off" value="${esc(drafts[cur]||'')}"><button aria-label="送信" class="ib send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L21 3l-7 18-3-8L3 10zm8 3L21 3"/></svg></button></form>`
+ $('#provider').onchange=e=>provider=Number(e.target.value)
+ $('#askform').onsubmit=e=>{e.preventDefault();answer($('#question').value)}
+}
+function answer(q){if(q.trim()){questions[cur]=q;drafts[cur]='';chat()}}
+function modal(title,html,fn){
+ const d=el('modal')
+ d.innerHTML=`<div class="between"><h2>${title}</h2>${ib('close','x','閉じる')}</div><div class="modalBody">${html}</div>`
+ if(!d.open)d.showModal()
+ if(fn)fn()
+}
+function close(){el('modal').close()}
+el('modal').addEventListener('close',()=>{if(el('modal').querySelector('.preference'))updateRatings()})
+function editWiki(){
+ const a=articles[cur]
+ modal('Wiki に保存',`<div class="meta">${icon('book-open')} ${esc(a[8])}</div><textarea id="note" aria-label="ページの追記">${esc(wiki.get(cur)||a[7])}</textarea><div class="meta">[1] ${esc(a[2])}　${esc(feeds[a[0]][0])}</div><div class="actions">${btn('close','キャンセル')}${btn('apply','保存',true)}</div>`)
+}
+function editTime(){
+ const draw=()=>modal('定時便',`<div class="opt"><label for="days">繰り返し</label><select id="days">${['毎日','平日','毎週日曜'].map(x=>`<option ${week===x?'selected':''}>${x}</option>`).join('')}</select></div>
+ <div id="times">${times.map(t=>timeRow(t)).join('')}</div><button class="link" data-go="moretime">${icon('plus')}時刻を追加</button><div class="setting"><span>メール・Webhook</span><button class="link" data-go="afterTimes">時刻を保存して設定</button></div>
+ <div class="actions">${btn('close','キャンセル')}${btn('times','保存',true)}</div>`)
+ draw()
+}
+const timeRow=t=>`<div class="opt">${icon(phase(t)[1])}<label>${phase(t)[0]}</label><input type="time" required value="${t}" aria-label="配信時刻">${ib('removeTime','minus','時刻を外す')}</div>`
+function addFeed(){
+ modal('購読を追加',`<form id="discover"><input type="url" id="url" placeholder="https://…" aria-label="サイトの URL" value="https://letter.example/notes" required><div class="actions"><button class="btn primary">候補を見る</button></div></form>`,()=>{
+ $('#discover').onsubmit=e=>{e.preventDefault()
+ let url;try{url=new URL(el('url').value);if(!['http:','https:'].includes(url.protocol))throw Error()}catch{el('url').value='';el('url').reportValidity();return}
+ pending=url.hostname
+ modal('購読候補',`<div class="meta">${esc(pending)} ・ サンプル</div><div class="chips"><button class="sel" data-go="rss">RSS</button><button data-go="dom">Web / JS</button></div><div id="sampleRows">${samples(false)}</div><div class="actions">${btn('add','戻る')}${btn('subscribe','購読する',true)}</div>`)
+ }
+ })
+}
+const samples=dom=>`<div class="opt">${icon(dom?'mouse-pointer-2':'rss')}小さな製本所の週末</div><div class="opt">${icon(dom?'mouse-pointer-2':'rss')}紙の束を、糸でかがる</div>${dom?'<code>main article &gt; h2 a</code>':''}`
+function subscribe(){
+ let f=feeds.findIndex(([s])=>s===pending)
+ if(f===-1){f=feeds.length;feeds.push([pending,'rss','#636f70'])
+ for(const [i,title] of ['小さな製本所の週末','紙の束を、糸でかがる'].entries())articles.push([f,i?'05:31':'06:13',title,'近所の製本所を訪ねた。棚には手のひらに収まる小さな本が並んでいた。','一冊ができるまで','紙を折り、糸でかがり、表紙をつける。','最後に重しを載せ、翌朝まで待つ。','紙を折り糸でかがった後、表紙をつけて一晩置きます。',title])
+ }
+ close();setScope('f'+f)
+}
+
+function go(id,b){
+ if(id==='menu'){el('app').classList.toggle('nav');el('shade').hidden=!el('app').classList.contains('nav');return}
+ el('app').classList.remove('nav');el('shade').hidden=true
+ if(id.startsWith('slot')){slot=+id.slice(4);return setScope('issue')}
+ if(id.startsWith('open'))return openArticle(+id.slice(4))
+ if(id==='picks'){picksOnly=false;return setScope('picks')}
+ if(/^f\d+$/.test(id)||['all','saved','wiki'].includes(id))return setScope(id)
+ switch(id){
+ case 'starFilter':picksOnly=!picksOnly;return setScope('picks')
+ case 'delivery':deliveryBox();break
+ case 'export':downloadEvent();break
+ case 'star':toggleStar();break
+ case 'taste':if(cur>=0)adjust(cur);break
+ case 'back':preserve();opened=false;asking=false;el('dialogue').hidden=true;if(cur>=0)tools();el('app').classList.remove('opened');rows(true);break
+ case 'save':
+  if(cur<0)return
+  if(saved.has(cur))saved.delete(cur);else saved.add(cur)
+  learn(cur,'saved',saved.has(cur)?'saved':null)
+  if(scope==='saved'&&!saved.has(cur))setScope(scope);else updateRatings();break
+ case 'focus':{
+  const r=el('paper'), t=r.getBoundingClientRect().top
+  const anchor=r.scrollTop<10?null:[...r.querySelectorAll('.story>*')].find(e=>e.getBoundingClientRect().bottom>t+5)
+  const offset=anchor?anchor.getBoundingClientRect().top-t:0
+  el('app').classList.toggle('focusMode');tools()
+  if(anchor)r.scrollTop+=anchor.getBoundingClientRect().top-r.getBoundingClientRect().top-offset
+  break
+ }
+ case 'read':if(cur>=0){if(seen.has(cur))seen.delete(cur);else seen.add(cur);shelf();rows();tools()}break
+ case 'prev':case 'next':openArticle(list()[list().indexOf(cur)+(id==='prev'?-1:1)]);break
+ case 'size':scale=(scale+1)%3;el('frame').style.setProperty('--copy',['','20px','23px'][scale]);break
+ case 'ask':
+  preserve();asking=!asking;tools()
+  if(asking){chat();el('question').focus({preventScroll:true})}else el('dialogue').hidden=true
+  break
+ case 'example':answer(cur===0?'先週の始発と比べると？':'要点を一文で');break
+ case 'cite':case 'source':
+  preserve();asking=false;opened=true;el('dialogue').hidden=true
+  if(scope==='wiki'){scope='all';render(true)}else tools()
+  el('evidence').classList.add('focus');el('evidence').scrollIntoView({block:'center'});break
+ case 'write':preserve();editWiki();break
+ case 'apply':{
+  const s=el('note').value.trim();if(!s)return el('note').focus()
+  const fresh=!wiki.has(cur)
+  wiki.set(cur,s);close();if(fresh)learn(cur,'wiki','wiki');else persistPrefs()
+  asking=false;el('dialogue').hidden=true;updateRatings();break
+ }
+ case 'close':close();break
+ case 'schedule':editTime();break
+ case 'moretime':el('times').insertAdjacentHTML('beforeend',timeRow('09:00'));break
+ case 'removeTime':if($$('#times input').length>1)b.parentElement.remove();break
+ case 'afterTimes':case 'times':{
+  const tt=$$('#times input')
+  if(tt.some(t=>!t.reportValidity()))return
+  times=[...new Set(tt.map(t=>t.value))].sort();week=el('days').value;persistPrefs();slot=Math.min(slot,times.length-1);close()
+ if(scope==='issue'&&!list().includes(cur))setScope('issue');else {shelf();rows();if(cur>=0)tools()}
+ if(id==='afterTimes')deliveryBox();break
+ }
+ case 'add':addFeed();break
+ case 'rss':case 'dom':el('sampleRows').innerHTML=samples(id==='dom');$$('#modal .chips button').forEach(z=>z.classList.toggle('sel',z===b));break
+ case 'subscribe':subscribe();break
+ case 'search':
+  modal('検索',`<form id="find"><input type="search" placeholder="タイトル・本文・購読先" aria-label="検索語" required><div class="actions"><button class="btn primary">検索</button></div></form>`,()=>{$('#find input').focus();el('find').onsubmit=e=>{e.preventDefault();term=$('#find input').value.trim();close();setScope('search')}});break
+ case 'keys':modal('キーボード',Object.entries({'J / K':'次 / 前の記事','S':'あとで読む','F':'スター','R':'関心を調整','M':'既読と未読','/':'検索','?':'キーボード','Esc':'閉じる'}).map(([k,v])=>`<div class="opt"><label>${v}</label><kbd>${k}</kbd></div>`).join(''));break
+ }
+}
+function setTab(t,reset=true){
+ for(const k of ['demo','design','price'])el(k).hidden=k!==t
+ $$('#tabs button').forEach(b=>b.classList.toggle('sel',b.dataset.tab===t))
+ el('top').hidden=t==='demo';el('app').classList.remove('nav');el('shade').hidden=true
+ if(reset)window.scrollTo(0,0)
+}
+function device(d){
+ if(d!=='desk'&&window.innerWidth<=760)d='desk'
+ if(el('frame').clientWidth>=680&&cur>=0){opened=true;el('app').classList.add('opened')}
+ const r=el('paper'),top=r.getBoundingClientRect().top
+ const anchor=r.scrollTop<10?null:[...r.querySelectorAll('.story>*')].find(e=>e.getBoundingClientRect().bottom>top+5)
+ const delta=anchor?anchor.getBoundingClientRect().top-top:0
+ el('frame').dataset.size=d
+ el('app').classList.remove('focusMode')
+ el('demo').classList.toggle('preview',d!=='desk')
+ el(d==='desk'?'slotSizes':'previewControls').append(el('sizes'))
+ if(cur>=0)tools()
+ if(anchor&&r.clientWidth>0)r.scrollTop+=anchor.getBoundingClientRect().top-r.getBoundingClientRect().top-delta
+ $$('#sizes button').forEach(b=>{b.classList.toggle('sel',b.dataset.mode===d);b.setAttribute('aria-pressed',b.dataset.mode===d)})
+ el('app').classList.remove('nav');el('shade').hidden=true
+}
+window.matchMedia('(min-width:1080px)').addEventListener('change',e=>{if(e.matches){el('app').classList.remove('nav');el('shade').hidden=true}})
+window.matchMedia('(max-width:760px)').addEventListener('change',e=>{if(e.matches && el('frame').dataset.size!=='desk')device('desk')})
+document.addEventListener('change',ev=>{
+ if(!ev.target.matches('#times input'))return
+ const [label,sym]=phase(ev.target.value)
+ ev.target.parentNode.querySelector('label').textContent=label
+ ev.target.parentNode.querySelector('svg').outerHTML=icon(sym)
+})
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button')
+ if(ev.target===el('shade'))go('menu')
+ if(!b)return
+ if(b.dataset.go)go(b.dataset.go,b)
+ if(b.dataset.tab)setTab(b.dataset.tab)
+ if(b.dataset.mode)device(b.dataset.mode)
+ if(b.hasAttribute('data-costs')){setTab('design');el('part10').scrollIntoView()}
+ if(b.dataset.example)fields(+b.dataset.example)
+})
+document.addEventListener('keydown',e=>{
+ if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey||el('modal').open||el('nameDialog').open||el('demo').hidden)return
+ if(e.key==='Escape'){if(asking)go('ask');else if(el('app').classList.contains('focusMode'))go('focus');else if(!el('shade').hidden)go('menu');else go('back');return}
+ if(e.target.matches('input,textarea,select'))return
+ const cmd=({j:'next',k:'prev',s:'save',f:'star',r:'taste',m:'read','/':'search','?':'keys'})[e.key.toLowerCase()]
+ if(cmd){e.preventDefault();go(cmd)}
+})
+const theme=el('theme')
+function setTheme(dark){
+ document.documentElement.dataset.theme=dark?'dark':'light'
+ theme.innerHTML=icon(dark?'sun':'moon')
+ theme.title=dark?'ライトモード':'ダークモード'
+ theme.setAttribute('aria-label',theme.title)
+}
+setTheme(false)
+theme.onclick=()=>setTheme(document.documentElement.dataset.theme!=='dark')
+el('sizes').innerHTML=[['desk','monitor','デスクトップ'],['fold','columns-2','Fold 内画面'],['phone','smartphone','スマートフォン']].map(([key,sym,label])=>`<button data-mode="${key}" title="${label}" aria-label="${label}">${icon(sym)}</button>`).join('')
+const forecast={rss:200,js:10,interval:2,sec:5,ai:'metered',input:3,output:0.3,fx:150,extra:0,watts:10,kwh:31}
+let hosting=1
+function fields(k){
+ hosting=k
+ $$('#price .chips button').forEach(b=>{b.classList.toggle('sel',+b.dataset.example===k);b.setAttribute('aria-pressed',+b.dataset.example===k)})
+ const number=(key,label,step=1,min=0)=>`<label>${label}<input name="${key}" type="number" max="1000000" min="${min}" step="${step}" value="${forecast[key]}"></label>`
+ el('fields').innerHTML=(k===3?number('watts','平均消費電力（W）',0.1)+number('kwh','電力単価（円 / kWh）',0.1):
+ `<label>VPS 月額上限（円）<input type="number" min="0" name="vps${k}" value="${forecast['vps'+k]??(k===1?1760:770)}"></label>`)+
+ `<label>AI<select id="ai" name="ai"><option value="metered">従量</option><option value="off">追加なし</option></select></label>`+
+ number('input','月間の入力（百万 token）',0.1)+number('output','月間の出力（百万 token）',0.1)+number('fx','換算（円 / ドル）',1,1)+
+ number('extra','配信・保管など（円 / 月）')+
+ number('rss','RSS 本数')+number('js','JS ページ数')+number('interval','JS 巡回間隔（時間）',0.5,0.5)+number('sec','JS 1 回の占有（秒）',0.1)
+ el('ai').value=forecast.ai
+ el('fields').oninput=compute
+ el('fields').onsubmit=e=>e.preventDefault()
+ compute()
+}
+function compute(){
+ const f=forecast
+ for(const i of $$('#fields input')) f[i.name]=Math.min(1e6,Math.max(+i.min,+i.value||0))
+ f.ai=el('ai').value
+ const aiOn=f.ai==='metered'
+ for(const s of ['input','output','fx']) el('fields').elements[s].disabled=!aiOn
+ const h=f.js*720*f.sec/f.interval/3600
+ const ai=aiOn?f.input*.15+f.output*.60:0
+ const items=[[hosting===3?'電気代':'VPS',hosting===3?f.watts*0.72*f.kwh:f['vps'+hosting]],['Web・DB・MCP',0],['Chromium',0],['AI',ai*f.fx],['その他',f.extra]]
+ const total=items.reduce((a,b)=>a+b[1],0)
+ el('yen').textContent='¥'+Math.round(total+1e-8).toLocaleString('ja-JP')
+ el('usd').textContent=aiOn?'AI　$'+ai.toFixed(2)+' / 月':'AI 追加費用なし'
+ el('items').innerHTML=items.map(([label,n])=>`<div class="between"><span>${label}</span><b>¥${Math.round(n+1e-8).toLocaleString('ja-JP')}</b></div>`).join('')
+ el('usage').textContent=`RSS ${(f.rss*1440).toLocaleString()} 回 / 月　·　JS ${h.toFixed(1)} 時間 / 月`
+}
+el('shade').setAttribute('data-go','menu')
+el('toc').innerHTML=$$('#proposal>h2').map((h,i)=>{h.id='part'+(i+1);return `<a href="#${h.id}">${h.innerText||h.textContent}</a>`}).join('')
+$$('#proposal table,#proposal pre').forEach(o=>{let div=document.createElement('div');div.className="overflow";o.before(div);div.append(o)})
+$$('#proposal a[href^="https:"]').forEach(a=>{a.target='_blank';a.rel='noreferrer noopener'})
+fields(1)
+startPrefs()
+render()
+device('desk')
+setTab(location.hash==='#price'?'price':location.hash?'design':'demo',false)
+if(location.hash&&el(location.hash.slice(1)))el(location.hash.slice(1)).scrollIntoView()
+
+
+document.querySelectorAll('#proposal a[href^="#"]').forEach(a=>a.addEventListener('click',()=>{const d=el(a.hash.slice(1));if(d?.tagName==='DETAILS')d.open=true;}))</script>
+<script src="names.js"></script></body></html>
