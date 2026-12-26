@@ -1,0 +1,388 @@
+package app.yomu
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.*
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
+import coil.compose.AsyncImage
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import java.text.NumberFormat
+
+private val destinations = mapOf(
+    "all" to ("すべての記事" to Icons.Outlined.Inbox),
+    "unread" to ("未読" to Icons.Outlined.FiberManualRecord),
+    "picks" to ("ピックアップ" to Icons.Outlined.AutoAwesome),
+    "star" to ("スター" to Icons.Outlined.StarOutline),
+    "later" to ("あとで読む" to Icons.Outlined.BookmarkBorder),
+    "muted" to ("ミュート" to Icons.AutoMirrored.Outlined.VolumeOff)
+)
+private fun title(filter: String, data: Snapshot): String = destinations[filter]?.first
+    ?: data.sources.find { "source:${it.id}" == filter }?.title
+    ?: filter.substringAfter(':')
+
+@Composable
+internal fun Menu(m: ReaderModel) {
+    val r = m.reading
+    val data = m.data
+    val count = data.articles.count { !it.read }
+    destinations.forEach { (key, dest) ->
+        LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
+            if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null) { m.select(key) }
+    }
+    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+    LinkRow(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
+    LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
+    LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
+    LinkRow(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
+    LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
+    LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
+    if (data.settings.searches.isNotEmpty()) {
+        Section("保存した検索")
+        data.settings.searches.forEach { q -> LinkRow(Icons.Outlined.Search, q, q == r.query) { m.select(query = q) } }
+    }
+    if (data.sources.isNotEmpty()) {
+        Section("購読先")
+        data.sources.groupBy { it.folder }.toSortedMap().forEach { (folder, feeds) ->
+            if (folder.isNotBlank()) LinkRow(Icons.Outlined.Folder, folder, r.filter == "folder:$folder") { m.select("folder:$folder") }
+            feeds.forEach { s -> LinkRow(Icons.Outlined.RssFeed, s.title, r.filter == "source:${s.id}") { m.select("source:${s.id}") } }
+        }
+    }
+    val tags = remember(data.articles) { data.articles.flatMap { it.tags }.toSortedSet() }
+    if (tags.isNotEmpty()) Section("タグ")
+    tags.forEach { t -> LinkRow(Icons.Outlined.Tag, t, r.filter == "tag:$t") { m.select("tag:$t") } }
+    DebugControls(m)
+}
+
+@Composable
+internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean) {
+    val r = m.reading
+    val list = remember(m.data.articles, m.data.sources, r.query, r.filter) { m.data.filtered(r) }
+    val a = m.article
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.55f)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val canSplit = if (verticalFold) start >= 268.dp * scale && maxWidth - end >= 300.dp * scale else maxWidth >= 680.dp * scale
+        when {
+            tabletop && a != null && r.detail -> {
+                val top = if (start > 0.dp) start else maxHeight / 2
+                Column(Modifier.fillMaxSize().background(colors.surface)) {
+                    Box(Modifier.fillMaxWidth().height(top)) { ReadingPane(m, a, list, true, controls = false) }
+                    Spacer(Modifier.height((end - start).coerceAtLeast(0.dp)))
+                    Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                        ArticleBar(m, a, list)
+                        Composer(m, "article")
+                    }
+                }
+            }
+            !canSplit || tabletop -> {
+                val safe = when {
+                    tabletop && start > 0.dp -> Modifier.padding(top = end)
+                    verticalFold && start > maxWidth - end -> Modifier.padding(end = maxWidth - start)
+                    verticalFold -> Modifier.padding(start = end)
+                    else -> Modifier
+                }
+                Box(safe.fillMaxSize()) {
+                    if (a != null && r.detail) ReadingPane(m, a, list, true)
+                    else Headlines(m, list, true)
+                }
+            }
+            else -> {
+                val sidebar = !verticalFold && maxWidth >= 1080.dp * scale
+                Row(Modifier.fillMaxSize()) {
+                    if (sidebar) {
+                        Column(Modifier.width(224.dp * scale).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+                            Header("yomu")
+                            Menu(m)
+                        }
+                        VerticalDivider()
+                    }
+                    val width = if (verticalFold) start else (this@BoxWithConstraints.maxWidth * .38f).coerceIn(312.dp * scale, 372.dp * scale)
+                    Box(Modifier.width(width).fillMaxHeight()) { Headlines(m, list, !sidebar) }
+                    if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
+                    Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface), contentAlignment = Alignment.Center) {
+                        if (a == null) Note("左の一覧から記事を選択") else ReadingPane(m, a, list, false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
+    val r = m.reading
+    var markAll by remember { mutableStateOf<List<Article>?>(null) }
+    var search by rememberSaveable(r.filter) { mutableStateOf(r.query.isNotEmpty()) }
+    markAll?.let { captured ->
+        Confirm("まとめて既読にする", "表示中の未読記事 ${captured.size} 件を既読にします。", "既読にする", { markAll = null }) {
+            m.markRead(captured)
+        }
+    }
+    Column(Modifier.fillMaxSize().background(colors.surfaceContainer)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showMenu) Action(Icons.Outlined.Menu, "ライブラリ") { m.navigate("menu") }
+            Text(if (r.filter == "all") "すべて" else title(r.filter, m.data), Modifier.weight(1f).padding(start = if (showMenu) 0.dp else 12.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Action(Icons.Outlined.Search, "検索") { search = !search; if (!search) m.select(r.filter) }
+            Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
+            Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
+        }
+        if (search || r.query.isNotEmpty()) {
+            val q = r.query.trim()
+            val saved = q in m.data.settings.searches
+            OutlinedTextField(r.query, { m.select(r.filter, it) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                placeholder = { Text("本文・見出しを検索") }, singleLine = true, trailingIcon = {
+                    Action(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        if (saved) "保存した検索を削除" else "検索を保存", enabled = q.isNotEmpty()) {
+                        val searches = m.data.settings.searches.let { if (saved) it - q else it + q }
+                        m.settings(json("searches" to wire.encodeToJsonElement(searches)))
+                    }
+                })
+        }
+        if (m.offline || m.pending > 0 || m.conflicts.isNotEmpty()) {
+            Text(if (m.conflicts.isNotEmpty()) "競合 ${m.conflicts.size}件を確認" else if (m.offline) "オフライン ・ 未送信 ${m.pending}件" else "未送信 ${m.pending}件",
+                Modifier.fillMaxWidth().clickable { if (m.conflicts.isNotEmpty()) m.navigate("conflicts") else m.sync() }
+                    .padding(12.dp), color = colors.primary, fontSize = 13.sp)
+        }
+        HorizontalDivider()
+        if (list.isEmpty()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(50.dp))
+                Icon(Icons.AutoMirrored.Outlined.Article, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
+                Section(if (r.query.isNotBlank()) "該当する記事はありません" else "記事はありません")
+                if (r.filter == "all" && r.query.isBlank()) TextButton({ m.startSubscribe() }) { Text("購読を追加") }
+                else TextButton({ m.select() }) { Text("すべての記事へ") }
+            }
+        } else key(r.filter, r.query) {
+            val initial = remember { list.indexOfFirst { it.id == r.firstId }.coerceAtLeast(0) }
+            val scroll = rememberLazyListState(initial, r.firstOffset)
+            LaunchedEffect(scroll, list) {
+                snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }.collect { (i, offset) ->
+                    val id = list.getOrNull(i)?.id
+                    if (id != m.reading.firstId || offset != m.reading.firstOffset)
+                        m.update(m.reading.copy(firstId = id, firstOffset = offset))
+                }
+            }
+            LazyColumn(Modifier.weight(1f), state = scroll) {
+                items(list, key = { it.id }) { a ->
+                    Headline(m, a, m.data.sources.firstOrNull { it.id == a.sourceId }, a.id == r.articleId, r.images) { m.open(a) }
+                }
+            }
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${NumberFormat.getIntegerInstance().format(list.size)} 件", Modifier.weight(1f), fontSize = 13.sp, color = colors.onSurfaceVariant)
+                Action(Icons.Outlined.DoneAll, "表示中を既読にする") {
+                    markAll = list.filterNot { it.read }
+                }
+                Action(Icons.AutoMirrored.Outlined.Chat, "表示中の記事に質問") { m.chat("results") }
+                Action(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
+                Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki") { m.navigate("wiki") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
+    var failed by remember(path) { mutableStateOf(false) }
+    if (!failed) {
+        val request = remember(path, m.deviceId) { m.image(path) }
+        AsyncImage(request, null, imageLoader = m.images, modifier = modifier,
+            contentScale = ContentScale.Crop, onError = { failed = true })
+    }
+}
+
+@Composable
+private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Boolean, images: Boolean, open: () -> Unit) {
+    Column(Modifier.fillMaxWidth().background(if (selected) colors.surface else Color.Transparent).clickable(onClick = open)) {
+        Column(Modifier.padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!a.read) Box(Modifier.size(7.dp).background(colors.primary, CircleShape))
+                if (images && source?.icon != null) Photo(m, "source/${source.id}", Modifier.size(17.dp).clip(RoundedCornerShape(4.dp)))
+                else Icon(Icons.Outlined.RssFeed, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                Text(a.source, Modifier.weight(1f), color = colors.onSurfaceVariant, fontSize = 13.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (a.level == "star") Icon(Icons.Filled.Star, "スター", Modifier.size(16.dp), tint = Color(0xffcf8817))
+                if (a.level == "highlight") Icon(Icons.Filled.AutoAwesome, "強調", Modifier.size(16.dp), tint = colors.primary)
+                if (a.saved) Icon(Icons.Filled.Bookmark, "保存済み", Modifier.size(16.dp), tint = colors.primary)
+                Text(stamp(a.published, true), fontSize = 12.sp, color = colors.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(a.title.ifBlank { "無題" }, fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
+                    a.paragraphs.firstOrNull { it.isNotBlank() }?.let {
+                        Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (images && a.image != null) Photo(m, "article/${a.id}", Modifier.size(68.dp).clip(RoundedCornerShape(8.dp)))
+            }
+        }
+        HorizontalDivider(Modifier.padding(start = 16.dp))
+    }
+}
+
+@Composable
+private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true) {
+    var edit by rememberSaveable(a.id) { mutableStateOf(false) }
+    val latest = m.data.articles.find { it.id == a.id }
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize().background(colors.surface)) {
+        Header(a.source, if (back) m::back else null) {
+            Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
+                if (a.read) "未読に戻す" else "既読にする") { m.change(a, "read", JsonPrimitive(!a.read)) }
+            val star = a.level == "star"
+            Action(if (star) Icons.Filled.Star else Icons.Outlined.StarOutline, if (star) "スターを外す" else "スターを付ける",
+                if (star) Color(0xffcf8817) else colors.onSurfaceVariant) {
+                m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+            }
+            Action(Icons.Outlined.Tune, "印・タグを調整") { edit = true }
+            Action(Icons.AutoMirrored.Outlined.OpenInNew, "原文を開く", enabled = a.url.startsWith("https://") || a.url.startsWith("http://")) {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.url))) }.onFailure { m.notice = "ブラウザーが見つかりません" }
+            }
+        }
+        HorizontalDivider()
+        if (latest != null && latest.revision != a.revision) {
+            TextButton({ m.open(latest) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+            key(a.id, a.revision, maxWidth, LocalDensity.current.fontScale) { Body(m, a) }
+        }
+        if (controls) ArticleBar(m, a, list)
+    }
+    if (edit) Adjust(m, a) { edit = false }
+}
+
+@Composable
+private fun Body(m: ReaderModel, a: Article) {
+    val r = m.reading
+    val anchor = remember { r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
+    val offset = remember { r.offset }
+    val scroll = remember { LazyListState(anchor + 1) }
+    val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
+    LaunchedEffect(scroll) {
+        if (anchor >= 0 && offset > 0) {
+            val layout = snapshotFlow { layouts[anchor] }.filterNotNull().first()
+            val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
+            scroll.scrollToItem(anchor + 1, layout.getLineTop(line).toInt())
+        }
+        // Reflow can move the first character within a line. Only actual reading
+        // gestures should publish a new position, never the restore itself.
+        snapshotFlow { scroll.isScrollInProgress }.first { it }
+        snapshotFlow {
+            val p = scroll.firstVisibleItemIndex - 1
+            val layout = layouts[p]
+            val char = layout?.getLineStart(layout.getLineForVerticalPosition(scroll.firstVisibleItemScrollOffset.toFloat())) ?: 0
+            p to char
+        }.distinctUntilChanged().collect { (p, char) -> m.progress(a, p, char) }
+    }
+    LazyColumn(Modifier.widthIn(max = 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(a.title.ifBlank { "無題" }, fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
+                Note("${a.source}  ·  ${stamp(a.published)}")
+                if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
+                if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
+                if (r.images && a.image != null) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(10.dp)))
+                if (a.paragraphs.isEmpty()) Note("本文は配信元でご確認ください。")
+            }
+        }
+        itemsIndexed(a.paragraphs) { index, paragraph ->
+            val range = r.selection?.takeIf { it.paragraph == index && it.quote(a) != null }
+            val value = TextFieldValue(paragraph, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
+            BasicTextField(value = value, onValueChange = {
+                val s = it.selection
+                // Focus loss on a fold emits a collapsed cursor. Keep the reference
+                // until the explicit clear action, even if this field leaves the tree.
+                if (!s.collapsed) {
+                    m.update(m.reading.copy(selection = Passage(index, s.start, s.end)))
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 18.dp),
+                textStyle = TextStyle(fontSize = 18.sp, lineHeight = 33.sp, color = colors.onSurface),
+                readOnly = true, onTextLayout = { layouts[index] = it })
+            DisposableEffect(index) { onDispose { layouts.remove(index) } }
+        }
+    }
+}
+
+
+@Composable
+private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
+    val index = list.indexOfFirst { it.id == a.id }
+    val r = m.reading
+    val passage = r.selection
+    val quote = passage?.quote(a)
+    if (quote != null) Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Action(Icons.Outlined.Close, "選択を解除") { m.update(r.copy(selection = null)) }
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly) {
+        Action(Icons.Outlined.KeyboardArrowUp, "前の記事", enabled = index > 0) { m.open(list[index - 1]) }
+        Action(Icons.Outlined.KeyboardArrowDown, "次の記事", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
+        Action(if (a.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (a.saved) "保存を解除" else "あとで読む",
+            if (a.saved) colors.primary else colors.onSurfaceVariant) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
+        Action(Icons.AutoMirrored.Outlined.Chat, "質問する") { m.chat("article") }
+        Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {
+            val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
+            val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
+            val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
+            m.edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
+        }
+    }
+}
+
+@Composable
+private fun Adjust(m: ReaderModel, a: Article, dismiss: () -> Unit) {
+    var tags by rememberSaveable { mutableStateOf(a.tags.joinToString(", ")) }
+    AlertDialog(onDismissRequest = dismiss, title = { Text("この記事を調整") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Note("${a.score} 点 ・ ${a.reason}")
+            Section("自分の印")
+            Choices(listOf("inherit" to "自動", "star" to "スター", "highlight" to "強調", "off" to "なし"), a.manual) {
+                m.change(a, "manual", JsonPrimitive(it))
+            }
+            Section("これからの記事")
+            Choices(listOf("more" to "読みたい", "less" to "今は違う", "clear" to "評価を消す"), null) {
+                m.change(a, "feedback", JsonPrimitive(it)); m.notice = "評価を記録しました"
+            }
+            Toggle("この記事をミュート", a.muted) { m.change(a, "muted", JsonPrimitive(it)) }
+            Field("タグをカンマで区切る", tags, { tags = it })
+            TextButton({ m.post("/history/clear", json("articleId" to a.id)); dismiss() }) { Text("この記事の評価履歴を消す") }
+        }
+    }, confirmButton = { TextButton({
+        val values = tags.split(',', '、').map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (values.size > 50 || values.any { it.length > 100 }) {
+            m.notice = "タグは各 100 文字、50 個までです"
+            return@TextButton
+        }
+        if (values != a.tags) m.change(a, "tags", wire.encodeToJsonElement(values))
+        dismiss()
+    }) { Text("完了") } })
+}

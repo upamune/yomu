@@ -1,0 +1,68 @@
+import * as fc from 'fast-check'
+import {describe,expect,test} from 'vitest'
+import type {Article,Snapshot} from './library'
+import {dateLabel,matches,merge,op,optimistic,safeUrl,title,unresolved} from './library'
+import {articlesIn,citationFor} from './view'
+
+const article:Article={
+ id:'a',sourceId:'s',source:'旅の日記',title:'ＡＢＣの旅',url:'https://example.org/1',published:1,
+ paragraphs:['乗り場まで徒歩で 2 分','出航時刻を確認する'],revision:2,tags:['航路'],read:false,saved:false,muted:false,
+ level:'off',manual:'inherit',score:30,reason:'',version:4,
+}
+const route={enabled:false,mode:'edition',filter:'picks'} as const
+const snapshot:Snapshot={
+ cursor:4,reset:false,deleted:[],settings:{
+ days:21,enabled:true,searches:[],times:[],weekdays:[],zone:'Asia/Tokyo',email:route,webhook:route,providers:[],
+ },pages:[],proposals:[],messages:[],issues:[],deliveries:[],sources:[],articles:[article],
+}
+describe('差分同期',()=>{
+ test('削除は同じ種類と ID にだけ効く',()=>{
+ const source={id:'a',title:'旅',folder:'',url:'',muted:false,blocked:false,status:'正常',render:false}
+ const result=merge({...snapshot,sources:[source]},{...snapshot,articles:[],deleted:[{kind:'articles',id:'a'}]})
+ expect(result.sources).toEqual([source])
+ expect(result.articles).toEqual([])
+ })
+ test('リセット後も未送信の手動スターと未読を重ねる',()=>{
+ const pending=[op(article,'read',false),op(article,'manual','star')]
+ const latest=merge(snapshot,{...snapshot,reset:true,articles:[{...article,read:true}]})
+ expect(optimistic(latest,pending).articles[0]).toMatchObject({read:false,level:'star',manual:'star'})
+ expect(latest.articles[0]).toMatchObject({read:true,level:'off'})
+ })
+ test('同じ値の再送を競合と誤認しない。明示的な未読との競合は残す',()=>{
+ const same=op(article,'read',false)
+ const conflict=op(article,'read',true)
+ expect(unresolved(snapshot,[same,conflict])).toEqual([conflict])
+ })
+ test('重複した差分と再送は結果を変えない',()=>{
+ fc.assert(fc.property(fc.array(fc.boolean(),{minLength:1,maxLength:32}),values=>{
+ const pending=values.map(value=>op(article,'saved',value))
+ const delta={...snapshot,articles:values.map((read,index)=>({...article,id:String(index),read}))}
+ const applied=merge(snapshot,delta)
+ expect(merge(applied,delta)).toEqual(applied)
+ const overlay=optimistic(applied,pending)
+ expect(overlay.articles[0].saved).toBe(values.at(-1))
+ expect(optimistic(overlay,pending)).toEqual(overlay)
+ }),{seed:20261227,numRuns:300})
+ })
+})
+describe('記事の読み方',()=>{
+ test('ミュートしてもすべての記事には残す',()=>{
+ const state={...snapshot,articles:[{...article,muted:true}]}
+ expect(articlesIn(state,{view:'unread'})).toHaveLength(0)
+ expect(articlesIn(state,{view:'all'})).toHaveLength(1)
+ })
+ test('全角英数を正規化し、配信元・タグ・本文も検索する',()=>{
+ expect(matches(article,'aBc 航路 出航 日記')).toBe(true)
+ expect(matches(article,'ＡＢＣ 雨')).toBe(false)
+ })
+ test('引用は段落と版を固定する',()=>{
+ expect(citationFor(article,1)).toEqual({articleId:'a',revision:2,paragraph:1,quote:'出航時刻を確認する'})
+ })
+ test('欠損値に表示名を付け、実行可能な URL を表示しない',()=>{
+ expect(title('  ')).toBe('無題')
+ expect(dateLabel(0)).toBe('日時不明')
+ expect(safeUrl('javascript:alert(1)')).toBeUndefined()
+ expect(safeUrl('https://name@example.org/')).toBeUndefined()
+ expect(safeUrl(article.url)).toBe(article.url)
+ })
+})

@@ -1,0 +1,489 @@
+package app.yomu
+
+import android.app.Application
+import android.net.Uri
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.*
+import java.io.IOException
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+internal class ReaderModel(app: Application) : AndroidViewModel(app) {
+    private val vault = Vault(app)
+    private val db = Storage(app)
+    private val disk = Dispatchers.IO.limitedParallelism(1)
+    private val remote = Mutex()
+    val images = coil.ImageLoader.Builder(app).okHttpClient(
+        okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+    ).diskCache(null).build()
+    fun image(path: String): coil.request.ImageRequest? {
+        val session = login ?: return null
+        return coil.request.ImageRequest.Builder(getApplication<Application>())
+            .data("${session.origin}/v1/media/$path")
+            .addHeader("Authorization", "Bearer ${session.token}")
+            .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+            .build()
+    }
+    private var login by mutableStateOf<Login?>(null)
+    val origin get() = login?.origin
+    val deviceId get() = login?.deviceId
+    var ready by mutableStateOf(false)
+        private set
+    var busy by mutableStateOf(0)
+        private set
+    var notice by mutableStateOf<String?>(null)
+    var offline by mutableStateOf(false)
+        private set
+    var reading by mutableStateOf(Reading())
+        private set
+    var data by mutableStateOf(Snapshot())
+        private set
+    var conflicts by mutableStateOf<List<Op>>(emptyList())
+        private set
+    var pending by mutableStateOf(0)
+        private set
+    private var pinned by mutableStateOf<Article?>(null)
+    private var shared: String? = null
+    private var syncing = false
+    private var dirty = false
+    private var autoSave: Job? = null
+    private var sendPosition: Job? = null
+    var discovery by mutableStateOf<Discovery?>(null)
+        private set
+    var series by mutableStateOf<List<Series>>(emptyList())
+        private set
+    var audit by mutableStateOf<List<Audit>?>(null)
+        private set
+    var sample by mutableStateOf<Sample?>(null)
+        private set
+    var weeks by mutableStateOf<List<Week>>(emptyList())
+        private set
+    var devices by mutableStateOf<List<Device>>(emptyList())
+        private set
+    var secret by mutableStateOf<String?>(null)
+    val article: Article? get() {
+        val current = data.articles.find { it.id == reading.articleId } ?: return null
+        val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
+        return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
+            published = old.published, image = old.image, url = old.url)
+    }
+
+    init {
+        viewModelScope.launch {
+            try {
+                login = withContext(disk) { vault.read() }
+                if (login != null) {
+                    reading = withContext(disk) { db.read() }
+                    pinned = withContext(disk) { db.pinned() }
+                    load()
+                }
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) android.util.Log.w("Yomu", e.javaClass.simpleName + " at " + e.stackTrace.take(9).joinToString())
+                notice = "保存データを開けません。端末登録を確認してください。"
+            }
+            ready = true
+            shared?.let { share(it) }
+            sync()
+        }
+    }
+
+    private suspend fun load() {
+        val session = login ?: return
+        val result = withContext(disk) {
+            val queue = db.operations()
+            Triple(db.snapshot().overlay(queue), queue.size, db.operations(true))
+        }
+        if (login != session) return
+        data = result.first
+        pending = result.second
+        conflicts = result.third
+    }
+
+    fun update(r: Reading) {
+        reading = r
+        if (login == null) return
+        autoSave?.cancel()
+        autoSave = viewModelScope.launch {
+            delay(80)
+            withContext(disk) { db.write(r) }
+        }
+    }
+
+    fun persist() {
+        if (login == null) return
+        val state = reading
+        viewModelScope.launch(disk) { db.write(state) }
+    }
+
+    fun navigate(page: String) {
+        secret = null
+        update(reading.copy(page = page))
+        if (page == "devices") loadDevices()
+        if (page == "sample") loadSample()
+        if (page == "delivery") loadSeries()
+    }
+    fun back() {
+        val r = reading
+        when (r.page) {
+            "library" -> if (r.detail) update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library")) else select("all")
+            "chat" -> navigate(r.returnTo)
+            "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
+            "devices", "sample", "delivery", "conflicts" -> navigate("settings")
+            else -> navigate("library")
+        }
+    }
+
+    fun select(filter: String = "all", query: String = "") {
+        update(reading.copy(page = "library", filter = filter, detail = false, query = query,
+            firstId = null, firstOffset = 0))
+    }
+
+    fun share(text: String) {
+        val url = sharedUrl(text) ?: return
+        if (!ready) { shared = url; return }
+        shared = null
+        discovery = null
+        update(reading.copy(page = "subscribe", share = url, repairId = null, render = false, folder = ""))
+    }
+
+    private fun runTask(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            busy++
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RemoteError) {
+                if (e.code == 401 && login != null) {
+                    forget()
+                    notice = "この端末の登録は失効しました"
+                } else notice = e.message
+            } catch (_: IOException) {
+                offline = true
+                notice = "接続できません。保存した記事と操作は端末に残ります。"
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) android.util.Log.w("Yomu", e.javaClass.simpleName + " at " + e.stackTrace.take(9).joinToString())
+                notice = if (e is IllegalArgumentException || e is IllegalStateException)
+                    e.message?.takeIf { it.firstOrNull()?.code?.let { c -> c > 127 } == true }
+                        ?: "入力とサーバーの応答を確認してください"
+                else "処理できませんでした。設定を確認してください。"
+            } finally {
+                busy--
+            }
+        }
+    }
+
+    fun pair(server: String, code: String, name: String) = runTask {
+        remote.withLock {
+            if (login != null) return@withLock
+            val result = withContext(Dispatchers.IO) { Api(origin(server)).pair(code, name.ifBlank { Build.MODEL }) }
+            withContext(disk) {
+                db.clear()
+                vault.write(result)
+            }
+            login = result
+            persist()
+            sync()
+        }
+    }
+
+    private suspend fun forget() {
+        login = null
+        autoSave?.cancel()
+        sendPosition?.cancel()
+        reading = Reading()
+        pending = 0
+        pinned = null
+        secret = null
+        conflicts = emptyList()
+        data = Snapshot()
+        discovery = null
+        devices = emptyList()
+        sample = null
+        weeks = emptyList()
+        series = emptyList()
+        audit = null
+        offline = false
+        withContext(disk) {
+            db.clear()
+            vault.clear()
+            images.memoryCache?.clear()
+        }
+    }
+
+    fun logout(then: () -> Unit = {}) = runTask {
+        val session = login ?: return@runTask
+        remote.withLock {
+            try {
+                withContext(Dispatchers.IO) { Api(session.origin, session.token).request("/logout", json()) }
+            } catch (e: IOException) {
+                notice = "端末データを消去しました。別の端末で登録を失効させてください。"
+            }
+            forget()
+            then()
+        }
+    }
+
+    private fun <T> call(refresh: Boolean = true, work: Api.() -> T, then: (T) -> Unit = {}) {
+        val session = login ?: return
+        runTask {
+            remote.withLock {
+                if (session != login) return@withLock
+                val result = withContext(Dispatchers.IO) { Api(session.origin, session.token).work() }
+                offline = false
+                then(result)
+                if (refresh) sync()
+            }
+        }
+    }
+
+    fun sync() {
+        val session = login ?: return
+        if (syncing) { dirty = true; return }
+        syncing = true
+        runTask {
+            try {
+                remote.withLock {
+                    val api = Api(session.origin, session.token)
+                    do {
+                        if (login != session) return@withLock
+                        dirty = false
+                        val batch = withContext(disk) { db.operations().take(500) }
+                        val cursor = data.cursor
+                        val (delta, rejected) = withContext(Dispatchers.IO) {
+                            val rejected = if (batch.isEmpty()) emptyList() else api.upload(batch)
+                            api.changes(cursor) to rejected
+                        }
+                        withContext(disk) { db.apply(delta, batch, rejected) }
+                        offline = false
+                        load()
+                    } while (dirty || pending > 0)
+                }
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
+    private fun queue(op: Op) {
+        val session = login ?: return
+        data = data.overlay(listOf(op))
+        pending++
+        runTask {
+            withContext(disk) { db.enqueue(op) }
+            if (session == login) sync()
+        }
+    }
+
+    fun markRead(articles: List<Article>) {
+        val batch = articles.map { Op(target = it.id, field = "read", value = JsonPrimitive(true), base = it.version) }
+        if (batch.isEmpty()) return
+        data = data.overlay(batch)
+        pending += batch.size
+        runTask {
+            withContext(disk) { db.enqueueAll(batch) }
+            sync()
+        }
+    }
+
+    fun change(a: Article, field: String, value: JsonElement) =
+        queue(Op(target = a.id, field = field, value = value, base = a.version))
+
+    fun source(s: Source, field: String, value: JsonElement) =
+        queue(Op(target = s.id, field = field, value = value, base = 0))
+
+    fun resolve(op: Op, keep: Boolean) = runTask {
+        val version = data.articles.find { it.id == op.target }?.version ?: 0
+        val replacement = if (keep) op.copy(id = UUID.randomUUID().toString(), base = version) else null
+        withContext(disk) { db.resolve(op.id, replacement) }
+        load()
+        if (keep) sync()
+    }
+
+    fun open(a: Article, paragraph: Int? = null, citation: Boolean = false) {
+        val current = data.articles.find { it.id == a.id } ?: return
+        val previous = a.position?.takeIf { it.revision == a.revision }
+        val same = reading.articleId == a.id && reading.revision == a.revision && paragraph == null
+        pinned = a
+        viewModelScope.launch(disk) { db.pin(a) }
+        update(reading.copy(page = "library", articleId = a.id, revision = a.revision, detail = true,
+            articleReturn = if (citation) reading.page else "library",
+            paragraph = if (same) reading.paragraph else paragraph ?: previous?.paragraph ?: -1,
+            offset = if (same) reading.offset else if (paragraph == null) previous?.offset ?: 0 else 0,
+            selection = if (same) reading.selection else null,
+            compareId = if (same || citation) reading.compareId else reading.articleId?.takeIf { it != a.id }))
+        if (!current.read) change(current, "read", JsonPrimitive(true))
+    }
+
+    fun cite(id: String, revision: Int, paragraph: Int = 0) {
+        val cached = listOfNotNull(article, data.articles.find { it.id == id })
+            .find { it.id == id && it.revision == revision }
+        if (cached != null) open(cached, paragraph, true)
+        else call(refresh = false, work = { article(id, revision) }) { open(it, paragraph, true) }
+    }
+
+    fun progress(a: Article, paragraph: Int, offset: Int) {
+        if (a.id != reading.articleId || a.revision != reading.revision ||
+            (reading.paragraph == paragraph && reading.offset == offset)) return
+        update(reading.copy(paragraph = paragraph, offset = offset))
+        sendPosition?.cancel()
+        if (paragraph < 0) return
+        sendPosition = viewModelScope.launch {
+            delay(550)
+            val current = data.articles.find { it.id == a.id } ?: return@launch
+            change(current, "position", wire.encodeToJsonElement(Position(a.revision, paragraph, offset)))
+        }
+    }
+
+    fun startSubscribe(s: Source? = null) {
+        discovery = null
+        update(reading.copy(page = "subscribe", share = s?.url.orEmpty(), folder = s?.folder.orEmpty(),
+            repairId = s?.id, render = s?.render == true))
+    }
+    fun editUrl(url: String, render: Boolean) {
+        discovery = null
+        update(reading.copy(share = url, render = render))
+    }
+    fun discover() {
+        val r = reading
+        call(refresh = false, work = {
+            wire.decodeFromJsonElement<Discovery>(request("/discover", json("url" to r.share.trim(), "render" to r.render)))
+        }) { if (reading.share == r.share && reading.render == r.render) discovery = it }
+    }
+    fun preview(examples: List<String>, result: (List<Link>) -> Unit) {
+        val r = reading
+        call(false, {
+            val body = json("url" to r.share.trim(), "render" to r.render, "examples" to wire.encodeToJsonElement(examples))
+            wire.decodeFromJsonElement<List<Link>>(request("/preview", body).getValue("links"))
+        }) { if (r.share == reading.share && r.render == reading.render) result(it) }
+    }
+    fun subscribe(url: String, examples: List<String>? = null) {
+        val r = reading
+        call(work = {
+            wire.decodeFromJsonElement<Source>(request("/subscribe", json("url" to url, "folder" to r.folder.trim(),
+                "sourceId" to r.repairId, "render" to (r.render && examples != null),
+                "examples" to examples?.let { wire.encodeToJsonElement(it) })))
+        }) {
+            discovery = null
+            update(reading.copy(share = "", repairId = null))
+            select("source:${it.id}")
+            notice = "購読を登録しました"
+        }
+    }
+    fun post(path: String, fields: JsonObject = json(), success: String = "更新しました") =
+        call(work = { request(path, fields) }) { notice = success }
+
+    fun settings(fields: JsonObject) = call(work = { request("/settings", fields, "PUT") }) {
+        data = data.copy(settings = wire.decodeFromJsonElement(it))
+        notice = "設定を保存しました"
+    }
+    fun chat(context: String) {
+        val r = reading
+        val goBack = if (r.page == "chat") r.returnTo else r.page
+        update(r.copy(page = "chat", context = context, returnTo = goBack,
+            provider = r.provider ?: data.settings.providers.firstOrNull()))
+    }
+    fun ask(ids: List<String>) {
+        val r = reading
+        val a = article
+        val question = r.draft.trim()
+        val provider = r.provider ?: return
+        if (question.isEmpty()) return
+        val fields = json(
+            "provider" to provider, "question" to question, "thread" to r.thread,
+            "articleIds" to wire.encodeToJsonElement(ids),
+            "selection" to if (r.context == "article" && a != null) r.selection?.quote(a) else null,
+            "revision" to if (r.context == "article") a?.revision else null,
+            "pageId" to if (r.context == "page") r.editor?.pageId else null,
+            "issueId" to if (r.context == "issue") r.issueId else null
+        )
+        call(work = { wire.decodeFromJsonElement<Message>(request("/chat", fields)) }) {
+            if (reading.thread == r.thread && reading.provider == r.provider)
+                update(reading.copy(thread = it.thread, draft = if (reading.draft == r.draft) "" else reading.draft))
+        }
+    }
+    fun edit(page: Page? = null, text: String = "", citations: List<Citation> = emptyList()) {
+        val e = if (page == null) Editor(markdown = text, citations = citations)
+            else Editor(page.title, page.markdown, page.citations, page.id, page.version)
+        update(reading.copy(editor = e, page = "edit", returnTo = if (reading.page == "library") "library" else "wiki"))
+    }
+    fun propose(editor: Editor) = call(work = { request("/wiki", wire.encodeToJsonElement(editor).jsonObject) }) {
+        if (editor == reading.editor) update(reading.copy(editor = null, page = "wiki"))
+        notice = "差分を確認してください"
+    }
+
+    fun generate(e: Editor, provider: String, ids: List<String>) = call(work = {
+        request("/wiki/generate", json("pageId" to e.pageId, "title" to e.title, "provider" to provider, "articleIds" to wire.encodeToJsonElement(ids)))
+    }) { navigate("wiki"); notice = "AI の提案と根拠を確認してください" }
+
+    fun inspectWiki() = call(false, { wire.decodeFromJsonElement<List<Audit>>(request("/wiki/audit").getValue("pages")) }) { audit = it }
+
+    fun loadSeries() = call(false, {
+        wire.decodeFromJsonElement<List<Series>>(request("/series").getValue("series"))
+    }) { series = it }
+    fun createSeries(payload: JsonObject) = call(false, { request("/series", payload) }) {
+        notice = "定時便を追加しました"
+        loadSeries()
+    }
+    fun removeSeries(id: String) = call(false, { request("/series/remove", json("id" to id)) }) { loadSeries() }
+
+    fun loadDevices() = call(false, { wire.decodeFromJsonElement<List<Device>>(request("/devices").getValue("devices")) }) { devices = it }
+    fun code() = call(false, { request("/code", json()).getValue("code").jsonPrimitive.content }) { secret = it }
+    fun revoke(id: String) = call(false, { request("/revoke", json("id" to id)) }) { loadDevices() }
+    fun rss(issues: Boolean) {
+        val query = reading.query
+        call(false, { request("/rss", json("issues" to issues, "query" to query.takeUnless { issues })).getValue("path").jsonPrimitive.content }) {
+            secret = "$origin$it"
+        }
+    }
+
+    private fun loadSample() {
+        sample = null
+        call(false, { wire.decodeFromJsonElement<List<Week>>(request("/metrics").getValue("weeks")) }) { weeks = it }
+        call(false, { wire.decodeFromJsonElement<Sample>(request("/sample")) }) { sample = it }
+    }
+    fun rate(id: String, wanted: Boolean) = call(work = { request("/rate", json("id" to id, "wanted" to wanted)) }) { loadSample() }
+
+    fun importOpml(uri: Uri) = call(work = {
+        val input = getApplication<Application>().contentResolver.openInputStream(uri) ?: error("ファイルが開けません")
+        val xml = input.bufferedReader().use { reader ->
+            val buffer = CharArray(4096)
+            buildString {
+                while (true) {
+                    val n = reader.read(buffer)
+                    if (n == -1) break
+                    append(buffer, 0, n)
+                    require(length <= 2_000_000) { "OPML が大きすぎます" }
+                }
+            }
+        }
+        request("/opml", json("xml" to xml))
+    }) { notice = "OPML を取り込みました（成功 ${it["count"]} 件、失敗 ${it["failed"]} 件）" }
+
+    fun export(uri: Uri, wiki: Boolean) = call(false, {
+        val resolver = getApplication<Application>().contentResolver
+        val output = resolver.openOutputStream(uri, "wt") ?: error("保存先を開けません")
+        output.use { stream ->
+            if (wiki) {
+                val files = request("/export").getValue("files").jsonObject
+                ZipOutputStream(stream).use { zip ->
+                    files.forEach { (path, value) ->
+                        require(!path.startsWith("/") && !path.contains('\\') && ".." !in path.split('/'))
+                        zip.putNextEntry(ZipEntry(path))
+                        zip.write(value.jsonPrimitive.content.encodeToByteArray())
+                        zip.closeEntry()
+                    }
+                }
+            } else stream.write(raw("/opml").encodeToByteArray())
+        }
+    }) { notice = "書き出しました" }
+}

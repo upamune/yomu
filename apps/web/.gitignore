@@ -1,0 +1,10 @@
+.nitro
+.tanstack
+.output
+node_modules
+test-results
+playwright-report
+coverage
+.local
+*.tsbuildinfo
+.fallow/

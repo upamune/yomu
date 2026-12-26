@@ -18,6 +18,8 @@ services:
     <<: *defaults
     image: yomu-browser:${YOMU_RELEASE:-dev}
     build: {context: ., dockerfile: infra/Dockerfile, target: browser}
+    security_opt: [no-new-privileges:true, "seccomp=./infra/playwright-seccomp.json"]
+    cap_add: [SYS_CHROOT]
     init: true
     network_mode: none
     mem_limit: 1g
@@ -45,6 +47,9 @@ services:
     mem_limit: 384m
   proxy:
     <<: *defaults
+    cap_add: [NET_BIND_SERVICE]
+    user: "1000:1000"
+    environment: {XDG_CONFIG_HOME: /tmp/config, XDG_DATA_HOME: /tmp/data}
     image: caddy:2.10.2-alpine
     volumes: [./infra/Caddyfile:/etc/caddy/Caddyfile:ro]
     ports: ["127.0.0.1:${YOMU_PORT:-8787}:8080"]

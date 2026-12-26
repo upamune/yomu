@@ -1,0 +1,98 @@
+package app.yomu
+
+import kotlinx.serialization.json.*
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+
+class ReaderTest {
+    private val item = Article(
+        id = "a", sourceId = "s", source = "船", title = "冬ダイヤ", url = "https://example.test/ferry",
+        published = 1L, paragraphs = listOf("午前７時です。", "次の港まで"), revision = 2,
+        tags = listOf("旅"), read = true, saved = false, muted = false, level = "off", manual = "inherit",
+        score = 30, reason = "評価履歴なし", version = 9L
+    )
+    private val source = Source("s", "船", "https://example.test", "船旅", false, true, "正常", false)
+    private val snapshot = Snapshot(cursor = 6, articles = listOf(item), sources = listOf(source))
+
+    @Test fun normalizeAndFilterIncludingMuted() {
+        assertEquals(listOf(item), snapshot.filtered(Reading(query = "午前7時")))
+        assertEquals(listOf(item), snapshot.filtered(Reading(filter = "folder:船旅")))
+        assertEquals(listOf(item), snapshot.filtered(Reading(filter = "tag:旅")))
+        assertTrue(snapshot.filtered(Reading(filter = "unread")).isEmpty())
+        val muted = snapshot.overlay(listOf(Op(target = "a", field = "muted", value = JsonPrimitive(true), base = 9)))
+        assertTrue(muted.filtered(Reading()).single().muted)
+        assertEquals(1, muted.filtered(Reading(filter = "muted")).size)
+    }
+
+    @Test fun preserveManualAndExplicitUnreadAfterCursorReset() {
+        val pending = listOf(
+            Op(target = "a", field = "read", value = JsonPrimitive(false), base = 9),
+            Op(target = "a", field = "manual", value = JsonPrimitive("star"), base = 9),
+            Op(target = "a", field = "saved", value = JsonPrimitive(true), base = 9),
+            Op(target = "s", field = "folder", value = JsonPrimitive("移動後"), base = 0)
+        )
+        val projected = snapshot.copy(reset = true).overlay(pending)
+        assertEquals("移動後", projected.sources.single().folder)
+        val result = projected.filtered(Reading(filter = "picks")).single()
+        assertFalse(result.read)
+        assertEquals("star", result.manual)
+        assertTrue(result.saved)
+        assertTrue(snapshot.articles.single().read)
+        assertEquals(9L, result.version)
+        assertEquals(projected, projected.overlay(pending))
+    }
+
+    @Test fun restorePinnedSelectionThreadAndDraft() {
+        val state = Reading(page = "chat", query = "港", firstId = "a", articleId = item.id,
+            revision = item.revision, paragraph = 1, offset = 1, selection = Passage(1, 3, 1),
+            thread = "t", draft = "いつですか", editor = Editor("旅", "下書き", base = 3))
+        val restored = wire.decodeFromString<Reading>(wire.encodeToString(state))
+        assertEquals(state, restored)
+        assertEquals("の港", restored.selection?.quote(item))
+        assertNull(Passage(1, 2, 99).quote(item))
+        assertNull(Passage(2, 0, 1).quote(item))
+    }
+
+    @Test fun acceptsSharesButNeverAppLinksAsCommands() {
+        assertEquals("https://example.test/news", sharedUrl("見出し\nhttps://example.test/news。"))
+        assertNull(sharedUrl("file:///private"))
+        assertNull(sharedUrl("javascript:alert(1)"))
+    }
+
+    @Test fun serverOriginIsConstrainedToHttpsAndLocalDebug() {
+        assertEquals("https://example.test", origin(" https://example.test/ ", false))
+        assertEquals("http://127.0.0.1:4837", origin("http://127.0.0.1:4837", true))
+        for (input in listOf("http://127.0.0.1", "http://example.test", "https://user:pw@example.test",
+            "https://example.test/path", "https://example.test/?q=secret", "https://example.test/#a")) {
+            assertTrue(input, runCatching { origin(input, false) }.isFailure)
+        }
+    }
+
+    @Test fun bearerNeverFollowsRedirect() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(302).addHeader("Location", server.url("/other")))
+            val api = Api(server.url("/").toString().trimEnd('/'), "fixture")
+            assertThrows(RemoteError::class.java) { api.changes(1234L) }
+            assertEquals(1, server.requestCount)
+            val first = server.takeRequest()
+            assertEquals("Bearer fixture", first.getHeader("Authorization"))
+            assertEquals("/v1/changes?after=1234", first.path)
+        }
+    }
+
+    @Test fun mergeOperationsKeepTheirOriginalIdsAndBases() {
+        val op = Op(target = item.id, field = "read", value = JsonPrimitive(false), base = item.version)
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody(json("conflicts" to wire.encodeToJsonElement(listOf(op))).toString()))
+            val api = Api(server.url("/").toString().trimEnd('/'), "fixture")
+            assertEquals(listOf(op), api.upload(listOf(op)))
+            val first = server.takeRequest()
+            assertEquals("/v1/operations", first.path)
+            assertEquals("POST", first.method)
+            val body = wire.parseToJsonElement(first.body.readUtf8()).jsonObject
+            assertEquals(wire.encodeToJsonElement(listOf(op)), body["operations"])
+        }
+    }
+}

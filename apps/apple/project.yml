@@ -1,0 +1,86 @@
+name: Yomu
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: '18.0'
+    macOS: '15.0'
+  developmentLanguage: ja
+packages:
+  ReaderKit:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: 6.0
+    CURRENT_PROJECT_VERSION: 1
+    MARKETING_VERSION: 1.0
+    CODE_SIGN_STYLE: Automatic
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: yomu
+    INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.news
+    INFOPLIST_KEY_NSLocalNetworkUsageDescription: ご自身の yomu サーバーから記事を取得します。
+    INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking: YES
+targets:
+  YomuMac:
+    type: application
+    platform: macOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.upamune.yomu.mac
+        INFOPLIST_FILE: App/Info.plist
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        ENABLE_USER_SELECTED_FILES: readwrite
+        ENABLE_HARDENED_RUNTIME: YES
+    dependencies:
+      - package: ReaderKit
+  Yomu:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.upamune.yomu
+        INFOPLIST_FILE: App/Info.plist
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: ご自身の端末に表示した登録用 QR コードを読み取ります。
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown
+        CODE_SIGN_ENTITLEMENTS: App/Shared.entitlements
+    dependencies:
+      - package: ReaderKit
+      - target: Share
+        embed: true
+  Share:
+    type: app-extension
+    platform: iOS
+    sources: [Share]
+    settings:
+      base:
+        INFOPLIST_FILE: Share/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: app.upamune.yomu.share
+        CODE_SIGN_ENTITLEMENTS: App/Shared.entitlements
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+  ReaderUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests/ReadingTests.swift]
+    dependencies:
+      - target: Yomu
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.upamune.yomu.test
+        TEST_TARGET_NAME: Yomu
+schemes:
+  Yomu:
+    build:
+      targets:
+        Yomu: all
+    test:
+      targets:
+        - ReaderUITests
+  YomuMac:
+    build:
+      targets:
+        YomuMac: all

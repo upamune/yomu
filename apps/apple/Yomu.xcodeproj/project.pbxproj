@@ -1,0 +1,694 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		301520ECA90393D0545DD3DF /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E4BDFDA5871203C96B56C42D /* AppIcon.icon */; };
+		6D7E75B7E1C5B11A4186FBA0 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50527740CCF5640CD288F901 /* ShareController.swift */; };
+		85F338DC72631775BF75E355 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E4BDFDA5871203C96B56C42D /* AppIcon.icon */; };
+		88AD67DEE7658BA18AF71BB4 /* ReaderKit in Frameworks */ = {isa = PBXBuildFile; productRef = 349F864E92969BCCF70C39D0 /* ReaderKit */; };
+		8E1611B472B8F80BA2233478 /* ReaderKit in Frameworks */ = {isa = PBXBuildFile; productRef = 56AF0A3DFF6F8A0AEB653C32 /* ReaderKit */; };
+		C8337D174264755EE822475B /* Yomu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C7418A67D3AF50992FD900 /* Yomu.swift */; };
+		D268F0A744CA37A9702ED0A5 /* Share.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 05DE6C1BC3890DD1508E5140 /* Share.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		E38BE15E00A79732C38BF303 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9FCED015E7CFDCDAF5DFB02 /* ReadingTests.swift */; };
+		E6412EA3A6721BC7751760A5 /* Yomu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37C7418A67D3AF50992FD900 /* Yomu.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		9160E9B976474F156886CD3E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 02AAF5138E9BB6118181EB84 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4FB1EF496835B7887E201D33;
+			remoteInfo = Share;
+		};
+		BD8831DDC344A698E798D1F3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 02AAF5138E9BB6118181EB84 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C8B3E409A8D22ABFB20C0A72;
+			remoteInfo = Yomu;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A39CC3D917B1C093D59542F1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D268F0A744CA37A9702ED0A5 /* Share.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		05DE6C1BC3890DD1508E5140 /* Share.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = Share.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		19A7B455ACC93AC5B4B0BEB5 /* ReaderUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ReaderUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		2E688D2CD93211C1D9472840 /* Yomu.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Yomu.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		37C7418A67D3AF50992FD900 /* Yomu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Yomu.swift; sourceTree = "<group>"; };
+		391DD3D221A99DEDD08FEB75 /* YomuMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YomuMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		50527740CCF5640CD288F901 /* ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareController.swift; sourceTree = "<group>"; };
+		6421C47D4C2B00331948CBF6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		A275A8E874D943FC95BC851D /* Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shared.entitlements; sourceTree = "<group>"; };
+		D78E53E7B354B90D9F25E2B9 /* apple */ = {isa = PBXFileReference; lastKnownFileType = folder; name = apple; path = .; sourceTree = SOURCE_ROOT; };
+		E4BDFDA5871203C96B56C42D /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		F9FCED015E7CFDCDAF5DFB02 /* ReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTests.swift; sourceTree = "<group>"; };
+		FFFA026C0A036FA165C9D682 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		07E809B964AC0944E0341B4E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8E1611B472B8F80BA2233478 /* ReaderKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		445CC6ED56BAE0196654DD2F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88AD67DEE7658BA18AF71BB4 /* ReaderKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4CBE1333AAA19049865C4D19 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				E4BDFDA5871203C96B56C42D /* AppIcon.icon */,
+				FFFA026C0A036FA165C9D682 /* Info.plist */,
+				A275A8E874D943FC95BC851D /* Shared.entitlements */,
+				37C7418A67D3AF50992FD900 /* Yomu.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		60C5D98B734ABFBF89EDFC1F /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				D78E53E7B354B90D9F25E2B9 /* apple */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		61CDFB33F08F82DCB54200C3 = {
+			isa = PBXGroup;
+			children = (
+				4CBE1333AAA19049865C4D19 /* App */,
+				60C5D98B734ABFBF89EDFC1F /* Packages */,
+				F8D42450614B145436A12A56 /* Share */,
+				65199B7550B8ED85AF115E50 /* UITests */,
+				FD90728D1960EB8A82DF7543 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		65199B7550B8ED85AF115E50 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				F9FCED015E7CFDCDAF5DFB02 /* ReadingTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		F8D42450614B145436A12A56 /* Share */ = {
+			isa = PBXGroup;
+			children = (
+				6421C47D4C2B00331948CBF6 /* Info.plist */,
+				50527740CCF5640CD288F901 /* ShareController.swift */,
+			);
+			path = Share;
+			sourceTree = "<group>";
+		};
+		FD90728D1960EB8A82DF7543 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				19A7B455ACC93AC5B4B0BEB5 /* ReaderUITests.xctest */,
+				05DE6C1BC3890DD1508E5140 /* Share.appex */,
+				2E688D2CD93211C1D9472840 /* Yomu.app */,
+				391DD3D221A99DEDD08FEB75 /* YomuMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4FB1EF496835B7887E201D33 /* Share */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 28325566AFDEDDB97C5D4E13 /* Build configuration list for PBXNativeTarget "Share" */;
+			buildPhases = (
+				7E868A4EE5CDDDDB4F9600F7 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Share;
+			packageProductDependencies = (
+			);
+			productName = Share;
+			productReference = 05DE6C1BC3890DD1508E5140 /* Share.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		C8B3E409A8D22ABFB20C0A72 /* Yomu */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BD90D27A54899DA6F04D4B55 /* Build configuration list for PBXNativeTarget "Yomu" */;
+			buildPhases = (
+				4975142AD39DFA2AC9A97C41 /* Sources */,
+				9C48D9BD4E654361B43E1FFE /* Resources */,
+				07E809B964AC0944E0341B4E /* Frameworks */,
+				A39CC3D917B1C093D59542F1 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				952BEDD50CD84617A17ED254 /* PBXTargetDependency */,
+			);
+			name = Yomu;
+			packageProductDependencies = (
+				56AF0A3DFF6F8A0AEB653C32 /* ReaderKit */,
+			);
+			productName = Yomu;
+			productReference = 2E688D2CD93211C1D9472840 /* Yomu.app */;
+			productType = "com.apple.product-type.application";
+		};
+		C9704EF7791C42BADD9A3283 /* ReaderUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4815256DD7B3CE5825837DB2 /* Build configuration list for PBXNativeTarget "ReaderUITests" */;
+			buildPhases = (
+				F466DA808ED98618A07DA734 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				CD3464EC4FF84B1C3F526A61 /* PBXTargetDependency */,
+			);
+			name = ReaderUITests;
+			packageProductDependencies = (
+			);
+			productName = ReaderUITests;
+			productReference = 19A7B455ACC93AC5B4B0BEB5 /* ReaderUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		DB6F181FD24C4A40A4BEC4BD /* YomuMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C6A4065F213ACFD2C2433B7B /* Build configuration list for PBXNativeTarget "YomuMac" */;
+			buildPhases = (
+				10447A8527D34A367FE017B7 /* Sources */,
+				E21C43DD16A21F1E2080890B /* Resources */,
+				445CC6ED56BAE0196654DD2F /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = YomuMac;
+			packageProductDependencies = (
+				349F864E92969BCCF70C39D0 /* ReaderKit */,
+			);
+			productName = YomuMac;
+			productReference = 391DD3D221A99DEDD08FEB75 /* YomuMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		02AAF5138E9BB6118181EB84 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					4FB1EF496835B7887E201D33 = {
+						ProvisioningStyle = Automatic;
+					};
+					C8B3E409A8D22ABFB20C0A72 = {
+						ProvisioningStyle = Automatic;
+					};
+					C9704EF7791C42BADD9A3283 = {
+						ProvisioningStyle = Automatic;
+						TestTargetID = C8B3E409A8D22ABFB20C0A72;
+					};
+					DB6F181FD24C4A40A4BEC4BD = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 3FEFA31D63765AB2A94F2F1E /* Build configuration list for PBXProject "Yomu" */;
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				ja,
+			);
+			mainGroup = 61CDFB33F08F82DCB54200C3;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				3CB17AA498CF84694F164988 /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FD90728D1960EB8A82DF7543 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DB6F181FD24C4A40A4BEC4BD /* YomuMac */,
+				C8B3E409A8D22ABFB20C0A72 /* Yomu */,
+				4FB1EF496835B7887E201D33 /* Share */,
+				C9704EF7791C42BADD9A3283 /* ReaderUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9C48D9BD4E654361B43E1FFE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				85F338DC72631775BF75E355 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E21C43DD16A21F1E2080890B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				301520ECA90393D0545DD3DF /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		10447A8527D34A367FE017B7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C8337D174264755EE822475B /* Yomu.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4975142AD39DFA2AC9A97C41 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6412EA3A6721BC7751760A5 /* Yomu.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7E868A4EE5CDDDDB4F9600F7 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6D7E75B7E1C5B11A4186FBA0 /* ShareController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F466DA808ED98618A07DA734 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E38BE15E00A79732C38BF303 /* ReadingTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		952BEDD50CD84617A17ED254 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4FB1EF496835B7887E201D33 /* Share */;
+			targetProxy = 9160E9B976474F156886CD3E /* PBXContainerItemProxy */;
+		};
+		CD3464EC4FF84B1C3F526A61 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C8B3E409A8D22ABFB20C0A72 /* Yomu */;
+			targetProxy = BD8831DDC344A698E798D1F3 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		32FCF2C81AAC217C581F0D53 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Shared.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "ご自身の端末に表示した登録用 QR コードを読み取ります。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		3814764E6F50170F505AA32B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.test;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Yomu;
+			};
+			name = Debug;
+		};
+		651F726A53D8F93D38569ADF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = yomu;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.news";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ご自身の yomu サーバーから記事を取得します。";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		6E092F576F03D0EEF2226660 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Shared.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "ご自身の端末に表示した登録用 QR コードを読み取ります。";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortraitUpsideDown";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		70ED1A946EBE3E2341209385 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.test;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Yomu;
+			};
+			name = Release;
+		};
+		7CE65E21265892B10F52900C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.mac;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		865F12E854262FA827AC2A2F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/Shared.entitlements;
+				INFOPLIST_FILE = Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		99DF72B78E4A66B0B5EA65A3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_USER_SELECTED_FILES = readwrite;
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.mac;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		A431EF5675984AF945FFAB42 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = yomu;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.news";
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "ご自身の yomu サーバーから記事を取得します。";
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		F0EA335A4C15F3E098C950BC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = App/Shared.entitlements;
+				INFOPLIST_FILE = Share/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.upamune.yomu.share;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		28325566AFDEDDB97C5D4E13 /* Build configuration list for PBXNativeTarget "Share" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F0EA335A4C15F3E098C950BC /* Debug */,
+				865F12E854262FA827AC2A2F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3FEFA31D63765AB2A94F2F1E /* Build configuration list for PBXProject "Yomu" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				651F726A53D8F93D38569ADF /* Debug */,
+				A431EF5675984AF945FFAB42 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		4815256DD7B3CE5825837DB2 /* Build configuration list for PBXNativeTarget "ReaderUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3814764E6F50170F505AA32B /* Debug */,
+				70ED1A946EBE3E2341209385 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BD90D27A54899DA6F04D4B55 /* Build configuration list for PBXNativeTarget "Yomu" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				32FCF2C81AAC217C581F0D53 /* Debug */,
+				6E092F576F03D0EEF2226660 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C6A4065F213ACFD2C2433B7B /* Build configuration list for PBXNativeTarget "YomuMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				99DF72B78E4A66B0B5EA65A3 /* Debug */,
+				7CE65E21265892B10F52900C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		3CB17AA498CF84694F164988 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		349F864E92969BCCF70C39D0 /* ReaderKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ReaderKit;
+		};
+		56AF0A3DFF6F8A0AEB653C32 /* ReaderKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ReaderKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 02AAF5138E9BB6118181EB84 /* Project object */;
+}

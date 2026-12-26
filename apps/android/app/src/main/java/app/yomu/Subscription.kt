@@ -1,0 +1,102 @@
+package app.yomu
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonPrimitive
+
+@Composable
+internal fun Subscribe(m: ReaderModel) {
+    val r = m.reading
+    val d = m.discovery
+    var examples by remember(d) { mutableStateOf<List<String>>(emptyList()) }
+    var preview by remember(d, examples) { mutableStateOf<List<Link>?>(null) }
+    Screen(if (r.repairId == null) "購読を追加" else "抽出規則を修正", m) {
+        Field("サイトまたはフィードの URL", r.share, { m.editUrl(it, r.render) })
+        Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })
+        Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
+        Note("サーバーからページを取得します。ログインが必要なページは登録できません。")
+        Button(m::discover, enabled = m.busy == 0 && r.share.isNotBlank()) { Text("候補を探す") }
+        if (r.repairId != null) {
+            Section("以前の記事")
+            m.data.articles.filter { it.sourceId == r.repairId }.take(3).forEach { Note(it.title) }
+        }
+        if (d != null) {
+            if (d.feeds.isEmpty() && d.links.isEmpty()) Note("記事が見つかりません。URL または描画方法を見直してください。")
+            if (d.feeds.isNotEmpty()) Section("フィード")
+            d.feeds.forEach { item ->
+                Text(item.title)
+                Note(item.url)
+                item.headlines.forEach { Note("・$it") }
+                OutlinedButton({ m.subscribe(item.url) }, enabled = m.busy == 0) { Text("このフィードを購読") }
+            }
+            if (d.links.isNotEmpty()) {
+                Section("一覧から記事を 2 件選ぶ")
+                Note("同じ並びの見出しを選びます。次回から共通の規則で取得します。")
+                d.links.distinctBy { it.url }.forEach { item ->
+                    val active = item.url in examples
+                    val enabled = active || examples.size < 2
+                    val toggle = { examples = if (active) examples - item.url else examples + item.url }
+                    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = toggle), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(active, { toggle() }, enabled = enabled)
+                        Column { Text(item.title); Note(item.url) }
+                    }
+                }
+                OutlinedButton({ m.preview(examples) { preview = it } }, enabled = examples.size == 2 && m.busy == 0) {
+                    Text("取り込む見出しを確認")
+                }
+                preview?.let { rows ->
+                    Note("抽出結果 ${rows.size}件")
+                    rows.take(8).forEach { Note("・${it.title}") }
+                }
+                Button({ m.subscribe(r.share.trim(), examples) }, enabled = m.busy == 0 && examples.size == 2 && !preview.isNullOrEmpty()) {
+                    Text("選択した例で登録（${examples.size}/2）")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Sources(m: ReaderModel) {
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(m::importOpml) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { it?.let { m.export(it, false) } }
+    var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    var stop by remember { mutableStateOf<Source?>(null) }
+    Screen("購読の管理", m, { Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() } }) {
+        FlowRow {
+            TextButton({ open.launch(arrayOf("*/*")) }) { Text("OPML を取り込む") }
+            TextButton({ save.launch("yomu.opml") }) { Text("OPML を保存") }
+        }
+        m.data.sources.sortedBy { it.title }.forEach { s ->
+            HorizontalDivider()
+            LinkRow(Icons.Outlined.RssFeed, s.title, selected == s.id) { selected = if (selected == s.id) null else s.id }
+            Note(listOf(s.folder, if (s.render) "JS" else "フィード / HTML", s.status).filter { it.isNotBlank() }.joinToString(" ・ "))
+            if (s.id == selected) {
+                Note(s.url)
+                var folder by rememberSaveable(s.id, s.folder) { mutableStateOf(s.folder) }
+                Field("フォルダ", folder, { folder = it.take(300) })
+                OutlinedButton({ m.source(s, "folder", JsonPrimitive(folder.trim())) }, enabled = s.folder != folder) { Text("移動") }
+                Toggle("ミュート", s.muted) { m.source(s, "sourceMuted", JsonPrimitive(it)) }
+                Toggle("外部送信を禁止", s.blocked) { m.source(s, "blocked", JsonPrimitive(it)) }
+                FlowRow {
+                    TextButton({ m.post("/refresh", json("id" to s.id)) }, enabled = m.busy == 0) { Text("今すぐ取得") }
+                    TextButton({ m.startSubscribe(s) }) { Text("抽出を修正") }
+                    TextButton({ stop = s }) { Text("購読を停止", color = colors.error) }
+                }
+            }
+        }
+    }
+    stop?.let { s -> Confirm("購読を停止", "「${s.title}」の巡回を止めます。", "停止", { stop = null }) {
+        m.source(s, "unsubscribe", JsonPrimitive(true))
+    } }
+}

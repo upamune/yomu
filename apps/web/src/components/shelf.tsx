@@ -1,0 +1,58 @@
+import {BookOpen,Bookmark,CheckCheck,Circle,Clock3,Folder,History,Inbox,Keyboard,Mail,MessageCircle,Moon,Plus,Search,Settings2,ShieldCheck,Star,Sun,Tag,VolumeX,type LucideIcon} from 'lucide-react'
+import type {ReactNode} from 'react'
+import {labels,useReader,type Place} from '../lib/view'
+import {dateLabel,title} from '../lib/library'
+import {Brand,IconButton,Stamp} from './common'
+
+function Row({to,icon,label,count,children,onClick}:{to?:Place;icon?:LucideIcon;label:string;count?:ReactNode;children?:ReactNode;onClick?:()=>void}){
+ const {navigate,place}=useReader()
+ const selected=to&&(place.view??'all')===to.view&&to.filter===place.filter&&to.q===place.q
+ const Icon=icon
+ return <button type="button" className="shelf-row" title={label} aria-current={selected?'page':undefined}
+ onClick={()=>to?navigate(to):onClick?.()}>{Icon?<Icon/>:children}<span className="one-line">{label}</span>
+ {count!==undefined&&count!==0&&<small>{typeof count==='number'?count.toLocaleString('ja-JP'):count}</small>}</button>
+}
+function totals({articles,sources}:ReturnType<typeof useReader>['library']){
+ const unread=new Map<string,number>()
+ for(const row of articles){
+ if(!row.read)unread.set(row.sourceId,(unread.get(row.sourceId)??0)+1)
+ }
+ const muted=new Set(sources.filter(source=>source.muted).map(source=>source.id))
+ const visible=articles.filter(row=>!row.muted&&!muted.has(row.sourceId))
+ return {unread,unreadCount:visible.filter(row=>!row.read).length,picks:visible.filter(row=>row.level!=='off').length,saved:articles.filter(row=>row.saved).length}
+}
+export function Shelf({dark,toggle}:{dark:boolean;toggle:()=>void}){
+ const {open,library}=useReader()
+ const {articles,sources,pages,issues,proposals,settings}=library
+ const {unread,unreadCount,picks,saved}=totals(library)
+ const tags=new Set(articles.flatMap(article=>article.tags))
+ const folders=new Set(sources.map(source=>source.folder).filter(Boolean))
+ return <nav className="shelf" aria-label="ライブラリ">
+ <div className="brand-row"><Brand/><IconButton label={dark?'ライトモード':'ダークモード'} onClick={toggle}>{dark?<Sun/>:<Moon/>}</IconButton></div>
+ <div className="scroll">
+ <Row icon={Search} label="検索" count="/" onClick={()=>open({kind:'search'})}/>
+ <Row to={{view:'all'}} icon={Inbox} label={labels.all} count={articles.length}/>
+ <Row to={{view:'unread'}} icon={Circle} label={labels.unread} count={unreadCount}/>
+ <Row to={{view:'picks'}} icon={Star} label={labels.picks} count={picks}/>
+ <Row to={{view:'saved'}} icon={Bookmark} label={labels.saved} count={saved}/>
+ <Row to={{view:'wiki'}} icon={BookOpen} label="Wiki" count={pages.length}/>
+ {proposals.length>0&&<Row icon={CheckCheck} label="承認待ち" count={proposals.length} onClick={()=>open({kind:'review'})}/>}
+ <Row icon={MessageCircle} label="会話履歴" onClick={()=>open({kind:'threads'})}/>
+ <h3>定時便<IconButton label="すべての号" onClick={()=>open({kind:'issues'})}><History/></IconButton></h3>
+ {issues.toSorted((a,b)=>b.at-a.at).slice(0,3).map(issue=><Row key={issue.id} to={{view:'issue',filter:issue.id}} icon={Clock3} label={title(issue.title)} count={dateLabel(issue.at,true)}/>)}
+ <Row icon={Mail} label="メール・Webhook" onClick={()=>open({kind:'delivery'})}/>
+ <h3>購読<IconButton label="購読を追加" onClick={()=>open({kind:'add'})}><Plus/></IconButton></h3>
+ {sources.length===0&&<button type="button" className="link-action" onClick={()=>open({kind:'add'})}>サイトを追加</button>}
+ {sources.map(source=><Row key={source.id} to={{view:'source',filter:source.id}} label={title(source.title)} count={source.muted?<VolumeX/>:unread.get(source.id)}><Stamp id={source.id}/></Row>)}
+ {folders.size>0&&<h3>フォルダ</h3>}
+ {Array.from(folders,folder=><Row key={folder} to={{view:'folder',filter:folder}} icon={Folder} label={folder}/>)}
+ {tags.size>0&&<h3>タグ</h3>}
+ {Array.from(tags,tag=><Row key={tag} to={{view:'tag',filter:tag}} icon={Tag} label={tag}/>)}
+ {settings.searches.length>0&&<h3>保存した検索</h3>}
+ {settings.searches.map(q=><Row key={q} to={{view:'search',q}} icon={Search} label={q}/>)}
+ </div>
+ <footer><IconButton label="設定" onClick={()=>open({kind:'settings'})}><Settings2/></IconButton>
+ <IconButton label="登録端末" onClick={()=>open({kind:'devices'})}><ShieldCheck/></IconButton>
+ <IconButton label="キーボード操作（?）" onClick={()=>open({kind:'keys'})}><Keyboard/></IconButton></footer>
+ </nav>
+}

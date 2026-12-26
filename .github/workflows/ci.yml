@@ -21,11 +21,63 @@ jobs:
       - uses: jdx/mise-action@v5.7.1
       - run: bun install --frozen-lockfile
       - run: ./engine/build.sh
-      - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
-      - run: TEST_BROWSER=1 bun run check
+      - run: bun run check
       - run: |
           curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst | tar -x --zstd -C .local
           export PATH="$PWD/.local/lean-4.14.0-linux/bin:$PATH"
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then export QUINT_RUNS=10000 PBT_RUNS=500; fi
           ./verification/check.sh
           ./verification/mutation.sh
+  sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - run: |
+          echo YOMU_ORIGIN=https://yomu.localhost >.env
+          echo YOMU_KEY=$(openssl rand -hex 32) >>.env
+          docker compose up -d --build --wait host engine browser
+          ./verification/sandbox.sh
+          docker compose exec -T host age-keygen 2>.local-key-info >.local-identity
+          export AGE_IDENTITY="$PWD/.local-identity" AGE_RECIPIENT=$(sed -n 's/^Public key: //p' .local-key-info)
+          export YOMU_BACKUPS=$(mktemp -d)
+          ./infra/restore.sh "$(./infra/backup.sh)" yomu-recovery-test
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - uses: jdx/mise-action@v5.7.1
+      - run: bun install --frozen-lockfile && ./engine/build.sh
+      - run: |
+          cd apps/web
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun run test
+          bun run build
+          bunx playwright install --with-deps chromium --only-shell
+          bun run test:ui
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - run: |
+          cd apps/apple
+          swift test
+          xcodebuild -quiet -project Yomu.xcodeproj -scheme YomuMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -quiet -project Yomu.xcodeproj -scheme Yomu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - uses: jdx/mise-action@v5.7.1
+      - run: bun install --frozen-lockfile && ./engine/build.sh
+      - run: |
+          cd apps/android
+          JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew --no-daemon -PwithHost :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease

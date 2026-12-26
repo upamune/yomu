@@ -1,0 +1,10 @@
+max-cognitive = 8
+max-cyclomatic = 10
+exclude = [
+  "**/*.gen.ts",
+  "src/routeTree.gen.ts",
+  "src/components/ui/**",
+  ".output/**",
+  ".tanstack/**",
+]
+cache = false

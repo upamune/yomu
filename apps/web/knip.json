@@ -1,0 +1,5 @@
+{
+ "entry":["src/routes/**/*.{ts,tsx}","src/components/ui/**/*.tsx","src/lib/utils.ts","tests/host.mjs"],
+ "project":["src/**/*.{ts,tsx}","tests/**"],
+ "ignoreDependencies":["@shadcn/lint","@fontsource-variable/geist","shadcn","tailwindcss","tw-animate-css"]
+}

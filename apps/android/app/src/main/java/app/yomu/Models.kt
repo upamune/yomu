@@ -1,0 +1,155 @@
+package app.yomu
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.*
+import java.text.Normalizer
+import java.util.UUID
+
+internal val wire = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
+internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
+    fields.forEach { (k, v) ->
+        when (v) {
+            null -> Unit
+            is Boolean -> put(k, v)
+            is String -> put(k, v)
+            is Number -> put(k, v)
+            is JsonElement -> put(k, v)
+            else -> error("Unsupported JSON field $k")
+        }
+    }
+}
+
+@Serializable data class Position(val revision: Int, val paragraph: Int, val offset: Int)
+@Serializable data class Article(
+    val id: String, val sourceId: String, val source: String, val title: String, val url: String,
+    val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
+    val tags: List<String>, val read: Boolean, val saved: Boolean, val muted: Boolean,
+    val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
+    val position: Position? = null
+)
+@Serializable data class Source(
+    val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
+    val blocked: Boolean, val status: String, val render: Boolean, val icon: String? = null
+)
+@Serializable data class Citation(val articleId: String, val revision: Int, val paragraph: Int, val quote: String)
+@Serializable data class Page(
+    val id: String, val title: String, val markdown: String, val version: Int,
+    val citations: List<Citation>, val backlinks: List<String>
+)
+@Serializable data class Proposal(
+    val id: String, val kind: String, val title: String, val before: String, val after: String,
+    val warnings: List<String>, val citations: List<Citation>
+)
+@Serializable data class Message(
+    val id: String, val thread: String, val provider: String, val role: String, val text: String,
+    val citations: List<Citation>, val at: Long
+)
+@Serializable data class IssueItem(val articleId: String, val revision: Int, val title: String)
+@Serializable data class Issue(
+    val id: String, val title: String, val at: Long, val summary: String, val items: List<IssueItem>
+)
+@Serializable data class Delivery(val id: String, val channel: String, val status: String, val at: Long, val title: String)
+@Serializable data class Route(val enabled: Boolean = false, val mode: String = "edition", val filter: String = "picks")
+@Serializable data class Settings(
+    val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
+    val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
+    val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList()
+)
+@Serializable data class Deleted(val kind: String, val id: String)
+@Serializable data class Snapshot(
+    val cursor: Long = 0, val reset: Boolean = false, val deleted: List<Deleted> = emptyList(),
+    val settings: Settings = Settings(), val articles: List<Article> = emptyList(), val sources: List<Source> = emptyList(),
+    val pages: List<Page> = emptyList(), val proposals: List<Proposal> = emptyList(), val messages: List<Message> = emptyList(),
+    val issues: List<Issue> = emptyList(), val deliveries: List<Delivery> = emptyList()
+)
+
+@Serializable data class Op(
+    val id: String = UUID.randomUUID().toString(), val target: String, val field: String,
+    val value: JsonElement, val base: Long
+)
+@Serializable data class Link(val title: String, val url: String, val headlines: List<String> = emptyList())
+@Serializable data class Discovery(val feeds: List<Link>, val links: List<Link>)
+@Serializable data class Device(val id: String, val name: String)
+@Serializable data class Sample(val id: String, val title: String, val source: String)
+@Serializable data class Series(val id: String, val title: String, val kind: String, val query: String, val folder: String? = null, val times: List<String>, val weekdays: List<Int>, val zone: String)
+@Serializable data class Audit(val id: String, val orphan: Boolean, val missing: List<String>, val invalid: List<Citation>)
+@Serializable data class Week(val week: String, val count: Int, val precision: Double?, val miss: Double?, val lift: Double?)
+@Serializable data class Login(val origin: String, val token: String, val deviceId: String)
+
+@Serializable data class Passage(val paragraph: Int, val start: Int, val end: Int) {
+    fun quote(a: Article): String? {
+        val text = a.paragraphs.getOrNull(paragraph) ?: return null
+        val lo = minOf(start, end)
+        val hi = maxOf(start, end)
+        return if (lo < 0 || hi > text.length || lo == hi) null else text.substring(lo, hi)
+    }
+}
+
+@Serializable data class Editor(
+    val title: String = "", val markdown: String = "", val citations: List<Citation> = emptyList(),
+    val pageId: String? = null, val base: Int = 0
+)
+
+@Serializable data class Reading(
+    val page: String = "library", val filter: String = "all", val query: String = "",
+    val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
+    val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
+    val detail: Boolean = false, val thread: String? = null, val provider: String? = null, val draft: String = "",
+    val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
+    val share: String = "", val repairId: String? = null, val render: Boolean = false, val folder: String = "",
+    val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
+)
+
+internal fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
+
+internal fun Snapshot.filtered(r: Reading): List<Article> {
+    val query = normalize(r.query.trim())
+    val sources = sources.associateBy { it.id }
+    val matches = articles.filter { a ->
+        val source = sources[a.sourceId]
+        val muted = a.muted || source?.muted == true
+        val show = when (r.filter) {
+            "all" -> true
+            "unread" -> !muted && !a.read
+            "later" -> a.saved
+            "picks" -> !muted && a.level in listOf("star", "highlight")
+            "star" -> a.level == "star"
+            "muted" -> muted
+            else -> r.filter == "source:${a.sourceId}" || r.filter == "folder:${source?.folder}" ||
+                a.tags.any { r.filter == "tag:$it" }
+        }
+        show && (query.isEmpty() || (listOf(a.title, a.source) + a.tags + a.paragraphs).any { query in normalize(it) })
+    }
+    return if (r.filter == "picks") matches.sortedWith(compareByDescending<Article> { it.score }.thenByDescending { it.published })
+    else matches.sortedByDescending { it.published }
+}
+
+// Never mutate the confirmed snapshot. Reapply unacknowledged changes after a reset.
+internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
+    if (pending.isEmpty()) return this
+    val grouped = pending.groupBy { it.target }
+    return copy(
+        articles = articles.map { a -> grouped[a.id].orEmpty().fold(a) { row, op ->
+            when (op.field) {
+                "read" -> row.copy(read = op.value.jsonPrimitive.boolean)
+                "saved" -> row.copy(saved = op.value.jsonPrimitive.boolean)
+                "muted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
+                "manual" -> op.value.jsonPrimitive.content.let { row.copy(manual = it, level = if (it == "inherit") a.level else it) }
+                "tags" -> row.copy(tags = wire.decodeFromJsonElement(op.value))
+                "position" -> row.copy(position = wire.decodeFromJsonElement<Position>(op.value))
+                else -> row
+            }
+        } },
+        sources = sources.map { s -> grouped[s.id].orEmpty().fold(s) { row, op ->
+            when (op.field) {
+                "folder" -> row.copy(folder = op.value.jsonPrimitive.content)
+                "sourceMuted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
+                "blocked" -> row.copy(blocked = op.value.jsonPrimitive.boolean)
+                else -> row
+            }
+        } }
+    )
+}
+
+internal fun sharedUrl(input: String): String? =
+    Regex("""https?://[^\s<>「」]+""", RegexOption.IGNORE_CASE).find(input)?.value?.trimEnd('。', '、', ')', '）')

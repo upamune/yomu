@@ -1,0 +1,12 @@
+{
+  "fill": { "solid": "extended-srgb:0.13725,0.14510,0.16471,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        { "image-name": "Yomu.svg", "name": "yomu", "position": { "scale": 19.0, "translation-in-points": [0, 0] } }
+      ],
+      "name": "yomu"
+    }
+  ],
+  "supported-platforms": { "squares": "shared" }
+}

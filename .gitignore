@@ -14,3 +14,8 @@ coverage/
 *.key
 __pycache__/
 .cache/
+.local-identity
+.local-key-info
+*.age
+*.jks
+*.keystore

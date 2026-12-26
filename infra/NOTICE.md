@@ -1,0 +1,1 @@
+`playwright-seccomp.json` is from [Microsoft Playwright v1.66.1](https://github.com/microsoft/playwright/blob/v1.66.1/utils/docker/seccomp_profile.json), licensed under Apache-2.0. See [LICENSE](../LICENSE).

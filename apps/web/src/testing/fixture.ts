@@ -1,0 +1,56 @@
+// Dev-only fixtures. The production build removes the dynamic import and all demo media.
+import type {Article,Snapshot,Source} from '../lib/library'
+import ferry from '../../../../prototype/images/ferry.jpg'
+import microphone from '../../../../prototype/images/microphone.jpg'
+import facade from '../../../../prototype/images/facade.jpg'
+import cafe from '../../../../prototype/images/cafe.jpg'
+
+const images=[ferry,microphone,undefined,facade,cafe]
+const rows=[
+[0,'07:12','フィヨルドを渡る、35分の通勤','ノルウェーの西海岸では、フェリーで職場に通う人がいる。対岸の町まで車なら山を迂回して1時間半。船なら、コーヒーを飲んでメールを返すうちに着く。','始発が25分早くなった','今週から冬のダイヤに切り替わり、始発が午前6時40分から6時15分に変わった。海を渡る時間は、これまでと同じ35分だ。','港の先に停まっていたバスに乗り込むと、さっき船で向かいに座っていた人がいた。新しいダイヤなら、7時発のこのバスに間に合う。','冬の始発は6時40分から6時15分へ、25分早まりました。乗船時間は引き続き約35分です。','冬の航路'],
+[1,'06:50','ポッドキャストの無音をどこまで詰めるか','3人で収録した15分の会話から、沈黙の長さだけが違う2つの音源を作った。通勤中のイヤホンで聴き比べると、印象の違いは予想以上だった。','残す間、切る間','残したのは、答えを探す間と笑う直前の息。マイクを直す音が入った空白は短くした。','無音を一律に詰めると、考え込んだ末の答えも即答に聞こえる。最後に会話の前後を含めて聴き直すことにした。','答えを探す間と笑う直前の息は残し、機材の調整で生じた空白だけを短くしました。','会話の編集'],
+[2,'06:35','Foldable UI で読書位置を復元する','画面を開くと行幅が変わる。スクロール量をそのまま復元すると、さっきまで読んでいた一行が画面の外に出てしまう。','どこを記録するか','端末を閉じる前に、画面の先頭に見えている段落の識別子と、その中の文字位置を記録する。開いた後の行幅で、同じ文字が見えるようにスクロールする。','同じ方法で、端末の回転や文字サイズの変更にも対応できる。','段落の識別子と文字位置を保持し、幅が変わった後もその文字から読み続けられるようにします。','読書位置の復元'],
+[3,'06:18','曲面のファサードと窓のリズム','コペンハーゲンの通りを歩くと、等間隔の窓が並ぶ建物の前で足が止まった。角を曲がっても窓の列が続いている。','同じ窓が違って見える','壁のカーブに沿って窓の向きが少しずつ変わる。正面から見ると一枚ずつ同じ幅の窓が、端に行くほど細く見える。','撮影位置を決めるまでに、通りを二往復した。','窓は同じ幅でも、壁の曲面に沿って見る角度が変わるため、端ほど細く見えます。','窓と曲面'],
+[4,'05:48','ニューハウンで雨宿り','運河沿いのテラスに明かりがともる頃、急に雨が降り出した。折り畳みの傘を閉じて、一番近くのカフェに入る。','運河沿いの席','店の奥は夕食の予約で埋まっていた。外には大きなパラソルとヒーターがあって、コーヒーだけでも座れた。','雨が上がってからも、隣のテーブルではカードゲームが続いていた。','運河沿いのテラスにはパラソルとヒーターがあり、コーヒーだけでも座れました。','ニューハウンのカフェ'],
+[5,'04:32','冬の風を10年分のデータで見る','風速のピークを週ごとに重ねると、毎年同じ頃に風の強い日が集中している。観測所の外ではどうだろう。','窓からの観測','日付と風向き、窓から見えた木の揺れを一行で残した。数字を測った日は、その値も書き添えている。','観測所のデータと並べてみると、風向きの影響がよく分かる。','日付、風向き、木の揺れと、測った日には計測値も記録しています。','冬の観測'],
+[2,'02:08','遅れて届く記事とフィードの時刻','配信元の時刻が昨日のまま、新しい記事が届いた。朝の一覧を公開時刻で区切ると、この記事はどこにも載らない。','何を境にするか','取り込みが確定した順に番号を振り、前回の最後の番号より大きいものを次の便に入れた。','記事の横には配信元の公開時刻を残した。','取り込みの確定順を使えば、公開日が古い記事も次の便に含められます。','フィードの集計'],
+[3,'00:15','地下鉄のサインを歩いて試す','駅の案内表示を実際の大きさに印刷して、乗り換え通路の壁に貼ってみた。','歩く速度で読めるか','ホームを降りて最初の曲がり角まで、歩きながら路線名と方向を判別できるか試した。','遠くから読めたのは、余白を最も広く取った案だった。','実寸で印刷し、歩いたまま路線名と方向が読めるかを確認しました。','案内サイン'],
+[3,'11:58','旅の記憶を一枚の地図に','港から書店までの道を、記憶だけを頼りに描いてみた。','描き残したもの','建物を全部描くと、かえって迷う。曲がり角の時計と、パン屋の青い日除けだけを目印にする。','次にこの街を訪れたら、同じ道を歩くつもりだ。','時計と青い日除けを目印にして、書店までの道を描きました。','旅の地図'],
+[2,'09:15','オフラインで読むためのキャッシュ設計','港で記事を開き、電波の届かない船内で続きを読もうとした。','先に保存する範囲','最新の見出しと、しおりを付けた記事の本文だけを端末に残すことにした。','通信が戻ったら、船内で付けた印を同期する。','最新の見出しと保存済みの本文を先に端末に置きます。','圏外での読書'],
+[0,'18:02','港のカフェ、年末の営業日','港に戻ると、いつものカフェのドアに年末年始の営業日が貼り出されていた。','今年の最終日','年内は29日の午後4時まで。年明けは5日の午前9時から扉を開ける。','来年も、窓際の席から船を眺めたい。','年内は29日16時まで、年始は5日9時に営業を再開します。','港のカフェ'],
+[1,'16:10','夕暮れの港をステレオで録る','フェリーが出ていった後、水面に向けてマイクを置いた。','録音の位置','風を避けるために、石垣の陰にあたる階段まで二段降りた。','水面の揺れに合わせて、古いロープがきしんでいた。','石垣の陰で風を避け、水面とロープの音を録りました。','港の録音']] as const
+
+export function fixture(mode:string):Snapshot{
+ const count=mode==='empty'?0:mode==='one'?1:mode==='huge'?1000:rows.length
+ const worst=mode==='worst'
+ const labels=worst?['Science, Technology, Engineering and Mathematics Review International','J','👩🏽‍💻 Đặng Thị Ngọc Hân','مكتبة العلوم والثقافة',' ','Orbit']:['Passage','Waveform','Stack Notes','Forma','City Guide','Orbit']
+ const sources:Source[]=labels.slice(0,count).map((label,index)=>({
+ id:'s'+index,title:label,folder:index===2?'開発':'',muted:false,blocked:false,status:'正常',render:false,url:'https://example.org/feed/'+index,
+ icon:worst&&index===0?location.origin+'/missing-icon.png':undefined,
+ }))
+ const stamp=new Date()
+ const articles=Array.from({length:count},(_,index):Article=>{
+ const n=index%rows.length
+ const [i,time,heading,lead,sub,body,more]=rows[n]
+ const [hh,mm]=time.split(':').map(Number)
+ const d=new Date(stamp)
+ d.setHours(hh,mm,0,0)
+ if(n>7)d.setDate(d.getDate()-1)
+ d.setDate(d.getDate()-Math.floor(index/rows.length)*2)
+ const headings=['クラウドネイティブ基盤の移行に伴うデータ同期と障害時の復旧方針の見直しについて、開発者コミュニティからのお知らせ（2026 年冬季第 3 回定例会）','bartholomew.fitzgerald@northwind-industries-holdings.example.com',' ', '🦊','<b>書式</b> & 読み方','تاريخ العمارة الحديثة في اليابان']
+ const odd='https://docs.example.org/research/advanced-computation-and-digital-infrastructure-in-transportation-during-the-winter-season?revision=2026-12-24#passengers'
+ return {
+ id:'a'+index,sourceId:'s'+i,source:labels[i],title:worst?headings[n]??heading:heading,url:'https://example.org/'+index,
+ image:worst&&n===0?location.origin+'/missing-photo.png':images[n]&&new URL(images[n],location.origin).href,
+ published:worst?[Date.now()+86400000,Date.now()+3600000,Date.now()-86400000*365*4,0][n]??d.getTime():d.getTime(),
+ paragraphs:worst?[odd,lead,sub,body,more,...Array.from({length:24},()=>body)]:[lead,sub,body,more],
+ revision:1,tags:worst?['customer-feedback-from-enterprise-onboarding',...Array.from({length:11},(_,i)=>'第'+i+'章')]:[i===0?'航路':i===2?'開発':'暮らし'],
+ read:!worst&&(n===0||n>4),saved:worst||i===2,muted:false,
+ level:worst||n===0?'star':n===2?'highlight':'off',manual:'inherit',score:85,reason:'航路の「読みたい」',version:1,
+ }
+ })
+ return {cursor:1,reset:true,deleted:[],sources,articles,pages:[],messages:[],deliveries:[],proposals:[],
+ issues:count?[{id:'i',at:Date.now(),title:'朝の便',summary:'冬の航路や読書の話題をまとめました。',items:articles.slice(0,5).map(a=>({articleId:a.id,title:a.title,revision:1}))}]:[],
+ settings:{days:21,enabled:true,providers:[],searches:[],times:['07:30','12:15','18:30'],weekdays:[1,2,3,4,5],zone:'Asia/Tokyo',
+ email:{enabled:false,mode:'edition',filter:'picks'},webhook:{enabled:false,mode:'instant',filter:'stars'}}}
+}
