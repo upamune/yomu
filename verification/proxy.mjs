@@ -13,7 +13,16 @@ const env = execFileSync(
 assert.equal(env.trim(), origin);
 const index = await fetch(local + "/");
 assert.ok(index.ok);
-assert.match(await index.text(), /<html/i);
+const html = await index.text();
+assert.match(html, /<html/i);
+const css = [...html.matchAll(/href="(\/assets\/[^"]+\.css)"/g)];
+assert.ok(css.length, "SSR is missing the reader stylesheet");
+for (const [, file] of css) {
+  const response = await fetch(local + file);
+  assert.equal(response.status, 200, file);
+  assert.match(response.headers.get("content-type"), /text\/css/);
+  assert.match(await response.text(), /\.workspace/);
+}
 const code = execFileSync(
   "docker",
   ["compose", "exec", "-T", "host", "node", "services/host/admin.ts", "pair"],
