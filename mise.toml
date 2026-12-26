@@ -28,3 +28,7 @@ run = "./gradlew testDebugUnitTest assembleDebug"
 [tasks.apple]
 dir = "apps/apple"
 run = ["swift test", "xcodebuild -project Yomu.xcodeproj -scheme YomuMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build", "xcodebuild -project Yomu.xcodeproj -scheme Yomu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build"]
+
+[tasks.quality]
+dir = "apps/web"
+run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow", "mise x github:moznion/cccc@1.8.5 -- cccc ."]

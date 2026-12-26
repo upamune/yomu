@@ -2,6 +2,8 @@ package app.yomu
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.KeyCharacterMap
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +12,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -53,6 +57,16 @@ class MainActivity : ComponentActivity() {
         setContent { App(state) }
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        // Leave IME composition, virtual keyboards, modified and repeated keys alone.
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && !event.isCtrlPressed &&
+            !event.isAltPressed && !event.isMetaPressed && state.shortcut(event.unicodeChar.toChar())) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
@@ -65,12 +79,14 @@ class MainActivity : ComponentActivity() {
 }
 
 private val day = lightColorScheme(
+    secondaryContainer = Color(0xffdbeaff), onSecondaryContainer = Color(0xff084d9e),
     primary = Color(0xff2169c8), primaryContainer = Color(0xffdbeaff), onPrimaryContainer = Color(0xff084d9e),
     background = Color(0xffeceef0), surface = Color.White, onSurface = Color(0xff202227),
     onBackground = Color(0xff202227), surfaceContainer = Color(0xfff3f4f5),
     onSurfaceVariant = Color(0xff5e636b), outlineVariant = Color(0x19151420)
 )
 private val night = darkColorScheme(
+    secondaryContainer = Color(0xff274366), onSecondaryContainer = Color(0xffdbebff),
     primary = Color(0xff87baff), primaryContainer = Color(0xff274366), onPrimaryContainer = Color(0xffdbebff),
     background = Color(0xff191a1e), surface = Color(0xff2a2b2f), onSurface = Color(0xfff0f0f2),
     onBackground = Color(0xfff0f0f2), surfaceContainer = Color(0xff202125),
@@ -151,8 +167,14 @@ private fun App(m: ReaderModel) {
                         }
                     }
                 }
+                if (m.showKeys) AlertDialog(
+                    onDismissRequest = { m.showKeys = false },
+                    title = { Text("キーボード操作") },
+                    text = { Text("J / K　次の記事・前の記事\nS　あとで読む\nM　未読・既読\nF　スター\nR　印とタグを調整\n/　検索\n?　この一覧") },
+                    confirmButton = { TextButton({ m.showKeys = false }) { Text("閉じる") } }
+                )
                 if (m.busy > 0) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter))
+                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.page == "library" && m.deviceId != null) 56.dp else 0.dp))
             }
         }
     }
@@ -227,9 +249,9 @@ internal fun Field(label: String, value: String, change: (String) -> Unit, lines
 }
 @Composable
 internal fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { change(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Switch, onValueChange = change), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 8.dp))
-        Switch(checked, change)
+        Switch(checked, onCheckedChange = null)
     }
 }
 @Composable

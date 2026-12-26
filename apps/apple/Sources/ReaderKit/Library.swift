@@ -146,7 +146,6 @@ final class Library {
     }
 
     func sync() async {
-        struct Acknowledgement: Decodable { let conflicts: [Change] }
         guard let cache, let owner = session?.deviceId else { return }
         guard !syncing else {
             repeatSync = true
@@ -162,14 +161,13 @@ final class Library {
         }
         do {
             let connection = try api
-            var sent = Array(pending.prefix(500))
+            var sent = Array(pending.prefix(API.batchLimit))
             var rejected = [Change]()
             // A rejected atomic batch may include a deleted article. Find a
             // committable prefix, then keep the isolated bad edit for review.
             while !sent.isEmpty {
                 do {
-                    let result: Acknowledgement = try await connection.post("operations", ["operations": sent])
-                    rejected = result.conflicts
+                    rejected = try await connection.upload(sent)
                     break
                 } catch let error as Problem where [400, 404, 409, 413, 422].contains(error.status ?? 0) {
                     guard sent.count > 1 else {
@@ -179,7 +177,7 @@ final class Library {
                     sent = Array(sent.prefix(sent.count / 2))
                 }
             }
-            let delta: Snapshot = try await connection.get("changes?after=\(committed.cursor)")
+            let delta: Snapshot = try await connection.changes(after: committed.cursor)
             guard owner == session?.deviceId else { return }
             let changed = delta.reset || delta.cursor != committed.cursor || delta.settings != committed.settings
             if changed || !sent.isEmpty {

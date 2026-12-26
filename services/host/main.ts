@@ -5,7 +5,7 @@ import { Collector } from "./collector.ts";
 import { egress } from "./render.ts";
 import { claim, finish, recover, drain } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
-import { ask } from "../ai/chat.ts";
+import { ask, closeJob } from "../ai/chat.ts";
 const db = openStore();
 const collector = new Collector(db);
 recover(db);
@@ -70,7 +70,15 @@ void loop("delivery", 2000, async () => {
 void loop("interest", 3600000, async () =>
   db.atomic(() => {
     rescore(db);
-    db.run("DELETE FROM ai_jobs WHERE expires<=?", db.now());
+    for (const job of db.rows(
+      "SELECT id FROM ai_jobs WHERE expires<=?",
+      db.now(),
+    ))
+      closeJob(
+        db,
+        job.id,
+        "回答の期限が切れました。もう一度質問してください。",
+      );
     db.run("DELETE FROM devices WHERE expires<=?", db.now());
   }),
 );

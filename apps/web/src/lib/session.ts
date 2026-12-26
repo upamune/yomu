@@ -4,6 +4,7 @@ import { openDB } from "idb";
 import type { DBSchema } from "idb";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { syncClient } from "../../../../packages/clients/sync";
 import { merge, optimistic, unresolved } from "./library";
 import type { LocalCopy, Snapshot, Op } from "./library";
 
@@ -105,15 +106,19 @@ async function clear() {
   channel?.postMessage("clear");
 }
 if (channel) {
-  channel.addEventListener("message",async ({ data }) => {
-    if (demo) {return;}
+  channel.addEventListener("message", async ({ data }) => {
+    if (demo) {
+      return;
+    }
     if (data === "clear") {
       queries.clear();
       update({ ...empty, status: "login" });
       return;
     }
     const local = await localCopy();
-    if(local){show(local);}
+    if (local) {
+      show(local);
+    }
   });
 }
 export function errorText(error: unknown) {
@@ -185,7 +190,9 @@ export async function logout() {
 }
 function schedule() {
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => {void sync()}, 150);
+  timer = window.setTimeout(() => {
+    void sync();
+  }, 150);
 }
 export async function enqueue(ops: Op | Op[], resolved?: string) {
   const list = Array.isArray(ops) ? ops : [ops];
@@ -213,14 +220,13 @@ async function flush() {
   if (!local || state.status !== "paired") {
     return;
   }
-  const batch = local.pending.slice(0, 500);
+  const client = syncClient(request);
+  const batch = local.pending.slice(0, client.limit);
   const sent = new Set(batch.map((row) => row.id));
   const { conflicts } = batch.length
-    ? await request<{ conflicts: Op[] }>("operations", { operations: batch })
+    ? await client.upload(batch)
     : { conflicts: [] };
-  const delta = await request<Snapshot>(
-    `changes?after=${local.snapshot?.cursor ?? 0}`
-  );
+  const delta = await client.changes(local.snapshot?.cursor ?? 0);
   await mutate((current) => {
     const pending = current.pending.filter((row) => !sent.has(row.id));
     if (pending.length) {
@@ -243,7 +249,9 @@ async function flush() {
   update({ error: "", offline: false });
 }
 async function synchronizeTabs() {
-  await (navigator.locks?navigator.locks.request("yomu-sync", flush):flush())
+  await (navigator.locks
+    ? navigator.locks.request("yomu-sync", flush)
+    : flush());
 }
 export async function sync() {
   if (demo || state.status !== "paired") {
@@ -322,7 +330,9 @@ export function useSession() {
   useEffect(() => {
     void start();
     const offline = () => update({ offline: true });
-    const online = () => {void sync()};
+    const online = () => {
+      void sync();
+    };
     const interval = window.setInterval(online, 60_000);
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
@@ -330,11 +340,11 @@ export function useSession() {
       void navigator.serviceWorker
         .register("/offline.js")
         .then(() => navigator.serviceWorker.ready)
-        .then((registration) => {
-          return registration.active?.postMessage(
+        .then((registration) =>
+          registration.active?.postMessage(
             performance.getEntriesByType("resource").map((entry) => entry.name)
-          );
-        })
+          )
+        )
         .catch(() =>
           update({ error: "オフライン起動を有効にできませんでした。" })
         );

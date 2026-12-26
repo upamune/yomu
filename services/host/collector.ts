@@ -115,10 +115,17 @@ export class Collector {
     u.hash = "";
     const id = config.sourceId || digest(u.href);
     const prior = this.db.get("sources", id);
-    if (config.sourceId) need(prior);
+    if (config.sourceId) {
+      need(prior);
+      need(
+        config.url === prior?.url || !this.db.get("sources", digest(u.href)),
+        "その URL は登録済みです",
+        409,
+      );
+    }
     if (prior && !config.sourceId && prior.status !== "停止") return prior;
     const url =
-      config.url === prior?.url
+      prior?.status !== "停止" && config.url === prior?.url
         ? this.db.open(
             need(this.db.one("SELECT url FROM polls WHERE id=?", id)).url,
           )
@@ -144,6 +151,15 @@ export class Collector {
       config.examples,
     );
     return this.db.atomic(() => {
+      const current = this.db.get("sources", id);
+      if (current && !config.sourceId && current.status !== "停止")
+        return current;
+      if (current)
+        Object.assign(source, {
+          folder: current.folder,
+          muted: current.muted,
+          blocked: current.blocked,
+        });
       source.status = "正常";
       source.title = feed.title.slice(0, 200);
       source.icon = feed.icon || link("/favicon.ico", res.url);
@@ -172,23 +188,37 @@ export class Collector {
     previous?: Extract,
     examples?: string[],
   ) {
-    if (!html(raw)) return { feed: parseFeed(raw, url), rule: undefined };
+    if (!html(raw)) {
+      need(
+        !previous,
+        "一覧からフィードに変更されました。再設定してください",
+        409,
+      );
+      return { feed: parseFeed(raw, url), rule: undefined };
+    }
     need(
       !new URL(url).search && !s.url.includes("…"),
       "秘密 URL は DOM 解析できません",
+    );
+    need(
+      previous || examples,
+      "一覧の構造が変わりました。再設定してください",
+      409,
     );
     const page = inspect(s.render ? await this.render(url, raw) : raw, url);
     const rule =
       previous ??
       infer(page.links, need(examples, "二つの記事を選んでください"));
     const items: Feed["items"] = extract(page.links, rule);
-    for (const item of items.slice(0, 10)) {
+    let remaining = 10;
+    for (const item of items) {
       const prior = this.db.get("articles", digest(s.id + "\0" + item.url));
       if (prior) {
         item.paragraphs = prior.paragraphs;
         item.image ??= prior.image;
         continue;
       }
+      if (remaining-- <= 0) continue;
       try {
         const response = await this.fetch(item.url);
         const $ = load(gate(response));
@@ -221,9 +251,9 @@ export class Collector {
       rules([
         {
           op: "next",
-          low: s.render ? 7200 : 1800,
+          low: s.render ? 7200 : res?.status === 304 ? 3600 : 1800,
           key: errors,
-          high: Math.min(604800, Math.max(0, max, high)),
+          high: Math.ceil(Math.min(604800, Math.max(0, max, high))),
         },
       ])[0],
     );

@@ -18,7 +18,7 @@ import {
 } from "./library.ts";
 import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
-import { ask, bridgeJob, enabled } from "../ai/chat.ts";
+import { ask, bridgeJob, enabled, completeJob, closeJob } from "../ai/chat.ts";
 import { approve, audit, exportWiki, propose, undo } from "../ai/wiki.ts";
 import { mcp } from "../mcp/server.ts";
 import { rss, retry } from "../delivery/jobs.ts";
@@ -142,14 +142,11 @@ export function api(db: Store, collector = new Collector(db)) {
       if (key === "POST /v1/bridge/claim")
         return output(res, bridgeJob(db, provider));
       need(key === "POST /v1/bridge/finish");
-      need(
-        db.run(
-          "UPDATE ai_jobs SET response=? WHERE id=? AND provider=? AND response='' AND expires>?",
-          z.string().max(100000).parse(body.response),
-          id.parse(body.id),
-          provider,
-          db.now(),
-        ).changes,
+      completeJob(
+        db,
+        provider,
+        id.parse(body.id),
+        z.string().max(100000).parse(body.response),
       );
       return output(res, {});
     }
@@ -244,6 +241,10 @@ export function api(db: Store, collector = new Collector(db)) {
         return output(res, await collector.subscribe(body));
       case "POST /v1/refresh":
         return output(res, await collector.refresh(id.parse(body.id)));
+      case "POST /v1/chat/cancel":
+        need(db.get("messages", id.parse(body.id))?.pending);
+        closeJob(db, id.parse(body.id), "質問を取り消しました");
+        break;
       case "POST /v1/chat":
         return output(res, await ask(db, body));
       case "POST /v1/wiki/generate": {
@@ -331,15 +332,26 @@ export function api(db: Store, collector = new Collector(db)) {
       case "POST /v1/retry":
         retry(db, id.parse(body.id));
         break;
+      case "POST /v1/rss/revoke":
+        db.run("DELETE FROM feeds WHERE device=?", user.id);
+        break;
       case "POST /v1/rss": {
         const secret = token();
-        db.run(
-          "INSERT INTO feeds VALUES(?,?,?,?)",
-          digest(secret),
-          user.id,
-          text.parse(body.query ?? ""),
-          +z.boolean().parse(body.issues ?? false),
-        );
+        db.atomic(() => {
+          db.run(
+            "DELETE FROM feeds WHERE device=? AND query=? AND issues=?",
+            user.id,
+            text.parse(body.query ?? ""),
+            +z.boolean().parse(body.issues ?? false),
+          );
+          db.run(
+            "INSERT INTO feeds VALUES(?,?,?,?)",
+            digest(secret),
+            user.id,
+            text.parse(body.query ?? ""),
+            +z.boolean().parse(body.issues ?? false),
+          );
+        });
         return output(res, { path: "/v1/rss/" + secret });
       }
       case "GET /v1/series":
@@ -378,13 +390,25 @@ export function api(db: Store, collector = new Collector(db)) {
       case "GET /v1/sample":
         return output(res, sample(db));
       case "POST /v1/rate":
-        need(
-          db.run(
-            "UPDATE evaluations SET wanted=? WHERE id=? AND wanted IS NULL",
-            +z.boolean().parse(body.wanted),
-            id.parse(body.id),
-          ).changes,
-        );
+        db.atomic(() => {
+          const target = id.parse(body.id);
+          need(
+            db.run(
+              "UPDATE evaluations SET wanted=? WHERE id=? AND wanted IS NULL",
+              +z.boolean().parse(body.wanted),
+              id.parse(body.id),
+            ).changes,
+          );
+          apply(db, user.id, [
+            {
+              id: randomUUID(),
+              base: db.article(target).version,
+              field: "feedback",
+              target,
+              value: body.wanted ? "more" : "less",
+            },
+          ]);
+        });
         break;
       case "GET /v1/monitor":
         return output(res, {

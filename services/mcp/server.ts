@@ -42,6 +42,7 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
     const source = need(db.get("sources", a.sourceId));
     need(
       !source.blocked &&
+        source.status !== "停止" &&
         !source.url.includes("…") &&
         (user.folder === null || source.folder === user.folder),
       "範囲外です",
@@ -75,6 +76,10 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
   }
   for (const [name, [scope, shape]] of Object.entries(tools)) {
     if (!user.scopes.includes(scope)) continue;
+    if (name === "propose_feedback" && !user.scopes.includes("articles"))
+      continue;
+    if (name === "propose_wiki_patch" && !user.scopes.includes("wiki"))
+      continue;
     const schema = z.strictObject(shape);
     server.registerTool(
       name,
@@ -161,6 +166,11 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
               case "propose_wiki_patch": {
                 const allowed = wiki();
                 need(!p.pageId || allowed.some((x) => x.id === p.pageId));
+                const existing = db
+                  .all("pages")
+                  .find((x) => normalize(x.title) === normalize(p.title));
+                need(!existing || allowed.some((x) => x.id === existing.id));
+                need(!p.citations.length || user.scopes.includes("articles"));
                 for (const c of p.citations) article(c.articleId, c.revision);
                 return propose(db, p);
               }

@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
+    "generate": "node packages/contracts/generate.mjs",
     "test": "node --test verification/*.test.ts",
     "start": "node services/host/main.ts",
     "admin": "node services/host/admin.ts",
@@ -25,6 +26,7 @@
     "@types/node": "24",
     "fast-check": "5.0.1",
     "prettier": "3.10.3",
+    "ts-json-schema-generator": "3.0.0",
     "typescript": "7.1.2"
   }
 }

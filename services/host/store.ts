@@ -1,3 +1,4 @@
+import { chmodSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { dirname } from "node:path";
@@ -61,6 +62,7 @@ export class Store {
   constructor(path = ":memory:", key = randomBytes(32)) {
     this.key = key;
     this.db = new DatabaseSync(path);
+    if (path !== ":memory:") chmodSync(path, 0o600);
     if (
       process.env.NODE_ENV === "production" &&
       process.versions.sqlite!.localeCompare("3.51.3", "en", {
@@ -77,6 +79,17 @@ export class Store {
         "utf8",
       ),
     );
+    if (path !== ":memory:") {
+      this.run(
+        "INSERT OR IGNORE INTO config VALUES('keyCheck',?)",
+        this.seal("yomu-v1"),
+      );
+      need(
+        this.open(
+          this.one("SELECT value FROM config WHERE key='keyCheck'")!.value,
+        ) === "yomu-v1",
+      );
+    }
     this.run(
       "INSERT OR IGNORE INTO series VALUES ('main',0,?,NULL)",
       this.now(),
@@ -220,10 +233,10 @@ export class Store {
     const where =
       text.length >= 3 && Array.from(text).length >= 3
         ? "search MATCH ?"
-        : 'instr(search.body,?)>0 OR ?=""';
+        : "instr(search.body,?)>0";
     const args = where.startsWith("search")
       ? ['"' + text.replaceAll('"', '""') + '"']
-      : [text, text];
+      : [text];
     const allowed = new Set(
       this.all("sources")
         .filter((s) => folder === undefined || s.folder === folder)
@@ -231,7 +244,7 @@ export class Store {
     );
     return this.rows(
       "SELECT library.body FROM search JOIN library ON library.kind='articles' AND library.id=search.id WHERE " +
-        where.replace('""', "''"),
+        where,
       ...args,
     )
       .map((r) => JSON.parse(r.body) as Article)

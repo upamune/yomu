@@ -8,6 +8,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
+import type { Components } from "react-markdown";
 import Markdown from "react-markdown";
 
 import { safeUrl, title } from "../lib/library";
@@ -47,12 +48,24 @@ export function Citations({ items }: { items: Citation[] }) {
   );
 }
 
+const markdownComponents: Components = {
+  a: ({ href, children }) =>
+    href ? (
+      <a href={href} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
+    ),
+  img: () => null,
+};
+
 export function WikiPage({ page, back }: { page: Page; back: () => void }) {
   const { library, open, navigate, notify } = useReader();
   const { busy, notice, run } = useAction();
   const links = new Set(
     Array.from(
-      page.markdown.matchAll(/\[\[([^\]]+)\]\]/gu),
+      page.markdown.matchAll(/\[\[(?<name>[^\]]+)\]\]/gu),
       (match) => match[1]
     )
   );
@@ -117,17 +130,7 @@ export function WikiPage({ page, back }: { page: Page; back: () => void }) {
           <Markdown
             skipHtml
             urlTransform={(value) => safeUrl(value) ?? ""}
-            components={{
-              a: ({ href, children }) =>
-                href ? (
-                  <a href={href} target="_blank" rel="noreferrer">
-                    {children}
-                  </a>
-                ) : (
-                  <span>{children}</span>
-                ),
-              img: () => null,
-            }}
+            components={markdownComponents}
           >
             {page.markdown}
           </Markdown>
@@ -150,9 +153,16 @@ export function WikiPage({ page, back }: { page: Page; back: () => void }) {
     </>
   );
 }
+const cleanHeading = (value = "") =>
+  value
+    .replaceAll(/[/:\\]/gu, "・")
+    .trim()
+    .slice(0, 150);
+
+const noCitations: Citation[] = [];
 export function Editor({
   page,
-  citations = [],
+  citations = noCitations,
   text = "",
 }: {
   page?: Page;
@@ -164,11 +174,6 @@ export function Editor({
   const initial = library.articles.find(
     (row) => row.id === citations[0]?.articleId
   );
-  const cleanHeading = (value = "") =>
-    value
-      .replaceAll(/[/:\\]/gu, "・")
-      .trim()
-      .slice(0, 150);
   const defaultTitle = cleanHeading(initial?.title);
   const addition = appendText(text, citations);
   const { base, heading, setHeading, body, setBody, refs, choose } = useEdit(
@@ -261,15 +266,15 @@ export function Review({ proposal }: { proposal: Proposal }) {
         </p>
       ))}
       <pre className="diff">
-        {diffLines(proposal.before, proposal.after).map((part, index) =>
-          part.added ? (
-            <ins key={index}>＋ {part.value}</ins>
-          ) : part.removed ? (
-            <del key={index}>− {part.value}</del>
-          ) : (
-            <span key={index}>{part.value}</span>
-          )
-        )}
+        {diffLines(proposal.before, proposal.after).map((part, index) => {
+          if (part.added) {
+            return <ins key={index}>＋ {part.value}</ins>;
+          }
+          if (part.removed) {
+            return <del key={index}>− {part.value}</del>;
+          }
+          return <span key={index}>{part.value}</span>;
+        })}
       </pre>
       <Citations items={proposal.citations} />
       {notice}

@@ -26,7 +26,7 @@ export function enabled() {
           : process.env.OLLAMA_API_KEY && process.env.OLLAMA_MODEL,
   );
 }
-const input = z.object({
+export const chatInput = z.object({
   provider: z.enum(providers),
   question: z.string().trim().min(1).max(6000),
   thread: z.string().max(150).optional(),
@@ -37,7 +37,7 @@ const input = z.object({
   issueId: z.string().optional(),
   history: z.array(z.string()).max(20).optional(),
 });
-type Request = z.infer<typeof input>;
+type Request = z.infer<typeof chatInput>;
 type Prompt = { system: string; user: string };
 function allowed(db: Store, a: Article) {
   const s = need(db.get("sources", a.sourceId));
@@ -92,6 +92,7 @@ function prepare(db: Store, req: Request) {
         .filter(
           (x) =>
             x.thread === req.thread &&
+            !x.pending &&
             (req.history
               ? req.history.includes(x.id)
               : x.provider === req.provider),
@@ -227,7 +228,13 @@ export function bridgeJob(db: Store, provider: string) {
     );
     if (!row) return {};
     const { prompt, refs } = JSON.parse(db.open(row.request));
-    for (const c of refs) allowed(db, verify(db, c));
+    if (!enabled().some((id) => id === provider)) return {};
+    try {
+      for (const c of refs) allowed(db, verify(db, c));
+    } catch {
+      closeJob(db, row.id, "資料の送信許可が取り消されました");
+      return {};
+    }
     db.run("UPDATE ai_jobs SET response='' WHERE id=?", row.id);
     return { id: row.id, prompt };
   });
@@ -238,7 +245,7 @@ export async function ask(
   purpose = "CHAT",
   call = invoke,
 ) {
-  const req = input.parse(body);
+  const req = chatInput.parse(body);
   need(
     enabled().includes(req.provider),
     "指定された接続先を利用できません",
@@ -256,7 +263,60 @@ export async function ask(
       at: db.now(),
       citations: refs,
     });
+  if (
+    purpose === "CHAT" &&
+    call === invoke &&
+    (req.provider === "chatgpt" || req.provider === "ollama")
+  ) {
+    const id = randomUUID();
+    const pending: Message = {
+      id,
+      thread,
+      at: db.now(),
+      role: "assistant",
+      provider: req.provider,
+      text: "Mac からの応答を待っています。24 時間後に期限が切れます。",
+      citations: [],
+      pending: true,
+    };
+    db.atomic(() => {
+      db.run(
+        "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
+        id,
+        req.provider,
+        db.seal(JSON.stringify({ prompt, refs, thread })),
+        db.now() + 86400000,
+      );
+      db.put("messages", pending);
+    });
+    // Longer jobs survive a client disconnect, host restart or sleeping Mac.
+    for (let i = 0; i < 8; i++) {
+      await sleep(500);
+      const message = need(db.get("messages", id));
+      if (!message.pending) return message;
+    }
+    return pending;
+  }
   const raw = await call(db, req.provider, prompt, refs, purpose);
+  const result = answerMessage(
+    db,
+    raw,
+    refs,
+    thread,
+    req.provider,
+    randomUUID(),
+  );
+  if (purpose === "CHAT") db.put("messages", result);
+  return result;
+}
+function answerMessage(
+  db: Store,
+  raw: string,
+  refs: Citation[],
+  thread: string,
+  provider: string,
+  id: string,
+) {
   const answer = z
     .object({
       text: z.string().min(1).max(30000),
@@ -270,16 +330,46 @@ export async function ask(
       "根拠のない回答です",
       422,
     );
-  for (const c of citations) verify(db, c);
+  for (const c of citations) allowed(db, verify(db, c));
   const result: Message = {
-    id: randomUUID(),
+    id,
     role: "assistant",
     at: db.now(),
     thread,
-    provider: req.provider,
+    provider,
     text: answer.text,
     citations,
   };
-  if (purpose === "CHAT") db.put("messages", result);
   return result;
+}
+export function closeJob(db: Store, id: string, text: string) {
+  db.atomic(() => {
+    const pending = db.get("messages", id);
+    if (pending?.pending)
+      db.put("messages", { ...pending, pending: false, text });
+    db.run("DELETE FROM ai_jobs WHERE id=?", id);
+  });
+}
+export function completeJob(
+  db: Store,
+  provider: string,
+  id: string,
+  raw: string,
+) {
+  db.atomic(() => {
+    const job = need(
+      db.one(
+        "SELECT request FROM ai_jobs WHERE id=? AND provider=? AND response='' AND expires>?",
+        id,
+        provider,
+        db.now(),
+      ),
+    );
+    const { refs, thread } = JSON.parse(db.open(job.request));
+    if (thread) {
+      const message = answerMessage(db, raw, refs, thread, provider, id);
+      db.put("messages", message);
+      db.run("DELETE FROM ai_jobs WHERE id=?", id);
+    } else db.run("UPDATE ai_jobs SET response=? WHERE id=?", raw, id);
+  });
 }

@@ -96,7 +96,7 @@ export function Batch() {
   const { library, results, place, open, navigate, notify } = useReader();
   // Keep the initial upper bound even if a poll adds new articles while this panel is open.
   // oxlint-disable-next-line react/hook-use-state
-  const [initial] = useState(()=>results.filter((article) => !article.read));
+  const [initial] = useState(() => results.filter((article) => !article.read));
   const { run, notice, busy } = useAction();
   const source = library.sources.find(
     (row) => place.view === "source" && row.id === place.filter
@@ -297,8 +297,8 @@ export function Taste({ article }: { article: Article }) {
             aria-pressed={value === article.manual}
             onClick={() => change("manual", value)}
           >
-{value==="star"&&<Star/>}
- {value==="highlight"&&<Highlighter/>}
+            {value === "star" && <Star />}
+            {value === "highlight" && <Highlighter />}
             {label}
           </button>
         ))}

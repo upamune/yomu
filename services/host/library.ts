@@ -239,6 +239,12 @@ export function apply(db: Store, device: string, ops: Op[]) {
         continue;
       }
       const a = db.article(target);
+      if (
+        (field === "read" || field === "saved" || field === "muted") &&
+        a[field] === value &&
+        base < a.version
+      )
+        continue;
       const clock =
         db.one(
           "SELECT version FROM clocks WHERE id=? AND field=?",
@@ -366,16 +372,20 @@ export function configure(db: Store, body: unknown) {
 }
 export function sample(db: Store) {
   return db.atomic(() => {
-    const id = need(
+    const id =
       db.one(
-        "SELECT id FROM library WHERE kind='articles' AND body IS NOT NULL AND id NOT IN (SELECT id FROM evaluations) ORDER BY random() LIMIT 1",
-      )?.id,
-      "未評価の記事がありません",
-      404,
-    );
+        "SELECT id FROM evaluations WHERE wanted IS NULL ORDER BY at LIMIT 1",
+      )?.id ??
+      need(
+        db.one(
+          "SELECT id FROM library WHERE kind='articles' AND body IS NOT NULL AND id NOT IN (SELECT id FROM evaluations) ORDER BY random() LIMIT 1",
+        )?.id,
+        "未評価の記事がありません",
+        404,
+      );
     const a = db.article(id);
     db.run(
-      "INSERT INTO evaluations VALUES(?,?,?,?,?,NULL)",
+      "INSERT OR IGNORE INTO evaluations VALUES(?,?,?,?,?,NULL)",
       id,
       db.now(),
       a.published,

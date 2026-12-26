@@ -14,21 +14,26 @@ export default defineConfig({
     ".tanstack/**",
     "test-results/**",
   ],
-  overrides:[
-    {files:["tests/**/*.spec.ts"],rules:{"vitest/consistent-test-filename":"off"}},
+  overrides: [
     // BroadcastChannel and ServiceWorker do not have window.postMessage's targetOrigin.
-    {files:["src/lib/session.ts"],rules:{"unicorn/require-post-message-target-origin":"off"}},
+    {
+      files: ["src/lib/session.ts"],
+      rules: { "unicorn/require-post-message-target-origin": "off" },
+    },
     // Virtualizer returns an imperative instance. React Compiler is not enabled.
-    {files:["src/components/list.tsx"],rules:{"react/incompatible-library":"off"}},
+    {
+      files: ["src/components/list.tsx"],
+      rules: { "react/incompatible-library": "off" },
+    },
   ],
   rules: {
     // Hoisted components keep the public entry point above its private helpers.
-    "func-style":["error","declaration",{allowArrowFunctions:true}],
-    "no-use-before-define":["error",{functions:false}],
+    "func-style": ["error", "declaration", { allowArrowFunctions: true }],
+    "no-use-before-define": ["error", { functions: false }],
     // Keep a browser confirmation before destructive changes or external retries.
-    "no-alert":"off",
+    "no-alert": "off",
     // Compiler-internal unsupported syntax diagnostics are not runtime errors.
-    "react/todo":"off",
+    "react/todo": "off",
     "shadcn/no-restyle": ["error", { allow: ["layout"] }],
     "shadcn/no-raw-colors": "error",
     "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],

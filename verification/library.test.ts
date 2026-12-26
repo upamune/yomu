@@ -124,3 +124,44 @@ test("browser and DNS policy", async (t) => {
   await assert.rejects(c.refresh(s.id));
   assert.equal(db.get("sources", s.id)?.status, "要確認");
 });
+
+test("resubscription restores polling without duplicating articles or exposing private query", async () => {
+  const db = new Store();
+  const collector = new Collector(db, async () => response(feed()));
+  const secret = url + "?key=hidden-token";
+  const source = await collector.subscribe({ url: secret });
+  assert.equal(source.blocked, true);
+  assert.doesNotMatch(JSON.stringify(db.changes(0)), /hidden-token/);
+  assert.ok(!db.one("SELECT url FROM polls")?.url.includes("hidden-token"));
+  apply(db, "phone", [
+    {
+      id: "stop",
+      target: source.id,
+      field: "unsubscribe",
+      base: 0,
+      value: true,
+    },
+  ]);
+  await collector.subscribe({ url: secret });
+  assert.equal((await collector.refresh(source.id)).count, 0);
+  assert.equal(db.all("articles").length, 1);
+});
+test("late collector cannot overwrite a new lease, HTTP 429 honors Retry-After", async () => {
+  const db = new Store();
+  let now = db.now();
+  db.now = () => now;
+  const c = new Collector(db, async () => response(feed()));
+  const source = await c.subscribe({ url });
+  const stale = Promise.withResolvers<ReturnType<typeof response>>();
+  c.fetch = async () => stale.promise;
+  const slow = c.refresh(source.id);
+  now += 250000;
+  c.fetch = async () => response(feed("最新"));
+  await c.refresh(source.id);
+  stale.resolve(response(feed("古い応答")));
+  await assert.rejects(slow);
+  assert.equal(db.all("articles")[0].title, "最新");
+  c.fetch = async () => response("", 429, { "retry-after": "7200" });
+  await assert.rejects(c.refresh(source.id));
+  assert.ok(db.one("SELECT due FROM polls")!.due >= now + 7200000);
+});

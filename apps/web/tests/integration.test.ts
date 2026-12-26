@@ -71,9 +71,9 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(dialog).toHaveCount(0);
 
     await page.locator(".entry").first().click();
-    await page.waitForFunction(async () =>{
-      const registration=await navigator.serviceWorker.ready
-      return Boolean(registration.active)
+    await page.waitForFunction(async () => {
+      const registration = await navigator.serviceWorker.ready;
+      return Boolean(registration.active);
     });
     await context.setOffline(true);
     await page.keyboard.press("s");

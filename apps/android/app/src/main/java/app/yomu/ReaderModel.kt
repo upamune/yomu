@@ -40,6 +40,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         private set
     var busy by mutableStateOf(0)
         private set
+    var showKeys by mutableStateOf(false)
+    var searchRequested by mutableStateOf(false)
+    var adjusting by mutableStateOf(false)
+    var editingText = false
     var notice by mutableStateOf<String?>(null)
     var offline by mutableStateOf(false)
         private set
@@ -87,7 +91,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     load()
                 }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) android.util.Log.w("Yomu", e.javaClass.simpleName + " at " + e.stackTrace.take(9).joinToString())
                 notice = "保存データを開けません。端末登録を確認してください。"
             }
             ready = true
@@ -106,6 +109,33 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         data = result.first
         pending = result.second
         conflicts = result.third
+    }
+
+    fun shortcut(key: Char): Boolean {
+        if (login == null || reading.page != "library" || editingText || adjusting || showKeys) return false
+        val a = article
+        when (key.lowercaseChar()) {
+            '?' -> showKeys = true
+            '/' -> {
+                update(reading.copy(detail = false))
+                searchRequested = true
+            }
+            'j', 'k' -> {
+                val rows = data.filtered(reading)
+                val index = rows.indexOfFirst { it.id == a?.id }
+                val next = if (key.lowercaseChar() == 'j') index + 1 else if (index < 0) rows.lastIndex else index - 1
+                rows.getOrNull(next)?.let { open(it) }
+            }
+            's' -> if (a != null) change(a, "saved", JsonPrimitive(!a.saved))
+            'm' -> if (a != null) change(a, "read", JsonPrimitive(!a.read))
+            'f' -> if (a != null) change(a, "manual", JsonPrimitive(if (a.level == "star") "off" else "star"))
+            'r' -> if (a != null) {
+                update(reading.copy(detail = true))
+                adjusting = true
+            }
+            else -> return false
+        }
+        return true
     }
 
     fun update(r: Reading) {
@@ -171,7 +201,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 offline = true
                 notice = "接続できません。保存した記事と操作は端末に残ります。"
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) android.util.Log.w("Yomu", e.javaClass.simpleName + " at " + e.stackTrace.take(9).joinToString())
                 notice = if (e is IllegalArgumentException || e is IllegalStateException)
                     e.message?.takeIf { it.firstOrNull()?.code?.let { c -> c > 127 } == true }
                         ?: "入力とサーバーの応答を確認してください"
@@ -198,6 +227,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun forget() {
         login = null
+        showKeys = false
+        adjusting = false
+        searchRequested = false
         autoSave?.cancel()
         sendPosition?.cancel()
         reading = Reading()
@@ -257,7 +289,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     do {
                         if (login != session) return@withLock
                         dirty = false
-                        val batch = withContext(disk) { db.operations().take(500) }
+                        val batch = withContext(disk) { db.operations().take(BATCH_LIMIT) }
                         val cursor = data.cursor
                         val (delta, rejected) = withContext(Dispatchers.IO) {
                             val rejected = if (batch.isEmpty()) emptyList() else api.upload(batch)

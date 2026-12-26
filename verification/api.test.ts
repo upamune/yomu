@@ -7,7 +7,7 @@ import { Store } from "../services/host/store.ts";
 import { api } from "../services/host/api.ts";
 import { code, issue } from "../services/host/auth.ts";
 import { Collector } from "../services/host/collector.ts";
-import { ask } from "../services/ai/chat.ts";
+import { ask, bridgeJob, completeJob } from "../services/ai/chat.ts";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { rss } from "../services/delivery/jobs.ts";
@@ -234,4 +234,65 @@ test("no provider fallback or uncontrolled outbound context, invalid citation re
     }),
   );
   assert.equal(calls, 0);
+});
+
+test("sleeping Mac holds a prompt, one bridge claims it and citations are pinned", async () => {
+  const { db, collector } = fixture();
+  await collector.subscribe({ url: "https://example.org/one" });
+  process.env.YOMU_BRIDGE_PROVIDERS = "chatgpt,ollama";
+  try {
+    const waiting = ask(db, {
+      provider: "chatgpt",
+      question: "何時ですか",
+      articleIds: [db.all("articles")[0].id],
+    });
+    assert.deepEqual(bridgeJob(db, "ollama"), {});
+    const pending = db.all("messages").find((m) => m.pending)!;
+    assert.ok(pending);
+    const job = bridgeJob(db, "chatgpt");
+    assert.equal(job.id, pending.id);
+    assert.deepEqual(bridgeJob(db, "chatgpt"), {});
+    const raw = JSON.stringify({ text: "午後3時", citations: [1] });
+    completeJob(db, "chatgpt", pending.id, raw);
+    assert.throws(() => completeJob(db, "chatgpt", pending.id, raw));
+    assert.equal((await waiting).text, "午後3時");
+    assert.equal(db.all("messages").length, 2);
+  } finally {
+    delete process.env.YOMU_BRIDGE_PROVIDERS;
+  }
+});
+test("AI monthly cap is checked before the first byte leaves the host", async () => {
+  const { db, collector } = fixture();
+  await collector.subscribe({ url: "https://example.org/one" });
+  const env = process.env;
+  const original = globalThis.fetch;
+  let calls = 0;
+  try {
+    process.env = {
+      ...env,
+      FIREWORKS_MODEL: "fixture",
+      FIREWORKS_API_KEY: "test",
+      AI_JOB_MAX_YEN: "10",
+      AI_MONTHLY_YEN: "10",
+    };
+    globalThis.fetch = async () => {
+      calls++;
+      return Response.json({
+        choices: [
+          { message: { content: '{"text":"午後3時","citations":[1]}' } },
+        ],
+      });
+    };
+    const req = {
+      provider: "fireworks",
+      question: "出航時刻",
+      articleIds: [db.all("articles")[0].id],
+    };
+    await ask(db, req);
+    await assert.rejects(ask(db, req), /上限/);
+    assert.equal(calls, 1);
+  } finally {
+    process.env = env;
+    globalThis.fetch = original;
+  }
 });

@@ -108,7 +108,7 @@ class Handler(BaseHTTPRequestHandler):
                            citations=[] if role == "user" else [dict(articleId=article["id"], revision=1, paragraph=0, quote=quote)])
                 lib["messages"].append(msg)
             return self.reply(msg)
-        if path == "/v1/discover":
+        if path in ("/v1/discover", "/v1/preview"):
             return self.reply(dict(feeds=[], links=[dict(title=row[1], url=f"https://example.test/{i}") for i, row in enumerate(TITLES)]))
         if path == "/v1/subscribe":
             return self.reply(lib["sources"][0])

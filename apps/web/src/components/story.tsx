@@ -30,7 +30,7 @@ export function useRevision(current: Article | undefined, target?: number) {
     enabled: historical,
     queryFn: () =>
       request<Article>(
-        `articles/${encodeURIComponent(current?.id??"")}?revision=${target}`
+        `articles/${encodeURIComponent(current?.id ?? "")}?revision=${target}`
       ),
     staleTime: Infinity,
   });

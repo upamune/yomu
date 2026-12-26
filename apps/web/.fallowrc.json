@@ -5,7 +5,7 @@
     "src/components/ui/**/*.tsx",
     "src/lib/utils.ts",
     "tests/host.mjs",
-    "tests/*.spec.ts"
+    "tests/*.test.ts"
   ],
   "ignorePatterns": [
     "**/*.gen.ts",

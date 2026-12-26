@@ -129,7 +129,11 @@ const glyphs = [Waves, AudioLines, Braces, Building2, Coffee, Orbit, Rss];
 export function Stamp({ id }: { id: string }) {
   const { library } = useReader();
   const source = library.sources.find((item) => item.id === id);
-  const index = Math.max(0, library.sources.findIndex(item=>item.id===id)) % glyphs.length;
+  const index =
+    Math.max(
+      0,
+      library.sources.findIndex((item) => item.id === id)
+    ) % glyphs.length;
   const Glyph = glyphs[index];
   return (
     <span className={`stamp stamp-${index}`}>
@@ -153,7 +157,10 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null);
   const { open } = useReader();
   useEffect(() => {
-    const dialog=ref.current; if (!dialog)return;
+    const dialog = ref.current;
+    if (!dialog) {
+      return;
+    }
     dialog.showModal();
     return () => dialog.close();
   }, []);

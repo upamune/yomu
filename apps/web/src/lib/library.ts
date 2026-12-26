@@ -30,7 +30,9 @@ export function merge(
       map.set(row.id, row);
     }
     for (const deleted of delta.deleted) {
-      if (deleted.kind === kind) {map.delete(deleted.id);}
+      if (deleted.kind === kind) {
+        map.delete(deleted.id);
+      }
     }
     return [...map.values()];
   }

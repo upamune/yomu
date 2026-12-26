@@ -24,6 +24,8 @@ export interface Article {
   title: string;
   url: string;
   image?: string;
+  attachments?: string[];
+  author?: string;
   published: number;
   position?: { revision: number; paragraph: number; offset: number };
   paragraphs: string[];
@@ -73,6 +75,7 @@ export interface Proposal {
   citations: Citation[];
 }
 export interface Message {
+  pending?: boolean;
   id: string;
   thread: string;
   provider: string;

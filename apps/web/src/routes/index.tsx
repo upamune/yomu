@@ -16,16 +16,11 @@ import { Panels } from "../components/panels";
 import { Shelf } from "../components/shelf";
 import { Story, useRevision } from "../components/story";
 import { WikiPage } from "../components/wiki";
-import { op, type Article, type Snapshot } from "../lib/library";
+import { op } from "../lib/library";
+import type { Article, Snapshot } from "../lib/library";
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
-import {
-  articlesIn,
-  useReader,
-  ReaderContext,
-  type Panel,
-  type Place,
-  type Reader,
-} from "../lib/view";
+import type { Panel, Place, Reader } from "../lib/view";
+import { articlesIn, useReader, ReaderContext } from "../lib/view";
 
 const FixtureSwitch = import.meta.env.DEV
   ? lazy(() => import("../testing/switch"))
@@ -357,11 +352,10 @@ function Status({ session, toast }: { session: Session; toast: string }) {
   const { open } = useReader();
   const [pending, setPending] = useState(false);
   useEffect(() => {
-    if (!session.pending) {
-      setPending(false);
-      return;
-    }
-    const timeout = window.setTimeout(() => setPending(true), 1200);
+    const timeout = window.setTimeout(
+      () => setPending(Boolean(session.pending)),
+      session.pending ? 1200 : 0
+    );
     return () => window.clearTimeout(timeout);
   }, [session.pending]);
   if (!(
@@ -374,9 +368,9 @@ function Status({ session, toast }: { session: Session; toast: string }) {
     return null;
   }
   return (
-    <div role="status" className="toast">
+    <output className="toast">
       {toast || <StatusMessage session={session} open={open} />}
-    </div>
+    </output>
   );
 }
 function StatusMessage({
@@ -413,8 +407,10 @@ function Workspace({
   dark: boolean;
   toggle: () => void;
 }) {
-  const [panel, open] = useState<Panel>();
-  const [toast, notify] = useState("");
+  const [panel, setPanel] = useState<Panel>();
+  const open = setPanel;
+  const [toast, setToast] = useState("");
+  const notify = setToast;
   const [font] = useLocalStorage({
     key: "reader-font",
     defaultValue: "normal",
@@ -437,26 +433,40 @@ function Workspace({
     }
     const timeout = window.setTimeout(() => notify(""), 3000);
     return () => window.clearTimeout(timeout);
-  }, [toast]);
-  const reader: Reader = {
-    library,
-    place,
-    results,
-    active,
-    panel,
-    navigate,
-    open,
-    notify,
-    deviceId: session.deviceId,
-    conflicts: session.conflicts,
-    visit: (citation) =>
-      navigate({
-        view: "all",
-        item: citation.articleId,
-        revision: String(citation.revision),
-        p: String(citation.paragraph),
-      }),
-  };
+  }, [toast, notify]);
+  const reader = useMemo<Reader>(
+    () => ({
+      library,
+      place,
+      results,
+      active,
+      panel,
+      navigate,
+      open,
+      notify,
+      deviceId: session.deviceId,
+      conflicts: session.conflicts,
+      visit: (citation) =>
+        navigate({
+          view: "all",
+          item: citation.articleId,
+          revision: String(citation.revision),
+          p: String(citation.paragraph),
+        }),
+    }),
+    [
+      library,
+      place,
+      results,
+      active,
+      panel,
+      navigate,
+      open,
+      notify,
+      session.deviceId,
+      session.conflicts,
+    ]
+  );
   return (
     <ReaderContext.Provider value={reader}>
       <div

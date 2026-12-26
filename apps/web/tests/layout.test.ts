@@ -28,7 +28,9 @@ for (const width of [320, 680, 1440, 2560]) {
       await expect(page.locator(".workspace")).toBeVisible();
 
       const rows = page.locator(".entry");
-      await (mode==="empty"?expect(rows).toHaveCount(0):expect(rows.first()).toBeVisible())
+      await (mode === "empty"
+        ? expect(rows).toHaveCount(0)
+        : expect(rows.first()).toBeVisible());
       if (mode === "one") {
         await expect(rows).toHaveCount(1);
       }
@@ -39,27 +41,25 @@ for (const width of [320, 680, 1440, 2560]) {
       if (!["demo", "worst"].includes(mode)) {
         return;
       }
-        await page.screenshot({ path: testInfo.outputPath("list.png") });
-        if (width === 320) {
-          await rows.first().click();
-        }
+      await page.screenshot({ path: testInfo.outputPath("list.png") });
+      if (width === 320) {
+        await rows.first().click();
+      }
 
-        await expect(page.locator(".story")).toBeVisible();
+      await expect(page.locator(".story")).toBeVisible();
 
-        await boundaries(page);
-        await page.screenshot({ path: testInfo.outputPath("story.png") });
-        await page.evaluate(() =>
-          document.documentElement.classList.add("dark")
-        );
-        if (mode === "demo") {
-          await page.screenshot({ path: `.local/dark-${width}.png` });
-        }
-        await page.evaluate(() => {
-          document.documentElement.style.fontSize = "200%";
-          document.documentElement.classList.add("dark");
-        });
-        await boundaries(page);
-        await page.screenshot({ path: testInfo.outputPath("large.png") });
+      await boundaries(page);
+      await page.screenshot({ path: testInfo.outputPath("story.png") });
+      await page.evaluate(() => document.documentElement.classList.add("dark"));
+      if (mode === "demo") {
+        await page.screenshot({ path: `.local/dark-${width}.png` });
+      }
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = "200%";
+        document.documentElement.classList.add("dark");
+      });
+      await boundaries(page);
+      await page.screenshot({ path: testInfo.outputPath("large.png") });
     });
   }
 }

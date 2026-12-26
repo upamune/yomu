@@ -1,0 +1,176 @@
+import { createGenerator } from "ts-json-schema-generator";
+import { writeFileSync } from "node:fs";
+import { format } from "prettier";
+import { z } from "zod";
+import { settingsPatch, operation } from "../../services/host/library.ts";
+import { subscription } from "../../services/host/collector.ts";
+import { patch } from "../../services/ai/wiki.ts";
+import { chatInput } from "../../services/ai/chat.ts";
+
+// Shared sync wire protocol. Keep native persistence and transports independent.
+const schema = createGenerator({
+  path: "packages/contracts/api.ts",
+  skipTypeCheck: true,
+  type: "*",
+  additionalProperties: true,
+}).createSchema("*");
+const ref = (name) => ({ $ref: "#/components/schemas/" + name });
+const json = (schema) => ({ "application/json": { schema } });
+const int = { type: "integer", minimum: 0 };
+const string = { type: "string" };
+const obj = (properties) => ({
+  type: "object",
+  properties,
+  required: Object.keys(properties),
+});
+const paths = {};
+function endpoint(name, method, path, request, response, parameters = []) {
+  const op = {
+    operationId: name,
+    parameters,
+    responses: {
+      200: { description: "Success", content: json(response) },
+      default: {
+        description: "Request failed",
+        content: json(obj({ error: string })),
+      },
+    },
+  };
+  if (request) op.requestBody = { required: true, content: json(request) };
+  if (name === "pair") op.security = [];
+  (paths["/v1/" + path] ??= {})[method] = op;
+}
+const input = (s) => {
+  const { $schema, ...body } = z.toJSONSchema(s, { io: "input" });
+  return body;
+};
+endpoint(
+  "pair",
+  "post",
+  "pair",
+  input(
+    z.object({
+      name: z.string(),
+      code: z.string(),
+      web: z.boolean().optional(),
+    }),
+  ),
+  {
+    type: "object",
+    properties: { token: string, deviceId: string },
+    required: ["deviceId"],
+  },
+);
+endpoint("changes", "get", "changes", null, ref("Snapshot"), [
+  { in: "query", name: "after", schema: int },
+]);
+endpoint(
+  "upload",
+  "post",
+  "operations",
+  input(z.object({ operations: z.array(operation).max(500) })),
+  obj({ conflicts: { type: "array", items: ref("Op") } }),
+);
+endpoint("article", "get", "articles/{id}", null, ref("Article"), [
+  { in: "path", name: "id", required: true, schema: string },
+  { in: "query", name: "revision", schema: int },
+]);
+endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
+endpoint("chat", "post", "chat", input(chatInput), ref("Message"));
+endpoint("suggest", "post", "wiki", input(patch), ref("Proposal"));
+endpoint("settings", "put", "settings", input(settingsPatch), ref("Settings"));
+endpoint(
+  "approve",
+  "post",
+  "approve",
+  obj({ id: string, accept: { type: "boolean" } }),
+  obj({}),
+);
+const spec = {
+  openapi: "3.1.0",
+  info: { title: "yomu sync and reading", version: "1.0.0" },
+  paths,
+  security: [{ device: [] }, { web: [], csrf: [] }],
+  components: {
+    securitySchemes: {
+      device: { type: "http", scheme: "bearer" },
+      web: { type: "apiKey", in: "cookie", name: "yomu" },
+      csrf: { type: "apiKey", in: "header", name: "X-Yomu" },
+    },
+    schemas: schema.definitions,
+  },
+};
+const raw =
+  JSON.stringify(spec, null, 2).replaceAll(
+    "#/definitions/",
+    "#/components/schemas/",
+  ) + "\n";
+writeFileSync("packages/contracts/openapi.json", raw);
+const endpoints = Object.entries(JSON.parse(raw).paths).flatMap(([url, m]) =>
+  Object.entries(m).map(([method, o]) => [
+    o.operationId,
+    { url: url.slice(4), method, op: o },
+  ]),
+);
+const { changes, upload } = Object.fromEntries(endpoints);
+const limit =
+  upload.op.requestBody.content["application/json"].schema.properties.operations
+    .maxItems;
+const cursor = changes.op.parameters[0].name;
+const head =
+  "// Generated from packages/contracts/openapi.json by bun run generate.\n";
+writeFileSync(
+  "packages/clients/sync.ts",
+  await format(
+    head +
+      `
+import type {Snapshot, Op} from '../contracts/api.ts'
+export function syncClient(request:<T>(path:string,body?:unknown,method?:string)=>Promise<T>){
+ return {
+ limit:${limit},
+ changes:(after:number)=>request<Snapshot>("${changes.url}?${cursor}="+after),
+ upload:(operations:Op[])=>request<{conflicts:Op[]}>("${upload.url}",{operations},"${upload.method.toUpperCase()}")
+ }
+}
+`,
+    { parser: "typescript" },
+  ),
+);
+writeFileSync(
+  "apps/apple/Sources/ReaderKit/SyncClient.swift",
+  head +
+    `
+extension API {
+    static let batchLimit = ${limit}
+
+    func changes(after: Int) async throws -> Snapshot {
+        try await get("${changes.url}?${cursor}=\\(after)")
+    }
+
+    func upload(_ operations: [Change]) async throws -> [Change] {
+        struct Reply: Decodable { let conflicts: [Change] }
+        let result: Reply = try await post("${upload.url}", ["operations": operations], method: "${upload.method.toUpperCase()}")
+        return result.conflicts
+    }
+}
+`,
+);
+writeFileSync(
+  "apps/android/app/src/main/java/app/yomu/SyncClient.kt",
+  head +
+    `package app.yomu
+
+import kotlinx.serialization.json.*
+
+internal const val BATCH_LIMIT = ${limit}
+
+internal fun Api.upload(ops: List<Op>): List<Op> {
+    require(ops.size <= BATCH_LIMIT)
+    val result = request("/${upload.url}", json("operations" to wire.encodeToJsonElement(ops)), "${upload.method.toUpperCase()}")
+    return wire.decodeFromJsonElement(result.getValue("conflicts"))
+}
+
+internal fun Api.changes(after: Long): Snapshot =
+    wire.decodeFromString(raw("/${changes.url}?${cursor}=$after"))
+`,
+);

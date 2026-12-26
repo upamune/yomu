@@ -198,7 +198,9 @@ function Subscribe({ selection }: { selection: Selection }) {
         {Array.from(
           new Set(library.sources.map((row) => row.folder).filter(Boolean)),
           (name) => (
-            <option value={name} key={name}>{name}</option>
+            <option value={name} key={name}>
+              {name}
+            </option>
           )
         )}
       </datalist>
@@ -300,7 +302,7 @@ export function Discover({ source }: { source?: Source }) {
                     }>("opml", { xml: await file.text() });
                     await sync();
                     navigate({ view: "all" });
-notify(`登録 ${result.count} 件、失敗 ${result.failed} 件`)
+                    notify(`登録 ${result.count} 件、失敗 ${result.failed} 件`);
                   });
                 }
               }}
@@ -463,37 +465,37 @@ function FeedOptions({
   const { feed, setFeed } = selection;
   return (
     feeds.length > 0 && (
-        <fieldset>
-          <legend>フィード</legend>
-          {feeds.map((item) => (
-            <label className="check" key={item.url}>
-              <input
-                type="radio"
-                name="feed"
-                checked={feed === item.url}
-                onChange={() => setFeed(item.url)}
-              />
-              <span>
-                {item.title}
-                <small>{item.url}</small>
-                {item.headlines?.map((heading, index) => (
-                  <small key={index}>・{heading}</small>
-                ))}
-              </span>
-            </label>
-          ))}
-          {alternatives && (
-            <label className="check">
-              <input
-                type="radio"
-                name="feed"
-                checked={!feed}
-                onChange={() => setFeed("")}
-              />
-              記事リンクから登録
-            </label>
-          )}
-        </fieldset>
-      )
+      <fieldset>
+        <legend>フィード</legend>
+        {feeds.map((item) => (
+          <label className="check" key={item.url}>
+            <input
+              type="radio"
+              name="feed"
+              checked={feed === item.url}
+              onChange={() => setFeed(item.url)}
+            />
+            <span>
+              {item.title}
+              <small>{item.url}</small>
+              {item.headlines?.map((heading, index) => (
+                <small key={index}>・{heading}</small>
+              ))}
+            </span>
+          </label>
+        ))}
+        {alternatives && (
+          <label className="check">
+            <input
+              type="radio"
+              name="feed"
+              checked={!feed}
+              onChange={() => setFeed("")}
+            />
+            記事リンクから登録
+          </label>
+        )}
+      </fieldset>
+    )
   );
 }

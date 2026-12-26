@@ -4,6 +4,9 @@ import { createServer, request } from "node:http";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
+delete process.env.FIREWORKS_API_KEY;
+delete process.env.OLLAMA_API_KEY;
+delete process.env.YOMU_BRIDGE_PROVIDERS;
 process.env.YOMU_MOCK = "1";
 process.env.NODE_ENV = "test";
 process.env.YOMU_ORIGIN = "http://127.0.0.1:3399";
@@ -23,7 +26,7 @@ const collector = new Collector(db, (url) => {
   const feed = String(url).endsWith("/feed");
   const plain = String(url).endsWith("/news");
   if (feed) {
-    version+=1;
+    version += 1;
   }
   return Promise.resolve({
     url,
@@ -32,7 +35,7 @@ const collector = new Collector(db, (url) => {
     bytes: Buffer.from(
       feed
         ? `<rss version="2.0"><channel><title>紀行</title>${articles()}</channel></rss>`
-        : `<html><head><title>新聞</title></head><body>${Array.from({ length: 5 }, (_,i)=>`<article><h2><a href="/stories/${i}">記事タイトル ${i}</a></h2></article>`).join("")}</body></html>`
+        : `<html><head><title>新聞</title></head><body>${Array.from({ length: 5 }, (_, i) => `<article><h2><a href="/stories/${i}">記事タイトル ${i}</a></h2></article>`).join("")}</body></html>`
     ),
   });
 });

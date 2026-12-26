@@ -13,7 +13,7 @@ export default defineConfig({
   ],
   resolve: { tsconfigPaths: true },
   server: {
-    fs: { allow: [".", "../../prototype/images"] },
+    fs: { allow: [".", "../../prototype/images", "../../packages/clients"] },
     port: 3000,
     proxy: { "/v1": "http://127.0.0.1:4318" },
   },

@@ -53,9 +53,5 @@ internal class Api(private val base: String, private val token: String? = null) 
         return Login(base, response.getValue("token").jsonPrimitive.content, response.getValue("deviceId").jsonPrimitive.content)
     }
 
-    fun upload(ops: List<Op>): List<Op> =
-        wire.decodeFromJsonElement(request("/operations", json("operations" to wire.encodeToJsonElement(ops))).getValue("conflicts"))
-
-    fun changes(after: Long): Snapshot = wire.decodeFromString(raw("/changes?after=$after"))
     fun article(id: String, revision: Int): Article = wire.decodeFromString(raw("/articles/${java.net.URLEncoder.encode(id, "UTF-8")}?revision=$revision"))
 }

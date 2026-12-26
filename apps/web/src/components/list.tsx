@@ -165,7 +165,9 @@ export function ArticleList({
         ) : (
           <div
             className="virtual-list"
-            style={{"--height":`${virtual.getTotalSize()}px`} as CSSProperties}
+            style={
+              { "--height": `${virtual.getTotalSize()}px` } as CSSProperties
+            }
           >
             {virtual.getVirtualItems().map((row) => (
               <div
@@ -173,7 +175,7 @@ export function ArticleList({
                 key={row.key}
                 data-index={row.index}
                 ref={virtual.measureElement}
-                style={{"--start":`${row.start}px`} as CSSProperties}
+                style={{ "--start": `${row.start}px` } as CSSProperties}
               >
                 <Entry
                   article={results[row.index]}

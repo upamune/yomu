@@ -156,7 +156,7 @@ describe("記事の読み方", () => {
   it("欠損値に表示名を付け、実行可能な URL を表示しない", () => {
     expect(title("  ")).toBe("無題");
     expect(dateLabel(0)).toBe("日時不明");
-    expect(safeUrl(["javascript","alert(1)"].join(":"))).toBeUndefined();
+    expect(safeUrl(["javascript", "alert(1)"].join(":"))).toBeUndefined();
     expect(safeUrl("https://name@example.org/")).toBeUndefined();
     expect(safeUrl(article.url)).toBe(article.url);
   });

@@ -19,6 +19,19 @@ const shortcuts = {
   "?": "キーボード操作",
   Esc: "閉じる・一覧へ戻る",
 };
+const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
+  keys: Keys,
+  review: Proposals,
+  settings: Settings,
+  delivery: Delivery,
+  issues: Issues,
+  devices: Devices,
+  evaluation: Evaluation,
+  threads: Threads,
+  search: Search,
+  batch: Batch,
+  conflicts: Conflicts,
+};
 export function Panels({
   panel,
   dark,
@@ -28,8 +41,10 @@ export function Panels({
   dark: boolean;
   toggle: () => void;
 }) {
-  const View=simple[panel.kind]
-  if(View)return <View/>
+  const View = simple[panel.kind];
+  if (View) {
+    return <View />;
+  }
   switch (panel.kind) {
     case "menu": {
       return (
@@ -59,7 +74,9 @@ export function Panels({
     case "article": {
       return <ArticleActions article={panel.article} />;
     }
-default:return null
+    default: {
+      return null;
+    }
   }
 }
 
@@ -92,17 +109,3 @@ function Keys() {
     </Sheet>
   );
 }
-
-  const simple:Partial<Record<Panel["kind"],()=>React.JSX.Element>> = {
-    keys: Keys,
-    review: Proposals,
-    settings: Settings,
-    delivery: Delivery,
-    issues: Issues,
-    devices: Devices,
-    evaluation: Evaluation,
-    threads: Threads,
-    search: Search,
-    batch: Batch,
-    conflicts: Conflicts,
-  };

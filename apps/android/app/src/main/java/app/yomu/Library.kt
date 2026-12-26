@@ -1,7 +1,7 @@
 package app.yomu
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -16,6 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +64,7 @@ internal fun Menu(m: ReaderModel) {
     LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
     LinkRow(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
     LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
+    LinkRow(Icons.Outlined.Keyboard, "キーボード操作") { m.showKeys = true }
     LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
     if (data.settings.searches.isNotEmpty()) {
         Section("保存した検索")
@@ -124,7 +129,9 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                     Box(Modifier.width(width).fillMaxHeight()) { Headlines(m, list, !sidebar) }
                     if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
                     Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface), contentAlignment = Alignment.Center) {
-                        if (a == null) Note("左の一覧から記事を選択") else ReadingPane(m, a, list, false)
+                        if (a != null) ReadingPane(m, a, list, false)
+                        else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
+                        else TextButton({ m.startSubscribe() }) { Text("サイトを購読") }
                     }
                 }
             }
@@ -137,6 +144,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
     val r = m.reading
     var markAll by remember { mutableStateOf<List<Article>?>(null) }
     var search by rememberSaveable(r.filter) { mutableStateOf(r.query.isNotEmpty()) }
+    val focus = remember { FocusRequester() }
     markAll?.let { captured ->
         Confirm("まとめて既読にする", "表示中の未読記事 ${captured.size} 件を既読にします。", "既読にする", { markAll = null }) {
             m.markRead(captured)
@@ -151,10 +159,20 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
             Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
         }
-        if (search || r.query.isNotEmpty()) {
+        if (search || r.query.isNotEmpty() || m.searchRequested) {
+            LaunchedEffect(m.searchRequested) {
+                if (m.searchRequested) {
+                    search = true
+                    focus.requestFocus()
+                    m.searchRequested = false
+                }
+            }
+            DisposableEffect(m) { onDispose { m.editingText = false } }
             val q = r.query.trim()
             val saved = q in m.data.settings.searches
-            OutlinedTextField(r.query, { m.select(r.filter, it) }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            OutlinedTextField(r.query, { m.select(r.filter, it.take(300)) }, Modifier.fillMaxWidth()
+                .focusRequester(focus).onFocusChanged { m.editingText = it.hasFocus }
+                .padding(horizontal = 12.dp, vertical = 4.dp),
                 placeholder = { Text("本文・見出しを検索") }, singleLine = true, trailingIcon = {
                     Action(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         if (saved) "保存した検索を削除" else "検索を保存", enabled = q.isNotEmpty()) {
@@ -233,7 +251,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(a.title.ifBlank { "無題" }, fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 16.sp, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
                     a.paragraphs.firstOrNull { it.isNotBlank() }?.let {
                         Text(it, fontSize = 14.sp, lineHeight = 21.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -248,7 +266,6 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
 
 @Composable
 private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true) {
-    var edit by rememberSaveable(a.id) { mutableStateOf(false) }
     val latest = m.data.articles.find { it.id == a.id }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(colors.surface)) {
@@ -260,9 +277,9 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
                 if (star) Color(0xffcf8817) else colors.onSurfaceVariant) {
                 m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
             }
-            Action(Icons.Outlined.Tune, "印・タグを調整") { edit = true }
+            Action(Icons.Outlined.Tune, "印・タグを調整") { m.adjusting = true }
             Action(Icons.AutoMirrored.Outlined.OpenInNew, "原文を開く", enabled = a.url.startsWith("https://") || a.url.startsWith("http://")) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.url))) }.onFailure { m.notice = "ブラウザーが見つかりません" }
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, a.url.toUri())) }.onFailure { m.notice = "ブラウザーが見つかりません" }
             }
         }
         HorizontalDivider()
@@ -274,7 +291,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
         }
         if (controls) ArticleBar(m, a, list)
     }
-    if (edit) Adjust(m, a) { edit = false }
+    if (m.adjusting) Adjust(m, a) { m.adjusting = false }
 }
 
 @Composable
@@ -303,7 +320,7 @@ private fun Body(m: ReaderModel, a: Article) {
     LazyColumn(Modifier.widthIn(max = 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             Column(Modifier.padding(horizontal = 22.dp, vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(a.title.ifBlank { "無題" }, fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
+                Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
                 Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })

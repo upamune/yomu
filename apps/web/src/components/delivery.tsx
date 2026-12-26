@@ -110,27 +110,12 @@ export function Delivery() {
       </label>
       <datalist id="zones">
         {Intl.supportedValuesOf("timeZone").map((item) => (
-          <option value={item} key={item}>{item}</option>
+          <option value={item} key={item}>
+            {item}
+          </option>
         ))}
       </datalist>
-      <div className="chips">
-        {Array.from("日月火水木金土", (day, i) => (
-          <button
-            type="button"
-            key={day}
-            aria-pressed={days.includes(i)}
-            onClick={() =>
-              setDays((prev) =>
-                prev.includes(i)
-                  ? prev.filter((n) => n !== i)
-                  : [...prev, i].toSorted()
-              )
-            }
-          >
-            {day}
-          </button>
-        ))}
-      </div>
+      <Weekdays days={days} setDays={setDays} />
       <div className="chips">
         {times.map((value) => (
           <button
@@ -396,7 +381,9 @@ function Series() {
       </label>
       <datalist id="saved-searches">
         {library.settings.searches.map((name) => (
-          <option key={name} value={name}>{name}</option>
+          <option key={name} value={name}>
+            {name}
+          </option>
         ))}
       </datalist>
       <label>
@@ -408,24 +395,7 @@ function Series() {
           maxLength={100}
         />
       </label>
-      <div className="chips">
-        {Array.from("日月火水木金土", (day, i) => (
-          <button
-            type="button"
-            key={day}
-            aria-pressed={days.includes(i)}
-            onClick={() =>
-              setDays((prev) =>
-                prev.includes(i)
-                  ? prev.filter((n) => n !== i)
-                  : [...prev, i].toSorted()
-              )
-            }
-          >
-            {day}
-          </button>
-        ))}
-      </div>
+      <Weekdays days={days} setDays={setDays} />
       <label>
         時刻（カンマ区切り）
         <input
@@ -448,5 +418,34 @@ function Series() {
         定時便を追加
       </Action>
     </details>
+  );
+}
+
+function Weekdays({
+  days,
+  setDays,
+}: {
+  days: number[];
+  setDays: React.Dispatch<React.SetStateAction<number[]>>;
+}) {
+  return (
+    <div className="chips">
+      {Array.from("日月火水木金土", (day, i) => (
+        <button
+          type="button"
+          key={day}
+          aria-pressed={days.includes(i)}
+          onClick={() =>
+            setDays((prev) =>
+              prev.includes(i)
+                ? prev.filter((n) => n !== i)
+                : [...prev, i].toSorted()
+            )
+          }
+        >
+          {day}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -1,11 +1,11 @@
 // Only store the logged-out HTML shell and fingerprinted assets. Never cache the API.
 const cacheName = "yomu-shell-v1";
-const asset=(url)=>{
+const asset = (url) => {
   const parsed = new URL(url);
   return (
     parsed.origin === location.origin && parsed.pathname.startsWith("/assets/")
   );
-}
+};
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
@@ -43,7 +43,8 @@ self.addEventListener("fetch", (event) => {
         }
         const response = await fetch(request);
         if (response.ok) {
-          const cache=await caches.open(cacheName);await cache.put(request,response.clone());
+          const cache = await caches.open(cacheName);
+          await cache.put(request, response.clone());
         }
         return response;
       })

@@ -55,6 +55,7 @@ export function permitted(db: Store, a: Article) {
     !s.muted &&
     !a.muted &&
     s.status !== "停止" &&
+    s.status !== "要確認" &&
     !!a.url &&
     !/[?#]/.test(a.url) &&
     !s.url.includes("…")
@@ -392,13 +393,31 @@ export async function drain(db: Store, send = deliver) {
 }
 export function rss(db: Store, hash: string) {
   const row = need(
-    db.one("SELECT * FROM feeds WHERE hash=?", hash),
+    db.one(
+      "SELECT feeds.* FROM feeds JOIN devices ON devices.id=feeds.device WHERE feeds.hash=? AND devices.expires>?",
+      hash,
+      db.now(),
+    ),
     "配信は無効です",
     404,
   );
   const entries = row.issues
     ? db
         .all("issues")
+        .flatMap((x) => {
+          const items = x.items.filter((i) =>
+            permitted(db, db.article(i.articleId, i.revision)),
+          );
+          return items.length
+            ? [
+                {
+                  ...x,
+                  items,
+                  summary: items.length === x.items.length ? x.summary : "",
+                },
+              ]
+            : [];
+        })
         .slice(0, 100)
         .map((x) => ({
           id: x.id,
@@ -414,6 +433,7 @@ export function rss(db: Store, hash: string) {
         }))
     : db
         .find(row.query)
+        .filter((a) => permitted(db, a))
         .slice(0, 200)
         .map((a) => ({
           id: a.id,
