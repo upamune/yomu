@@ -1,0 +1,109 @@
+# 1 台で運用する
+
+このリポジトリは公開です。VPN 内の本人用サーバーに Docker と Compose を用意し、作業はリポジトリ直下で行います。以下の手順は新しいインストール用です。既存の `.env` やボリュームは使い回す前に確認してください。
+
+## 初回の起動と登録
+
+```sh
+umask 077
+test -e .env || cp .env.example .env
+openssl rand -hex 32
+```
+
+生成した 64 桁を `.env` の `YOMU_KEY` に設定し、別の安全な場所にも保管します。運用開始後に値を入れ替えると、暗号化した購読情報を読めなくなります。`YOMU_ORIGIN` は本人の VPN 内から開く HTTPS オリジンです。末尾にスラッシュやパスを付けません。`YOMU_RELEASE` にはイメージを区別するタグを設定します。`git rev-parse --short HEAD` の値が使えます。外部接続は空欄のまま始められます。
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS http://127.0.0.1:8787/health
+docker compose exec -T host node services/host/admin.ts pair
+```
+
+ポートを変更した場合は `YOMU_PORT` に合わせます。既定で Caddy はループバックの 8787 番だけにバインドし、Web と API を一つのオリジンで返します。データは `data` ボリュームに置きます。Chromium と Blood は外部ネットワークを持たないコンテナです。公開サイトへの HTTP 通信はホストを経由します。
+
+Tailscale Serve を使う例では、本人の機器にだけアクセスを許可した tailnet にサーバーを参加させ、サーバーで `tailscale serve --bg http://127.0.0.1:8787` を実行します。表示された HTTPS オリジンと `YOMU_ORIGIN` を一致させます。変更後は `docker compose up -d --wait` で反映します。公開インターネット向けの転送は不要です。
+
+Web でコードを入力してペアリングします。コードを発行するたびに直前のコードは使えなくなります。有効期間は 5 分、利用は 1 回です。登録後は設定で端末の追加と失効ができます。サーバーからは次のコマンドを個別に使えます。
+
+| 操作 | `docker compose exec -T host node services/host/admin.ts` に続ける引数 |
+| --- | --- |
+| 新しい登録コード | `pair` |
+| 特定の端末やトークンの失効 | `revoke DEVICE_ID` |
+| 全端末、MCP、ブリッジ、個人用 RSS を失効させ、新規登録コードを発行 | `reset` |
+| 巡回の遅延、保留数、容量、予算の状況 | `monitor` |
+
+認証が切れても紛失端末に保存済みの本文は遠隔消去されません。ネイティブ端末には画面ロックを設定してください。端末登録や RSS の秘密 URL をログに残さず、`.env`、データボリューム、Mac の認証ファイルは各々の管理者だけが読めるようにします。SQLite 全体を暗号化していないため、ディスク自体の保護も必要です。
+
+## 配信
+
+本人が管理する宛先を `.env` に設定し、`docker compose up -d --wait` で反映します。対象を確認してからアプリで該当する経路を有効にします。
+
+- SMTP は `YOMU_SMTP_HOST`、`YOMU_SMTP_USER`、`YOMU_SMTP_PASSWORD`、`YOMU_SMTP_FROM` と本人専用の `YOMU_OWNER_EMAIL` を設定します。TLS の 465 番を使います。
+- Webhook は `YOMU_WEBHOOK_URL` に HTTPS の受け口、`YOMU_WEBHOOK_SECRET` に 32 バイト以上のランダムな共有鍵を設定します。[署名の検査方法](../delivery/README.md) を参照してください。受信側でも `Idempotency-Key` を記録します。
+- 宛先はホストで指定します。設定の即時・定時と対象は経路別です。応答喪失は保留になります。相手の受信記録を確認してから必要なイベントだけを再送します。停止時点ですでに送信中だった分は到達することがあります。
+
+## MCP
+
+```sh
+docker compose exec -T host node services/host/admin.ts mcp my-reader articles 開発
+```
+
+返った `deviceId` は失効用、`token` は MCP クライアント用です。この例は「開発」に属する購読元だけを読み取れます。最後のフォルダ引数を省くと全フォルダが対象です。権限は `articles`、`wiki`、`write`、`propose`、`subscribe` をカンマで列挙します。フォルダ限定の資格情報では Wiki 全体や購読追加、スケジュール変更を許可しません。提案の承認は登録端末で行います。
+
+Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer` にトークンを渡します。stdio では依存を導入した手元のリポジトリで `node services/mcp/stdio.ts` を起動します。クライアントの秘密設定から `YOMU_MCP_URL` に同じ HTTPS エンドポイント、`YOMU_MCP_TOKEN` にトークンを渡します。資格情報をリポジトリの設定ファイルに書き込みません。
+
+## AI の接続先
+
+必要な接続先だけを有効にします。質問と選択した資料が送信されます。購読元で外部送信を禁止した記事や秘密 URL の購読は資料から除外してください。失敗しても別の接続先へ自動転送しません。
+
+- Ollama Cloud は `OLLAMA_API_KEY` と `OLLAMA_MODEL`、Fireworks は `FIREWORKS_API_KEY` と `FIREWORKS_MODEL` を設定します。用途ごとのモデルは各プレフィックスの `_CHAT_MODEL`、`_EDITION_MODEL`、`_WIKI_MODEL` で上書きできます。
+- 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
+- 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`ollama` です。要約が間に合わないときは目次で発行します。
+
+### 自分の Mac を使う
+
+サーバーの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,ollama` を設定します。使わない接続先は外してください。ホストを再作成し、ブリッジ専用の鍵を発行します。
+
+```sh
+docker compose up -d --wait
+docker compose exec -T host node services/host/admin.ts bridge my-mac chatgpt,ollama
+```
+
+Mac では `mise run setup` の後、プロセスの環境に `YOMU_ORIGIN` と発行した `YOMU_BRIDGE_TOKEN` を設定します。認証時は自分のブラウザーを使い、モデルは表示されたものから選びます。
+
+```sh
+node services/ai/mac.ts login
+node services/ai/mac.ts models
+node services/ai/mac.ts chatgpt MODEL
+```
+
+ChatGPT の認証は Mac 上で行い、`~/.config/yomu/agent.json` にモード 0600 で保存します。ファイル自体は平文です。[登録とサインイン](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) と [モデルと推論](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) を参照してください。ローカル Ollama は `127.0.0.1:11434` を起動した Mac で `node services/ai/mac.ts ollama MODEL` を使います。両方を動かすときは 2 プロセスに分けます。対話の保留期限は 24 時間です。端末の停止中もホスト側で収集を継続します。
+
+## 日常の監視と保全
+
+- `./infra/monitor.sh` は稼働中のホストに対しヘルス、1 時間を超えた巡回遅延、配送保留、空き容量 10% 未満、ホストプロセスのメモリ 1 GiB 超過を確認します。異常時は非ゼロで終了します。登録済み端末からは `GET /v1/monitor` でも状態を取得できます。サービスの起動状態は `docker compose ps` で確認できます。
+- 公開購読の取得結果は圧縮・暗号化して合計 2 GB、最長 7 日間キャッシュします。90 日後に通常記事の本文を索引からも外します。ID、見出し、URL、印と既読状態、保存記事や Wiki の履歴・提案・会話が参照した版の本文は残ります。
+- 別拠点をマウントし、`YOMU_BACKUPS` に保存先の絶対パス、`AGE_RECIPIENT` に age 公開鍵を指定して `./infra/backup.sh` を実行します。これらはホスト側シェルの環境変数です。日時付きの暗号化 SQLite ファイルを直近 7 世代保存します。取得キャッシュ、`.env`、署名鍵、Mac の認証情報は対象外です。`YOMU_KEY` と age 秘密鍵は別保管します。
+- 例としてサーバーの cron に以下を登録し、終了ステータスを監視します。マウント先は実際の環境に合わせてください。復元は月に 1 回、新しいボリュームで試します。
+
+```cron
+*/5 * * * * cd /opt/yomu && ./infra/monitor.sh
+15 2 * * * cd /opt/yomu && mountpoint -q /mnt/yomu && ./infra/backup.sh
+```
+
+## 復元とロールバック
+
+更新前は現在のコミット、`YOMU_RELEASE`、対応する `.env` を控え、バックアップを取得します。旧イメージは動作確認が済むまで残します。新しいタグでビルドし、`/health`、巡回、新しい号の参照、端末の同期を確認します。
+
+1. 不具合があれば書き込みを止め、更新前の構成とイメージを用意します。復元用の作業ディレクトリには元と同じ `YOMU_KEY` が必要です。`docker compose images -q host` が空なら、対応するイメージを用意し `docker compose create host` でコンテナを作ります。
+2. `AGE_IDENTITY` に age 秘密鍵ファイルのパスを設定し、`./infra/restore.sh "$file" yomu-recovery-20261227` を実行します。`file` は暗号化スナップショットです。実行のたびに未使用の名前を選びます。復号と整合性検査はネットワークのないコンテナで行い、成功すると `ok` を返します。
+3. 本番のボリュームはそのまま保持します。切り替える場合のみ、次の定義を `.local/recovery.yaml` に置き、`docker compose stop` の後に `docker compose -f compose.yaml -f .local/recovery.yaml up -d --no-build --wait` を実行します。以後の Compose 操作でもこの指定を維持します。`down -v` は使用しません。
+
+```yaml
+volumes:
+  data:
+    external: true
+    name: yomu-recovery-20261227
+```
+
+復元時は旧端末、MCP、ブリッジ、専用 RSS の資格情報を失効させ、未確定の配送を保留し、メールと Webhook を無効にします。再登録後に Wiki の出典、既読、号、送信記録を照合します。以前の受信分と突き合わせてから外部配信を再開してください。
