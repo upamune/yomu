@@ -1,0 +1,6 @@
+Package {
+    name: "runner"
+    entry: "runner.main"
+    deps: [Dep { name: "xml", caps: [] }]
+    caps: [.Stdio]
+}

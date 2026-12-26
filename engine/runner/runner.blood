@@ -1,0 +1,61 @@
+namespace runner
+
+@derive(std.Json)
+struct Frame { version: u64, id: str, kind: str, size: u64, payload: str }
+
+@derive(std.Json)
+struct Token { name: str, text: str, attrs: Vec<Vec<str>>, end: bool }
+
+fn scan(input: str) -> Vec<Token> fails { xml.Error, std.Malformed } {
+    let s = xml.Scanner.new()
+    s.push(input)
+    s.finish()
+    let stack = Vec.new<str>()
+    let out = Vec.new<Token>()
+    loop {
+        match s.next()? {
+            .Token { token } => {
+                if out.len() >= 100000 || stack.len() > 128 { fail std.Malformed { at: token.start } }
+                let name = std.text.from_utf8_slice(token.qualified(s.buffer()))?
+                match token.kind {
+                    .Declaration => fail std.Malformed { at: token.start },
+                    .StartTag | .EmptyTag => {
+                        let attrs = Vec.new<Vec<str>>()
+                        let it = token.attrs(s.buffer())
+                        while it.next(s.buffer()) is .Some(a) {
+                            attrs.push([std.text.from_utf8_slice(a.qualified(s.buffer()))?, a.value(s.buffer())])
+                        }
+                        out.push(Token { name: name.clone(), text: "", attrs: move attrs, end: false })
+                        if token.kind is .EmptyTag {
+                            out.push(Token { name: name.clone(), text: "", attrs: [], end: true })
+                        } else { stack.push(name.clone()) }
+                    },
+                    .EndTag => {
+                        if stack.is_empty() || stack[stack.len()-1] != name { fail std.Malformed { at: token.start } }
+                        let _ = stack.pop() ?? ""
+                        out.push(Token { name: name.clone(), text: "", attrs: [], end: true })
+                    },
+                    .Cdata | .Text => {
+                        let body = token.content(s.buffer())
+                        let text = if token.kind is .Cdata { std.text.from_utf8_slice(body)? } else { xml.decode(body) }
+                        out.push(Token { name: "", text: move text, attrs: [], end: false })
+                    },
+                    _ => {},
+                }
+            },
+            .NeedMore | .Eof => break,
+        }
+    }
+    if !stack.is_empty() { fail std.Malformed { at: 0 } }
+    move out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, xml.Error } {
+    let input = std.sys.Stdio.read_all_bytes(16777216)?.to_str()?
+    let f = std.json.decode<Frame>(input)?
+    if f.version != 1 || f.size != f.payload.len() { fail std.Malformed { at: 0 } }
+    let result = if f.kind == "xml" { std.json.encode(scan(f.payload)?) }
+        else if f.kind == "rules" { rules(f.payload)? } else { policy(f.payload)? }
+    let response = Frame { version: 1, id: f.id.clone(), kind: f.kind.clone(), size: result.len(), payload: move result }
+    std.sys.Stdio.write_out(std.json.encode(response))?
+}

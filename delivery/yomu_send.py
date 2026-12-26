@@ -103,6 +103,10 @@ def sign(secret, stamp, raw):
     return "v1=" + hmac.new(secret, stamp.encode("ascii") + b"." + raw, "sha256").hexdigest()
 
 
+class TemporaryRejection(Exception):
+    pass
+
+
 def webhook(event, raw):
     target = env("WEBHOOK_URL")
     require(target.isascii() and "\\" not in target and " " not in target and "#" not in target)
@@ -127,6 +131,8 @@ def webhook(event, raw):
         conn.sock = public_tls(host, 443, ssl.create_default_context())
         conn.request("POST", path, body=raw, headers=headers)
         with conn.getresponse() as response:
+            if response.status == 429:
+                raise TemporaryRejection()
             require(200 <= response.status < 300)  # Includes no redirect handling.
     finally:
         conn.close()

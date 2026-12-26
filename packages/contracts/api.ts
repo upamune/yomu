@@ -16,30 +16,136 @@
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
-export type Level='star'|'highlight'|'off'
+export type Level = "star" | "highlight" | "off";
 export interface Article {
- id:string; sourceId:string; source:string; title:string; url:string; image?:string; published:number
- position?:{revision:number;paragraph:number;offset:number}; paragraphs:string[]; revision:number; tags:string[]; read:boolean; saved:boolean; muted:boolean
- level:Level; manual:Level|'inherit'; score:number; reason:string; version:number
+  id: string;
+  sourceId: string;
+  source: string;
+  title: string;
+  url: string;
+  image?: string;
+  published: number;
+  position?: { revision: number; paragraph: number; offset: number };
+  paragraphs: string[];
+  revision: number;
+  tags: string[];
+  read: boolean;
+  saved: boolean;
+  muted: boolean;
+  level: Level;
+  manual: Level | "inherit";
+  score: number;
+  reason: string;
+  version: number;
 }
-export interface Source {id:string;title:string;url:string;folder:string;muted:boolean;blocked:boolean;status:string;render:boolean;icon?:string}
-export interface Citation {articleId:string;revision:number;paragraph:number;quote:string} // zero based
-export interface Page {id:string;title:string;markdown:string;version:number;citations:Citation[];backlinks:string[]}
-export interface Proposal {id:string;kind:string;title:string;before:string;after:string;warnings:string[];citations:Citation[]}
-export interface Message {id:string;thread:string;provider:string;role:string;text:string;citations:Citation[];at:number}
-export interface Issue {id:string;title:string;at:number;summary:string;items:{articleId:string;revision:number;title:string}[]}
-export interface Delivery {id:string;channel:string;status:string;at:number;title:string}
-export interface Route {enabled:boolean;mode:'instant'|'edition';filter:'stars'|'picks'|'all'}
+export interface Source {
+  id: string;
+  title: string;
+  url: string;
+  folder: string;
+  muted: boolean;
+  blocked: boolean;
+  status: string;
+  render: boolean;
+  icon?: string;
+}
+export interface Citation {
+  articleId: string;
+  revision: number;
+  paragraph: number;
+  quote: string;
+} // zero based
+export interface Page {
+  id: string;
+  title: string;
+  markdown: string;
+  version: number;
+  citations: Citation[];
+  backlinks: string[];
+}
+export interface Proposal {
+  id: string;
+  kind: string;
+  title: string;
+  before: string;
+  after: string;
+  warnings: string[];
+  citations: Citation[];
+}
+export interface Message {
+  id: string;
+  thread: string;
+  provider: string;
+  role: string;
+  text: string;
+  citations: Citation[];
+  at: number;
+}
+export interface Issue {
+  id: string;
+  title: string;
+  at: number;
+  summary: string;
+  items: { articleId: string; revision: number; title: string }[];
+}
+export interface Delivery {
+  id: string;
+  channel: string;
+  status: string;
+  at: number;
+  title: string;
+}
+export interface Route {
+  enabled: boolean;
+  mode: "instant" | "edition";
+  filter: "stars" | "picks" | "all";
+}
 export interface Settings {
- days:number;enabled:boolean;searches:string[];times:string[];weekdays:number[];zone:string; // 0 Sunday, HH:mm
- email:Route;webhook:Route;providers:string[]; // provider ids available for chat
+  days: number;
+  enabled: boolean;
+  searches: string[];
+  times: string[];
+  weekdays: number[];
+  zone: string; // 0 Sunday, HH:mm
+  email: Route;
+  webhook: Route;
+  providers: string[]; // provider ids available for chat
 }
 export interface Snapshot {
- cursor:number;reset:boolean;deleted:{kind:string;id:string}[];settings:Settings;
- articles:Article[];sources:Source[];pages:Page[];proposals:Proposal[];messages:Message[];issues:Issue[];deliveries:Delivery[]
+  cursor: number;
+  reset: boolean;
+  deleted: { kind: string; id: string }[];
+  settings: Settings;
+  articles: Article[];
+  sources: Source[];
+  pages: Page[];
+  proposals: Proposal[];
+  messages: Message[];
+  issues: Issue[];
+  deliveries: Delivery[];
 }
-export interface Op {id:string;target:string;field:'read'|'saved'|'manual'|'feedback'|'tags'|'muted'|'folder'|'sourceMuted'|'blocked'|'unsubscribe'|'position';
- value:boolean|string|string[]|{revision:number;paragraph:number;offset:number};base:number} // new UUID for id; target article id, base article.version. feedback more|less|clear. folder,sourceMuted,blocked,unsubscribe target source id, base 0.
+export interface Op {
+  id: string;
+  target: string;
+  field:
+    | "read"
+    | "saved"
+    | "manual"
+    | "feedback"
+    | "tags"
+    | "muted"
+    | "folder"
+    | "sourceMuted"
+    | "blocked"
+    | "unsubscribe"
+    | "position";
+  value:
+    | boolean
+    | string
+    | string[]
+    | { revision: number; paragraph: number; offset: number };
+  base: number;
+} // new UUID for id; target article id, base article.version. feedback more|less|clear. folder,sourceMuted,blocked,unsubscribe target source id, base 0.
 // Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','ollama','mock'.
 // Web pair returns {deviceId}. QR contains code only. Export includes wiki/topics/<title>.md, index.md, log.md, raw/<article>/<revision>.md.
 // Delivery.status queued|sending|accepted|held|failed; retry only held/failed.

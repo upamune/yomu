@@ -1,0 +1,398 @@
+import { load } from "cheerio";
+import { SaxesParser } from "saxes";
+import { z } from "zod";
+import { engine } from "./engine.ts";
+import { need, Problem } from "./store.ts";
+export interface Entry {
+  guid: string;
+  url: string;
+  title: string;
+  paragraphs: string[];
+  published: number;
+  tags: string[];
+  image?: string;
+  attachments?: string[];
+  author?: string;
+}
+export interface Feed {
+  title: string;
+  items: Entry[];
+  icon?: string;
+}
+export interface Link {
+  url: string;
+  title: string;
+  path: string[];
+  published: number;
+  image?: string;
+}
+export function link(s: string | undefined, base: string) {
+  if (!s) return "";
+  try {
+    const u = new URL(s, base);
+    if (
+      !["https:", "http:"].includes(u.protocol) ||
+      u.username ||
+      u.password ||
+      u.href.length > 2048
+    )
+      return "";
+    for (const name of [...u.searchParams.keys()])
+      if (/^(utm_.*|fbclid|gclid)$/i.test(name)) u.searchParams.delete(name);
+    return u.href;
+  } catch {
+    return "";
+  }
+}
+const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+function content(raw: string, base: string) {
+  const $ = load(raw);
+  $("script,style,template,iframe,form,svg,noscript").remove();
+  $("br,p,div,li,blockquote,h1,h2,h3,pre").after("\n");
+  const paragraphs = $("body").text().split(/\n+/).map(clean).filter(Boolean);
+  return {
+    paragraphs,
+    image: link($("img").first().attr("src"), base) || undefined,
+  };
+}
+type Element = {
+  name: string;
+  attrs: Record<string, string>;
+  base: string;
+  children: Element[];
+  text: string;
+};
+function tree(raw: string, base: string) {
+  need(!/<!DOCTYPE|<!ENTITY/i.test(raw), "DTD は使えません");
+  const tokens = engine(
+    "xml",
+    raw,
+    z
+      .array(
+        z.object({
+          name: z.string(),
+          text: z.string(),
+          end: z.boolean(),
+          attrs: z.array(z.tuple([z.string(), z.string()])),
+        }),
+      )
+      .max(100000),
+  );
+  // Strict namespace and entity validation supplements the bounded Blood tokenizer.
+  new SaxesParser({ xmlns: true }).write(raw).close();
+  const root: Element = { name: "", attrs: {}, base, children: [], text: "" };
+  const stack = [root];
+  for (const t of tokens) {
+    const parent = need(stack.at(-1));
+    if (t.end) {
+      const current = need(stack.pop());
+      if (["p", "div", "li", "br"].includes(current.name)) current.text += "\n";
+      need(stack.at(-1)).text += current.text;
+    } else if (!t.name) parent.text += t.text;
+    else {
+      const attrs = Object.fromEntries(t.attrs);
+      const el = {
+        name: t.name.split(":").at(-1)!.toLowerCase(),
+        attrs,
+        base: link(attrs["xml:base"], parent.base) || parent.base,
+        children: [],
+        text: "",
+      };
+      parent.children.push(el);
+      stack.push(el);
+    }
+  }
+  return need(root.children[0]);
+}
+const child = (el: Element, key: string) =>
+  el.children.find((x) => x.name === key);
+const field = (el: Element, ...keys: string[]) =>
+  keys.map((k) => child(el, k)?.text.trim()).find(Boolean) ?? "";
+const date = (s: string) => Date.parse(s) || 0;
+export function parseFeed(raw: string, base: string): Feed {
+  if (raw.trimStart().startsWith("{")) {
+    const f = z
+      .object({
+        version: z.string().startsWith("https://jsonfeed.org/version/"),
+        title: z.string(),
+        icon: z.string().optional(),
+        items: z
+          .array(
+            z.object({
+              id: z.string(),
+              url: z.string().optional(),
+              external_url: z.string().optional(),
+              title: z.string().optional(),
+              content_html: z.string().optional(),
+              content_text: z.string().optional(),
+              summary: z.string().optional(),
+              date_published: z.string().optional(),
+              tags: z.array(z.string()).optional(),
+              image: z.string().optional(),
+              attachments: z.array(z.object({ url: z.string() })).optional(),
+            }),
+          )
+          .max(2000),
+      })
+      .parse(JSON.parse(raw));
+    return {
+      title: f.title,
+      icon: link(f.icon, base) || undefined,
+      items: f.items.map((a) => {
+        const url = link(a.url || a.external_url, base);
+        const c = content(a.content_html ?? "", url || base);
+        const paragraphs = a.content_html
+          ? c.paragraphs
+          : (a.content_text || a.summary || "").split("\n").filter(Boolean);
+        return {
+          guid: a.id,
+          url,
+          title: a.title || paragraphs[0]?.slice(0, 100) || url,
+          paragraphs,
+          published: date(a.date_published || ""),
+          tags: a.tags || [],
+          image: link(a.image, base) || c.image,
+          attachments: a.attachments
+            ?.map((x) => link(x.url, base))
+            .filter(Boolean),
+        };
+      }),
+    };
+  }
+  const root = tree(raw, base);
+  const channel =
+    root.name === "feed"
+      ? root
+      : need(child(root, "channel"), "フィードを認識できません");
+  need(["feed", "rss", "rdf"].includes(root.name));
+  const entries = (root.name === "rdf" ? root : channel).children.filter((x) =>
+    ["item", "entry"].includes(x.name),
+  );
+  need(entries.length <= 2000);
+  return {
+    title: clean(field(channel, "title")) || new URL(base).hostname,
+    icon:
+      link(
+        field(channel, "icon", "logo") ||
+          field(child(channel, "image") ?? root, "url"),
+        base,
+      ) || undefined,
+    items: entries.map((el) => {
+      const ref = el.children.find(
+        (c) =>
+          c.name === "link" && (!c.attrs.rel || c.attrs.rel === "alternate"),
+      );
+      const guid = field(el, "guid", "id") || el.attrs["rdf:about"] || "";
+      const url = link(
+        ref?.attrs.href ||
+          ref?.text.trim() ||
+          (/^https?:/.test(guid) ? guid : ""),
+        ref?.base || el.base,
+      );
+      const attachments = el.children
+        .filter(
+          (x) =>
+            x.name === "enclosure" ||
+            x.attrs.rel === "enclosure" ||
+            (x.name === "content" && x.attrs.url),
+        )
+        .map((x) => link(x.attrs.url || x.attrs.href, x.base))
+        .filter(Boolean);
+      const html = field(el, "encoded", "content", "description", "summary");
+      const c = content(html, url || el.base);
+      const picture = el.children.find(
+        (x) =>
+          x.name === "thumbnail" ||
+          x.attrs.type?.startsWith("image/") ||
+          x.attrs.medium === "image",
+      );
+      return {
+        guid,
+        url,
+        title:
+          clean(field(el, "title")) || c.paragraphs[0]?.slice(0, 100) || url,
+        ...c,
+        published: date(field(el, "published", "pubdate", "date", "updated")),
+        author: field(el, "author", "creator"),
+        attachments,
+        image:
+          link(picture?.attrs.url || picture?.attrs.href, el.base) || c.image,
+        tags: el.children
+          .filter((x) => x.name === "category")
+          .map((x) => clean(x.attrs.term || x.text))
+          .filter(Boolean),
+      };
+    }),
+  };
+}
+export function inspect(raw: string, base: string) {
+  const $ = load(raw),
+    title = clean($("title").text()) || new URL(base).hostname;
+  const feeds = $('link[rel~="alternate"]')
+    .toArray()
+    .filter((n) => /rss|atom|json|rdf|xml/i.test($(n).attr("type") || ""))
+    .map((n) => ({
+      url: link($(n).attr("href"), base),
+      title: $(n).attr("title") || title,
+    }))
+    .filter((x) => x.url);
+  const links: Link[] = [];
+  function add(l: Link) {
+    if (
+      l.title &&
+      l.url &&
+      l.url !== base &&
+      !links.some((x) => x.url === l.url) &&
+      links.length < 500
+    )
+      links.push(l);
+  }
+  $('script[type="application/ld+json"]').each((_, n) => {
+    try {
+      const ld = JSON.parse($(n).text());
+      for (const item of ld.itemListElement || ld["@graph"] || []) {
+        const a = item.item || item;
+        if (
+          typeof a.url === "string" &&
+          typeof (a.headline || a.name) === "string"
+        )
+          add({
+            url: link(a.url, base),
+            title: a.headline || a.name,
+            path: ["jsonld"],
+            published: date(a.datePublished),
+          });
+      }
+    } catch {
+      /* Ignore incomplete structured data. */
+    }
+  });
+  $("a[href]").each((_, node) => {
+    const a = $(node),
+      path = [...a.parents().toArray().reverse(), node]
+        .slice(-7)
+        .map((n) => n.name + "." + ($(n).attr("class") || "").split(/\s+/)[0]);
+    const row = a.closest("article,li,tr,section");
+    add({
+      url: link(a.attr("href"), base),
+      title: clean(a.text() || a.attr("title") || ""),
+      path,
+      published: date(row.find("time").first().attr("datetime") || ""),
+      image: link(row.find("img").first().attr("src"), base) || undefined,
+    });
+  });
+  return { title, feeds, links };
+}
+export type Extract = {
+  pattern: string[];
+  hosts: string[];
+  count: number;
+  examples: string[];
+};
+export function infer(links: Link[], examples: string[]): Extract {
+  const selected = links.filter((l) => examples.includes(l.url));
+  need(selected.length === 2, "異なる記事を二つ選んでください");
+  const [a, b] = selected;
+  need(a.path.length === b.path.length, "同じ一覧の記事を選んでください");
+  const pattern = a.path.map((s, i) =>
+    s === b.path[i]
+      ? s
+      : s.split(".")[0] === b.path[i].split(".")[0]
+        ? s.split(".")[0] + ".*"
+        : "*",
+  );
+  need(pattern.filter((s) => s !== "*").length >= Math.min(2, pattern.length));
+  const rule = {
+    pattern,
+    hosts: [...new Set(selected.map((l) => new URL(l.url).hostname))],
+    count: 0,
+    examples,
+  };
+  rule.count = extract(links, rule).length;
+  return rule;
+}
+export function extract(links: Link[], rule: Extract) {
+  const rows = links.filter(
+    (x) =>
+      x.path.length === rule.pattern.length &&
+      rule.pattern.every(
+        (s, i) =>
+          s === "*" ||
+          s === x.path[i] ||
+          (s.endsWith(".*") && x.path[i].startsWith(s.slice(0, -1))),
+      ),
+  );
+  if (
+    !rows.length ||
+    rows.some((x) => !rule.hosts.includes(new URL(x.url).hostname)) ||
+    (rule.count && rows.length > rule.count * 3)
+  )
+    throw new Problem("一覧の構造が変わりました。再設定してください", 409);
+  return rows.map(({ url, title, published, image }) => ({
+    guid: "",
+    url,
+    title,
+    published,
+    image,
+    tags: [],
+    paragraphs: [],
+  }));
+}
+export function parseOPML(xml: string) {
+  const root = tree(xml, "https://invalid.invalid");
+  need(root.name === "opml");
+  const out = new Map<string, string>();
+  function walk(node: Element, path: string[]) {
+    for (const c of node.children.filter((x) => x.name === "outline")) {
+      const url = c.attrs.xmlUrl;
+      if (url && /^https?:\/\//.test(url)) {
+        if (!out.has(url)) out.set(url, path.join("/"));
+      } else walk(c, [...path, c.attrs.text || c.attrs.title || "未分類"]);
+    }
+  }
+  walk(need(child(root, "body")), []);
+  need(out.size <= 500);
+  return out;
+}
+export function escapeXML(s: string) {
+  return s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+export function opml(
+  sources: { title: string; url: string; folder: string }[],
+) {
+  function branch(items: typeof sources, depth: number): string {
+    const parts = new Map<string, typeof sources>();
+    let xml = "";
+    for (const item of items) {
+      const name = item.folder.split("/")[depth];
+      if (name) {
+        const list = parts.get(name) || [];
+        list.push(item);
+        parts.set(name, list);
+      } else
+        xml +=
+          '<outline type="rss" text="' +
+          escapeXML(item.title) +
+          '" xmlUrl="' +
+          escapeXML(item.url) +
+          '"/>';
+    }
+    for (const [folder, children] of parts)
+      xml +=
+        '<outline text="' +
+        escapeXML(folder) +
+        '">' +
+        branch(children, depth + 1) +
+        "</outline>";
+    return xml;
+  }
+  return (
+    '<?xml version="1.0"?><opml version="2.0"><body>' +
+    branch(sources, 0) +
+    "</body></opml>"
+  );
+}

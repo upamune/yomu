@@ -1,0 +1,24 @@
+namespace runner
+
+@derive(std.Json)
+struct Rule { op: str, low: u64, high: u64, key: u64, left: str, right: str }
+fn rules(input: str) -> str fails { std.json.Bad, std.Malformed } {
+    let requests = std.json.decode<Vec<Rule>>(input)?
+    let results = Vec.new<str>()
+    for r in requests {
+        if r.op == "window" {
+            let accepted = r.left == "all" || r.right == "star" || (r.left == "picks" && r.right == "highlight")
+            results.push(if accepted && r.low < r.key && r.key <= r.high { "include" } else { "skip" })
+        } else if r.op == "merge" {
+            // An explicit unread wins a race with an automatic read.
+            results.push(if r.low >= r.high || (r.left == "read" && r.right == "false") { "apply" } else { "conflict" })
+        } else if r.op == "revision" {
+            results.push(if r.low == 0 { "new" } else if r.high != 0 { "collision" }
+                else if r.left == r.right { "same" } else { "update" })
+        } else if r.op == "next" {
+            let delay = if r.key == 0 { r.low } else { std.num.min(86400u64, 60u64 << std.num.min(r.key, 10u64)) }
+            results.push(std.text.show(std.num.max(delay, r.high)))
+        } else { fail std.Malformed { at: 0 } }
+    }
+    std.json.encode(results)
+}

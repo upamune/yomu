@@ -1,0 +1,45 @@
+namespace runner
+
+@derive(std.Json)
+struct Signal { kind: str, id: str, source: str, topics: Vec<str>, age: f64 }
+@derive(std.Json)
+struct Candidate { id: str, source: str, topics: Vec<str>, manual: str }
+@derive(std.Json)
+struct Model { days: f64, enabled: bool, signals: Vec<Signal>, articles: Vec<Candidate> }
+@derive(std.Json)
+struct Decision { score: i64, level: str, reason: i64 }
+
+fn weight(kind: str) -> f64 {
+    if kind == "more" { 42.0 } else if kind == "less" { -48.0 }
+    else if kind == "star" { 23.0 } else if kind == "off" { -14.0 }
+    else if kind == "highlight" || kind == "saved" { 12.0 }
+    else if kind == "wiki" { 16.0 } else { 0.0 }
+}
+fn choose(score: i64, manual: str, enabled: bool) -> str {
+    if manual != "inherit" { manual.clone() }
+    else if !enabled { "off" } else if score >= 80 { "star" }
+    else if score >= 55 { "highlight" } else { "off" }
+}
+fn policy(input: str) -> str fails { std.json.Bad } {
+    let m = std.json.decode<Model>(input)?
+    let out = Vec.new<Decision>()
+    for a in m.articles {
+        let points: f64 = 30.0
+        let largest: f64 = 0.0
+        let reason = -1i64
+        for i in 0u64..m.signals.len() {
+            let s = m.signals[i]
+            if s.age > 180.0 || (s.id == a.id && s.kind != "more" && s.kind != "less") { continue }
+            let similarity: f64 = if s.source == a.source { 0.35 } else { 0.0 }
+            for topic in a.topics {
+                if s.topics.contains(topic) { similarity = 1.0; break }
+            }
+            let value = weight(s.kind) * similarity * std.f64.exp2(-s.age / m.days)
+            points = points + value
+            if value.abs() > largest { largest = value.abs(); reason = i.to_i64() }
+        }
+        let score = std.num.clamp(points.round().to_i64(), 0, 100)
+        out.push(Decision { score, reason, level: choose(score, a.manual, m.enabled) })
+    }
+    std.json.encode(out)
+}

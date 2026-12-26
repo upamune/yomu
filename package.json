@@ -1,0 +1,30 @@
+{
+  "name": "yomu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test verification/*.test.ts",
+    "start": "node services/host/main.ts",
+    "admin": "node services/host/admin.ts",
+    "check": "bun run typecheck && bun run test && node tests/decisions.cjs && (cd delivery && python3 -B -m unittest)"
+  },
+  "dependencies": {
+    "@js-temporal/polyfill": "0.5.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "cheerio": "1.2.0",
+    "ipaddr.js": "2.5.0",
+    "jose": "6.3.1",
+    "playwright": "1.66.1",
+    "robots-parser": "3.1.2",
+    "saxes": "6.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@informalsystems/quint": "0.35.1",
+    "@types/node": "24",
+    "fast-check": "5.0.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

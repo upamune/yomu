@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Store } from "../services/host/store.ts";
+import { Collector } from "../services/host/collector.ts";
+import { parseFeed, opml, parseOPML } from "../services/host/parse.ts";
+import { apply } from "../services/host/library.ts";
+import { publicAddress, validateURL } from "../services/host/net.ts";
+import { render } from "../services/render/browser.ts";
+const url = "https://example.org/feed";
+export function response(
+  body: string,
+  status = 200,
+  headers: Record<string, string> = {},
+) {
+  return { url, status, headers, bytes: Buffer.from(body) };
+}
+export const feed = (title = "雪の旅", path = "/1") =>
+  '<rss version="2.0"><channel><title>紀行</title><item><guid>1</guid><link>' +
+  path +
+  "</link><title>" +
+  title +
+  "</title><description><![CDATA[<p>こんばんは</p><script>bad()</script>]]></description><category>旅</category></item></channel></rss>";
+test("RSS, RDF, Atom, JSON, OPML and malformed input", () => {
+  const rdf =
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel><title>A</title></channel><item><title>1</title><link>/1</link></item></rdf:RDF>';
+  const atom =
+    '<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title><entry><link href="/1"/><title>1</title></entry></feed>';
+  for (const text of [
+    feed(),
+    rdf,
+    atom,
+    JSON.stringify({
+      version: "https://jsonfeed.org/version/1.1",
+      title: "A",
+      items: [{ id: "a", url: "/1", title: "1" }],
+    }),
+  ])
+    assert.equal(parseFeed(text, url).items[0].url, "https://example.org/1");
+  assert.deepEqual(parseFeed(feed(), url).items[0].paragraphs, ["こんばんは"]);
+  for (const xml of [
+    "<!DOCTYPE rss>" + feed(),
+    "<feed><entry></feed>",
+    feed().replace("旅", "&no;"),
+  ])
+    assert.throws(() => parseFeed(xml, url));
+  const s = { title: "A & B", folder: "私/旅", url };
+  assert.deepEqual([...parseOPML(opml([s, s]))], [[url, s.folder]]);
+});
+test("conditional poll, retry, conflict, version pinning, offline replay and explicit unread", async () => {
+  const db = new Store();
+  let next = response(feed(), 200, { etag: "A" });
+  const c = new Collector(db, async (_, headers) => {
+    if (next.status === 304) assert.equal(headers?.["if-none-match"], "A");
+    return next;
+  });
+  const s = await c.subscribe({ url });
+  const a = db.find("雪")[0];
+  const edit = {
+    id: "1",
+    target: a.id,
+    base: 1,
+    field: "read",
+    value: true,
+  } as const;
+  apply(db, "phone", [edit, edit]);
+  next = response("", 304);
+  assert.equal((await c.refresh(s.id)).count, 0);
+  next = response(feed("雪の旅・続"));
+  await c.refresh(s.id);
+  await c.refresh(s.id);
+  assert.equal(db.article(a.id).revision, 2);
+  assert.equal(db.article(a.id, 1).title, "雪の旅");
+  assert.equal(db.article(a.id).read, true);
+  apply(db, "mac", [{ ...edit, value: false }]);
+  assert.equal(apply(db, "web", [edit]).conflicts.length, 1);
+  assert.equal(db.article(a.id).read, false);
+  next = response("broken");
+  await assert.rejects(c.refresh(s.id));
+  next = response(feed("別記事", "/2"));
+  await assert.rejects(c.refresh(s.id));
+  assert.equal(db.get("sources", s.id)?.status, "要確認");
+  assert.equal(db.all("articles").length, 1);
+  assert.equal(db.article(a.id).revision, 2);
+});
+test("browser and DNS policy", async (t) => {
+  for (const ip of [
+    "::1",
+    "127.0.0.1",
+    "10.1.0.7",
+    "169.254.169.254",
+    "100.64.0.1",
+    "::ffff:192.168.1.1",
+  ])
+    assert.equal(publicAddress(ip), false);
+  for (const u of [
+    "file:///etc/passwd",
+    "https://u:p@example.com",
+    "https://example.org:8080",
+  ])
+    assert.throws(() => validateURL(u));
+  if (!process.env.TEST_BROWSER) return t.skip("TEST_BROWSER=1");
+  const raw =
+    '<html><body><script>document.body.innerHTML=[1,2,3].map(i=>\x60<article><a href="/${i}">記事${i}</a></article>\x60).join("")</script></body></html>';
+  const db = new Store();
+  let broken = false;
+  const c = new Collector(
+    db,
+    async () => response(broken ? "<html>changed</html>" : raw),
+    async (url, html) =>
+      render(url, html, async () => {
+        throw Error();
+      }),
+  );
+  const { links } = await c.discover(url, true);
+  assert.equal(links.length, 3);
+  const s = await c.subscribe({
+    url,
+    render: true,
+    examples: links.slice(0, 2).map((l) => l.url),
+  });
+  await c.refresh(s.id);
+  assert.equal(db.all("articles").length, 3);
+  broken = true;
+  await assert.rejects(c.refresh(s.id));
+  assert.equal(db.get("sources", s.id)?.status, "要確認");
+});

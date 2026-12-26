@@ -1,0 +1,291 @@
+import { load } from "cheerio";
+import { z } from "zod";
+import { type Source } from "../../packages/contracts/api.ts";
+import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
+import {
+  type Extract,
+  type Feed,
+  extract,
+  infer,
+  inspect,
+  parseFeed,
+  link,
+} from "./parse.ts";
+import { digest, need, Problem, Store } from "./store.ts";
+import { ingest } from "./library.ts";
+import { rules } from "./engine.ts";
+import { rendered } from "./render.ts";
+export const subscription = z.object({
+  url: z.string().max(4096),
+  folder: z.string().max(200).default(""),
+  render: z.boolean().default(false),
+  examples: z.array(z.string().max(2048)).length(2).optional(),
+  sourceId: z.string().optional(),
+});
+const html = (raw: string) =>
+  /^\s*(?:<!doctype\s+html|<html|<head|<body|<div|<main|<article|<script|<!--)/i.test(
+    raw,
+  ) && !/<(?:rss|feed|rdf:RDF)[\s>]/i.test(raw);
+const masked = (url: string) => {
+  const u = new URL(url);
+  return u.search ? u.origin + u.pathname + "?…" : u.href;
+};
+function gate(res: Reply) {
+  if ([401, 403].includes(res.status))
+    throw new Problem("アクセス制限のため停止しました", 403);
+  need(res.status === 200, "取得できませんでした", 502);
+  const text = decode(res);
+  if (
+    /<input[^>]*type=["']?password|<title>[^<]*(captcha|just a moment)/i.test(
+      text,
+    )
+  )
+    throw new Problem("ログイン・認証が必要です", 403);
+  return text;
+}
+export class Collector {
+  db: Store;
+  fetch: typeof fetchSite;
+  render: typeof rendered;
+  constructor(db: Store, fetch = fetchSite, render = rendered) {
+    this.db = db;
+    this.fetch = fetch;
+    this.render = render;
+  }
+  async discover(url: string, js = false) {
+    const response = await this.fetch(url);
+    let raw = gate(response);
+    if (!html(raw)) {
+      const feed = parseFeed(raw, response.url);
+      return {
+        feeds: [
+          {
+            url,
+            title: feed.title,
+            headlines: feed.items.slice(0, 3).map((i) => i.title),
+          },
+        ],
+        links: [],
+      };
+    }
+    if (js) {
+      need(!new URL(url).search);
+      raw = await this.render(response.url, raw);
+    }
+    const page = inspect(raw, response.url);
+    const feeds = [];
+    for (const item of page.feeds.slice(0, 5)) {
+      try {
+        const r = await this.fetch(item.url);
+        const feed = parseFeed(gate(r), r.url);
+        feeds.push({
+          ...item,
+          title: feed.title,
+          headlines: feed.items.slice(0, 3).map((i) => i.title),
+        });
+      } catch {
+        /* inaccessible candidate */
+      }
+    }
+    return {
+      feeds,
+      links: page.links.map(({ url, title }) => ({ url, title })),
+    };
+  }
+  async subscribe(input: unknown) {
+    const config = subscription.parse(input),
+      u = validateURL(config.url);
+    u.hash = "";
+    const id = config.sourceId || digest(u.href);
+    const prior = this.db.get("sources", id);
+    if (config.sourceId) need(prior);
+    if (prior && !config.sourceId && prior.status !== "停止") return prior;
+    const url =
+      config.url === prior?.url
+        ? this.db.open(
+            need(this.db.one("SELECT url FROM polls WHERE id=?", id)).url,
+          )
+        : u.href;
+    need(!config.render || !new URL(url).search);
+    const source: Source = {
+      id,
+      title: u.hostname,
+      folder: config.folder,
+      blocked: !!new URL(url).search,
+      muted: false,
+      status: "正常",
+      ...prior,
+      render: config.render,
+      url: masked(url),
+    };
+    const res = await this.fetch(url);
+    const { feed, rule } = await this.parse(
+      gate(res),
+      res.url,
+      source,
+      undefined,
+      config.examples,
+    );
+    return this.db.atomic(() => {
+      source.status = "正常";
+      source.title = feed.title.slice(0, 200);
+      source.icon = feed.icon || link("/favicon.ico", res.url);
+      if (new URL(url).search) source.blocked = true;
+      this.db.put("sources", source);
+      this.db.run(
+        "REPLACE INTO polls(id,url,rule,etag,modified,due,generation) VALUES(?,?,?,?,?,?,?)",
+        id,
+        this.db.seal(url),
+        JSON.stringify(rule ?? null),
+        res.headers.etag ?? null,
+        res.headers["last-modified"] ?? null,
+        this.next(source, res, 0),
+        1 +
+          (this.db.one("SELECT generation FROM polls WHERE id=?", id)
+            ?.generation || 0),
+      );
+      ingest(this.db, source, feed);
+      return source;
+    });
+  }
+  async parse(
+    raw: string,
+    url: string,
+    s: Source,
+    previous?: Extract,
+    examples?: string[],
+  ) {
+    if (!html(raw)) return { feed: parseFeed(raw, url), rule: undefined };
+    need(
+      !new URL(url).search && !s.url.includes("…"),
+      "秘密 URL は DOM 解析できません",
+    );
+    const page = inspect(s.render ? await this.render(url, raw) : raw, url);
+    const rule =
+      previous ??
+      infer(page.links, need(examples, "二つの記事を選んでください"));
+    const items: Feed["items"] = extract(page.links, rule);
+    for (const item of items.slice(0, 10)) {
+      const prior = this.db.get("articles", digest(s.id + "\0" + item.url));
+      if (prior) {
+        item.paragraphs = prior.paragraphs;
+        item.image ??= prior.image;
+        continue;
+      }
+      try {
+        const response = await this.fetch(item.url);
+        const $ = load(gate(response));
+        $("script,style,nav,aside,form").remove();
+        item.paragraphs = $("article p,main p")
+          .toArray()
+          .map((n) => $(n).text().trim())
+          .filter(Boolean)
+          .slice(0, 500);
+        item.image ??=
+          link($('meta[property="og:image"]').attr("content"), response.url) ||
+          undefined;
+      } catch {
+        /* Listing remains readable with a link to the original. */
+      }
+    }
+    return { feed: { title: page.title, items } as Feed, rule };
+  }
+  next(s: Source, res: Reply | undefined, errors: number) {
+    const retry = res?.headers["retry-after"];
+    const max = Number(
+      /max-age=(\d+)/.exec(res?.headers["cache-control"] || "")?.[1] || 0,
+    );
+    const high = retry
+      ? Number(retry) ||
+        Math.ceil((Date.parse(retry) - this.db.now()) / 1000) ||
+        0
+      : 0;
+    const delay = Number(
+      rules([
+        {
+          op: "next",
+          low: s.render ? 7200 : 1800,
+          key: errors,
+          high: Math.min(604800, Math.max(0, max, high)),
+        },
+      ])[0],
+    );
+    need(Number.isSafeInteger(delay) && delay > 0);
+    return this.db.now() + delay * 1000 + Math.floor(Math.random() * 15000);
+  }
+  async refresh(id: string) {
+    const db = this.db;
+    const poll = db.atomic(() =>
+      need(
+        db.one(
+          "UPDATE polls SET generation=generation+1,lease=? WHERE id=? AND lease<=? RETURNING *",
+          db.now() + 240000,
+          id,
+          db.now(),
+        ),
+        "巡回中または停止中です",
+        409,
+      ),
+    );
+    const source = need(db.get("sources", id));
+    const url = db.open(poll.url);
+    let res: Reply | undefined;
+    const valid = () =>
+      db.one(
+        "SELECT 1 FROM polls WHERE id=? AND generation=? AND lease>?",
+        id,
+        poll.generation,
+        db.now(),
+      );
+    try {
+      const headers: Record<string, string> = {};
+      if (poll.etag) headers["if-none-match"] = poll.etag;
+      if (poll.modified) headers["if-modified-since"] = poll.modified;
+      res = await this.fetch(url, headers);
+      const feed =
+        res.status === 304
+          ? undefined
+          : (
+              await this.parse(
+                gate(res),
+                res.url,
+                source,
+                JSON.parse(poll.rule),
+              )
+            ).feed;
+      const response = res;
+      return db.atomic(() => {
+        need(valid(), "巡回権限が失効しました", 409);
+        const current = need(db.get("sources", id));
+        const count = feed ? ingest(db, current, feed) : 0;
+        db.run(
+          "UPDATE polls SET lease=0,due=?,failures=0,etag=?,modified=? WHERE id=?",
+          this.next(source, response, 0),
+          feed ? (response.headers.etag ?? null) : poll.etag,
+          feed ? (response.headers["last-modified"] ?? null) : poll.modified,
+          id,
+        );
+        db.put("sources", { ...current, status: "正常" });
+        return { count };
+      });
+    } catch (error) {
+      db.atomic(() => {
+        if (!valid()) return;
+        const hold =
+          error instanceof Problem && [403, 409].includes(error.status);
+        db.run(
+          "UPDATE polls SET lease=0,failures=failures+1,due=? WHERE id=?",
+          hold
+            ? Number.MAX_SAFE_INTEGER
+            : this.next(source, res, poll.failures + 1),
+          id,
+        );
+        db.put("sources", {
+          ...need(db.get("sources", id)),
+          status: hold ? "要確認" : "再試行待ち",
+        });
+      });
+      throw error;
+    }
+  }
+}
