@@ -1,0 +1,76 @@
+import { setTimeout as sleep } from "node:timers/promises";
+import { api } from "./api.ts";
+import { openStore, need } from "./store.ts";
+import { Collector } from "./collector.ts";
+import { egress } from "./render.ts";
+import { claim, finish, recover, drain } from "../delivery/jobs.ts";
+import { rescore } from "./library.ts";
+import { ask } from "../ai/chat.ts";
+const db = openStore();
+const collector = new Collector(db);
+recover(db);
+if (process.env.NODE_ENV === "production") {
+  need(process.env.YOMU_ORIGIN?.startsWith("https://"));
+  egress();
+}
+const server = api(db, collector);
+server.listen(
+  Number(process.env.PORT || 4318),
+  process.env.YOMU_BIND || "127.0.0.1",
+);
+async function loop(name: string, period: number, job: () => Promise<void>) {
+  while (true) {
+    try {
+      await job();
+    } catch {
+      console.error(name + " failed");
+    }
+    await sleep(period);
+  }
+}
+void loop("collect", 5000, async () => {
+  const poll = db.one(
+    "SELECT id FROM polls WHERE due<=? AND lease<=? ORDER BY due LIMIT 1",
+    db.now(),
+    db.now(),
+  );
+  if (poll) await collector.refresh(poll.id);
+});
+void loop("edition", 15000, async () => {
+  for (const row of db.rows("SELECT id FROM series")) {
+    const job = claim(db, row.id);
+    if (!job) continue;
+    let summary = "";
+    const provider = process.env.YOMU_EDITION_PROVIDER;
+    if (provider && job.batch.items.length) {
+      try {
+        const first = job.batch.items.slice(0, 5);
+        if (first.every((i) => db.article(i.articleId).revision === i.revision))
+          summary = (
+            await ask(
+              db,
+              {
+                articleIds: first.map((i) => i.articleId),
+                question: "目次の冒頭に掲載する短い要約を作成してください",
+                provider,
+              },
+              "EDITION",
+            )
+          ).text;
+      } catch {
+        /* Publish the fixed table of contents without AI. */
+      }
+    }
+    finish(db, job, summary);
+  }
+});
+void loop("delivery", 2000, async () => {
+  await drain(db);
+});
+void loop("interest", 3600000, async () =>
+  db.atomic(() => {
+    rescore(db);
+    db.run("DELETE FROM ai_jobs WHERE expires<=?", db.now());
+    db.run("DELETE FROM devices WHERE expires<=?", db.now());
+  }),
+);

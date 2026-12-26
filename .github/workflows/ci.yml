@@ -1,0 +1,31 @@
+name: yomu
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 18 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: yomu-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - uses: jdx/mise-action@v5.7.1
+      - run: bun install --frozen-lockfile
+      - run: ./engine/build.sh
+      - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - run: TEST_BROWSER=1 bun run check
+      - run: |
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst | tar -x --zstd -C .local
+          export PATH="$PWD/.local/lean-4.14.0-linux/bin:$PATH"
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then export QUINT_RUNS=10000 PBT_RUNS=500; fi
+          ./verification/check.sh
+          ./verification/mutation.sh

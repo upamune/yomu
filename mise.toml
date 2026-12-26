@@ -1,0 +1,30 @@
+[tools]
+node = "24.24.0"
+bun = "1.4.5"
+
+[tasks.setup]
+run = ["bun install --frozen-lockfile", "./engine/build.sh", "cd apps/web && bun install --frozen-lockfile"]
+
+[tasks.host]
+run = "node services/host/main.ts"
+
+[tasks.dev]
+dir = "apps/web"
+run = "bun run dev"
+
+[tasks.pair]
+run = "node services/host/admin.ts pair"
+
+[tasks.proof]
+run = ["./verification/check.sh", "./verification/mutation.sh"]
+
+[tasks.ci]
+run = ["bun run check", "cd apps/web && bun run typecheck && bun run test && bun run build"]
+
+[tasks.android]
+dir = "apps/android"
+run = "./gradlew testDebugUnitTest assembleDebug"
+
+[tasks.apple]
+dir = "apps/apple"
+run = ["swift test", "xcodebuild -project Yomu.xcodeproj -scheme YomuMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build", "xcodebuild -project Yomu.xcodeproj -scheme Yomu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build"]

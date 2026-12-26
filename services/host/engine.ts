@@ -44,7 +44,7 @@ export function engine<T>(
   return schema.parse(JSON.parse(frame.payload));
 }
 export type Rule = {
-  op: "merge" | "window" | "revision" | "next";
+  op: "resolve" | "merge" | "window" | "revision" | "next";
   low?: number;
   high?: number;
   key?: number;

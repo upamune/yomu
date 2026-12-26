@@ -6,7 +6,9 @@ fn rules(input: str) -> str fails { std.json.Bad, std.Malformed } {
     let requests = std.json.decode<Vec<Rule>>(input)?
     let results = Vec.new<str>()
     for r in requests {
-        if r.op == "window" {
+        if r.op == "resolve" {
+            results.push(choose(r.key.to_i64(), r.left, r.right == "true"))
+        } else if r.op == "window" {
             let accepted = r.left == "all" || r.right == "star" || (r.left == "picks" && r.right == "highlight")
             results.push(if accepted && r.low < r.key && r.key <= r.high { "include" } else { "skip" })
         } else if r.op == "merge" {

@@ -1,0 +1,56 @@
+name: yomu
+x-defaults: &defaults
+  restart: unless-stopped
+  read_only: true
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  tmpfs: [/tmp:size=128m]
+  pids_limit: 150
+services:
+  engine:
+    <<: *defaults
+    image: yomu-engine:${YOMU_RELEASE:-dev}
+    build: {context: ., dockerfile: infra/Dockerfile, target: engine}
+    network_mode: none
+    mem_limit: 256m
+    volumes: [ipc:/run/yomu]
+  browser:
+    <<: *defaults
+    image: yomu-browser:${YOMU_RELEASE:-dev}
+    build: {context: ., dockerfile: infra/Dockerfile, target: browser}
+    init: true
+    network_mode: none
+    mem_limit: 1g
+    shm_size: 256m
+    volumes: [render:/run/yomu]
+    environment:
+      HOME: /tmp
+  host:
+    <<: *defaults
+    image: yomu-host:${YOMU_RELEASE:-dev}
+    build: {context: ., dockerfile: infra/Dockerfile, target: host}
+    mem_limit: 1200m
+    env_file: .env
+    depends_on: [engine]
+    volumes: [ipc:/run/engine:ro, render:/run/yomu, data:/data]
+    environment:
+      ENGINE_SOCKET: /run/engine/engine
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4318/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+  web:
+    <<: *defaults
+    image: yomu-web:${YOMU_RELEASE:-dev}
+    build: {context: ., dockerfile: infra/Dockerfile, target: web}
+    mem_limit: 384m
+  proxy:
+    <<: *defaults
+    image: caddy:2.10.2-alpine
+    volumes: [./infra/Caddyfile:/etc/caddy/Caddyfile:ro]
+    ports: ["127.0.0.1:${YOMU_PORT:-8787}:8080"]
+    depends_on: [web, host]
+    mem_limit: 128m
+volumes:
+  data:
+  ipc:
+  render:

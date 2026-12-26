@@ -1,0 +1,237 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { Store } from "../services/host/store.ts";
+import { api } from "../services/host/api.ts";
+import { code, issue } from "../services/host/auth.ts";
+import { Collector } from "../services/host/collector.ts";
+import { ask } from "../services/ai/chat.ts";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { rss } from "../services/delivery/jobs.ts";
+process.env.YOMU_MOCK = "1";
+function fixture() {
+  const db = new Store();
+  let text = "港を出るのは午後3時";
+  const collector = new Collector(db, async (url) => ({
+    url,
+    headers: {},
+    status: 200,
+    bytes: Buffer.from(
+      "<rss><channel><title>港</title><item><guid>1</guid><title>" +
+        new URL(url).pathname +
+        "</title><description>" +
+        text +
+        "</description><link>/boat</link></item></channel></rss>",
+    ),
+  }));
+  return {
+    db,
+    collector,
+    update: () => {
+      text = "午後4時に変更";
+    },
+  };
+}
+test("owner pairing, revocation, cookie boundary, old paragraph, approval, undo, secret RSS", async (t) => {
+  const { db, collector, update } = fixture();
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const base =
+    "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/v1/";
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const request = (path: string, body?: unknown) =>
+    fetch(base + path, {
+      method: body ? "POST" : "GET",
+      headers,
+      body: JSON.stringify(body),
+    });
+  const call = async (path: string, body?: unknown) => {
+    const r = await request(path, body);
+    const data: any = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(data));
+    return data;
+  };
+  assert.equal((await request("changes")).status, 401);
+  const creds = { ...code(db), name: "Mac" };
+  const auth = await call("pair", creds);
+  assert.equal((await request("pair", creds)).status, 401);
+  headers.Authorization = "Bearer " + auth.token;
+  const s = await call("subscribe", { url: "https://example.org/feed" });
+  const {
+    articles: [a],
+    cursor,
+  } = await call("changes");
+  assert.equal((await call("search?q=午後")).articles.length, 1);
+  assert.equal((await call("changes?after=" + cursor)).articles.length, 0);
+  const chat = {
+    question: "何時",
+    selection: "午後3時",
+    provider: "mock",
+    articleIds: [a.id],
+  };
+  const msg = await call("chat", chat);
+  assert.equal(msg.citations[0].quote, "午後3時");
+  const proposal = {
+    title: "冬ダイヤ",
+    base: 0,
+    markdown: "午後3時",
+    citations: msg.citations,
+  };
+  const p = await call("wiki", proposal);
+  const stale = await call("wiki", proposal);
+  await call("approve", { id: p.id, accept: true });
+  assert.equal(
+    (await request("approve", { id: stale.id, accept: true })).status,
+    409,
+  );
+  update();
+  await call("refresh", { id: s.id });
+  assert.equal(
+    (await call("articles/" + a.id + "?revision=1")).paragraphs[0],
+    "港を出るのは午後3時",
+  );
+  const page = (await call("changes")).pages[0];
+  const next = await call("wiki", {
+    ...proposal,
+    base: 1,
+    pageId: page.id,
+    markdown: "午後4時",
+  });
+  assert.ok(next.warnings.length);
+  await call("approve", { id: next.id, accept: true });
+  await call("undo", { pageId: page.id, base: 2 });
+  assert.equal((await call("changes")).pages[0].version, 3);
+  assert.match(
+    (await call("export")).files["wiki/topics/冬ダイヤ.md"],
+    /午後3時/,
+  );
+  assert.equal(
+    (
+      await request("wiki", {
+        ...proposal,
+        citations: [{ ...msg.citations[0], quote: "偽の引用" }],
+      })
+    ).status,
+    409,
+  );
+  const feed = (await call("rss", { query: "変更" })).path;
+  assert.match(await (await fetch(base.slice(0, -4) + feed)).text(), /変更/);
+  const pairing = await call("code", {});
+  await call("logout", {});
+  assert.equal((await request("changes")).status, 401);
+  assert.equal((await fetch(base.slice(0, -4) + feed)).status, 404);
+  delete headers.Authorization;
+  headers.origin = "http://localhost:3000";
+  headers["X-Yomu"] = "1";
+  const web = await request("pair", { ...pairing, web: true, name: "web" });
+  headers.cookie = web.headers.get("set-cookie")!.split(";")[0];
+  assert.ok(!("token" in ((await web.json()) as object)));
+  delete headers["X-Yomu"];
+  assert.equal((await request("code", {})).status, 403);
+  headers.origin = "https://evil.example";
+  assert.equal((await request("changes")).status, 403);
+});
+test("MCP SDK HTTP and stdio enforce scope, cannot approve or send, revocation", async (t) => {
+  const { db, collector } = fixture();
+  for (const folder of ["allowed", "secret"])
+    await collector.subscribe({ folder, url: "https://example.org/" + folder });
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const url = new URL(
+    "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/mcp",
+  );
+  for (const mode of ["http", "stdio"]) {
+    const { token, deviceId } = issue(
+      db,
+      "reader",
+      "mcp",
+      ["articles", "write", "propose"],
+      "allowed",
+    );
+    const transport =
+      mode === "http"
+        ? new StreamableHTTPClientTransport(url, {
+            requestInit: { headers: { Authorization: "Bearer " + token } },
+          })
+        : new StdioClientTransport({
+            command: process.execPath,
+            args: ["services/mcp/stdio.ts"],
+            env: { YOMU_MCP_TOKEN: token, YOMU_MCP_URL: url.href },
+          });
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(transport);
+    try {
+      const list = (await client.listTools()).tools.map((t) => t.name);
+      assert.ok(
+        list.includes("get_article") &&
+          !list.includes("approve") &&
+          !list.includes("subscribe"),
+      );
+      const search = await client.callTool({
+        name: "search_articles",
+        arguments: { query: "" },
+      });
+      assert.match(JSON.stringify(search.content), /allowed/);
+      assert.doesNotMatch(JSON.stringify(search.content), /secret/);
+      const hidden = db.find("secret")[0];
+      assert.ok(
+        (
+          await client.callTool({
+            name: "get_article",
+            arguments: { id: hidden.id },
+          })
+        ).isError,
+      );
+      assert.ok(
+        (
+          await client.callTool({
+            name: "propose_feedback",
+            arguments: {
+              id: db.find("allowed")[0].id,
+              value: "less",
+              approved: true,
+            },
+          })
+        ).isError,
+      );
+      db.run("DELETE FROM devices WHERE id=?", deviceId);
+      await assert.rejects(client.listTools());
+    } finally {
+      await client.close();
+    }
+  }
+});
+test("no provider fallback or uncontrolled outbound context, invalid citation rejected", async () => {
+  const { db, collector } = fixture();
+  const s = await collector.subscribe({ url: "https://example.org/one" });
+  const req = {
+    provider: "mock",
+    question: "時刻",
+    articleIds: [db.all("articles")[0].id],
+  };
+  await assert.rejects(
+    ask(db, req, "CHAT", async () => '{"text":"根拠","citations":[99]}'),
+  );
+  db.put("sources", { ...s, blocked: true });
+  let calls = 0;
+  await assert.rejects(
+    ask(db, req, "CHAT", async () => {
+      calls++;
+      return "";
+    }),
+  );
+  assert.equal(calls, 0);
+});

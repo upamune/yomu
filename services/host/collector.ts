@@ -52,6 +52,23 @@ export class Collector {
     this.fetch = fetch;
     this.render = render;
   }
+  async preview(input: unknown) {
+    const { url, render, examples } = subscription.parse(input);
+    need(!new URL(url).search);
+    const res = await this.fetch(url);
+    const raw = gate(res);
+    const page = inspect(
+      render ? await this.render(res.url, raw) : raw,
+      res.url,
+    );
+    const rule = infer(page.links, need(examples));
+    return {
+      links: extract(page.links, rule).map(({ url, title }) => ({
+        url,
+        title,
+      })),
+    };
+  }
   async discover(url: string, js = false) {
     const response = await this.fetch(url);
     let raw = gate(response);

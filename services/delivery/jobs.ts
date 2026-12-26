@@ -97,16 +97,14 @@ export function queue(
         id,
         type: mode === "instant" ? "article.selected" : "edition.ready",
         title: title.slice(0, 300),
-        articles: items
-          .slice(start, start + 100)
-          .map((a) => ({
-            id: a.id,
-            title: a.title,
-            source: a.source.slice(0, 200),
-            url: a.url,
-            starred: a.level === "star",
-            highlighted: a.level === "highlight",
-          })),
+        articles: items.slice(start, start + 100).map((a) => ({
+          id: a.id,
+          title: a.title,
+          source: a.source.slice(0, 200),
+          url: a.url,
+          starred: a.level === "star",
+          highlighted: a.level === "highlight",
+        })),
       };
       if (
         db.run(

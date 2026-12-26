@@ -1,4 +1,5 @@
 import Std
+import Lean.Data.Json
 
 namespace Yomu
 
@@ -65,7 +66,13 @@ def oracle (n : Nat) (enabled : Bool) (manual : Override) : Mark :=
   let band := if n ≤ 54 then Mark.plain else if n ≤ 79 then Mark.highlight else Mark.star
   manual.getD (if enabled then band else Mark.plain)
 
+def code : Mark → String
+  | .star => "star"
+  | .highlight => "highlight"
+  | .plain => "off"
+
 def checks : IO Unit := do
+  let mut vectors := #[]
   let mut tested := 0
   let mut lateBoundary := 0
   let mut lostManual := 0
@@ -77,6 +84,7 @@ def checks : IO Unit := do
         for manual in overrides do
           let expected := oracle score.val enabled manual
           let actual := resolve score enabled manual
+          vectors := vectors.push (Lean.toJson (n,enabled,(manual.map code).getD "inherit",code actual))
           if expected != actual then
             throw <| IO.userError s!"n={score.val}, enabled={enabled}, manual={repr manual}"
           tested := tested + 1
@@ -90,6 +98,8 @@ def checks : IO Unit := do
           if lost != expected then lostManual := lostManual + 1
   if tested != 808 || lateBoundary != 2 || lostManual != 202 then
     throw <| IO.userError "unexpected coverage or undetected mutation"
+  if let some file ← IO.getEnv "YOMU_VECTORS" then
+    IO.FS.writeFile file (Lean.toJson vectors).compress
   IO.println s!"PASS cases={tested} lateBoundaryFailures={lateBoundary} lostManualFailures={lostManual}"
 
 end Yomu
