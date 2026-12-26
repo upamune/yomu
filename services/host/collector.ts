@@ -14,6 +14,7 @@ import {
 import { digest, need, Problem, Store } from "./store.ts";
 import { ingest } from "./library.ts";
 import { rules } from "./engine.ts";
+import type { Captures } from "./retention.ts";
 import { rendered } from "./render.ts";
 export const subscription = z.object({
   url: z.string().max(4096),
@@ -47,6 +48,21 @@ export class Collector {
   db: Store;
   fetch: typeof fetchSite;
   render: typeof rendered;
+  captures?: Captures;
+  capture(source: Source, response: Reply) {
+    if (
+      !this.captures ||
+      source.blocked ||
+      source.url.includes("…") ||
+      new URL(response.url).search
+    )
+      return;
+    try {
+      this.captures.record(source.id, response.bytes);
+    } catch {
+      console.error("capture unavailable");
+    }
+  }
   constructor(db: Store, fetch = fetchSite, render = rendered) {
     this.db = db;
     this.fetch = fetch;
@@ -150,7 +166,7 @@ export class Collector {
       undefined,
       config.examples,
     );
-    return this.db.atomic(() => {
+    const registered = this.db.atomic(() => {
       const current = this.db.get("sources", id);
       if (current && !config.sourceId && current.status !== "停止")
         return current;
@@ -180,6 +196,8 @@ export class Collector {
       ingest(this.db, source, feed);
       return source;
     });
+    if (registered === source) this.capture(registered, res);
+    return registered;
   }
   async parse(
     raw: string,
@@ -301,7 +319,7 @@ export class Collector {
               )
             ).feed;
       const response = res;
-      return db.atomic(() => {
+      const result = db.atomic(() => {
         need(valid(), "巡回権限が失効しました", 409);
         const current = need(db.get("sources", id));
         const count = feed ? ingest(db, current, feed) : 0;
@@ -315,6 +333,8 @@ export class Collector {
         db.put("sources", { ...current, status: "正常" });
         return { count };
       });
+      if (feed) this.capture(need(db.get("sources", id)), response);
+      return result;
     } catch (error) {
       db.atomic(() => {
         if (!valid()) return;

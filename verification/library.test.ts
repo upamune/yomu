@@ -165,3 +165,72 @@ test("late collector cannot overwrite a new lease, HTTP 429 honors Retry-After",
   await assert.rejects(c.refresh(source.id));
   assert.ok(db.one("SELECT due FROM polls")!.due >= now + 7200000);
 });
+
+import { Captures, expireBodies, monitor } from "../services/host/retention.ts";
+test("bounded encrypted capture cache excludes private subscriptions and expires in seven days", async () => {
+  const db = new Store();
+  let now = Date.now();
+  db.now = () => now;
+  const c = new Collector(db, async () => response(feed()));
+  const captures = (c.captures = new Captures(db));
+  const pub = await c.subscribe({ url });
+  const privateSource = await c.subscribe({ url: url + "?token=private" });
+  assert.equal(captures.last(privateSource.id), undefined);
+  assert.equal(captures.last(pub.id)?.toString(), feed());
+  const stored = captures.cache.prepare("select * from captures").get()!;
+  assert.equal(String(stored.sealed).includes("こんばんは"), false);
+  captures.maxBytes = Number(stored.size);
+  captures.record("new", Buffer.from("test"));
+  assert.equal(captures.last(pub.id), undefined);
+  assert.equal(captures.last("new")?.toString(), "test");
+  now += 7 * 86400000;
+  captures.trim();
+  assert.equal(
+    captures.cache.prepare("select * from captures").get(),
+    undefined,
+  );
+  assert.ok(monitor(db).availableBytes > 0);
+  captures.cache.close();
+});
+test("expire ordinary text and its index without losing citations, saves, or deduplication", async () => {
+  const db = new Store();
+  let now = Date.now();
+  db.now = () => now;
+  let title = "雪の旅";
+  const c = new Collector(db, async () => response(feed(title)));
+  const s = await c.subscribe({ url });
+  const a = db.all("articles")[0];
+  const citation = {
+    articleId: a.id,
+    revision: 1,
+    paragraph: 0,
+    quote: "こんばんは",
+  };
+  db.run(
+    "INSERT INTO edits VALUES('wiki',1,?,?)",
+    JSON.stringify({ citations: [citation] }),
+    now,
+  );
+  title = "改版";
+  await c.refresh(s.id);
+  const saved = await c.subscribe({ url: "https://example.org/other" });
+  const b = db.all("articles").find((item) => item.sourceId === saved.id)!;
+  apply(db, "phone", [
+    { id: "save", field: "saved", base: b.version, target: b.id, value: true },
+  ]);
+  const cursor = db.changes(0).cursor;
+  now += 89 * 86400000;
+  assert.equal(expireBodies(db), 0);
+  now += 86400000;
+  assert.equal(expireBodies(db), 1);
+  assert.equal(expireBodies(db), 0);
+  assert.deepEqual(db.changes(cursor).articles[0].paragraphs, []);
+  assert.deepEqual(db.article(a.id, 1).paragraphs, ["こんばんは"]);
+  assert.deepEqual(
+    db.find("こんばんは").map((x) => x.id),
+    [b.id],
+  );
+  assert.equal((await c.refresh(s.id)).count, 0);
+  assert.equal(db.article(a.id).revision, 2);
+  assert.equal(db.rows("SELECT id FROM events WHERE kind='new'").length, 2);
+});

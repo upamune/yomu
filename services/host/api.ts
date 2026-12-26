@@ -1,3 +1,4 @@
+import { monitor } from "./retention.ts";
 import {
   createServer,
   type IncomingMessage,
@@ -411,15 +412,7 @@ export function api(db: Store, collector = new Collector(db)) {
         });
         break;
       case "GET /v1/monitor":
-        return output(res, {
-          delayed: db.one(
-            "SELECT count(*) n FROM polls WHERE due<?",
-            db.now() - 3600000,
-          )?.n,
-          held: db.one("SELECT count(*) n FROM outbox WHERE status='held'")?.n,
-          memory: process.memoryUsage().rss,
-          usage: db.rows("SELECT * FROM usage"),
-        });
+        return output(res, monitor(db));
       default:
         throw new Problem("見つかりません", 404);
     }

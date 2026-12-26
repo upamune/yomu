@@ -6,8 +6,10 @@ import { egress } from "./render.ts";
 import { claim, finish, recover, drain } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
 import { ask, closeJob } from "../ai/chat.ts";
+import { Captures, expireBodies } from "./retention.ts";
 const db = openStore();
 const collector = new Collector(db);
+collector.captures = new Captures(db);
 recover(db);
 if (process.env.NODE_ENV === "production") {
   need(process.env.YOMU_ORIGIN?.startsWith("https://"));
@@ -82,3 +84,8 @@ void loop("interest", 3600000, async () =>
     db.run("DELETE FROM devices WHERE expires<=?", db.now());
   }),
 );
+
+void loop("retention", 3600000, async () => {
+  while (expireBodies(db) === 500) await sleep(500);
+  collector.captures?.trim();
+});

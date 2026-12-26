@@ -8,7 +8,7 @@ file="$YOMU_BACKUPS/yomu-$(date -u +%Y%m%dT%H%M%SZ).sqlite.age"
 tmp=$(mktemp "$YOMU_BACKUPS/.yomu.XXXXXX")
 trap 'rm -f "$tmp"' EXIT
 docker compose exec -T -e AGE_RECIPIENT="$AGE_RECIPIENT" host sh -eu -c '
- snapshot=$(mktemp)
+ snapshot=$(mktemp /data/.backup.XXXXXX)
  trap "rm -f $snapshot" EXIT
  node services/host/admin.ts backup "$snapshot"
  age -r "$AGE_RECIPIENT" "$snapshot"

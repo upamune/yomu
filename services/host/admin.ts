@@ -1,3 +1,4 @@
+import { monitor } from "./retention.ts";
 import { openStore, need } from "./store.ts";
 import { issue, code } from "./auth.ts";
 import { recover } from "../delivery/jobs.ts";
@@ -5,6 +6,9 @@ import { backup } from "node:sqlite";
 const db = openStore();
 const [cmd, name, scopes, folder] = process.argv.slice(2);
 switch (cmd) {
+  case "monitor":
+    console.log(JSON.stringify(monitor(db)));
+    break;
   case "pair":
     console.log(code(db).code);
     break;
@@ -36,7 +40,7 @@ switch (cmd) {
     break;
   default:
     throw Error(
-      "pair | reset | revoke ID | mcp NAME SCOPES [FOLDER] | bridge NAME PROVIDERS | backup PATH | restore-check",
+      "monitor | pair | reset | revoke ID | mcp NAME SCOPES [FOLDER] | bridge NAME PROVIDERS | backup PATH | restore-check",
     );
 }
 db.db.close();
