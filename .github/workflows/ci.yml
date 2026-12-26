@@ -39,7 +39,9 @@ jobs:
       - run: |
           echo YOMU_ORIGIN=https://yomu.localhost >.env
           echo YOMU_KEY=$(openssl rand -hex 32) >>.env
-          docker compose up -d --build --wait host engine browser
+          docker compose up -d --build --wait
+          node verification/proxy.mjs
+          ./infra/monitor.sh
           ./verification/sandbox.sh
           docker compose exec -T host age-keygen 2>.local-key-info >.local-identity
           export AGE_IDENTITY="$PWD/.local-identity" AGE_RECIPIENT=$(sed -n 's/^Public key: //p' .local-key-info)
