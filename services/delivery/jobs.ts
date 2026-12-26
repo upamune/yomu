@@ -207,7 +207,9 @@ export function claim(
         !s ||
         s.muted ||
         s.status === "停止" ||
-        (config.folder && s.folder !== config.folder) ||
+        (config.folder &&
+          s.folder !== config.folder &&
+          !s.extraFolders?.includes(config.folder)) ||
         (config.kind === "saved" && !a.saved)
       )
         return;

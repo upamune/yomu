@@ -23,7 +23,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { dateLabel, title } from "../lib/library";
+import { dateLabel, folderNames, title } from "../lib/library";
 import { labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
 import { Brand, IconButton, Stamp } from "./common";
@@ -96,9 +96,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
   const { articles, sources, pages, issues, proposals, settings } = library;
   const { unread, unreadCount, picks, saved } = totals(library);
   const tags = new Set(articles.flatMap((article) => article.tags));
-  const folders = new Set(
-    sources.map((source) => source.folder).filter(Boolean)
-  );
+  const folders = new Set(sources.flatMap(folderNames));
   return (
     <nav className="shelf" aria-label="ライブラリ">
       <div className="brand-row">

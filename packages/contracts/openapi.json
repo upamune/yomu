@@ -222,7 +222,7 @@
                               "items": {
                                 "type": "string",
                                 "minLength": 1,
-                                "maxLength": 100
+                                "maxLength": 300
                               }
                             },
                             {
@@ -1006,6 +1006,12 @@
           },
           "folder": {
             "type": "string"
+          },
+          "extraFolders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "muted": {
             "type": "boolean"

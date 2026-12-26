@@ -1,7 +1,7 @@
 import { Download, RefreshCw, Rss } from "lucide-react";
 import { useState } from "react";
 
-import { op, safeUrl } from "../lib/library";
+import { folderNames, op, safeUrl } from "../lib/library";
 import type { Source } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
@@ -195,14 +195,11 @@ function Subscribe({ selection }: { selection: Selection }) {
         />
       </label>
       <datalist id="folders">
-        {Array.from(
-          new Set(library.sources.map((row) => row.folder).filter(Boolean)),
-          (name) => (
-            <option value={name} key={name}>
-              {name}
-            </option>
-          )
-        )}
+        {Array.from(new Set(library.sources.flatMap(folderNames)), (name) => (
+          <option value={name} key={name}>
+            {name}
+          </option>
+        ))}
       </datalist>
       <div className="actions">
         <Action
@@ -317,13 +314,26 @@ export function SourceSettings({ source }: { source: Source }) {
   const { library, open, navigate, notify } = useReader();
   const latest = library.sources.find((row) => row.id === source.id) ?? source;
   const { busy, notice, run } = useAction();
-  const [folder, setFolder] = useState(source.folder);
+  const initialFolders = folderNames(source).join("\n");
+  const [folder, setFolder] = useState(initialFolders);
+  const folders = [
+    ...new Set(
+      folder
+        .split("\n")
+        .map((path) => path.trim())
+        .filter(Boolean)
+    ),
+  ];
   const [muted, setMuted] = useState(source.muted);
   const [blocked, setBlocked] = useState(source.blocked);
   const save = async () => {
     const operations = [];
-    if (folder !== source.folder) {
-      operations.push(op(source, "folder", folder.trim()));
+    if (folder !== initialFolders) {
+      if (folders.length > 50 || folders.some((path) => path.length > 300)) {
+        notify("フォルダは50件まで、1件300文字以内です");
+        return;
+      }
+      operations.push(op(source, "folder", folders));
     }
     if (muted !== source.muted) {
       operations.push(op(source, "sourceMuted", muted));
@@ -358,10 +368,10 @@ export function SourceSettings({ source }: { source: Source }) {
         </Action>
       </div>
       <label>
-        フォルダ
-        <input
+        フォルダ（1行に1つ）
+        <textarea
+          rows={3}
           value={folder}
-          maxLength={200}
           onChange={(event) => setFolder(event.target.value)}
         />
       </label>

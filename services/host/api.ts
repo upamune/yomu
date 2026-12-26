@@ -222,9 +222,26 @@ export function api(db: Store, collector = new Collector(db)) {
       case "POST /v1/opml": {
         const entries = parseOPML(z.string().parse(body.xml));
         let count = 0;
-        for (const [url, folder] of entries) {
+        for (const [url, folders] of entries) {
           try {
-            await collector.subscribe({ url, folder });
+            const src = await collector.subscribe({ url, folder: folders[0] });
+            const merged = [
+              ...new Set([src.folder, ...(src.extraFolders ?? []), ...folders]),
+            ].filter(Boolean);
+            if (
+              merged.length > 1 + (src.extraFolders?.length ?? 0) ||
+              (!src.folder && merged.length)
+            ) {
+              apply(db, user.id, [
+                {
+                  id: randomUUID(),
+                  field: "folder",
+                  target: src.id,
+                  base: 0,
+                  value: merged,
+                },
+              ]);
+            }
             count++;
           } catch {
             /* A bad feed does not abort other imports. */

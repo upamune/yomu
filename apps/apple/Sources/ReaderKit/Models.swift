@@ -32,6 +32,8 @@ struct Article: Identifiable, Codable, Sendable {
 struct Source: Identifiable, Codable, Sendable {
     let id, title, url: String
     var folder: String
+    var extraFolders: [String]? = nil
+    var folderNames: [String] { ([folder] + (extraFolders ?? [])).filter { !$0.isEmpty } }
     var muted, blocked: Bool
     let status: String
     let render: Bool
@@ -148,7 +150,12 @@ struct Snapshot: Codable, Sendable {
             }
         } else if let i = sources.firstIndex(where: { $0.id == target }) {
             switch (operation.field, operation.value) {
-            case ("folder", .text(let name)): sources[i].folder = name
+            case ("folder", .text(let name)):
+                sources[i].folder = name
+                sources[i].extraFolders = []
+            case ("folder", .tags(let names)):
+                sources[i].folder = names.first ?? ""
+                sources[i].extraFolders = Array(names.dropFirst())
             case ("blocked", .flag(let flag)): sources[i].blocked = flag
             case ("sourceMuted", .flag(let flag)): sources[i].muted = flag
             default: break

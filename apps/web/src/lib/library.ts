@@ -48,10 +48,19 @@ export function merge(
   };
 }
 
+export function folderNames(source?: Source) {
+  return source
+    ? [source.folder, ...(source.extraFolders ?? [])].filter(Boolean)
+    : [];
+}
+
 function mergeSource(source: Source, { field, value }: Op) {
   switch (field) {
     case "folder": {
-      return { ...source, folder: String(value) };
+      const [folder = "", ...extraFolders] = Array.isArray(value)
+        ? value
+        : [String(value)];
+      return { ...source, folder, extraFolders };
     }
     case "sourceMuted": {
       return { ...source, muted: Boolean(value) };

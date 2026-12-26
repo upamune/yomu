@@ -44,7 +44,7 @@ test("RSS, RDF, Atom, JSON, OPML and malformed input", () => {
   ])
     assert.throws(() => parseFeed(xml, url));
   const s = { title: "A & B", folder: "私/旅", url };
-  assert.deepEqual([...parseOPML(opml([s, s]))], [[url, s.folder]]);
+  assert.deepEqual([...parseOPML(opml([s, s]))], [[url, [s.folder]]]);
 });
 test("conditional poll, retry, conflict, version pinning, offline replay and explicit unread", async () => {
   const db = new Store();
@@ -233,4 +233,30 @@ test("expire ordinary text and its index without losing citations, saves, or ded
   assert.equal((await c.refresh(s.id)).count, 0);
   assert.equal(db.article(a.id).revision, 2);
   assert.equal(db.rows("SELECT id FROM events WHERE kind='new'").length, 2);
+});
+test("one subscription can belong to multiple folders across search, sync, OPML and offline removal", async () => {
+  const db = new Store();
+  const collector = new Collector(db, async () => response(feed()));
+  const s = await collector.subscribe({ url, folder: "旅/鉄道" });
+  const operation = {
+    id: "folders",
+    target: s.id,
+    base: 0,
+    field: "folder",
+    value: ["旅/鉄道", "北海道", "北海道"],
+  } as const;
+  apply(db, "phone", [{ ...operation, value: [...operation.value] }]);
+  assert.equal(db.find("雪", "北海道").length, 1);
+  assert.equal(db.find("雪", "旅/鉄道").length, 1);
+  assert.equal(db.find("雪", "旅").length, 0);
+  assert.deepEqual(parseOPML(opml(db.changes(0).sources)).get(url), [
+    "旅/鉄道",
+    "北海道",
+  ]);
+  await collector.refresh(s.id);
+  assert.equal(db.rows("SELECT * FROM polls").length, 1);
+  assert.deepEqual(db.changes(0).sources[0].extraFolders, ["北海道"]);
+  apply(db, "phone", [{ ...operation, id: "undo-folders", value: [] }]);
+  assert.equal(db.find("雪", "北海道").length, 0);
+  assert.equal(db.find("雪").length, 1);
 });

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Mail, Plus, Rss, Webhook, X } from "lucide-react";
 import { useState } from "react";
 
-import { dateLabel } from "../lib/library";
+import { dateLabel, folderNames } from "../lib/library";
 import type { Route } from "../lib/library";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
@@ -362,12 +362,9 @@ function Series() {
           onChange={(event) => setFolder(event.target.value)}
         >
           <option value="">すべて</option>
-          {Array.from(
-            new Set(library.sources.map((row) => row.folder).filter(Boolean)),
-            (name) => (
-              <option key={name}>{name}</option>
-            )
-          )}
+          {Array.from(new Set(library.sources.flatMap(folderNames)), (name) => (
+            <option key={name}>{name}</option>
+          ))}
         </select>
       </label>
       <label>

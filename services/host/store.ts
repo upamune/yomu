@@ -239,7 +239,12 @@ export class Store {
       : [text];
     const allowed = new Set(
       this.all("sources")
-        .filter((s) => folder === undefined || s.folder === folder)
+        .filter(
+          (s) =>
+            folder === undefined ||
+            s.folder === folder ||
+            s.extraFolders?.includes(folder),
+        )
         .map((s) => s.id),
     );
     return this.rows(

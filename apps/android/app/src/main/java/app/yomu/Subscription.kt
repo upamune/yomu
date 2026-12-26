@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 
 @Composable
 internal fun Subscribe(m: ReaderModel) {
@@ -80,12 +81,14 @@ internal fun Sources(m: ReaderModel) {
         m.data.sources.sortedBy { it.title }.forEach { s ->
             HorizontalDivider()
             LinkRow(Icons.Outlined.RssFeed, s.title, selected == s.id) { selected = if (selected == s.id) null else s.id }
-            Note(listOf(s.folder, if (s.render) "JS" else "フィード / HTML", s.status).filter { it.isNotBlank() }.joinToString(" ・ "))
+            Note(listOf(s.folderNames.joinToString(" ・ "), if (s.render) "JS" else "フィード / HTML", s.status).filter { it.isNotBlank() }.joinToString(" ・ "))
             if (s.id == selected) {
                 Note(s.url)
-                var folder by rememberSaveable(s.id, s.folder) { mutableStateOf(s.folder) }
-                Field("フォルダ", folder, { folder = it.take(300) })
-                OutlinedButton({ m.source(s, "folder", JsonPrimitive(folder.trim())) }, enabled = s.folder != folder) { Text("移動") }
+                var folder by rememberSaveable(s.id, s.folderNames) { mutableStateOf(s.folderNames.joinToString("\n")) }
+                val names = folder.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                OutlinedTextField(folder, { folder = it }, label = { Text("フォルダ（1行に1つ）") }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton({ m.source(s, "folder", JsonArray(names.map { JsonPrimitive(it) })) },
+                    enabled = s.folderNames != names && names.size <= 50 && names.all { it.length <= 300 }) { Text("フォルダを変更") }
                 Toggle("ミュート", s.muted) { m.source(s, "sourceMuted", JsonPrimitive(it)) }
                 Toggle("外部送信を禁止", s.blocked) { m.source(s, "blocked", JsonPrimitive(it)) }
                 FlowRow {

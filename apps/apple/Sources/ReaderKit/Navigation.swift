@@ -119,7 +119,7 @@ final class Reader {
                 case .stars: item.level == "star"
                 case .muted: muted
                 case .source(let id): item.sourceId == id
-                case .folder(let folder): source?.folder == folder
+                case .folder(let folder): source?.folderNames.contains(folder) == true
                 case .tag(let tag): item.tags.contains(tag)
                 }
             guard match, !keys.isEmpty else { return match }

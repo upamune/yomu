@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import { matches } from "./library";
+import { folderNames, matches } from "./library";
 import type {
   Article,
   Citation,
@@ -132,7 +132,8 @@ export function articlesIn(
   const filters: Record<string, (row: Article) => boolean> = {
     search: (row) => matches(row, q ?? ""),
     source: (row) => row.sourceId === filter,
-    folder: (row) => bySource.get(row.sourceId)?.folder === filter,
+    folder: (row) =>
+      folderNames(bySource.get(row.sourceId)).includes(filter ?? ""),
     tag: (row) => row.tags.includes(filter ?? ""),
     muted,
     unread: (row) => !row.read && !muted(row),

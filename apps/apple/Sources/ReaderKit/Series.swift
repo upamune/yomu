@@ -47,7 +47,7 @@ struct SeriesView: View {
                 }
                 Picker("フォルダ", selection: $draft.folder) {
                     Text("すべて").tag(nil as String?)
-                    ForEach(Set(library.state.sources.map(\.folder)).subtracting([""]).sorted(), id: \.self) {
+                    ForEach(Set(library.state.sources.flatMap(\.folderNames)).subtracting([""]).sorted(), id: \.self) {
                         Text($0).tag(Optional($0))
                     }
                 }

@@ -39,7 +39,7 @@ struct Sidebar: View {
                             }.buttonStyle(.plain)
                         }
                     }
-                    let folders = Set(library.state.sources.map(\.folder)).subtracting([""])
+                    let folders = Set(library.state.sources.flatMap(\.folderNames)).subtracting([""])
                     if !folders.isEmpty {
                         heading("フォルダ")
                         ForEach(folders.sorted(), id: \.self) { name in itemRow(.folder(name)) }

@@ -29,8 +29,11 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
-    val blocked: Boolean, val status: String, val render: Boolean, val icon: String? = null
-)
+    val blocked: Boolean, val status: String, val render: Boolean, val icon: String? = null,
+    val extraFolders: List<String> = emptyList()
+) {
+    val folderNames get() = (listOf(folder) + extraFolders).filter { it.isNotBlank() }.distinct()
+}
 @Serializable data class Citation(val articleId: String, val revision: Int, val paragraph: Int, val quote: String)
 @Serializable data class Page(
     val id: String, val title: String, val markdown: String, val version: Int,
@@ -115,7 +118,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
             "picks" -> !muted && a.level in listOf("star", "highlight")
             "star" -> a.level == "star"
             "muted" -> muted
-            else -> r.filter == "source:${a.sourceId}" || r.filter == "folder:${source?.folder}" ||
+            else -> r.filter == "source:${a.sourceId}" || source?.folderNames?.any { r.filter == "folder:$it" } == true ||
                 a.tags.any { r.filter == "tag:$it" }
         }
         show && (query.isEmpty() || (listOf(a.title, a.source) + a.tags + a.paragraphs).any { query in normalize(it) })
@@ -142,7 +145,8 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
         } },
         sources = sources.map { s -> grouped[s.id].orEmpty().fold(s) { row, op ->
             when (op.field) {
-                "folder" -> row.copy(folder = op.value.jsonPrimitive.content)
+                "folder" -> if (op.value is JsonPrimitive) row.copy(folder = op.value.content, extraFolders = emptyList())
+                else wire.decodeFromJsonElement<List<String>>(op.value).let { row.copy(folder = it.firstOrNull().orEmpty(), extraFolders = it.drop(1)) }
                 "sourceMuted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
                 "blocked" -> row.copy(blocked = op.value.jsonPrimitive.boolean)
                 else -> row

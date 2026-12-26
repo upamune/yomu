@@ -44,7 +44,9 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
       !source.blocked &&
         source.status !== "停止" &&
         !source.url.includes("…") &&
-        (user.folder === null || source.folder === user.folder),
+        (user.folder === null ||
+          source.folder === user.folder ||
+          source.extraFolders?.includes(user.folder)),
       "範囲外です",
       403,
     );

@@ -72,7 +72,7 @@ internal fun Menu(m: ReaderModel) {
     }
     if (data.sources.isNotEmpty()) {
         Section("購読先")
-        data.sources.groupBy { it.folder }.toSortedMap().forEach { (folder, feeds) ->
+        data.sources.flatMap { s -> s.folderNames.ifEmpty { listOf("") }.map { it to s } }.groupBy({ it.first }, { it.second }).toSortedMap().forEach { (folder, feeds) ->
             if (folder.isNotBlank()) LinkRow(Icons.Outlined.Folder, folder, r.filter == "folder:$folder") { m.select("folder:$folder") }
             feeds.forEach { s -> LinkRow(Icons.Outlined.RssFeed, s.title, r.filter == "source:${s.id}") { m.select("source:${s.id}") } }
         }

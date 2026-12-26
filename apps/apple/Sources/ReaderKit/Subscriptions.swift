@@ -150,7 +150,7 @@ struct SourcesView: View {
                             SourceIcon(title: source.title, id: source.id, url: source.icon)
                             VStack(alignment: .leading) {
                                 Text(source.title)
-                                Text([source.folder, source.status].filter { !$0.isEmpty }.joined(separator: "・"))
+                                Text([source.folderNames.joined(separator: "・"), source.status].filter { !$0.isEmpty }.joined(separator: "・"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
@@ -209,16 +209,18 @@ private struct SourceForm: View {
 
     init(source: Source) {
         self.source = source
-        _folder = State(initialValue: source.folder)
+        _folder = State(initialValue: source.folderNames.joined(separator: "\n"))
     }
     var body: some View {
         let current = library.state.sources.first { $0.id == source.id } ?? source
         Form {
             Section(current.title) {
                 Text(current.url).font(.caption).textSelection(.enabled)
-                TextField("フォルダ", text: $folder)
-                Button("フォルダを変更") { library.update(current, "folder", .text(folder.trimmed)) }
-                    .disabled(current.folder == folder.trimmed || folder.utf16.count > 200)
+                let names = folder.components(separatedBy: .newlines).map { $0.trimmed }.filter { !$0.isEmpty }
+                Text("フォルダ（1行に1つ）").font(.caption)
+                TextEditor(text: $folder).frame(minHeight: 70)
+                Button("フォルダを変更") { library.update(current, "folder", .tags(names)) }
+                    .disabled(current.folderNames == names || names.count > 50 || names.contains { $0.utf16.count > 300 })
                 Toggle(
                     "ミュート",
                     isOn: Binding(get: { current.muted }, set: { library.update(current, "sourceMuted", .flag($0)) }))

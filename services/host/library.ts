@@ -199,7 +199,7 @@ export const operation = z.strictObject({
   value: z.union([
     z.boolean(),
     z.string().max(300),
-    z.array(z.string().trim().min(1).max(100)).max(50),
+    z.array(z.string().trim().min(1).max(300)).max(50),
     z.object({
       revision: z.int().positive(),
       paragraph: z.int().nonnegative(),
@@ -227,8 +227,15 @@ export function apply(db: Store, device: string, ops: Op[]) {
       db.run("INSERT INTO operations VALUES(?,?,0)", device, id);
       if (["folder", "sourceMuted", "blocked", "unsubscribe"].includes(field)) {
         const s = need(db.get("sources", target));
-        if (field === "folder") s.folder = z.string().parse(value);
-        else if (field === "blocked") s.blocked = z.boolean().parse(value);
+        if (field === "folder") {
+          const names = [
+            ...new Set(
+              Array.isArray(value) ? value : [z.string().trim().parse(value)],
+            ),
+          ].filter(Boolean);
+          s.folder = names[0] ?? "";
+          s.extraFolders = names.slice(1);
+        } else if (field === "blocked") s.blocked = z.boolean().parse(value);
         else if (field === "sourceMuted") s.muted = z.boolean().parse(value);
         else {
           need(value === true);
@@ -299,7 +306,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
           changed = true;
           break;
         case "tags":
-          a.tags = [...new Set(z.array(z.string()).parse(value))];
+          a.tags = [...new Set(z.array(z.string().max(100)).parse(value))];
           db.index(a);
           changed = true;
           break;

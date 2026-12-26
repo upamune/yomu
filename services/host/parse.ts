@@ -341,12 +341,17 @@ export function extract(links: Link[], rule: Extract) {
 export function parseOPML(xml: string) {
   const root = tree(xml, "https://invalid.invalid");
   need(root.name === "opml");
-  const out = new Map<string, string>();
+  const out = new Map<string, string[]>();
   function walk(node: Element, path: string[]) {
     for (const c of node.children.filter((x) => x.name === "outline")) {
       const url = c.attrs.xmlUrl;
       if (url && /^https?:\/\//.test(url)) {
-        if (!out.has(url)) out.set(url, path.join("/"));
+        const names = out.get(url) || [];
+        const folder = path.join("/");
+        need(folder.length <= 200);
+        if (folder && !names.includes(folder)) names.push(folder);
+        need(names.length <= 50);
+        out.set(url, names);
       } else walk(c, [...path, c.attrs.text || c.attrs.title || "未分類"]);
     }
   }
@@ -362,7 +367,12 @@ export function escapeXML(s: string) {
     .replaceAll('"', "&quot;");
 }
 export function opml(
-  sources: { title: string; url: string; folder: string }[],
+  sources: {
+    title: string;
+    url: string;
+    folder: string;
+    extraFolders?: string[];
+  }[],
 ) {
   function branch(items: typeof sources, depth: number): string {
     const parts = new Map<string, typeof sources>();
@@ -392,7 +402,15 @@ export function opml(
   }
   return (
     '<?xml version="1.0"?><opml version="2.0"><body>' +
-    branch(sources, 0) +
+    branch(
+      sources.flatMap((s) =>
+        [s.folder, ...(s.extraFolders ?? [])].map((folder) => ({
+          ...s,
+          folder,
+        })),
+      ),
+      0,
+    ) +
     "</body></opml>"
   );
 }
