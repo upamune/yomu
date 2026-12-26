@@ -340,6 +340,7 @@ export function Story({
               Wiki に保存
             </Action>
           </footer>
+          <OtherSources article={article} />
         </article>
       </div>
       <div className="bottom-nav single">{move}</div>
@@ -437,5 +438,45 @@ function Copy({ article, p }: { article: Article; p?: string }) {
         <Blank title="配信元から本文が届いていません。" />
       )}
     </>
+  );
+}
+
+function OtherSources({ article }: { article: Article }) {
+  const { library, navigate } = useReader();
+  if (!article.storyId) {
+    return null;
+  }
+  const hidden = new Set(
+    library.sources
+      .filter((s) => s.muted || s.status === "停止")
+      .map((s) => s.id)
+  );
+  const peers = library.articles
+    .filter(
+      (row) =>
+        row.storyId === article.storyId &&
+        row.sourceId !== article.sourceId &&
+        !row.muted &&
+        !hidden.has(row.sourceId)
+    )
+    .toSorted((a, b) => b.published - a.published)
+    .slice(0, 5);
+  if (!peers.length) {
+    return null;
+  }
+  return (
+    <section className="other-sources">
+      <h3>ほかの配信元から</h3>
+      {peers.map((row) => (
+        <button
+          key={row.id}
+          type="button"
+          onClick={() => navigate({ view: "all", item: row.id })}
+        >
+          <small>{row.source}</small>
+          {title(row.title)}
+        </button>
+      ))}
+    </section>
   );
 }

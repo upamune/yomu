@@ -314,7 +314,7 @@ private fun Body(m: ReaderModel, a: Article) {
             val p = scroll.firstVisibleItemIndex - 1
             val layout = layouts[p]
             val char = layout?.getLineStart(layout.getLineForVerticalPosition(scroll.firstVisibleItemScrollOffset.toFloat())) ?: 0
-            p to char
+            p.coerceAtMost(a.paragraphs.lastIndex) to char
         }.distinctUntilChanged().collect { (p, char) -> m.progress(a, p, char) }
     }
     LazyColumn(Modifier.widthIn(max = 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
@@ -342,6 +342,17 @@ private fun Body(m: ReaderModel, a: Article) {
                 textStyle = TextStyle(fontSize = 18.sp, lineHeight = 33.sp, color = colors.onSurface),
                 readOnly = true, onTextLayout = { layouts[index] = it })
             DisposableEffect(index) { onDispose { layouts.remove(index) } }
+        }
+        if (a.storyId != null) item {
+            val related = remember(a.storyId, m.data.articles, m.data.sources) {
+                val hidden = m.data.sources.filter { it.muted || it.status == "停止" }.map { it.id }.toSet()
+                m.data.articles.filter { it.storyId == a.storyId && it.sourceId != a.sourceId && !it.muted && it.sourceId !in hidden }
+                    .sortedByDescending { it.published }.take(5)
+            }
+            if (related.isNotEmpty()) Column(Modifier.padding(horizontal = 22.dp)) {
+                Note("ほかの配信元から")
+                related.forEach { peer -> TextButton({ m.open(peer) }) { Text("${peer.source} ・ ${peer.title}") } }
+            }
         }
     }
 }

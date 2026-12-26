@@ -19,3 +19,4 @@ assert.equal(db.all('articles').length,3)
 assert.deepEqual(rules([{op:'next',low:1800}]),['1800'])
 console.log('isolated browser, Blood, collector and SQLite OK')
 JS
+docker compose exec -T -w /app/services host node --input-type=module <verification/parity.mjs

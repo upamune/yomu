@@ -8,6 +8,7 @@ import type {
 import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
+import { story } from "./stories.ts";
 import { queue } from "../delivery/jobs.ts";
 
 const day = 86400000;
@@ -156,6 +157,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         revision,
         version: (old?.version || 0) + 1,
       };
+      a.storyId = story(db, a);
       db.run(
         "INSERT INTO revisions VALUES(?,?,?,?,?)",
         id,

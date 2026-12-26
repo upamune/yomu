@@ -1242,3 +1242,12 @@ blockquote {
 .virtual-row {
   transform: translateY(var(--start));
 }
+
+.other-sources button {
+  display: grid;
+  gap: 4px;
+  min-height: 48px;
+  padding-block: 8px;
+  text-align: start;
+  overflow-wrap: anywhere;
+}

@@ -20,6 +20,7 @@ export type Level = "star" | "highlight" | "off";
 export interface Article {
   id: string;
   sourceId: string;
+  storyId?: string;
   source: string;
   title: string;
   url: string;

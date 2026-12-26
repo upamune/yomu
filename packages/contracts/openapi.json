@@ -881,6 +881,9 @@
           "sourceId": {
             "type": "string"
           },
+          "storyId": {
+            "type": "string"
+          },
           "source": {
             "type": "string"
           },

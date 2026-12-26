@@ -25,7 +25,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
     val tags: List<String>, val read: Boolean, val saved: Boolean, val muted: Boolean,
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
-    val position: Position? = null
+    val position: Position? = null, val storyId: String? = null
 )
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,

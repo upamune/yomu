@@ -75,6 +75,7 @@ private struct ReaderText: View {
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
                     }
                     if let link = article.url.link { Link("原文を開く ↗", destination: link).padding(.top) }
+                    OtherSources(article: article)
                 }.padding(.horizontal, 24).padding(.vertical, 34)
                     .frame(maxWidth: bodySize * 37 + 48, alignment: .leading).frame(maxWidth: .infinity)
             }
@@ -248,6 +249,28 @@ private struct Feedback: View {
                 Text(caption)
                 if field == "manual" && value == article.manual { Image(systemName: "checkmark") }
             }.frame(minHeight: minimumTarget)
+        }
+    }
+}
+
+private struct OtherSources: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    let article: Article
+
+    var body: some View {
+        if let story = article.storyId {
+            let hidden = Set(library.state.sources.filter { $0.muted || $0.status == "停止" }.map(\.id))
+            let peers = library.state.articles.filter {
+                $0.storyId == story && $0.sourceId != article.sourceId && !$0.muted && !hidden.contains($0.sourceId)
+            }.sorted { $0.published > $1.published }.prefix(5)
+            if !peers.isEmpty {
+                Divider()
+                Text("ほかの配信元から").font(.subheadline).foregroundStyle(.secondary)
+                ForEach(peers) { peer in
+                    Button("\(peer.source) ・ \(peer.title)") { reader.select(peer) }
+                }
+            }
         }
     }
 }

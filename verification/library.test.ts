@@ -260,3 +260,34 @@ test("one subscription can belong to multiple folders across search, sync, OPML 
   assert.equal(db.find("雪", "北海道").length, 0);
   assert.equal(db.find("雪").length, 1);
 });
+
+test("similar headlines group across publishers without sharing IDs, read state or old stories", async () => {
+  const db = new Store();
+  let now = Date.now();
+  db.now = () => now;
+  let title = "北海道のフェリー、来春から毎日２便に増便";
+  let n = 0;
+  const c = new Collector(db, async () => response(feed(title, "/item" + ++n)));
+  async function add(i: number) {
+    const s = await c.subscribe({ url: url + i });
+    return db.all("articles").find((a) => a.sourceId === s.id)!;
+  }
+  const a = await add(1);
+  title = "北海道のフェリー 来春から毎日2便に増便へ";
+  const b = await add(2);
+  assert.ok(a.storyId);
+  assert.equal(a.storyId, b.storyId);
+  assert.notEqual(a.id, b.id);
+  apply(db, "phone", [
+    {
+      id: "markOne",
+      base: a.version,
+      field: "read",
+      target: a.id,
+      value: true,
+    },
+  ]);
+  assert.equal(db.article(b.id).read, false);
+  now += 8 * 86400000;
+  assert.notEqual((await add(3)).storyId, b.storyId);
+});

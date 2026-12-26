@@ -22,3 +22,5 @@ CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY,action TEXT,expires INTEG
 CREATE TABLE IF NOT EXISTS usage(month TEXT PRIMARY KEY,reserved INTEGER);
 CREATE TABLE IF NOT EXISTS ai_jobs(id TEXT PRIMARY KEY,provider TEXT,request TEXT,expires INTEGER,response TEXT);
 PRAGMA user_version=1;
+CREATE TABLE IF NOT EXISTS headlines(id TEXT PRIMARY KEY,source TEXT,published INTEGER,title TEXT,url TEXT,story TEXT);
+CREATE INDEX IF NOT EXISTS by_date ON headlines(published DESC,id);

@@ -6,6 +6,7 @@ struct ReadingPosition: Codable, Hashable, Sendable {
 
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
+    var storyId: String? = nil
     var image: String?
     var author: String?
     var attachments: [String]?
