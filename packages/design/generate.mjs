@@ -107,17 +107,18 @@ for (const [i, suffix] of ["", "-night"].entries()) {
 const catalog = `${apple}/Brand.xcassets`;
 const info = { version: 1, author: "xcode" };
 await emit(`${catalog}/Contents.json`, JSON.stringify({ info }, null, 2));
+function svgPath({ color, path }, template = false) {
+  return template
+    ? `  <path fill="none" stroke="${color}" stroke-width="${wordmark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" d="${path}"/>`
+    : `  <path fill="${color}" d="${path}"/>`;
+}
 async function artwork(name, resource, w, h, paths, template = false) {
-  const svgPath = ({ color, path }) =>
-    template
-      ? `  <path fill="none" stroke="${color}" stroke-width="${wordmark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" d="${path}"/>`
-      : `  <path fill="${color}" d="${path}"/>`;
   const androidPath = ({ color, path }) =>
     template
       ? `    <path android:strokeColor="${color}" android:strokeWidth="${wordmark.strokeWidth}" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="${path}" />`
       : `    <path android:fillColor="${color}" android:pathData="${path}" />`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-${paths.map(svgPath).join("\n")}
+${paths.map((layer) => svgPath(layer, template)).join("\n")}
 </svg>`;
   const set = `${catalog}/${name}.imageset`;
   await emit(`${set}/${name}.svg`, svg);
@@ -145,13 +146,14 @@ ${paths.map(androidPath).join("\n")}
 </vector>`,
   );
 }
-await artwork("YomuMark", "ic_launcher", 256, 256, [
+const mark = [
   {
     color: background,
     path: "M80 0H176Q218 0 237 19T256 80V176Q256 218 237 237T176 256H80Q38 256 19 237T0 176V80Q0 38 19 19T80 0Z",
   },
   ...layers,
-]);
+];
+await artwork("YomuMark", "ic_launcher", 256, 256, mark);
 await artwork(
   "YomuWordmark",
   "yomu_wordmark",
@@ -159,4 +161,25 @@ await artwork(
   wordmark.height,
   [{ color: tokens.colors.ink[0], path: wordmark.path }],
   true,
+);
+
+// Keep the README header in the same proportions as the pairing screen.
+const size = wordmark.height / 0.75;
+const x = size + Math.round((size * tokens.space.md) / tokens.size.heroMark);
+const y = Math.round((size - wordmark.height) / 2 + size * 0.06);
+await emit(
+  "docs/yomu.svg",
+  `<svg xmlns="http://www.w3.org/2000/svg" width="222" height="60" viewBox="0 0 ${x + wordmark.width} ${size}">
+  <title>yomu</title>
+  <style>
+    svg { color: ${tokens.colors.ink[0]} }
+    @media (prefers-color-scheme: dark) { svg { color: ${tokens.colors.ink[1]} } }
+  </style>
+  <g transform="scale(${size / 256})">
+${mark.map((layer) => "  " + svgPath(layer)).join("\n")}
+  </g>
+  <g transform="translate(${x} ${y})">
+  ${svgPath({ color: "currentColor", path: wordmark.path }, true)}
+  </g>
+</svg>`,
 );
