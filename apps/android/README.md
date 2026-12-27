@@ -51,18 +51,13 @@ cd apps/android
 
 ### 安定版を公開する
 
-配布担当者は `app/build.gradle.kts` の `versionCode` と `versionName`（例 `0.1.2`）を両方上げ、main に push します。署名機では JDK 21、Android SDK Build Tools 36.0.0、認証済みの GitHub CLI を使います。以下はリポジトリ直下で実行します。
+リポジトリ直下の `VERSION` を tagpr のリリース PR で更新します。Android の versionName はこの値、versionCode は major × 1,000,000 + minor × 1,000 + patch です。旧版 v0.1.4 の公開 APK は versionCode 5 です。
 
-```sh
-mise run setup
-mise run android:release
-mise exec -- node apps/android/release.mjs --publish
-mise exec -- node apps/android/release.mjs --verify
-```
+リリース PR は squash または merge commit でマージしてください。tagpr がタグと下書きの Release を作り、[配布ワークフロー](../../.github/workflows/release.yml) が署名済み APK、Apple 版、判定エンジンと SHA256SUMS をまとめて公開します。公開前に APK のパッケージ名、署名、バージョン、アラインメントを照合します。
 
-- 引数なしでは結合試験と Lint を実行し、署名と検証を済ませた APK を `.local/releases/` に作成します。
-- `--publish` は再ビルドし、作業ツリーがクリーンで GitHub の main と一致し、バージョンが進んでいる場合に新しいタグと安定版を公開します。main への push だけでは配布しません。
-- `--verify` は公開された最新の APK を取り直し、GitHub の SHA-256、パッケージ名、バージョン、署名証明書とアラインメントを検査します。署名鍵は不要です。
+- ローカルでは `nix develop .#android -c mise run android:release` でテスト、Lint、ビルド、署名を行い、`.local/release-assets/` に保存します。
+- `nix develop .#android -c node apps/android/release.mjs --verify` で最新の公開 APK を検査できます。この検査に署名鍵は不要です。
+- CI は `release-signing` Environment の `YOMU_ANDROID_KEYSTORE_BASE64` と `YOMU_ANDROID_PASSWORD` を署名ステップだけで使います。Gradle には渡しません。
 
 署名鍵は `~/.android/yomu/release.p12`（権限 600、別名 `yomu`）、パスワードは macOS キーチェーンのサービス `app.yomu.release`、アカウント `yomu` に保管します。別の署名機では `YOMU_ANDROID_KEYSTORE` と `YOMU_ANDROID_PASSWORD_FILE` に同じ鍵とパスワードの非公開ファイルのパスを指定できます。更新には同じ鍵が必要です。両方を安全にバックアップし、Git や CI ログに含めないでください。
 

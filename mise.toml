@@ -43,7 +43,7 @@ dir = "apps/web"
 run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow", 'if [ -n "${YOMU_CCCC:-}" ]; then "$YOMU_CCCC" .; else mise x github:moznion/cccc@1.8.5 -- cccc .; fi']
 
 [tasks."android:release"]
-description = "Build and verify a signed Android APK, optionally publish to GitHub Releases"
+description = "Build and verify a signed Android APK"
 run = "node apps/android/release.mjs"
 
 [tasks.storybook]
@@ -70,3 +70,7 @@ run = "./infra/macos/local.sh pair"
 
 [tasks."mac:status"]
 run = "./infra/macos/local.sh status"
+
+[tasks.publish]
+description = "Verify assets and finish the existing tagpr draft"
+run = "node infra/release/publish.mjs"

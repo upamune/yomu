@@ -87,9 +87,11 @@ identity=$(/usr/bin/security find-identity -v -p codesigning | awk '/"Apple Deve
 team=$(/usr/bin/security find-identity -v -p codesigning | sed -nE 's/^.*"Apple Development:.*\(([A-Z0-9]{10})\)".*$/\1/p' | head -1)
 [ -n "$identity" ] && [ -n "$team" ] || fail "Xcode の Apple Development 署名が必要です。"
 (
+  source infra/release/version.sh
   unset SDKROOT DEVELOPER_DIR MACOSX_DEPLOYMENT_TARGET CC CXX LD AR
   /usr/bin/xcodebuild -quiet -project apps/apple/Yomu.xcodeproj -scheme YomuMac -configuration Release \
     -destination platform=macOS -derivedDataPath "$PWD/.local/mac-build" \
+    "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" DEVELOPMENT_TEAM="$team" build
 )
 (cd apps/web && YOMU_LOCAL_WEB=1 bun run build)

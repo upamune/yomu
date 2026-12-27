@@ -11,8 +11,11 @@ android {
         applicationId = "app.yomu"
         minSdk = 28
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.1.4"
+        val release = rootProject.file("../../VERSION").readText().trim()
+        val (major, minor, patch) = release.split(".").map(String::toInt)
+        require(major in 0..2099 && minor in 0..999 && patch in 0..999)
+        versionName = release
+        versionCode = major * 1_000_000 + minor * 1_000 + patch
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
