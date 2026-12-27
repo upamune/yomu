@@ -222,7 +222,7 @@ struct ReviewProposal: View {
         Form {
             Section(proposal.title) {
                 ForEach(Array(proposal.warnings.enumerated()), id: \.offset) { _, warning in
-                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(Ink.danger)
                 }
                 if !proposal.before.isEmpty {
                     Text("変更前").font(.caption)
@@ -274,7 +274,7 @@ private struct WikiAudit: View {
                     NavigationLink {
                         PageView(pageID: row.id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: Space.xs) {
                             Text(library.state.pages.first { $0.id == row.id }?.title ?? row.id).font(.headline)
                             if row.orphan { Text("関連ページがありません") }
                             if !row.missing.isEmpty { Text("リンク切れ　" + row.missing.joined(separator: "、")) }

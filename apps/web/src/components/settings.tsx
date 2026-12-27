@@ -6,8 +6,9 @@ import { useState } from "react";
 
 import { logout, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Action, Blank, IconButton, Sheet, useAction } from "./common";
+import { Blank, Sheet, useAction } from "./common";
 import { Archive } from "./subscriptions";
+import { Action, IconButton } from "./ui/controls";
 
 export function Settings() {
   const { library, open, notify, navigate } = useReader();

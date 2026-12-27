@@ -15,7 +15,8 @@ import { safeUrl, title } from "../lib/library";
 import type { Citation, Page, Proposal } from "../lib/library";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Action, download, IconButton, Sheet, useAction } from "./common";
+import { download, Sheet, useAction } from "./common";
+import { Action, IconButton } from "./ui/controls";
 
 export function Citations({ items }: { items: Citation[] }) {
   const { articlesById, visit } = useReader();
@@ -85,7 +86,7 @@ export function WikiPage({ page, back }: { page: Page; back: () => void }) {
   return (
     <>
       <div className="tools">
-        <IconButton className="single" label="一覧に戻る" onClick={back}>
+        <IconButton visibility="single" label="一覧に戻る" onClick={back}>
           <ChevronLeft />
         </IconButton>
         <span className="grow" />

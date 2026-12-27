@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [.library(name: "ReaderKit", targets: ["ReaderKit"])],
     targets: [
-        .target(name: "ReaderKit"),
+        .target(name: "ReaderKit", resources: [.process("Brand.xcassets")]),
         .testTarget(name: "ReaderKitTests", dependencies: ["ReaderKit"])
     ]
 )

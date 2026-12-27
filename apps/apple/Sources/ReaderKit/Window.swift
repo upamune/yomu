@@ -16,6 +16,7 @@ public struct ReaderWindow: View {
             }
         }
         .environment(library)
+        .tint(Ink.link)
         .alert("yomu", isPresented: Binding(get: { library.notice != nil }, set: { if !$0 { library.notice = nil } }))
         {
             Button("閉じる", role: .cancel) {}
@@ -45,31 +46,28 @@ private struct Registration: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: 8) {
-                    YomuMark().frame(width: 36, height: 36)
-                    Text("yomu").font(.system(size: 40, weight: .bold)).tracking(-2)
-                }.padding(.bottom, 12)
+            VStack(alignment: .leading, spacing: Space.xl) {
+                YomuBrand(large: true).padding(.bottom, Space.md)
                 Text("ライブラリに接続").font(.title2.bold())
                 Text("管理コマンドまたは登録済みの端末で発行した使い切りコードを入力します。")
                     .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.sm) {
                     Text("サーバー").font(.subheadline.weight(.medium))
                     TextField("https://yomu.example.com", text: $host).accessibilityIdentifier("host")
                         .autocorrectionDisabled()
                         #if os(iOS)
                             .keyboardType(.URL).textInputAutocapitalization(.never)
                         #endif
-                    Text("登録コード").font(.subheadline.weight(.medium)).padding(.top, 6)
+                    Text("登録コード").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
                     TextField("使い切りコード", text: $code).textContentType(.oneTimeCode).privacySensitive()
                         .autocorrectionDisabled().accessibilityIdentifier("code")
                     #if os(iOS)
                         ScanPairingCode(code: $code)
                     #endif
-                    Text("端末名").font(.subheadline.weight(.medium)).padding(.top, 6)
+                    Text("端末名").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
                     TextField("端末名", text: $name)
                 }.textFieldStyle(.roundedBorder).controlSize(.large)
-                if let problem { Text(problem).foregroundStyle(.red) }
+                if let problem { Text(problem).foregroundStyle(Ink.danger) }
                 Button {
                     busy = true
                     Task {
@@ -84,22 +82,10 @@ private struct Registration: View {
                         Text(busy ? "接続中…" : "端末を登録").fontWeight(.semibold)
                     }.frame(maxWidth: .infinity, minHeight: 28)
                 }.accessibilityIdentifier("register").keyboardShortcut(.defaultAction).controlSize(.large)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).foregroundStyle(Ink.onLink)
                     .disabled(busy || name.trimmed.isEmpty || code.trimmed.isEmpty || host.trimmed.isEmpty)
-            }.frame(maxWidth: 360, alignment: .leading).padding(28)
-        }.scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center, for: .alignment)
-    }
-}
-
-struct YomuMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        for points in [[(2, 4), (14, 4), (20, 16), (14, 26)], [(27, 4), (38, 4), (21, 34), (10, 34)]] {
-            path.addLines(
-                points.map { x, y in CGPoint(x: CGFloat(x) * rect.width / 40, y: CGFloat(y) * rect.height / 40) })
-            path.closeSubpath()
-        }
-        return path
+            }.frame(maxWidth: 360, alignment: .leading).padding(Space.xl)
+        }.background(Ink.paper).scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center, for: .alignment)
     }
 }
 

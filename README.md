@@ -2,7 +2,7 @@
 
 自分のサーバーで動く、日本語の個人用フィードリーダーです。通勤中にスマートフォンで保存した記事を Mac で開き、前の版と見比べて、引用した段落ごと Wiki に残せます。
 
-[Web](apps/web/README.md) · [macOS / iOS](apps/apple/README.md) · [Android](apps/android/README.md) · [サーバーの運用](infra/README.md) · [実装状況と未検証項目](docs/acceptance.md)
+[Web](apps/web/README.md) · [macOS / iOS](apps/apple/README.md) · [Android](apps/android/README.md) · [デザインシステム](packages/design/README.md) · [サーバーの運用](infra/README.md) · [実装状況と未検証項目](docs/acceptance.md)
 
 ソースコードは公開しています。自分のライブラリは VPN 内の HTTPS で運用してください。購読 URL、登録コード、AI の鍵、バックアップは非公開です。現時点での検証範囲は開発機、エミュレーター、シミュレーター、CI です。
 

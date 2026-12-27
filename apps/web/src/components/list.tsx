@@ -15,7 +15,29 @@ import { useEffect, useRef } from "react";
 import { dateLabel, title } from "../lib/library";
 import type { Article } from "../lib/library";
 import { useReader, viewTitle } from "../lib/view";
-import { Action, Blank, IconButton, SafeImage, Stamp } from "./common";
+import { Blank, SafeImage, Stamp } from "./common";
+import { Action, IconButton } from "./ui/controls";
+
+function ArticleMeta({ article }: { article: Article }) {
+  return (
+    <span className="by">
+      <Stamp id={article.sourceId} />
+      <span dir="auto" className="one-line" title={article.source}>
+        {title(article.source)}
+      </span>
+      {article.level === "star" && (
+        <Star aria-label="スター" className="star" />
+      )}
+      {article.level === "highlight" && (
+        <Highlighter aria-label="強調" className="highlight" />
+      )}
+      {article.saved && <Bookmark aria-label="保存済み" fill="currentColor" />}
+      <time title={dateLabel(article.published)}>
+        {dateLabel(article.published, true)}
+      </time>
+    </span>
+  );
+}
 
 function Entry({
   article,
@@ -34,24 +56,7 @@ function Entry({
       data-unread={!article.read}
       onClick={onClick}
     >
-      <span className="by">
-        <Stamp id={article.sourceId} />
-        <span dir="auto" className="one-line" title={article.source}>
-          {title(article.source)}
-        </span>
-        {article.level === "star" && (
-          <Star aria-label="スター" className="star" />
-        )}
-        {article.level === "highlight" && (
-          <Highlighter aria-label="強調" className="highlight" />
-        )}
-        {article.saved && (
-          <Bookmark aria-label="保存済み" fill="currentColor" />
-        )}
-        <time title={dateLabel(article.published)}>
-          {dateLabel(article.published, true)}
-        </time>
-      </span>
+      <ArticleMeta article={article} />
       <span className="extract">
         <span>
           <strong dir="auto">{title(article.title)}</strong>
@@ -99,7 +104,7 @@ export function ArticleList({
       <header>
         <IconButton
           label="メニュー"
-          className="compact"
+          visibility="compact"
           onClick={() => open({ kind: "menu" })}
         >
           <PanelLeft />

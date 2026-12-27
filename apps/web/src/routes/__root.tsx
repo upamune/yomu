@@ -5,6 +5,8 @@ import {
   Outlet,
 } from "@tanstack/react-router";
 
+import icon from "../mark.svg?inline";
+
 import styles from "../styles.css?url";
 
 export const Route = createRootRoute({
@@ -25,7 +27,7 @@ export const Route = createRootRoute({
     ],
     links: [
       { href: styles, rel: "stylesheet" },
-      { href: "/favicon.svg", rel: "icon", type: "image/svg+xml" },
+      { href: icon, rel: "icon", type: "image/svg+xml" },
     ],
   }),
   component: () => (

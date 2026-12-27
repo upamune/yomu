@@ -4,11 +4,12 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "generate": "node packages/contracts/generate.mjs",
+    "generate": "node packages/contracts/generate.mjs && bun run design",
     "test": "node --test verification/*.test.ts",
     "start": "node services/host/main.ts",
     "admin": "node services/host/admin.ts",
-    "check": "bun run typecheck && node verification/parity.mjs && bun run test && node verification/performance.mjs && node tests/decisions.cjs && (cd delivery && python3 -B -m unittest)"
+    "check": "bun run typecheck && node verification/parity.mjs && bun run test && node verification/performance.mjs && node tests/decisions.cjs && (cd delivery && python3 -B -m unittest)",
+    "design": "node packages/design/generate.mjs"
   },
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",

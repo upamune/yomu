@@ -6,7 +6,8 @@ import { dateLabel, folderNames } from "../lib/library";
 import type { Route } from "../lib/library";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Action, Blank, IconButton, Sheet, useAction } from "./common";
+import { Blank, Sheet, useAction } from "./common";
+import { Action, IconButton } from "./ui/controls";
 
 function Channel({
   value,

@@ -45,8 +45,8 @@ private fun References(m: ReaderModel, refs: List<Citation>) {
     refs.forEachIndexed { i, c ->
         val source = m.data.articles.find { it.id == c.articleId }
         Column(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph) }
-            .heightIn(min = 48.dp).padding(vertical = 8.dp)) {
-            Text("［${i + 1}］${source?.title ?: "出典"} ・ 第${c.revision}版 §${c.paragraph + 1}", color = colors.primary, fontSize = 14.sp)
+            .heightIn(min = ReaderSize.androidTouch).padding(vertical = Space.sm)) {
+            Text("［${i + 1}］${source?.title ?: "出典"} ・ 第${c.revision}版 §${c.paragraph + 1}", color = colors.primary, fontSize = ReaderType.summary)
             Note(c.quote)
         }
     }
@@ -109,7 +109,7 @@ internal fun Composer(m: ReaderModel, context: String) {
         "results" -> m.data.filtered(r).take(50).map { it.id }
         else -> emptyList()
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it)) }
         when (scope) {
             "article" -> a?.let { Note(r.selection?.quote(it) ?: it.title) }
@@ -166,7 +166,7 @@ internal fun Wiki(m: ReaderModel) {
             Note("変更後")
             SelectionContainer { Text(p.after) }
             References(m, p.citations)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Button({ m.post("/approve", json("id" to p.id, "accept" to true)) }, enabled = m.busy == 0) { Text("変更を承認") }
                 OutlinedButton({ m.post("/approve", json("id" to p.id, "accept" to false)) }, enabled = m.busy == 0) { Text("却下") }
             }

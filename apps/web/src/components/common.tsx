@@ -9,12 +9,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode, ComponentProps } from "react";
+import type { ReactNode } from "react";
 
 import { safeUrl } from "../lib/library";
 import { errorText } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Button } from "./ui/button";
+import { IconButton } from "./ui/controls";
 
 export function useAction() {
   const [error, setError] = useState("");
@@ -46,50 +46,6 @@ export function useAction() {
       </p>
     ) : null,
   };
-}
-export function Action({
-  primary = false,
-  children,
-  ...props
-}: ComponentProps<typeof Button> & { primary?: boolean }) {
-  return (
-    <Button
-      variant={primary ? "default" : "secondary"}
-      size="lg"
-      type="button"
-      {...props}
-    >
-      {children}
-    </Button>
-  );
-}
-export function IconButton({
-  label,
-  children,
-  className = "",
-  ...props
-}: ComponentProps<"button"> & { label: string }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      className={`ib ${className}`}
-      {...props}
-    >
-      {children}
-    </button>
-  );
-}
-export function Brand() {
-  return (
-    <div className="identity">
-      <svg viewBox="0 0 40 36" aria-hidden="true" fill="currentColor">
-        <path d="M2 4h10.3a2 2 0 0 1 1.8 1.1l5.5 10.4-5.4 10.7L2 4ZM26.4 5.1A2 2 0 0 1 28.2 4H38L22.3 33.4a2 2 0 0 1-1.8 1.1H10.7z" />
-      </svg>
-      <span>yomu</span>
-    </div>
-  );
 }
 export function SafeImage({
   url,

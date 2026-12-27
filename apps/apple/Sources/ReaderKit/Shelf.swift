@@ -3,18 +3,16 @@ import SwiftUI
 struct Sidebar: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                YomuMark().frame(width: 25, height: 25)
-                Text("yomu").font(.system(size: 26, weight: .bold)).tracking(-1.5)
+            HStack(spacing: Space.tight) {
+                YomuBrand()
                 Spacer()
                 IconButton("設定と配信", "gearshape") { reader.panel = .preferences }
-            }.padding(.leading, 18).padding(.trailing, 8).frame(minHeight: 67)
+            }.padding(.leading, Space.lg).padding(.trailing, Space.sm).frame(minHeight: 67)
             ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     ForEach([Shelf.all, .unread, .saved, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
@@ -57,9 +55,9 @@ struct Sidebar: View {
                     }
                     ForEach(library.state.sources) { source in itemRow(.source(source.id), source: source) }
                     if library.state.sources.isEmpty {
-                        Button("URL から購読を追加") { reader.panel = .subscribe("") }.padding(8)
+                        Button("URL から購読を追加") { reader.panel = .subscribe("") }.padding(Space.sm)
                     }
-                }.padding(.horizontal, 10).padding(.bottom, 16)
+                }.padding(.horizontal, Space.md).padding(.bottom, Space.lg)
             }
             Divider()
             HStack {
@@ -72,14 +70,14 @@ struct Sidebar: View {
                 Spacer()
                 IconButton("端末の管理", "desktopcomputer") { reader.panel = .devices }
                 IconButton("ショートカット", "keyboard") { reader.panel = .keys }
-            }.padding(8)
-        }.background(scheme == .dark ? Color(white: 0.105) : Color(white: 0.93))
+            }.padding(Space.sm)
+        }.background(Ink.rail)
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 10).padding(
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(Ink.dim).padding(.leading, Space.md).padding(
             .top, 14
-        ).padding(.bottom, 4)
+        ).padding(.bottom, Space.xs)
     }
 
     private func itemRow(_ shelf: Shelf, source: Source? = nil) -> some View {
@@ -87,9 +85,9 @@ struct Sidebar: View {
         return Button {
             reader.filter(shelf)
         } label: {
-            row(source?.title ?? shelf.label, icon: shelf.icon, source: source)
+            row(source?.title ?? shelf.label, icon: shelf.icon, source: source, selected: selected)
                 .fontWeight(selected ? .semibold : .regular)
-                .background(selected ? Color.paper(scheme) : .clear, in: .rect(cornerRadius: 8))
+                .background(selected ? Ink.focus : .clear, in: .rect(cornerRadius: Radius.control))
         }.buttonStyle(.plain)
     }
 
@@ -101,48 +99,18 @@ struct Sidebar: View {
         }.buttonStyle(.plain)
     }
 
-    private func row(_ title: String, icon: String, source: Source? = nil) -> some View {
-        HStack(spacing: 10) {
+    private func row(_ title: String, icon: String, source: Source? = nil, selected: Bool = false) -> some View {
+        HStack(spacing: Space.md) {
             if let source {
                 SourceIcon(title: source.title, id: source.id, url: source.icon)
             } else {
-                Image(systemName: icon).foregroundStyle(.secondary).frame(width: 20)
+                Image(systemName: icon).foregroundStyle(selected ? Ink.link : Ink.dim).frame(width: 20)
             }
-            Text(title).lineLimit(1)
+            Text(title).foregroundStyle(selected ? Ink.link : Ink.ink).lineLimit(1)
             Spacer(minLength: 0)
             if source?.muted == true { Image(systemName: "speaker.slash").accessibilityLabel("ミュート中") }
-        }.padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading)
+        }.padding(.horizontal, Space.md).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading)
             .contentShape(Rectangle()).help(title)
-    }
-}
-
-var minimumTarget: CGFloat {
-    #if os(iOS)
-        44
-    #else
-        34
-    #endif
-}
-
-extension Color {
-    static func paper(_ scheme: ColorScheme) -> Color { scheme == .dark ? Color(white: 0.163) : .white }
-}
-
-struct IconButton: View {
-    let label: String
-    let icon: String
-    let action: () -> Void
-    init(_ label: String, _ icon: String, action: @escaping () -> Void) {
-        self.label = label
-        self.icon = icon
-        self.action = action
-    }
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: icon)
-                .font(.body.weight(.medium))
-                .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
-        }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }
 
@@ -163,14 +131,13 @@ struct SourceIcon: View {
                         .foregroundStyle(.white)
                 }
             }
-        }.frame(width: 19, height: 19).clipShape(.rect(cornerRadius: 5)).accessibilityHidden(true)
+        }.frame(width: 19, height: 19).clipShape(.rect(cornerRadius: Radius.small)).accessibilityHidden(true)
     }
 }
 
 struct Headlines: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
-    @Environment(\.colorScheme) private var scheme
     @FocusState private var searching: Bool
     @State private var markAll: [Change] = []
     let sidebarButton: Bool
@@ -182,7 +149,7 @@ struct Headlines: View {
         VStack(spacing: 0) {
             header(rows)
             if reader.isSearching {
-                HStack(spacing: 2) {
+                HStack(spacing: Space.micro) {
                     TextField("見出し・本文・タグを検索", text: $reader.search).focused($searching)
                         .textFieldStyle(.roundedBorder).onSubmit { searching = false }
                     let saved = library.state.settings.searches.contains(reader.search.trimmed)
@@ -200,17 +167,17 @@ struct Headlines: View {
                         reader.search = ""
                         reader.isSearching = false
                     }
-                }.padding(.horizontal, 12).padding(.bottom, 8)
+                }.padding(.horizontal, Space.md).padding(.bottom, Space.sm)
             }
             if let problem = library.syncError {
                 Button {
                     Task { await library.sync() }
                 } label: {
                     Label("同期を再試行・未送信 \(library.pending.count)", systemImage: "icloud.slash")
-                }.buttonStyle(.plain).foregroundStyle(.orange).help(problem).padding(8)
+                }.buttonStyle(.plain).foregroundStyle(Ink.danger).help(problem).padding(Space.sm)
             }
             if !library.conflicts.isEmpty {
-                Button("同期の競合を確認（\(library.conflicts.count)）") { reader.panel = .conflicts }.padding(8)
+                Button("同期の競合を確認（\(library.conflicts.count)）") { reader.panel = .conflicts }.padding(Space.sm)
             }
             if rows.isEmpty {
                 ContentUnavailableView {
@@ -232,7 +199,7 @@ struct Headlines: View {
                             ForEach(rows) { article in
                                 ArticleRow(article: article, icon: sources[article.sourceId]?.icon)
                             }
-                        }.scrollTargetLayout().padding(.horizontal, 10).padding(.bottom, 14)
+                        }.scrollTargetLayout().padding(.horizontal, Space.md).padding(.bottom, Space.lg)
                     }
                     .scrollPosition(id: $reader.firstRow, anchor: .top)
                     .onChange(of: reader.pinned?.id) { _, id in if let id { proxy.scrollTo(id) } }
@@ -240,7 +207,7 @@ struct Headlines: View {
                 }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(scheme == .dark ? Color(white: 0.127) : Color(white: 0.955))
+            .background(Ink.list)
             .onChange(of: reader.searchFocused, initial: true) { _, value in searching = value }
             .onChange(of: searching) { _, value in reader.searchFocused = value }
             .confirmationDialog(
@@ -254,9 +221,9 @@ struct Headlines: View {
     private func header(_ rows: [Article]) -> some View {
         HStack(spacing: 0) {
             if sidebarButton { IconButton("ライブラリ", "sidebar.left") { reader.panel = .sidebar } }
-            Text(reader.title).font(.title3.bold()).lineLimit(1).padding(.leading, 6).help(reader.title)
-            Text(rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                .padding(.leading, 7)
+            Text(reader.title).font(.title3.bold()).lineLimit(1).padding(.leading, Space.tight).help(reader.title)
+            Text(rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(Ink.dim)
+                .padding(.leading, Space.sm)
             Spacer(minLength: 0)
             IconButton("検索", "magnifyingglass") { reader.perform("/") }
             Menu {
@@ -281,14 +248,39 @@ struct Headlines: View {
             } label: {
                 Image(systemName: "ellipsis.circle").frame(minWidth: minimumTarget, minHeight: minimumTarget)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("記事の操作")
-        }.padding(.horizontal, 10).frame(minHeight: 66)
+        }.padding(.horizontal, Space.md).frame(minHeight: 66)
+    }
+}
+
+private struct ArticleMeta: View {
+    let article: Article
+    let icon: String?
+    let comparing: Bool
+
+    var body: some View {
+        HStack(spacing: Space.tight) {
+            SourceIcon(
+                title: article.source, id: article.sourceId,
+                url: icon)
+            Text(article.source).lineLimit(1)
+            if comparing { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
+            if article.saved { Image(systemName: "bookmark.fill").foregroundStyle(Ink.link).accessibilityLabel("保存済み") }
+            if article.level != "off" {
+                Image(systemName: article.level == "star" ? "star.fill" : "highlighter").foregroundStyle(Ink.gold)
+                .accessibilityLabel(article.level == "star" ? "スター" : "強調")
+            }
+            Spacer(minLength: 1)
+            if !article.read { Circle().fill(Ink.link).frame(width: 6, height: 6).accessibilityLabel("未読") }
+            Text(article.date, format: .relative(presentation: .numeric, unitsStyle: .abbreviated)).lineLimit(
+                1
+            ).fixedSize()
+        }.font(.caption).foregroundStyle(Ink.dim)
     }
 }
 
 struct ArticleRow: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
-    @Environment(\.colorScheme) var scheme
     @Environment(\.openWindow) var openWindow
     let article: Article
     let icon: String?
@@ -298,43 +290,25 @@ struct ArticleRow: View {
         Button {
             reader.select(article)
         } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    SourceIcon(
-                        title: article.source, id: article.sourceId,
-                        url: icon)
-                    Text(article.source).lineLimit(1)
-                    if comparing { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
-                    if article.saved { Image(systemName: "bookmark.fill").accessibilityLabel("保存済み") }
-                    if article.level != "off" {
-                        Image(systemName: article.level == "star" ? "star.fill" : "highlighter").foregroundStyle(
-                            .orange
-                        )
-                        .accessibilityLabel(article.level == "star" ? "スター" : "強調")
-                    }
-                    Spacer(minLength: 1)
-                    if !article.read { Circle().fill(.blue).frame(width: 6, height: 6).accessibilityLabel("未読") }
-                    Text(article.date, format: .relative(presentation: .numeric, unitsStyle: .abbreviated)).lineLimit(
-                        1
-                    ).fixedSize()
-                }.font(.caption).foregroundStyle(.secondary)
-                HStack(alignment: .top, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                ArticleMeta(article: article, icon: icon, comparing: comparing)
+                HStack(alignment: .top, spacing: Space.md) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         Text(article.title).font(.body.weight(article.read ? .medium : .bold)).lineLimit(3)
                         if let intro = article.paragraphs.first {
-                            Text(intro).font(.subheadline).lineLimit(2).foregroundStyle(.secondary)
+                            Text(intro).font(.subheadline).lineLimit(2).foregroundStyle(Ink.dim)
                         }
                     }.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
                     Media("article", id: article.id, key: article.image, maximum: 160) { image in
                         if let image {
                             image.resizable().scaledToFill().frame(width: 68, height: 68).clipShape(
-                                .rect(cornerRadius: 8))
+                                .rect(cornerRadius: Radius.control))
                         }
                     }.accessibilityHidden(true)
                 }
-            }.multilineTextAlignment(.leading).padding(14)
-                .background(selected ? Color.paper(scheme) : .clear, in: .rect(cornerRadius: 12))
-                .overlay(alignment: .bottom) { if !selected { Divider().padding(.horizontal, 14) } }
+            }.multilineTextAlignment(.leading).padding(Space.lg)
+                .background(selected ? Ink.paper : .clear, in: .rect(cornerRadius: Radius.row))
+                .overlay(alignment: .bottom) { if !selected { Divider().padding(.horizontal, Space.lg) } }
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(article.title).accessibilityIdentifier("headline." + article.id)
             .contextMenu {

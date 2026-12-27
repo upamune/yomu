@@ -5,7 +5,8 @@ import { folderNames, op, safeUrl } from "../lib/library";
 import type { Source } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Action, download, Sheet, useAction } from "./common";
+import { download, Sheet, useAction } from "./common";
+import { Action } from "./ui/controls";
 
 interface Candidate {
   title: string;

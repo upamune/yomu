@@ -23,7 +23,7 @@ struct SeriesView: View {
             if !rows.isEmpty {
                 Section("追加した定時便") {
                     ForEach(rows) { item in
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: Space.tight) {
                             Text(item.title).font(.headline)
                             let days = item.weekdays.filter { (0...6).contains($0) }.map {
                                 ["日", "月", "火", "水", "木", "金", "土"][$0]
@@ -116,9 +116,9 @@ struct DaysPicker: View {
                     }
                 } label: {
                     Text(day).frame(minWidth: 40, minHeight: minimumTarget)
-                        .foregroundStyle(on ? Color.white : .primary)
+                        .foregroundStyle(on ? Ink.onLink : .primary)
                         .background(
-                            on ? Color.accentColor : Color.secondary.opacity(0.1), in: .rect(cornerRadius: 10))
+                            on ? Ink.link : Color.secondary.opacity(0.1), in: .rect(cornerRadius: Radius.row))
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
         }

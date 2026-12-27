@@ -3,13 +3,12 @@ import SwiftUI
 struct ArticleView: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
-    @Environment(\.colorScheme) var scheme
-    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = ReaderType.reading
     var body: some View {
         VStack(spacing: 0) {
             if let article = reader.pinned, let current = reader.current {
                 if current.revision != article.revision {
-                    Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(8)
+                    Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(Space.sm)
                 }
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
@@ -20,7 +19,7 @@ struct ArticleView: View {
                     "記事を選択", systemImage: "text.alignleft", description: Text("J / K で前後の記事に移動します。"))
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.paper(scheme))
+            .background(Ink.paper)
     }
 }
 
@@ -34,21 +33,21 @@ private struct ReaderText: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: Space.xl) {
                     header
                     Media("article", id: article.id, key: article.image, maximum: 1500) { image in
                         if let image {
-                            image.resizable().scaledToFit().clipShape(.rect(cornerRadius: 12))
+                            image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))
                         }
                     }.accessibilityHidden(true)
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
-                            Text(paragraph).font(.system(size: bodySize)).lineSpacing(bodySize * 0.54)
+                            Text(paragraph).font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .background {
                                     if reader.selectedParagraph == i {
-                                        RoundedRectangle(cornerRadius: 6).fill(.yellow.opacity(0.2)).padding(-5)
+                                        RoundedRectangle(cornerRadius: Radius.control).fill(Ink.glow).padding(-5)
                                     }
                                 }
                                 .contentShape(Rectangle())
@@ -76,7 +75,7 @@ private struct ReaderText: View {
                     }
                     if let link = article.url.link { Link("原文を開く ↗", destination: link).padding(.top) }
                     OtherSources(article: article)
-                }.padding(.horizontal, 24).padding(.vertical, 34)
+                }.padding(.horizontal, Space.xl).padding(.vertical, Space.xxl)
                     .frame(maxWidth: bodySize * 37 + 48, alignment: .leading).frame(maxWidth: .infinity)
             }
             .scrollPosition(id: $position, anchor: .top)
@@ -111,7 +110,7 @@ private struct ReaderText: View {
         if !current.tags.isEmpty || current.level != "off" {
             HStack {
                 if current.level != "off" {
-                    Image(systemName: current.level == "star" ? "star.fill" : "highlighter").foregroundStyle(.orange)
+                    Image(systemName: current.level == "star" ? "star.fill" : "highlighter").foregroundStyle(Ink.gold)
                 }
                 Text(current.tags.map { "#" + $0 }.joined(separator: "  ")).foregroundStyle(.secondary)
             }.font(.subheadline)
@@ -161,7 +160,7 @@ private struct Actions: View {
                     }
                     HStack(spacing: 0) { marks }
                 }
-            }.padding(.horizontal, 8).padding(.vertical, 4)
+            }.padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
         }
     }
 
@@ -181,9 +180,9 @@ private struct Actions: View {
         IconButton(current.saved ? "保存を解除" : "あとで読む", current.saved ? "bookmark.fill" : "bookmark") {
             reader.perform("s")
         }
-        .foregroundStyle(current.saved ? Color.accentColor : .primary)
+        .foregroundStyle(current.saved ? Ink.link : .primary)
         IconButton("スター", current.level == "star" ? "star.fill" : "star") { reader.perform("f") }
-            .foregroundStyle(current.level == "star" ? Color.orange : .primary)
+            .foregroundStyle(current.level == "star" ? Ink.gold : .primary)
         IconButton("印を調整", "slider.horizontal.3") { evaluating = true }
             .popover(isPresented: $evaluating) { Feedback(article: current).presentationDetents([.medium, .large]) }
     }
@@ -223,7 +222,7 @@ private struct Feedback: View {
     let article: Article
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: Space.lg) {
                 Text("印を調整").font(.headline)
                 Text("\(article.score) 点　\(article.reason)").foregroundStyle(.secondary)
                 HStack {
@@ -236,7 +235,7 @@ private struct Feedback: View {
                 change("強調", "manual", "highlight")
                 change("印を外す", "manual", "off")
                 change("自動に戻す", "manual", "inherit")
-            }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(idealWidth: 310, idealHeight: 360).scrollBounceBehavior(.basedOnSize)
     }
 

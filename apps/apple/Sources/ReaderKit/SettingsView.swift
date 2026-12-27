@@ -138,7 +138,7 @@ private struct DeliveryList: View {
     let labels = ["queued": "送信待ち", "sending": "送信中", "accepted": "受理済み", "held": "保留", "failed": "失敗"]
     var body: some View {
         List(library.state.deliveries) { event in
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: Space.tight) {
                 Text(event.title).fontWeight(.medium)
                 Text(
                     "\(event.channel)　\(labels[event.status] ?? event.status)　\(Date(timeIntervalSince1970:Double(event.at)/1000).formatted())"
