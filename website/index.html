@@ -3,14 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>yomu — RSS と、あとで読む。</title>
+    <meta name="theme-color" content="#151516" />
+    <title>yomu — RSS リーダーと「あとで読む」</title>
     <meta
       name="description"
-      content="RSS の新着と保存した記事を、ひとつの読書リストに。原文と訳文を並べて読み、気になる一節を出典ごと Wiki に残せます。"
+      content="RSS の記事と保存したリンクを Mac、iPhone、iPad、Android、Web で。原文と日本語訳を段落ごとに並べて読めます。"
     />
     <meta
       property="og:image"
-      content="https://upamune.github.io/yomu/assets/book.webp"
+      content="https://upamune.github.io/yomu/assets/subscriptions1220.webp"
     />
     <link rel="icon" href="assets/mark.svg" />
     <link rel="stylesheet" href="site.css" />
@@ -18,141 +19,102 @@
   </head>
   <body>
     <header>
-      <a href="./" aria-label="yomu ホーム"
-        ><img src="assets/yomu.svg" width="118" height="32" alt="yomu"
-      /></a>
+      <h1>
+        <img src="assets/mark.svg" alt="" width="64" height="64" /><img
+          src="assets/wordmark.svg"
+          alt="yomu"
+          width="174"
+          height="54"
+        />
+      </h1>
+      <p>RSS と「あとで読む」をひとつに。</p>
       <nav>
-        <a href="#read">試し読み</a><a href="#install">はじめ方</a
-        ><a href="https://github.com/upamune/yomu" lang="en">GitHub ↗</a>
+        <a href="#install">Mac にインストール ↓</a
+        ><a href="https://github.com/upamune/yomu">GitHub ↗</a>
       </nav>
     </header>
     <main>
-      <section class="hero">
-        <div>
-          <p class="kicker">RSS と、あとで読む。</p>
-          <h1>「あとで」を<br />読む時間に<span>。</span></h1>
-          <p>
-            購読しているサイトの新着も、友だちから届いたリンクも。ひとつのリストで、読み終えたら次の一篇へ。
-          </p>
-          <a class="primary" href="#install">Mac ではじめる <span>↓</span></a>
-          <a class="more" href="#read">試し読み <span>↓</span></a>
-        </div>
-        <figure>
+      <figure>
+        <div class="preview" aria-live="polite">
           <img
-            src="assets/book.webp"
-            alt="朱色の表紙の本が開き、薄紅と朱色の栞がページからのぞく"
-            width="1450"
-            height="1220"
+            class="desktop"
+            width="1220"
+            height="806"
+            alt="購読中のサイト、記事一覧、本文を並べた Web 版の画面"
+            src="assets/subscriptions1220.webp"
             fetchpriority="high"
           />
-        </figure>
-      </section>
-      <section id="read">
-        <div class="intro">
-          <p class="kicker">試し読み</p>
-          <h2>気になる一節を、<br />原文のとなりで。</h2>
-          <p>
-            英語のまま読み進めたり、訳を見比べたり。表示を切り替えて、短い旅の話を読んでみてください。
-          </p>
-          <div class="modes" role="group" aria-label="表示を切り替える">
-            <button aria-pressed="false" data-mode="original">
-              原文 <kbd>1</kbd>
-            </button>
-            <button aria-pressed="true" data-mode="both">
-              対訳 <kbd>2</kbd>
-            </button>
-            <button aria-pressed="false" data-mode="ja">
-              日本語 <kbd>3</kbd>
-            </button>
+          <div class="phone">
+            <picture
+              ><source
+                media="(max-width:750px)"
+                srcset="assets/subscriptions390.webp" />
+              <img
+                width="390"
+                height="718"
+                alt="段落ごとに英語と日本語を並べたスマートフォンの画面"
+                src="assets/parallel390.webp"
+                fetchpriority="high"
+            /></picture>
           </div>
-          <small>この試し読みでは、用意した訳文を使います。</small>
         </div>
-        <article data-mode="both">
-          <div class="byline">Passage <span>紀行　/　ノルウェー</span></div>
-          <h3>フィヨルドを渡る、35分の通勤</h3>
-          <img
-            loading="lazy"
-            src="assets/ferry.jpg"
-            width="720"
-            height="290"
-            alt="山の間を進む白いフェリー"
-          />
-          <div class="passages" aria-live="polite">
-            <p lang="en">
-              On Norway’s west coast, some people commute by ferry. The crossing
-              takes thirty-five minutes.
-            </p>
-            <p lang="ja">
-              ノルウェーの西海岸では、フェリーで通勤する人がいる。対岸までの所要時間は35分。
-            </p>
-            <p lang="en">
-              By the time I finish the first chapter, the lights on the other
-              shore are close enough to count.
-            </p>
-            <p lang="ja">
-              最初の章を読み終える頃には、対岸の灯りがひとつずつ数えられるほど近づいている。
-            </p>
+        <figcaption>
+          <div class="modes" role="group" aria-label="画面の切り替え">
+            <button aria-pressed="true" data-screen="subscriptions">
+              購読
+            </button>
+            <button aria-pressed="false" data-screen="queue">あとで読む</button>
+            <button aria-pressed="false" data-screen="parallel">対訳</button>
           </div>
-        </article>
-      </section>
-      <section id="flow">
-        <h2>読み終えた、その先へ。</h2>
-        <div>
-          <h3>読みたい記事を集める</h3>
-          <p>
-            新着を見ながら <kbd>S</kbd> で保存。リンクを貼るなら
-            <kbd>L</kbd>。関心に合わせて記事を自動で選ぶこともできます。
+          <p id="caption" aria-live="polite">
+            新着は <kbd>J</kbd> <kbd>K</kbd> で前後に移動。あとで読みたい記事は
+            <kbd>S</kbd> で保存します。
           </p>
-        </div>
-        <div>
-          <h3>次の一篇に進む</h3>
-          <p>
-            <kbd>G</kbd> <kbd>S</kbd> で「あとで読む」を開きます。記事の最後で
-            <kbd>E</kbd> を押すと、続けて次の記事を読めます。
-          </p>
-        </div>
-        <div>
-          <h3>出典ごと残す</h3>
-          <p>
-            気になる段落は <kbd>A</kbd> で AI に質問。回答を Wiki
-            に残せば、あとから引用元の段落に戻れます。
-          </p>
-        </div>
-      </section>
+        </figcaption>
+      </figure>
       <section id="install">
-        <div>
-          <p class="kicker">はじめ方</p>
-          <h2>自分の Mac に、<br />読書の場所を。</h2>
-        </div>
-        <div>
-          <p>
-            Apple Silicon の Mac に Nix、Xcode、Apple Development
-            の署名証明書、Ollama を用意します。
-          </p>
-          <div class="terminal">
-            <button type="button" id="copy" aria-live="polite">コピー</button>
-            <pre><code>git clone https://github.com/upamune/yomu.git
+        <h2>Mac で使う</h2>
+        <p>
+          Apple Silicon の Mac に Nix、Xcode、Apple Development
+          の署名証明書、Ollama を用意します。
+        </p>
+        <div class="terminal">
+          <button type="button" id="copy" aria-live="polite">コピー</button>
+          <pre><code>git clone https://github.com/upamune/yomu.git
 cd yomu
 nix develop -c mise run mac:install</code></pre>
-          </div>
-          <p>
-            初回は約 1 GB のモデルを取得します。既定の AI は Mac 上の
-            Ollama。ChatGPT、Claude、Gemini の契約も選べます。
-          </p>
-          <a href="https://github.com/upamune/yomu/blob/main/docs/guide.md"
-            >使い方と設定 ↗</a
-          >
         </div>
+        <p>
+          初回は約 1 GB のモデルをダウンロードし、yomu
+          が開きます。翻訳や記事への質問には Mac 上の Ollama を使います。設定で
+          ChatGPT、Claude、Gemini にも切り替えられます。
+        </p>
+        <a href="https://github.com/upamune/yomu/blob/main/docs/guide.md"
+          >使い方と設定 ↗</a
+        >
+        <h2>ほかの端末で読む</h2>
+        <p>
+          Mac をホストにして iPhone、iPad、Android、Web
+          から接続できます。読みかけの記事は、別の端末でも同じ段落から。
+        </p>
+        <nav>
+          <a href="https://github.com/upamune/yomu/blob/main/infra/README.md"
+            >接続の手順 ↗</a
+          ><a
+            href="https://github.com/upamune/yomu/blob/main/apps/android/README.md#obtainium"
+            >Android / Obtainium ↗</a
+          >
+        </nav>
       </section>
     </main>
     <footer>
-      <img src="assets/yomu.svg" alt="yomu" width="95" height="26" />
-      <a href="https://github.com/upamune/yomu/blob/main/infra/README.md"
-        >複数端末で使う</a
-      ><a
-        href="https://github.com/upamune/yomu/blob/main/apps/android/README.md#obtainium"
-        >Android / Obtainium ↗</a
-      >
+      <img
+        loading="lazy"
+        src="assets/book.webp"
+        alt=""
+        width="100"
+        height="84"
+      /><a href="https://github.com/upamune">upamune</a>
     </footer>
   </body>
 </html>

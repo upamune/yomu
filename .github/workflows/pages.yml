@@ -4,9 +4,8 @@ on:
     branches: [main]
     paths:
       - 'website/**'
-      - 'docs/yomu.svg'
+      - 'apps/web/src/wordmark.svg'
       - 'apps/web/src/mark.svg'
-      - 'prototype/images/ferry.jpg'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 permissions:
