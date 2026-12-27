@@ -1,4 +1,4 @@
-import { Bookmark, Circle, Star } from "lucide-react";
+import { Bookmark, Circle, Star, ExternalLink } from "lucide-react";
 
 import { IconButton } from "./ui/controls";
 
@@ -44,5 +44,20 @@ export function StarButton({ active, change }: ToggleProps) {
     >
       <Star fill={active ? "currentColor" : "none"} />
     </IconButton>
+  );
+}
+
+export function OriginalLink({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      className="ib original-link"
+      aria-label="原文を開く"
+      title="原文を開く"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <ExternalLink aria-hidden="true" />
+    </a>
   );
 }

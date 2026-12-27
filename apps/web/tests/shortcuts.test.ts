@@ -6,6 +6,13 @@ test("command search, key hints and G sequences stay in sync", async ({
   await page.setViewportSize({ width: 1280, height: 760 });
   await page.goto("/?data=demo");
   await page.locator(".entry").first().click();
+  const original = page.getByRole("link", { name: "原文を開く" });
+
+  await expect(original).toHaveAttribute("target", "_blank");
+  await expect(original).toHaveAttribute("rel", /noreferrer/u);
+  await expect(original).toHaveText("");
+  await expect(original.locator("svg")).toBeVisible();
+
   const save = page.getByRole("button", { name: "あとで読む（S）" });
 
   await expect(save.locator("kbd")).toBeVisible();

@@ -1,4 +1,5 @@
 import SwiftUI
+
 #if os(macOS)
     import AppKit
     private typealias NativeColor = NSColor
@@ -17,9 +18,10 @@ private func srgb(_ rgb: UInt32) -> NativeColor {
 
 func adaptiveColor(_ day: UInt32, _ night: UInt32) -> Color {
     #if os(macOS)
-        Color(nsColor: NSColor(name: nil) { appearance in
-            srgb(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day)
-        })
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                srgb(appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day)
+            })
     #else
         Color(uiColor: UIColor { srgb($0.userInterfaceStyle == .dark ? night : day) })
     #endif
@@ -52,16 +54,20 @@ struct IconButton: View {
     let label: String
     let icon: String
     let action: () -> Void
-    init(_ label: String, _ icon: String, action: @escaping () -> Void) {
+    let key: String?
+    init(_ label: String, _ icon: String, key: String? = nil, action: @escaping () -> Void) {
         self.label = label
+        self.key = key
         self.icon = icon
         self.action = action
     }
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.body.weight(.medium))
-                .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+            HStack(spacing: Space.micro) {
+                Image(systemName: icon).font(.body.weight(.medium))
+                if let key { Text(key).font(.caption2.monospaced()).foregroundStyle(Ink.dim) }
+            }
+            .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
         }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }

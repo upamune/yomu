@@ -41,13 +41,17 @@ interface SourceOption {
   body: {
     articleIds: string[];
     selection?: string;
+    paragraph?: number;
     revision?: number;
     pageId?: string;
     issueId?: string;
   };
 }
+function passageName(index?: number) {
+  return index === undefined ? "選択した範囲" : `段落 ${index + 1} の原文`;
+}
 function documents(
-  { article, selection, page, thread }: ChatPanel,
+  { article, selection, page, thread, paragraph }: ChatPanel,
   messages: Message[],
   { library, results, place }: Reader
 ) {
@@ -58,7 +62,10 @@ function documents(
   if (article) {
     const body = { articleIds: [article.id], revision: article.revision };
     if (selection) {
-      choices.push({ name: "選択した範囲", body: { ...body, selection } });
+      choices.push({
+        name: passageName(paragraph),
+        body: { ...body, selection, paragraph },
+      });
     }
     choices.push({ name: `${article.title}（第${article.revision}版）`, body });
   }
@@ -141,7 +148,7 @@ function Transcript({ messages }: { messages: Message[] }) {
               <Citations items={row.citations} />
             </details>
           )}
-          {row.role !== "user" && (
+          {row.role !== "user" && !row.pending && row.citations.length > 0 && (
             <button
               type="button"
               className="link-action"
@@ -280,14 +287,27 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
     </>
   );
 }
-export function Chat({ panel }: { panel: ChatPanel }) {
-  const chat = useChat(panel);
-  const { busy, question, setQuestion, source, providers, provider } = chat;
-  const invalid =
+function invalidQuestion({
+  source,
+  question,
+  providers,
+  provider,
+}: ReturnType<typeof useChat>) {
+  return (
     !source ||
     !providers.includes(provider) ||
     !question.trim() ||
-    (source.selection?.length ?? 0) > 8000;
+    (source.selection?.length ?? 0) > 8000
+  );
+}
+export function Chat({ panel }: { panel: ChatPanel }) {
+  const chat = useChat(panel);
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    input.current?.focus();
+  }, []);
+  const { busy, question, setQuestion } = chat;
+  const invalid = invalidQuestion(chat);
   return (
     <Sheet title="質問する" side>
       <form
@@ -302,6 +322,17 @@ export function Chat({ panel }: { panel: ChatPanel }) {
         <label>
           質問
           <textarea
+            ref={input}
+            onKeyDown={(event) => {
+              if (
+                !event.nativeEvent.isComposing &&
+                event.key === "Enter" &&
+                (event.ctrlKey || event.metaKey)
+              ) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
             rows={3}
             maxLength={6000}
             placeholder="気になったことを質問…"
@@ -310,10 +341,35 @@ export function Chat({ panel }: { panel: ChatPanel }) {
             onChange={(event) => setQuestion(event.target.value)}
           />
         </label>
+        {!question && !busy && (
+          <div className="inline">
+            {["要点を教えて", "具体例で説明して", "背景を知りたい"].map(
+              (text) => (
+                <button
+                  className="link-action"
+                  type="button"
+                  key={text}
+                  onClick={() => {
+                    setQuestion(text);
+                    input.current?.focus();
+                  }}
+                >
+                  {text}
+                </button>
+              )
+            )}
+          </div>
+        )}
         {chat.notice}
         <div className="actions">
           <Action type="submit" primary disabled={busy || invalid}>
-            {busy ? "回答を待っています…" : "送信"} <Send />
+            {busy ? "回答を待っています…" : "送信"} <Send />{" "}
+            <span aria-hidden="true" className="key-hint">
+              <kbd>
+                {/Mac|iPhone|iPad/u.test(navigator.platform) ? "⌘" : "Ctrl"}
+              </kbd>
+              <kbd>↵</kbd>
+            </span>
           </Action>
         </div>
       </form>

@@ -6,21 +6,27 @@ import {
   ChevronLeft,
   ChevronUp,
   Ellipsis,
-  ExternalLink,
   MessageCircle,
   PanelLeft,
   PanelLeftClose,
   SlidersHorizontal,
 } from "lucide-react";
-import { useRef } from "react";
+import { useImperativeHandle, useRef } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
 import type { Article } from "../lib/library";
+import { currentParagraph, selectedPassage } from "../lib/passage";
 import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
-import { BookmarkButton, UnreadButton, StarButton } from "./article-buttons";
+import {
+  OriginalLink,
+  BookmarkButton,
+  UnreadButton,
+  StarButton,
+} from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
+import { useTranslation, TranslationBar, Paragraph } from "./translation";
 import { Action, IconButton } from "./ui/controls";
 
 export function useRevision(current: Article | undefined, target?: number) {
@@ -65,43 +71,6 @@ export function useRevision(current: Article | undefined, target?: number) {
   };
 }
 
-function selection(root: HTMLElement | null) {
-  const range = window.getSelection();
-  if (
-    !range?.rangeCount ||
-    range.isCollapsed ||
-    !root?.contains(range.anchorNode) ||
-    !root.contains(range.focusNode)
-  ) {
-    return;
-  }
-  const paragraph = range
-    .getRangeAt(0)
-    .startContainer.parentElement?.closest<HTMLElement>("[data-paragraph]");
-  if (!paragraph) {
-    return;
-  }
-  const selected = range.getRangeAt(0);
-  const pieces = [
-    ...root.querySelectorAll<HTMLElement>("[data-paragraph]"),
-  ].flatMap((node) => {
-    if (!selected.intersectsNode(node) || !node.firstChild) {
-      return [];
-    }
-    const start =
-      selected.startContainer === node.firstChild ? selected.startOffset : 0;
-    const end =
-      selected.endContainer === node.firstChild
-        ? selected.endOffset
-        : undefined;
-    return [node.textContent?.slice(start, end) ?? ""];
-  });
-  const value = pieces.join("\n");
-  if (value) {
-    return { value, paragraph: Number(paragraph.dataset.paragraph) };
-  }
-}
-
 export function Story({
   article,
   latest,
@@ -123,22 +92,40 @@ export function Story({
   back: () => void;
   onLatest: () => void;
 }) {
-  const { open, place } = useReader();
+  const { open, place, tools } = useReader();
+  const reading = useTranslation(article);
   const ref = useReadingPosition(article, place.p);
-  const picked = useRef<ReturnType<typeof selection>>(undefined);
+  const picked = useRef<ReturnType<typeof selectedPassage>>(undefined);
   const url = safeUrl(article.url);
   const grab = () => {
-    picked.current = selection(ref.current);
+    picked.current = selectedPassage(ref.current, article);
   };
-  const ask = () =>
-    open({ kind: "chat", article, selection: picked.current?.value });
+  const current = () =>
+    selectedPassage(ref.current, article)?.paragraph ??
+    currentParagraph(ref.current);
+  const ask = () => {
+    const pickedNow = selectedPassage(ref.current, article) ?? picked.current;
+    const paragraph = pickedNow?.paragraph ?? currentParagraph(ref.current);
+    open({
+      kind: "chat",
+      article,
+      paragraph,
+      selection: pickedNow?.value ?? article.paragraphs[paragraph],
+    });
+    picked.current = undefined;
+  };
+  const translate = () => reading.toggle(current());
+  useImperativeHandle(tools, () => ({
+    ask,
+    translate,
+    original: () => reading.change("original"),
+    bilingual: () => reading.change("bilingual"),
+    translated: () => reading.change("translated"),
+  }));
   const write = () => {
     const citation = citationFor(
       article,
-      picked.current?.paragraph ??
-        (article.position?.revision === article.revision
-          ? article.position.paragraph
-          : 0)
+      picked.current?.paragraph ?? currentParagraph(ref.current)
     );
     const quote = picked.current?.value;
     if (quote && article.paragraphs[citation.paragraph].includes(quote)) {
@@ -196,9 +183,15 @@ export function Story({
         <IconButton label="Wiki に保存" onPointerDown={grab} onClick={write}>
           <BookOpen />
         </IconButton>
-        <IconButton label="この記事に質問" onPointerDown={grab} onClick={ask}>
+        <IconButton
+          label="AI に質問"
+          shortcut="ask"
+          onPointerDown={grab}
+          onClick={ask}
+        >
           <MessageCircle />
         </IconButton>
+        {url && <OriginalLink href={url} />}
         <IconButton
           label="記事の操作"
           onClick={() => open({ kind: "article", article })}
@@ -206,6 +199,7 @@ export function Story({
           <Ellipsis />
         </IconButton>
       </div>
+      <TranslationBar reading={reading} translate={translate} />
       <div className="paper" ref={ref}>
         <article className="story">
           {article.revision !== latest && (
@@ -217,15 +211,10 @@ export function Story({
             </div>
           )}
           <Byline article={article} />
-          <ArticleCopy article={article} p={place.p} />
+          <ArticleCopy article={article} p={place.p} reading={reading} />
           <Tags tags={article.tags} />
 
           <footer>
-            {url && (
-              <a href={url} target="_blank" rel="noreferrer">
-                原文を読む <ExternalLink />
-              </a>
-            )}
             <Action onClick={() => open({ kind: "taste", article })}>
               <Check />
               関心を調整
@@ -294,7 +283,15 @@ export function Tags({ tags }: { tags: string[] }) {
   );
 }
 
-export function ArticleCopy({ article, p }: { article: Article; p?: string }) {
+export function ArticleCopy({
+  article,
+  p,
+  reading,
+}: {
+  article: Article;
+  p?: string;
+  reading?: ReturnType<typeof useTranslation>;
+}) {
   return (
     <>
       <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>
@@ -312,14 +309,13 @@ export function ArticleCopy({ article, p }: { article: Article; p?: string }) {
         url={article.image}
       />
       {article.paragraphs.map((body, index) => (
-        <p
+        <Paragraph
           key={index}
-          data-paragraph={index}
-          dir="auto"
-          className={String(index) === p ? "cited" : ""}
-        >
-          {body}
-        </p>
+          index={index}
+          text={body}
+          cited={String(index) === p}
+          reading={reading}
+        />
       ))}
       {!article.paragraphs.length && (
         <Blank title="配信元から本文が届いていません。" />

@@ -59,7 +59,16 @@ function Overview() {
         </section>
         <div className="catalog-stack">
           <section>
-            <h2>記事の操作</h2>
+            <div className="catalog-title">
+              <h2>記事の操作</h2>
+              <a
+                href="./iframe.html?id=screens-workspace--bilingual&viewMode=story"
+                target="_blank"
+                rel="noreferrer"
+              >
+                対訳と AI 質問を試す ↗
+              </a>
+            </div>
             <div className="catalog-tools">
               <p>{current.title}</p>
               <div className="inline">

@@ -20,9 +20,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun Action(icon: ImageVector, label: String, tint: Color = colors.onSurfaceVariant, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun Action(icon: ImageVector, label: String, tint: Color = colors.onSurfaceVariant, enabled: Boolean = true, shortcut: String? = null, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(ReaderSize.androidTouch), enabled = enabled) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) tint else tint.copy(alpha = 0.35f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) tint else tint.copy(alpha = 0.35f))
+            KeyHint(shortcut)
+        }
     }
 }
 
@@ -64,14 +67,15 @@ internal fun Toggle(label: String, checked: Boolean, change: (Boolean) -> Unit) 
     }
 }
 @Composable
-internal fun LinkRow(icon: ImageVector, title: String, selected: Boolean = false, count: String? = null, onClick: () -> Unit) {
+internal fun LinkRow(icon: ImageVector, title: String, selected: Boolean = false, count: String? = null, shortcut: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.row))
         .background(if (selected) colors.primaryContainer else Color.Transparent).clickable(onClick = onClick)
         .heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.md, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically) {
         val accent = if (selected) colors.primary else colors.onSurfaceVariant
         Icon(icon, null, Modifier.size(21.dp), tint = accent)
         Text(title, Modifier.weight(1f).padding(horizontal = Space.md), color = if (selected) accent else colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (count != null) Note(count)
+        if (shortcut != null) Note(shortcut)
+        if (count != null) { Spacer(Modifier.width(Space.sm)); Note(count) }
     }
 }
 @Composable

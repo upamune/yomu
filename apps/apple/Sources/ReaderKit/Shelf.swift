@@ -13,11 +13,12 @@ struct Sidebar: View {
             }.padding(.leading, Space.lg).padding(.trailing, Space.sm).frame(minHeight: 67)
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xs) {
+                    menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
                     ForEach([Shelf.all, .unread, .saved, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
                     menuRow("定時便", icon: "newspaper", target: .issue)
-                    menuRow("Wiki", icon: "book.closed", target: .wiki)
+                    menuRow("Wiki", icon: "book.closed", target: .wiki, key: "G W")
                     menuRow("変更案（\(library.state.proposals.count)）", icon: "text.badge.checkmark", target: .proposals)
                     if !library.state.messages.isEmpty {
                         menuRow(
@@ -69,7 +70,7 @@ struct Sidebar: View {
                 }
                 Spacer()
                 IconButton("端末の管理", "desktopcomputer") { reader.panel = .devices }
-                IconButton("ショートカット", "keyboard") { reader.panel = .keys }
+                IconButton("ショートカット", "keyboard", key: "?") { reader.panel = .keys }
             }.padding(Space.sm)
         }.background(Ink.rail)
     }
@@ -85,21 +86,26 @@ struct Sidebar: View {
         return Button {
             reader.filter(shelf)
         } label: {
-            row(source?.title ?? shelf.label, icon: shelf.icon, source: source, selected: selected)
-                .fontWeight(selected ? .semibold : .regular)
-                .background(selected ? Ink.focus : .clear, in: .rect(cornerRadius: Radius.control))
+            row(
+                source?.title ?? shelf.label, icon: shelf.icon, source: source, selected: selected,
+                key: ReaderCommand.jumps.first(where: { $0.shelf == shelf })?.id
+            )
+            .fontWeight(selected ? .semibold : .regular)
+            .background(selected ? Ink.focus : .clear, in: .rect(cornerRadius: Radius.control))
         }.buttonStyle(.plain)
     }
 
-    private func menuRow(_ title: String, icon: String, target: Panel) -> some View {
+    private func menuRow(_ title: String, icon: String, target: Panel, key: String? = nil) -> some View {
         Button {
             reader.panel = target
         } label: {
-            row(title, icon: icon)
+            row(title, icon: icon, key: key)
         }.buttonStyle(.plain)
     }
 
-    private func row(_ title: String, icon: String, source: Source? = nil, selected: Bool = false) -> some View {
+    private func row(_ title: String, icon: String, source: Source? = nil, selected: Bool = false, key: String? = nil)
+        -> some View
+    {
         HStack(spacing: Space.md) {
             if let source {
                 SourceIcon(title: source.title, id: source.id, url: source.icon)
@@ -108,6 +114,7 @@ struct Sidebar: View {
             }
             Text(title).foregroundStyle(selected ? Ink.link : Ink.ink).lineLimit(1)
             Spacer(minLength: 0)
+            if let key { Text(key).font(.caption.monospaced()).foregroundStyle(Ink.dim) }
             if source?.muted == true { Image(systemName: "speaker.slash").accessibilityLabel("ミュート中") }
         }.padding(.horizontal, Space.md).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading)
             .contentShape(Rectangle()).help(title)
@@ -225,7 +232,7 @@ struct Headlines: View {
             Text(rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(Ink.dim)
                 .padding(.leading, Space.sm)
             Spacer(minLength: 0)
-            IconButton("検索", "magnifyingglass") { reader.perform("/") }
+            IconButton("検索", "magnifyingglass", key: "/") { reader.perform("/") }
             Menu {
                 Button("購読を追加", systemImage: "plus") { reader.panel = .subscribe("") }
                 Button("購読元の管理", systemImage: "slider.horizontal.3") { reader.panel = .sources }
@@ -264,10 +271,12 @@ private struct ArticleMeta: View {
                 url: icon)
             Text(article.source).lineLimit(1)
             if comparing { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
-            if article.saved { Image(systemName: "bookmark.fill").foregroundStyle(Ink.link).accessibilityLabel("保存済み") }
+            if article.saved {
+                Image(systemName: "bookmark.fill").foregroundStyle(Ink.link).accessibilityLabel("保存済み")
+            }
             if article.level != "off" {
                 Image(systemName: article.level == "star" ? "star.fill" : "highlighter").foregroundStyle(Ink.gold)
-                .accessibilityLabel(article.level == "star" ? "スター" : "強調")
+                    .accessibilityLabel(article.level == "star" ? "スター" : "強調")
             }
             Spacer(minLength: 1)
             if !article.read { Circle().fill(Ink.link).frame(width: 6, height: 6).accessibilityLabel("未読") }

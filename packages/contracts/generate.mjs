@@ -5,6 +5,7 @@ import { z } from "zod";
 import { settingsPatch, operation } from "../../services/host/library.ts";
 import { subscription } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
+import { translationInput } from "../../services/ai/translate.ts";
 import { chatInput } from "../../services/ai/chat.ts";
 
 // Shared sync wire protocol. Keep native persistence and transports independent.
@@ -76,6 +77,13 @@ endpoint("article", "get", "articles/{id}", null, ref("Article"), [
   { in: "query", name: "revision", schema: int },
 ]);
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
+endpoint(
+  "translate",
+  "post",
+  "translate",
+  input(translationInput),
+  ref("Translation"),
+);
 endpoint("chat", "post", "chat", input(chatInput), ref("Message"));
 endpoint("suggest", "post", "wiki", input(patch), ref("Proposal"));
 endpoint("settings", "put", "settings", input(settingsPatch), ref("Settings"));

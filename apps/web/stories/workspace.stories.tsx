@@ -14,6 +14,7 @@ function Workspace({
 }) {
   return (
     <ExampleReader
+      workspace
       key={mode + String(open)}
       mode={mode}
       initial={open ? { item: "a0" } : {}}
@@ -29,7 +30,7 @@ const meta = {
   args: { mode: "demo", font: "normal", open: true },
   argTypes: {
     mode: {
-      options: ["demo", "worst", "one", "empty", "huge"],
+      options: ["demo", "english", "worst", "one", "empty", "huge"],
       control: "select",
     },
     font: {
@@ -58,4 +59,8 @@ export const Empty: Example = {
 export const LargeList: Example = {
   name: "1,000件",
   args: { mode: "huge", open: false },
+};
+export const Bilingual: Example = {
+  name: "英語の記事・対訳と質問",
+  args: { mode: "english" },
 };

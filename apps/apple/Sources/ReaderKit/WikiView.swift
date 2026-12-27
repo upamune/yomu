@@ -147,6 +147,22 @@ struct WikiEditor: View {
                     }
                 }
             }
+            AsyncButton("変更案を確認", icon: "doc.text.magnifyingglass") {
+                let append = !editing && draft.page != nil
+                let refs = (append ? draft.page?.citations ?? [] : []) + draft.citations
+                var seen = Set<Citation>()
+                let patch = Patch(
+                    title: append ? draft.page?.title ?? "" : draft.title.trimmed,
+                    markdown: append ? (draft.page?.markdown ?? "") + "\n\n" + draft.markdown : draft.markdown,
+                    base: draft.page?.version ?? 0, citations: refs.filter { seen.insert($0).inserted },
+                    pageId: draft.page?.id)
+                guard patch.title.utf16.count <= 150, !patch.title.contains(where: { "/\\:\n\r".contains($0) }) else {
+                    throw Problem("ページ名は /、\\、:、改行を除く 150 文字以内にしてください。")
+                }
+                let proposal: Proposal = try await library.api.post("wiki", patch)
+                await library.sync()
+                reader.panel = .review(proposal)
+            }.disabled((draft.page == nil && draft.title.trimmed.isEmpty) || draft.markdown.trimmed.isEmpty)
             if !editing && !draft.citations.isEmpty && !library.state.settings.providers.isEmpty {
                 Section("AI で統合案を作成") {
                     Picker("接続先", selection: $provider) {
@@ -173,22 +189,6 @@ struct WikiEditor: View {
                         provider.isEmpty || ids.count > 50 || (draft.page == nil && draft.title.trimmed.isEmpty))
                 }
             }
-            AsyncButton("変更案を確認", icon: "doc.text.magnifyingglass") {
-                let append = !editing && draft.page != nil
-                let refs = (append ? draft.page?.citations ?? [] : []) + draft.citations
-                var seen = Set<Citation>()
-                let patch = Patch(
-                    title: append ? draft.page?.title ?? "" : draft.title.trimmed,
-                    markdown: append ? (draft.page?.markdown ?? "") + "\n\n" + draft.markdown : draft.markdown,
-                    base: draft.page?.version ?? 0, citations: refs.filter { seen.insert($0).inserted },
-                    pageId: draft.page?.id)
-                guard patch.title.utf16.count <= 150, !patch.title.contains(where: { "/\\:\n\r".contains($0) }) else {
-                    throw Problem("ページ名は /、\\、:、改行を除く 150 文字以内にしてください。")
-                }
-                let proposal: Proposal = try await library.api.post("wiki", patch)
-                await library.sync()
-                reader.panel = .review(proposal)
-            }.disabled((draft.page == nil && draft.title.trimmed.isEmpty) || draft.markdown.trimmed.isEmpty)
         }
     }
 }

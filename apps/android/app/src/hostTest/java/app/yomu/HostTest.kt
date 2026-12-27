@@ -28,9 +28,16 @@ class HostTest {
             assertTrue(update.articles.single().read)
             assertEquals(a.version + 1, update.articles.single().version)
 
+            val batch = wire.decodeFromJsonElement<Translation>(api.request("/translate", json(
+                "articleId" to a.id, "provider" to "mock", "revision" to a.revision
+            )))
+            val rendered = TranslatedText(mode = '2').append(batch, false)
+            assertEquals(a.paragraphs.size, rendered.lines.size)
+            assertTrue(rendered.lines[0]!!.endsWith(a.paragraphs.first()))
+            assertEquals(null, rendered.next)
             val question = json(
                 "provider" to "mock", "question" to "朝の出発は何時ですか？", "revision" to a.revision,
-                "selection" to a.paragraphs.first(), "articleIds" to wire.encodeToJsonElement(listOf(a.id))
+                "paragraph" to 0, "selection" to a.paragraphs.first(), "articleIds" to wire.encodeToJsonElement(listOf(a.id))
             )
             val reply = wire.decodeFromJsonElement<Message>(api.request("/chat", question))
             val citation = reply.citations.single()

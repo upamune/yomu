@@ -1,12 +1,14 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Search, ArticleActions, Taste } from "../src/components/actions";
+import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
 import { ArticleList } from "../src/components/list";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
+import { Editor, Review, WikiPage } from "../src/components/wiki";
 import { optimistic } from "../src/lib/library";
 import {
   articlesIn,
@@ -14,17 +16,26 @@ import {
   ReaderContext,
   useReader,
 } from "../src/lib/view";
-import type { Panel, Place, Reader } from "../src/lib/view";
-import { fixture } from "../src/testing/fixture";
+import type { Panel, Place, Reader, ReadingTools } from "../src/lib/view";
 import { Appearance } from "./appearance";
-import { subscribe } from "./preview-session";
+import { previewLibrary, sessionFor } from "./preview-ai";
+import { subscribe, install } from "./preview-session";
 
-export type Mode = "demo" | "worst" | "one" | "empty" | "huge";
+export type Mode = "english" | "demo" | "worst" | "one" | "empty" | "huge";
 
 function PreviewPanel({ panel }: { panel: Panel }) {
   const appearance = useContext(Appearance);
   if (panel.kind === "palette" || panel.kind === "keys") {
     return null;
+  }
+  if (panel.kind === "chat") {
+    return <Chat panel={panel} />;
+  }
+  if (panel.kind === "wiki") {
+    return <Editor {...panel} />;
+  }
+  if (panel.kind === "proposal") {
+    return <Review proposal={panel.proposal} />;
   }
   if (panel.kind === "search") {
     return <Search />;
@@ -42,8 +53,9 @@ function PreviewPanel({ panel }: { panel: Panel }) {
   );
 }
 
-function usePreview(mode: Mode, initial: Place) {
-  const [library, setLibrary] = useState(() => fixture(mode));
+function usePreview(mode: Mode, initial: Place, workspace: boolean) {
+  const [library, setLibrary] = useState(() => previewLibrary(mode));
+  useEffect(() => install(sessionFor(library, setLibrary)), [library]);
   const [place, setPlace] = useState(initial);
   const [panel, setPanel] = useState<Panel>();
   const [notice, setNotice] = useState("");
@@ -68,7 +80,9 @@ function usePreview(mode: Mode, initial: Place) {
     setPlace(to);
     setPanel(undefined);
   };
+  const tools = useRef<ReadingTools | null>(null);
   const reader: Reader = {
+    tools: workspace ? tools : undefined,
     library,
     place,
     panel,
@@ -85,9 +99,17 @@ function usePreview(mode: Mode, initial: Place) {
     open(next) {
       if (
         next &&
-        !["search", "menu", "article", "taste", "palette", "keys"].includes(
-          next.kind
-        )
+        ![
+          "search",
+          "menu",
+          "article",
+          "taste",
+          "palette",
+          "keys",
+          "chat",
+          "wiki",
+          "proposal",
+        ].includes(next.kind)
       ) {
         setNotice("この操作はアプリで利用できます。");
         return;
@@ -106,13 +128,15 @@ const emptyPlace: Place = {};
 export function ExampleReader({
   mode = "demo",
   initial = emptyPlace,
+  workspace = false,
   children,
 }: {
   mode?: Mode;
   initial?: Place;
+  workspace?: boolean;
   children: ReactNode;
 }) {
-  const { reader, notice } = usePreview(mode, initial);
+  const { reader, notice } = usePreview(mode, initial, workspace);
   return (
     <ReaderContext value={reader}>
       {children}
@@ -133,7 +157,8 @@ export function List() {
 }
 
 export function LibraryExample({ font = "normal" }: { font?: string }) {
-  const { active, results, place, navigate } = useReader();
+  const { active, results, place, navigate, library } = useReader();
+  const page = library.pages.find((row) => row.id === place.item);
   const appearance = useContext(Appearance);
   const [focus, setFocus] = useState(false);
   const index = results.findIndex((row) => row.id === active?.id);
@@ -149,13 +174,14 @@ export function LibraryExample({ font = "normal" }: { font?: string }) {
       className="workspace"
       data-font={font}
       data-focused={focus}
-      data-open={Boolean(active)}
+      data-open={Boolean(active || page)}
     >
       <Commands move={step} back={() => (focus ? setFocus(false) : back())} />
       <Shelf {...appearance} />
       <List />
       <main className="reader">
-        {active ? (
+        {page && <WikiPage page={page} back={back} />}
+        {active && (
           <Story
             key={active.id}
             article={active}
@@ -168,7 +194,8 @@ export function LibraryExample({ font = "normal" }: { font?: string }) {
             back={back}
             onLatest={() => navigate({ item: active.id })}
           />
-        ) : (
+        )}
+        {!(page || active) && (
           <div className="blank">記事を選択してください。</div>
         )}
       </main>

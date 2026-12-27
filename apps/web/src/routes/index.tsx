@@ -15,7 +15,7 @@ import { WikiPage } from "../components/wiki";
 import { op } from "../lib/library";
 import type { Article, Snapshot } from "../lib/library";
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
-import type { Panel, Place, Reader } from "../lib/view";
+import type { Panel, Place, Reader, ReadingTools } from "../lib/view";
 import {
   articlesIn,
   useReader,
@@ -318,9 +318,11 @@ function Workspace({
     return () => window.clearTimeout(timeout);
   }, [toast, notify]);
   const { sourcesById, articlesById } = useLibraryIndex(library);
+  const tools = useRef<ReadingTools | null>(null);
   const reader = useMemo<Reader>(
     () => ({
       library,
+      tools,
       mediaUrl: (target, original) =>
         import.meta.env.DEV && place.data ? original : `/v1/media/${target}`,
       sourcesById,

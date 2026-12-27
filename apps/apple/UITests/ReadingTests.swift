@@ -24,6 +24,12 @@ final class ReadingTests: XCTestCase {
         row.tap()
         let save = app.buttons["あとで読む"]
         XCTAssertTrue(save.waitForExistence(timeout: 12))
+        let bilingual = app.buttons["readMode.2"]
+        XCTAssertTrue(bilingual.waitForExistence(timeout: 8))
+        bilingual.tap()
+        let translation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '確認訳'")).firstMatch
+        XCTAssertTrue(translation.waitForExistence(timeout: 12))
+        app.buttons["readMode.1"].tap()
         save.tap()
         XCTAssertTrue(app.buttons["保存を解除"].waitForExistence(timeout: 12))
         app.buttons["Wiki に追加"].tap()

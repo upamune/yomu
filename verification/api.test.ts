@@ -7,6 +7,7 @@ import { Store } from "../services/host/store.ts";
 import { api } from "../services/host/api.ts";
 import { code, issue } from "../services/host/auth.ts";
 import { Collector } from "../services/host/collector.ts";
+import { translate } from "../services/ai/translate.ts";
 import { ask, bridgeJob, completeJob } from "../services/ai/chat.ts";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -78,6 +79,12 @@ test("owner pairing, revocation, cookie boundary, old paragraph, approval, undo,
     provider: "mock",
     articleIds: [a.id],
   };
+  const translation = await call("translate", {
+    articleId: a.id,
+    revision: a.revision,
+    provider: "mock",
+  });
+  assert.equal(translation.paragraphs[0], "確認訳　" + a.paragraphs[0]);
   const msg = await call("chat", chat);
   assert.equal(msg.citations[0].quote, "午後3時");
   const proposal = {
@@ -295,4 +302,50 @@ test("AI monthly cap is checked before the first byte leaves the host", async ()
     process.env = env;
     globalThis.fetch = original;
   }
+});
+
+test("translation batches paragraphs, coalesces requests and rechecks permissions", async () => {
+  const { db, collector } = fixture();
+  const source = await collector.subscribe({ url: "https://example.org/one" });
+  const [article] = db.all("articles");
+  db.put("articles", {
+    ...article,
+    paragraphs: ["One", "Two", "Three", "x".repeat(4000)],
+  });
+  const input = {
+    provider: "mock",
+    articleId: article.id,
+    revision: article.revision,
+  };
+  let calls = 0;
+  const invoke = async () => {
+    calls++;
+    return JSON.stringify({ 2: "三", 0: "一", 1: "二" });
+  };
+  const [a, b] = await Promise.all([
+    translate(db, input, invoke),
+    translate(db, input, invoke),
+  ]);
+  assert.deepEqual(a, { start: 0, paragraphs: ["一", "二", "三"], next: 3 });
+  assert.deepEqual(a, b);
+  assert.equal(calls, 1);
+  assert.equal(db.all("messages").length, 0);
+  const single = { ...input, start: 1, single: true };
+  await assert.rejects(
+    translate(db, single, async () => '{"0":"誤り"}'),
+    /段落/,
+  );
+  assert.deepEqual(
+    (await translate(db, single, async () => '{"1":"二"}')).paragraphs,
+    ["二"],
+  );
+  await assert.rejects(
+    translate(db, { ...input, start: 3 }, async () => {
+      db.put("sources", { ...source, blocked: true });
+      return '{"3":"訳"}';
+    }),
+    /送信/,
+  );
+  await assert.rejects(translate(db, input, invoke), /送信/);
+  assert.equal(calls, 1);
 });

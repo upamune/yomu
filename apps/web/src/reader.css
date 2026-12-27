@@ -644,15 +644,14 @@ button.entry {
   justify-content: flex-end;
   gap: var(--space-sm);
 }
-.story footer a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-tight);
-  font-size: var(--type-summary);
-  margin-right: auto;
+.original-link {
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-control);
 }
-.story footer a svg {
-  width: 16px;
+.original-link:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background-color: var(--hover);
 }
 .story ul,
 .story ol {
@@ -1365,4 +1364,107 @@ button.key-line {
   width: 100%;
   text-align: center;
   color: var(--dim);
+}
+.translation-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-lg) var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.translation-bar button,
+.translation-bar select {
+  height: 32px;
+  background: transparent;
+  color: var(--dim);
+  border: 0;
+  width: auto;
+  font-size: var(--type-meta);
+  padding: 0 var(--space-sm);
+  gap: var(--space-tight);
+  flex: none;
+}
+.translation-bar select {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 34%;
+  flex-shrink: 1;
+  text-overflow: ellipsis;
+}
+.translation-bar button[aria-pressed="true"] {
+  background: var(--rail);
+  color: var(--ink);
+  font-weight: 600;
+}
+.translation-status {
+  padding: var(--space-xs) var(--space-lg);
+  font-size: var(--type-meta);
+  background: var(--list);
+}
+@container reader (width < 526px) {
+  .translation-bar {
+    gap: 0;
+    padding: 0 var(--space-xs) var(--space-xs);
+  }
+  .translation-bar button {
+    padding: 0 var(--space-tight);
+    min-height: var(--size-touch);
+  }
+  .translation-bar .key-hint {
+    display: none;
+  }
+}
+.story .translation {
+  border-inline-start: 2px solid var(--edge);
+  padding-inline-start: var(--space-lg);
+  color: var(--soft);
+  margin-top: var(--space-sm);
+}
+.passage:has(.translation) > [data-paragraph] {
+  margin-bottom: 0;
+}
+@container (width > 856px) {
+  .story:has(.translation) {
+    width: min(91%, 1150px);
+  }
+  .passage:has(.translation) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-xl);
+    margin-block: 1em;
+  }
+  .story .passage:has(.translation) p {
+    margin: 0;
+  }
+}
+
+.reader {
+  position: relative;
+}
+output.translation-status {
+  position: absolute;
+  inset-inline-end: var(--space-lg);
+  inset-block-end: var(--space-xl);
+  z-index: 2;
+  background: var(--ink);
+  color: var(--paper);
+  pointer-events: none;
+  border-radius: var(--radius-control);
+}
+
+@media (max-width: 340px) {
+  .tools {
+    padding-inline: var(--space-xs);
+  }
+}
+@media (pointer: coarse) and (min-width: 680px) {
+  @container reader (width < 444px) {
+    .tools .moves {
+      display: none;
+    }
+    .workspace .reader .bottom-nav.single {
+      display: flex;
+    }
+  }
 }

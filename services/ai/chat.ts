@@ -32,6 +32,7 @@ export const chatInput = z.object({
   thread: z.string().max(150).optional(),
   articleIds: z.array(z.string()).max(50).default([]),
   selection: z.string().max(8000).optional(),
+  paragraph: z.int().nonnegative().optional(),
   revision: z.int().positive().optional(),
   pageId: z.string().optional(),
   issueId: z.string().optional(),
@@ -52,7 +53,7 @@ function checkSources(db: Store, ids: Iterable<string>) {
   }
 }
 // Re-read permissions and versions on each side of the network call.
-function checkCitations(db: Store, refs: Citation[]) {
+export function checkCitations(db: Store, refs: Citation[]) {
   const read = db.articles(refs);
   checkSources(
     db,
@@ -66,7 +67,17 @@ function prepare(db: Store, req: Request) {
   const add = (a: Article, selection?: string) => {
     sourceIds.add(a.sourceId);
     const text = a.paragraphs.join("\n");
-    const start = selection ? text.indexOf(selection) : 0;
+    const anchor = req.paragraph ?? 0;
+    if (selection)
+      need(anchor < a.paragraphs.length, "選択段落が見つかりません");
+    const offsetToAnchor =
+      anchor === 0 ? 0 : a.paragraphs.slice(0, anchor).join("\n").length + 1;
+    const start = selection ? text.indexOf(selection, offsetToAnchor) : 0;
+    if (selection && req.paragraph !== undefined)
+      need(
+        start < offsetToAnchor + a.paragraphs[anchor].length,
+        "選択範囲が段落と一致しません",
+      );
     need(start >= 0, "選択範囲が本文と一致しません");
     let offset = 0;
     a.paragraphs.forEach((p, paragraph) => {
@@ -164,13 +175,17 @@ function reserve(db: Store) {
     );
   });
 }
-async function invoke(
+export async function invoke(
   db: Store,
   provider: string,
   prompt: Prompt,
   refs: Citation[],
   purpose: string,
 ) {
+  if (provider === "mock" && purpose === "TRANSLATE")
+    return JSON.stringify(
+      Object.fromEntries(refs.map((r) => [r.paragraph, "確認訳　" + r.quote])),
+    );
   if (provider === "mock")
     return JSON.stringify({
       text: "確認用　" + (refs[0]?.quote || "Wiki"),
@@ -194,11 +209,12 @@ async function invoke(
         )?.response;
         if (result) return result;
       }
-      throw new Problem("Mac に接続できません。質問は保留しました", 503);
+      throw new Problem("Mac に接続できません。再試行してください", 503);
     } finally {
       db.run("DELETE FROM ai_jobs WHERE id=?", id);
     }
   }
+  const limit = purpose === "TRANSLATE" ? 8192 : 2000;
   const fireworks = provider === "fireworks";
   const prefix = fireworks ? "FIREWORKS" : "OLLAMA";
   const key = need(process.env[prefix + "_API_KEY"]);
@@ -227,8 +243,8 @@ async function invoke(
           { role: "user", content: prompt.user },
         ],
         ...(fireworks
-          ? { max_tokens: 2000, response_format: { type: "json_object" } }
-          : { format: "json", options: { num_predict: 2000 } }),
+          ? { max_tokens: limit, response_format: { type: "json_object" } }
+          : { format: "json", options: { num_predict: limit } }),
       }),
     },
   );

@@ -31,6 +31,7 @@ export type Panel =
       article?: Article;
       page?: Page;
       selection?: string;
+      paragraph?: number;
       thread?: string;
     }
   | {
@@ -49,7 +50,12 @@ export type Panel =
         | "threads"
         | "review";
     };
+export type ReadingTools = Record<
+  "original" | "bilingual" | "translated" | "translate" | "ask",
+  () => void
+>;
 export interface Reader {
+  tools?: React.RefObject<ReadingTools | null>;
   library: Snapshot;
   mediaUrl: (target: string, original: string) => string | undefined;
   sourcesById: Map<string, { source: Source; index: number }>;

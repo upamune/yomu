@@ -10,6 +10,7 @@ struct ArticleView: View {
                 if current.revision != article.revision {
                     Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(Space.sm)
                 }
+                TranslationBar()
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
                 Divider()
@@ -42,7 +43,12 @@ private struct ReaderText: View {
                     }.accessibilityHidden(true)
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
-                            Text(paragraph).font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
+                            VStack(alignment: .leading, spacing: Space.sm) {
+                                Text(reader.translation.original(paragraph, at: i))
+                                if let translated = reader.translation.secondLine(i) {
+                                    Text(translated).foregroundStyle(Ink.dim)
+                                }
+                            }.font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .background {
@@ -53,12 +59,8 @@ private struct ReaderText: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
-                                    Button("この段落に質問") {
-                                        reader.panel = .chat(
-                                            Discussion(
-                                                title: article.title, ids: [article.id], selection: paragraph,
-                                                revision: article.revision))
-                                    }
+                                    Button("この段落に質問") { reader.askHere(i) }
+                                    Button("この段落を翻訳") { reader.translate("T", at: i) }
                                     Button("この段落を Wiki に追加") {
                                         reader.panel = .note(
                                             Note(
@@ -73,7 +75,6 @@ private struct ReaderText: View {
                     ForEach(Array((article.attachments ?? []).enumerated()), id: \.offset) { i, attachment in
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
                     }
-                    if let link = article.url.link { Link("原文を開く ↗", destination: link).padding(.top) }
                     OtherSources(article: article)
                 }.padding(.horizontal, Space.xl).padding(.vertical, Space.xxl)
                     .frame(maxWidth: bodySize * 37 + 48, alignment: .leading).frame(maxWidth: .infinity)
@@ -165,46 +166,44 @@ private struct Actions: View {
     }
 
     @ViewBuilder private var traversal: some View {
-        IconButton("前の記事", "chevron.up") { reader.navigate(-1) }
-        IconButton("次の記事", "chevron.down") { reader.navigate(1) }
+        IconButton("前の記事", "chevron.up", key: "K") { reader.navigate(-1) }
+        IconButton("次の記事", "chevron.down", key: "J") { reader.navigate(1) }
     }
 
     @ViewBuilder private var marks: some View {
-        IconButton(current.read ? "未読に戻す" : "既読にする", current.read ? "envelope.open" : "envelope.badge") {
+        IconButton(current.read ? "未読に戻す" : "既読にする", current.read ? "envelope.open" : "envelope.badge", key: "M") {
             reader.perform("m")
         }
         compactMarks
     }
 
     @ViewBuilder private var compactMarks: some View {
-        IconButton(current.saved ? "保存を解除" : "あとで読む", current.saved ? "bookmark.fill" : "bookmark") {
+        IconButton(current.saved ? "保存を解除" : "あとで読む", current.saved ? "bookmark.fill" : "bookmark", key: "S") {
             reader.perform("s")
         }
         .foregroundStyle(current.saved ? Ink.link : .primary)
-        IconButton("スター", current.level == "star" ? "star.fill" : "star") { reader.perform("f") }
+        IconButton("スター", current.level == "star" ? "star.fill" : "star", key: "F") { reader.perform("f") }
             .foregroundStyle(current.level == "star" ? Ink.gold : .primary)
-        IconButton("印を調整", "slider.horizontal.3") { evaluating = true }
+        IconButton("印を調整", "slider.horizontal.3", key: "R") { evaluating = true }
             .popover(isPresented: $evaluating) { Feedback(article: current).presentationDetents([.medium, .large]) }
     }
 
     @ViewBuilder private var tools: some View {
-        IconButton("質問", "bubble.left") {
-            reader.panel = .chat(
-                Discussion(
-                    title: article.title, ids: [article.id],
-                    selection: reader.selectedParagraph.map { article.paragraphs[$0] }, revision: article.revision))
-        }
+        IconButton("質問", "bubble.left", key: "A") { reader.askHere() }
         IconButton("Wiki に追加", "book.closed") {
             reader.panel = .note(
                 Note(
                     title: article.title, markdown: selected?.quote ?? article.title,
                     citations: [selected ?? article.cite(0)].compactMap { $0 }))
         }
+        if let url = article.url.link {
+            Link(destination: url) {
+                Image(systemName: "arrow.up.right.square")
+                    .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く")
+        }
         Menu {
-            if let url = article.url.link {
-                Link("原文を開く", destination: url)
-                ShareLink(item: url)
-            }
+            if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button("タグを編集") { reader.panel = .tags(current) }
             Button(current.muted ? "ミュートを解除" : "ミュート") { library.update(current, "muted", .flag(!current.muted)) }
@@ -216,7 +215,7 @@ private struct Actions: View {
     }
 }
 
-private struct Feedback: View {
+struct Feedback: View {
     @Environment(Library.self) var library
     @Environment(\.dismiss) var dismiss
     let article: Article

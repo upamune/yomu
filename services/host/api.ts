@@ -19,6 +19,7 @@ import {
 } from "./library.ts";
 import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
+import { translate } from "../ai/translate.ts";
 import { ask, bridgeJob, enabled, completeJob, closeJob } from "../ai/chat.ts";
 import { approve, audit, exportWiki, propose, undo } from "../ai/wiki.ts";
 import { mcp } from "../mcp/server.ts";
@@ -263,6 +264,8 @@ export function api(db: Store, collector = new Collector(db)) {
         need(db.get("messages", id.parse(body.id))?.pending);
         closeJob(db, id.parse(body.id), "質問を取り消しました");
         break;
+      case "POST /v1/translate":
+        return output(res, await translate(db, body));
       case "POST /v1/chat":
         return output(res, await ask(db, body));
       case "POST /v1/wiki/generate": {
