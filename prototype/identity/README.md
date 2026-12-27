@@ -8,11 +8,11 @@ C2「薄紙」に合わせ、同じアイコンと色でロゴだけを切り替
 
 | 案 | URL | 意図 |
 | --- | --- | --- |
-| 01 切り込み | `?sheet=logos&logo=A` | アプリに採用。小文字の y の端に栞の切り込みを一度だけ入れる |
+| 01 切り込み | `?sheet=logos&logo=A` | 小文字の y の端に栞の切り込みを一度だけ入れる |
 | 02 斜体 | `?sheet=logos&logo=B` | 細いセリフと傾きで雑誌の題字に近づける |
-| 03 丸い線 | `?sheet=logos&logo=C` | 単線の丸い文字でアイコンの直線と対比させる |
+| 03 丸い線 | `?sheet=logos&logo=C` | アプリに採用。単線の丸い文字でアイコンの直線と対比させる |
 
-`?sheet=system` で[共通トークン](../../packages/design/tokens.json)を確認できる。色を押すとコピーでき、見出しと栞を押すと既読・保存の見え方を試せる。`?sheet=live&theme=dark` で試作用リーダーを暗い配色で開く。実装した部品とその使い方は[デザインシステム](../../packages/design/README.md)に記載した。
+`?sheet=system` で[共通トークン](../../packages/design/tokens.json)を確認できる。色を押すとコピーでき、見出しと栞を押すと既読・保存の見え方を試せる。?sheet=live&theme=dark` で試作用リーダーを暗い配色で開く。実装した部品とその使い方は[デザインシステム](../../packages/design/README.md)に記載した。
 
 ## 素材と再生成
 

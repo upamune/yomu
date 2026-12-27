@@ -25,7 +25,7 @@ const fixtures = {
 };
 const param = (k, list) =>
   list.includes(url.searchParams.get(k)) ? url.searchParams.get(k) : list[0];
-let word = param("logo", keys),
+let word = param("logo", ["C", "A", "B"]),
   theme = param("theme", ["light", "dark"]),
   page = param("sheet", pages);
 let fixture = param("data", Object.keys(fixtures)),
@@ -59,6 +59,7 @@ const downloadLink = (text, value, name, type) =>
 function gallery() {
   get("logos").innerHTML = `
  <div class="sectionLine"><span>C2　薄紙</span><span>0${idx(word)}　${labels[word][0]}</span></div>
+ ${location.protocol === "file:" ? "" : '<div class="try-links"><a href="./storybook/index.html?path=/story/yomu-overview--catalog">Storybook ↗</a><a href="./storybook/iframe.html?id=screens-workspace--bilingual&amp;viewMode=story">対訳と AI 質問を試す ↗</a></div>'}
  <div class="proof">${lockup(word)}</div>
  <div class="choices" role="group" aria-label="ロゴを選択">${keys
    .map(

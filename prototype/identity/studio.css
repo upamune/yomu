@@ -557,3 +557,6 @@ iframe {
     --height: 34px;
   }
 }
+
+.try-links { display:flex; justify-content:center; flex-wrap:wrap; gap:10px 24px; margin:20px 0 0; font-size:14px; }
+.try-links a { color:var(--link); }
