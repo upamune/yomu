@@ -1,6 +1,6 @@
 # 実装状況と受け入れ記録
 
-[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点の検証対象は [`c630a76`](https://github.com/upamune/yomu/commit/c630a76)（Android v0.1.3）。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
+[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点で、[Web とホスト](https://github.com/upamune/yomu/commit/3cb2625)、[Nix 開発環境](../flake.nix)、[Android v0.1.3](https://github.com/upamune/yomu/commit/c630a76) を検証しました。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
 
 **本番受け入れは未完了です。** 開発機と Linux コンテナでの照合、エミュレーターとシミュレーターでの結合試験を実施しました。本人の VPS、実際の送信先、AI 契約、実機を通す最終試験は残っています。
 
@@ -23,7 +23,7 @@
 
 [OpenAPI](../packages/contracts/openapi.json) から生成した TypeScript、Swift、Kotlin のクライアントで同期します。生成範囲は差分取得と操作送信です。残りの API 呼び出しやネイティブ向けデータ型は手書きです。
 
-- **[Web](../apps/web/README.md)**　Vitest 12 件、Chromium 23 件、Storybook のブラウザー検査 5 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
+- **[Web](../apps/web/README.md)**　Vitest 13 件、Chromium 23 件、Storybook のブラウザー検査 7 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
 - **[Apple](../apps/apple/README.md)**　Swift の 7 テスト、macOS ビルド、iPhone 17 Pro シミュレーターでの登録・保存・Wiki 承認・再起動を確認。読書位置と引用は段落単位です。実機の共有拡張、VoiceOver、署名付き Mac でのフォルダ操作は未確認です。
 - **[Android](../apps/android/README.md)**　JVM 8 件、実ホスト結合 1 件、Debug と署名済み Release のビルド。Lint はエラー 0 件、警告 17 件です。Pixel Fold エミュレーターで開閉、卓上、回転、プロセス再生成を検証しました。選択範囲は 1 段落内です。Galaxy Z Fold 実機、分割ウィンドウ、TalkBack、QR の実撮影は未確認です。
 
@@ -43,6 +43,10 @@
 - iPhone 17 Pro シミュレーターで実ホストとメモリ内 SQLite に接続し、固定フィードを登録。対訳の表示、原文への復帰、保存、Wiki の承認、再起動を確認しました。AI 接続先があると Wiki の確認ボタンが下に隠れるため、追加の AI 操作より先に確認ボタンを配置しました。
 - Android 16 API 36 の arm64 エミュレーターで、固定記事を対訳・訳文へ切り替え、原文を引用して質問し、回答から Wiki を作成して承認しました。同じ配信元の 3 記事を表示したときのアイコン取得は 3 回から 1 回に減りました。
 - ホストでは同じ版への同時翻訳要求が 1 回の推論になること、番号不一致の応答の拒否、翻訳中の送信禁止への変更、キャッシュ利用時の送信許可を検査しました。
+
+### Web の記事一覧と読書画面
+
+[3cb2625 の CI](https://github.com/upamune/yomu/actions/runs/52060443493) は全 5 ジョブ成功。タッチ操作を有効にした Chromium で幅 750 px、高さ 720 px に合わせ、見出しと抜粋の全文表示、未読・既読の切り替え、右端の余白、翻訳メニュー、似た記事の評価と取消、Wiki への引用を確認しました。幅 1,280 px から 345 px へ縮め、オフラインで再読み込みした後も読書位置と未送信操作が保たれ、再接続時に評価を反映できました。固定記事と模擬 AI の結果です。Fold 実機の検査は残っています。
 
 ### Android の配布と同期
 
@@ -72,11 +76,20 @@ macOS 27.2（Apple M3、メモリ 24 GB）、Node 24.24.0、メモリ内 SQLite�
 - Apple 版は最適化ビルドの Swift で 1 万件の記事を逆順に既読にした際のメモリ内の反映時間が 83.6 → 1.5 ms（予備 1 回、計測 3 回の中央値）。SQLite への保存、同期、描画は含みません。
 - Web 版の製品ビルドを Chromium の 2 タブで開き、変更のない同期を合計 5 回実行して IndexedDB のライブラリ書き込み 0 回を確認しました。圏外で保存した記事は別タブに反映され、320 px に変更して再読み込みした後も残り、再接続で送信されました。模擬フィード、メモリ内のテスト用ホストを使っています。
 
+## Nix の開発環境
+
+macOS 27.2、Apple Silicon、Nix 2.24.7 で `nix flake check` を実行しました。追跡ファイルだけを展開したディレクトリから `nix develop` で起動し、開発サーバー、ホストと Web のテスト、Lean、Quint、Storybook、Playwright を検査しました。品質検査には `origin/main` のある作業ツリーを使いました。
+
+- [Ubuntu 24.04 の x86-64 と Arm64](https://github.com/upamune/yomu/actions/runs/52062828074) では `nix flake check` と `nix develop -c node verification/parity.mjs` が成功しました。両方とも固定フィードを取り込み、Mac と同じ記事 ID、第 2 版、72 点、強調の結果を得ました。Linux のブラウザー試験は通常の Web ジョブで実行します。
+- Mac では Bun、Playwright、mise のキャッシュを空にした別の作業コピーでも Chromium を起動し、ホストと Web のテスト、Lean と Quint を実行しました。Nix ストアは共有しています。
+- Xcode 27.2 を使い、Swift のテストと macOS・iOS シミュレーター向けビルドを実行しました。
+- `nix develop .#android` で JDK 21 と既存の Android SDK 36・Build Tools 36.0.0 を使い、JVM 8 件、固定フィードと模擬 AI を使うホスト結合試験 1 件、Debug APK のビルドを実行しました。SDK の新規取得、実機へのインストールとリリース署名はこの検査に含めていません。
+
 ## 検査の再現とリリース判定
 
 [検証スキル](../.agents/skills/verify-yomu/SKILL.md) の順で検査すると、ホスト 27 件、試作の判定 808 組と乱択 10,000 ケース、Python 配送 9 件を再現できます。Lean の判定 808 組を Blood と照合し、発行区間を 215,985 例で検査しました。Quint は各モデル 10,000 回・最大 40 遷移、fast-check は 500 回を実行しました。世代と期限の確認を個別に外した変更は両方検出されました。
 
-[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[c630a76 の通常検査](https://github.com/upamune/yomu/actions/runs/52057699636) は host、sandbox、web、android、apple の 5 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
+[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[bfc0243 の通常検査](https://github.com/upamune/yomu/actions/runs/52062828074) は host、sandbox、web、android、apple と Linux 2 環境の Nix 検査の 7 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
 
 最終判定では同じコミットを本人の VPS と端末に置き、以下を通します。結果と時刻、コミット、実行環境だけを記録し、本人の記事や接続先を公開ログに含めないでください。
 

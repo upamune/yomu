@@ -20,7 +20,19 @@ Android 9 以降に対応した Kotlin / Jetpack Compose アプリ。登録済�
 
 ## ビルドとテスト
 
-JDK 21 と Android SDK 36 を用意し、`ANDROID_HOME` を SDK ディレクトリに設定します。リポジトリ直下から実行します。
+リポジトリ直下で次のコマンドを実行します。Nix が JDK 21、GitHub CLI、ホスト側の依存を揃えます。Gradle はリポジトリ内の Wrapper を使います。
+
+```sh
+nix develop .#android -c mise run android
+```
+
+このコマンドは Android SDK 36 と Build Tools 36.0.0 を `ANDROID_HOME`、`ANDROID_SDK_ROOT`、OS の標準ディレクトリの順に探します。SDK も Nix で取得する場合は、[Android SDK のライセンス](https://developer.android.com/studio/terms)を確認して同意した場合に限り、次のコマンドを使えます。エミュレーター、システムイメージ、NDK は含みません。
+
+```sh
+NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1 nix develop --impure .#android -c mise run android
+```
+
+ホストとの結合試験には `nix develop .#android` でシェルに入り、次の手順の `cd apps/android` から実行します。Nix を使わない場合は JDK 21、Android SDK 36、Build Tools 36.0.0 を準備し、`ANDROID_HOME` を SDK ディレクトリに設定して先頭から実行します。
 
 ```sh
 bun install --frozen-lockfile

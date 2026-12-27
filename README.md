@@ -10,24 +10,33 @@ Android は [Obtainium で追加](apps/android/README.md#obtainium) できます
 
 ## まず画面を見る
 
-Apple Silicon の macOS、または Linux の x86-64 / arm64 で、mise、Git、curl、shasum、Clang、Python 3.11 以上を用意します。Mac では Xcode のコマンドラインツールを使えます。
+Apple Silicon の macOS または Linux の x86-64 / arm64 で、Nix と Git を使います。初回はネットワーク接続が必要です。
 
 ```sh
 git clone https://github.com/upamune/yomu.git
 cd yomu
-mise trust
-mise install
-mise run setup
-mise run dev
+nix develop -c mise run dev
 ```
 
 [サンプル記事を開く](http://127.0.0.1:3000/?data=demo) と、データを送信せずにレイアウトを試せます。下端の切り替えで、長い見出し、空、1 件、1,000 件も確認できます。デモと実データは別です。本番ビルドからはデモを外しています。
 
-部品や画面を試すには `mise run storybook` で [Storybook](http://127.0.0.1:6006/) を起動します。[英語の記事](http://127.0.0.1:6006/iframe.html?id=screens-workspace--bilingual&viewMode=story) ではあらかじめ用意した訳と回答を使い、Wiki の承認まで試せます。再読み込みで元に戻ります。
+部品や画面を試すには別のターミナルで `nix develop -c mise run storybook` で [Storybook](http://127.0.0.1:6006/) を起動します。[英語の記事](http://127.0.0.1:6006/iframe.html?id=screens-workspace--bilingual&viewMode=story) ではあらかじめ用意した訳と回答を使い、Wiki の承認まで試せます。再読み込みで元に戻ります。
+
+### 開発環境
+
+リポジトリのルートで **`nix develop`** を実行すると、開発用シェルに入ります。以降の `mise` コマンドはこの中で実行します。コマンドを一つだけ実行する場合は `nix develop -c mise run ci` のように指定します。Flakes が無効な環境では `nix --extra-experimental-features 'nix-command flakes' develop` を使えます。
+
+- [flake.lock](flake.lock) で nixpkgs を固定し、Node.js・Bun の版が [mise.toml](mise.toml) と一致することを検査します。mise 自体、Python、Clang、age、Blood と XML パッケージ、Lean、cccc も含みます。個人の mise 設定は読み込みません。
+- 入るたびにルートと Web の `bun.lock` に従って依存を確認し、`.local/yomu-engine` をビルドします。Chromium は Linux では Nix、macOS では固定した Playwright の CLI から取得します。初回以降はそれぞれのキャッシュを使います。
+- [Android](apps/android/README.md#ビルドとテスト) は `nix develop .#android` で JDK 21 と GitHub CLI を追加します。Apple アプリのビルドには Xcode、サーバーのコンテナ試験には Docker と Compose を別途用意します。署名鍵や接続情報は flake に含めません。
+
+Nix を使わない場合は mise、Git、curl、shasum、Clang、Python 3.11 以上を用意し、`mise trust && mise install && mise run setup` を実行します。ブラウザー試験には Chromium、証明には Lean 4.14.0 も必要です。
 
 ## 自分の記事を読む
 
-1. 開発サーバーを起動したまま、別のターミナルでリポジトリのルートから `mise run host` を実行します。
+開発サーバーを起動したまま、追加のターミナルではそれぞれルートで `nix develop` を実行します。
+
+1. `mise run host` を実行します。
 2. もう一つのターミナルで `mise run pair` を実行し、[通常画面](http://127.0.0.1:3000/) で端末名とコードを入力します。コードは 5 分間、1 回だけ有効です。
 3. 「購読を追加」でサイトやフィードの URL を入力します。RSS がない一覧では記事を 2 件選んでプレビューできます。JavaScript を実行するサイトには [Compose の隔離ブラウザー](infra/README.md) が必要です。
 4. `J` / `K` で記事を移動し、`S` で保存、`M` で既読を切り替えます。`R` で関心を伝え、`?` でショートカット一覧を開けます。購読元を複数のフォルダに入れるときは管理画面に 1 行ずつ入力します。
@@ -50,6 +59,7 @@ Web、Apple、Android で `1` は原文、`2` は対訳、`3` は日本語訳で
 
 | コマンド | 確認する内容 |
 | --- | --- |
+| `nix flake check` | Node.js と SQLite、Bun、Lean、cccc を起動し、固定した Blood でエンジンをビルド |
 | `mise run ci` | ホストの型、統合テスト、判定・配送の回帰、Web の型、テスト、ビルド |
 | `mise run quality` | Web の整形、lint、未使用コード、複雑度 |
 | `mise run proof` | Lean 4.14.0、Quint、実装との照合、意図的に壊した発行処理の検出 |
