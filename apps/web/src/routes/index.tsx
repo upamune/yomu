@@ -1,22 +1,27 @@
 import { useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 
+import { Commands } from "../components/commands";
 import { Blank, useAction } from "../components/common";
+import { Connection, PairForm, SyncNotice } from "../components/connection";
 import { ArticleList } from "../components/list";
 import { Panels } from "../components/panels";
 import { Shelf } from "../components/shelf";
 import { Story, useRevision } from "../components/story";
-import { Brand } from "../components/ui/brand";
-import { Action, IconButton } from "../components/ui/controls";
+import { Action } from "../components/ui/controls";
 import { WikiPage } from "../components/wiki";
 import { op } from "../lib/library";
 import type { Article, Snapshot } from "../lib/library";
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
 import type { Panel, Place, Reader } from "../lib/view";
-import { articlesIn, useReader, ReaderContext } from "../lib/view";
+import {
+  articlesIn,
+  useReader,
+  useLibraryIndex,
+  ReaderContext,
+} from "../lib/view";
 
 const FixtureSwitch = import.meta.env.DEV
   ? lazy(() => import("../testing/switch"))
@@ -44,55 +49,13 @@ export const Route = createFileRoute("/")({
 });
 
 function Pair() {
-  const { busy, notice, run } = useAction();
+  const { busy, error, run } = useAction();
   return (
-    <main className="start">
-      <form
-        className="pair"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const data = new FormData(event.currentTarget);
-          void run(() =>
-            pair(
-              String(data.get("code")).replaceAll(" ", ""),
-              String(data.get("name"))
-            )
-          );
-        }}
-      >
-        <Brand />
-        <h1>このブラウザーを登録</h1>
-        <p>
-          ほかの端末で「登録端末」を開き、コードを発行してください。初回はサーバーで発行できます。
-        </p>
-        <label>
-          端末名
-          <input
-            name="name"
-            autoComplete="off"
-            defaultValue="Web"
-            required
-            maxLength={120}
-          />
-        </label>
-        <label>
-          使い切りコード
-          <input
-            name="code"
-            placeholder="例　74A1 C210 9E3B 5F60"
-            autoComplete="one-time-code"
-            required
-            maxLength={128}
-            autoCapitalize="none"
-            spellCheck={false}
-          />
-        </label>
-        {notice}
-        <Action primary disabled={busy} type="submit">
-          {busy ? "登録中…" : "ライブラリを開く"} <ArrowRight />
-        </Action>
-      </form>
-    </main>
+    <PairForm
+      busy={busy}
+      error={error}
+      submit={(code, name) => run(() => pair(code, name))}
+    />
   );
 }
 function Home() {
@@ -111,19 +74,11 @@ function Home() {
   }
   if (!session.library) {
     return (
-      <main className="start">
-        <div className="waiting">
-          <Brand />
-          {session.error || session.offline ? (
-            <>
-              <p>{session.error || "オフラインです。"}</p>
-              <Action onClick={() => sync()}>再接続</Action>
-            </>
-          ) : (
-            <p>同期しています…</p>
-          )}
-        </div>
-      </main>
+      <Connection
+        error={session.error}
+        offline={session.offline}
+        retry={sync}
+      />
     );
   }
   return (
@@ -229,67 +184,6 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
   };
 }
 type Navigation = ReturnType<typeof useNavigation>;
-function ignoreShortcut(event: KeyboardEvent) {
-  if (
-    event.isComposing ||
-    event.metaKey ||
-    event.altKey ||
-    event.ctrlKey ||
-    event.defaultPrevented
-  ) {
-    return true;
-  }
-  return (
-    event.target instanceof HTMLElement &&
-    event.target.closest("input,textarea,select,[contenteditable=true]")
-  );
-}
-function useKeyboard(
-  nav: Navigation,
-  panel: Panel | undefined,
-  open: Reader["open"]
-) {
-  const tight = useMediaQuery("(max-width: 679px)");
-  const { active, focus, setFocus, place, back, results, step, select } = nav;
-  useEffect(() => {
-    const move = (delta: number) => {
-      if (tight && !place.item && results.length) {
-        select(results[0]);
-      } else {
-        step(delta);
-      }
-    };
-    const commands = new Map<string, () => void>([
-      ["/", () => open({ kind: "search" })],
-      ["?", () => open({ kind: "keys" })],
-      ["j", () => move(1)],
-      ["k", () => move(-1)],
-      ["escape", () => (focus ? setFocus(false) : back())],
-    ]);
-    if (active) {
-      commands.set("s", () => enqueue(op(active, "saved", !active.saved)));
-      commands.set("m", () => enqueue(op(active, "read", !active.read)));
-      commands.set("f", () =>
-        enqueue(op(active, "manual", active.level === "star" ? "off" : "star"))
-      );
-      commands.set("r", () => open({ kind: "taste", article: active }));
-    }
-    const keys = (event: KeyboardEvent) => {
-      if (panel || ignoreShortcut(event)) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      const action = commands.get(key);
-      if (!action || (event.repeat && !["j", "k"].includes(key))) {
-        return;
-      }
-      event.preventDefault();
-      action();
-    };
-    window.addEventListener("keydown", keys);
-    return () => window.removeEventListener("keydown", keys);
-  });
-}
 function ReadingPane({ nav }: { nav: Navigation }) {
   const {
     currentPage,
@@ -365,31 +259,17 @@ function Status({ session, toast }: { session: Session; toast: string }) {
   }
   return (
     <output className="toast">
-      {toast || <StatusMessage session={session} open={open} />}
-    </output>
-  );
-}
-function StatusMessage({
-  session,
-  open,
-}: {
-  session: Session;
-  open: Reader["open"];
-}) {
-  return (
-    <>
-      {session.offline && <CloudOff />}
-      {session.error || (session.offline ? "オフライン" : "")}
-      {session.pending > 0 && <span>未同期 {session.pending} 件</span>}
-      {session.conflicts.length > 0 && (
-        <button type="button" onClick={() => open({ kind: "conflicts" })}>
-          競合を確認（{session.conflicts.length}）
-        </button>
+      {toast || (
+        <SyncNotice
+          pending={session.pending}
+          error={session.error}
+          offline={session.offline}
+          conflicts={session.conflicts.length}
+          resolve={() => open({ kind: "conflicts" })}
+          retry={sync}
+        />
       )}
-      <IconButton label="同期" onClick={() => sync()}>
-        <RefreshCw />
-      </IconButton>
-    </>
+    </output>
   );
 }
 function Workspace({
@@ -422,7 +302,14 @@ function Workspace({
     current,
     focus,
   } = nav;
-  useKeyboard(nav, panel, open);
+  const tight = useMediaQuery("(max-width: 679px)");
+  const move = (delta: number) => {
+    if (tight && !place.item && results.length) {
+      select(results[0]);
+    } else {
+      nav.step(delta);
+    }
+  };
   useEffect(() => {
     if (!toast) {
       return;
@@ -430,20 +317,12 @@ function Workspace({
     const timeout = window.setTimeout(() => notify(""), 3000);
     return () => window.clearTimeout(timeout);
   }, [toast, notify]);
-  const sourcesById = useMemo(
-    () =>
-      new Map(
-        library.sources.map((source, index) => [source.id, { source, index }])
-      ),
-    [library.sources]
-  );
-  const articlesById = useMemo(
-    () => new Map(library.articles.map((article) => [article.id, article])),
-    [library.articles]
-  );
+  const { sourcesById, articlesById } = useLibraryIndex(library);
   const reader = useMemo<Reader>(
     () => ({
       library,
+      mediaUrl: (target, original) =>
+        import.meta.env.DEV && place.data ? original : `/v1/media/${target}`,
       sourcesById,
       articlesById,
       place,
@@ -480,6 +359,10 @@ function Workspace({
   );
   return (
     <ReaderContext.Provider value={reader}>
+      <Commands
+        move={move}
+        back={() => (focus ? nav.setFocus(false) : nav.back())}
+      />
       <div
         className="workspace"
         data-focused={focus}

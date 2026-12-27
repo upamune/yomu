@@ -1,19 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
-  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  Circle,
   Ellipsis,
   ExternalLink,
   MessageCircle,
   PanelLeft,
   PanelLeftClose,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
 import { useRef } from "react";
 
@@ -22,6 +19,7 @@ import type { Article } from "../lib/library";
 import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
+import { BookmarkButton, UnreadButton, StarButton } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
 import { Action, IconButton } from "./ui/controls";
 
@@ -155,14 +153,16 @@ export function Story({
   const move = (
     <>
       <IconButton
-        label="前の記事（K）"
+        shortcut="previous"
+        label="前の記事"
         disabled={!prev}
         onClick={() => step(-1)}
       >
         <ChevronUp />
       </IconButton>
       <IconButton
-        label="次の記事（J）"
+        shortcut="next"
+        label="次の記事"
         disabled={!next}
         onClick={() => step(1)}
       >
@@ -185,20 +185,14 @@ export function Story({
         </IconButton>
         <div className="wide moves">{move}</div>
         <span className="grow" />
-        <IconButton
-          label={article.read ? "未読に戻す（M）" : "既読にする（M）"}
-          aria-pressed={!article.read}
-          onClick={() => enqueue(op(article, "read", !article.read))}
-        >
-          {article.read ? <Circle /> : <Circle fill="currentColor" />}
-        </IconButton>
-        <IconButton
-          label={article.saved ? "保存を解除（S）" : "あとで読む（S）"}
-          aria-pressed={article.saved}
-          onClick={() => enqueue(op(article, "saved", !article.saved))}
-        >
-          <Bookmark fill={article.saved ? "currentColor" : "none"} />
-        </IconButton>
+        <UnreadButton
+          active={!article.read}
+          change={(unread) => enqueue(op(article, "read", !unread))}
+        />
+        <BookmarkButton
+          active={article.saved}
+          change={(saved) => enqueue(op(article, "saved", saved))}
+        />
         <IconButton label="Wiki に保存" onPointerDown={grab} onClick={write}>
           <BookOpen />
         </IconButton>
@@ -223,7 +217,7 @@ export function Story({
             </div>
           )}
           <Byline article={article} />
-          <Copy article={article} p={place.p} />
+          <ArticleCopy article={article} p={place.p} />
           <Tags tags={article.tags} />
 
           <footer>
@@ -265,23 +259,15 @@ function Byline({ article }: { article: Article }) {
       <time>{dateLabel(article.published)}</time>
       <span className="grow" />
       <span className="rating">
-        <IconButton
-          label={
-            article.level === "star"
-              ? "スターを外す（F）"
-              : "スターを付ける（F）"
+        <StarButton
+          active={article.level === "star"}
+          change={(starred) =>
+            enqueue(op(article, "manual", starred ? "star" : "off"))
           }
-          starred={article.level === "star"}
-          onClick={() =>
-            enqueue(
-              op(article, "manual", article.level === "star" ? "off" : "star")
-            )
-          }
-        >
-          <Star fill={article.level === "star" ? "currentColor" : "none"} />
-        </IconButton>
+        />
         <IconButton
-          label="関心を調整（R）"
+          shortcut="taste"
+          label="関心を調整"
           onClick={() => open({ kind: "taste", article })}
         >
           <SlidersHorizontal />
@@ -291,7 +277,7 @@ function Byline({ article }: { article: Article }) {
   );
 }
 
-function Tags({ tags }: { tags: string[] }) {
+export function Tags({ tags }: { tags: string[] }) {
   const { navigate } = useReader();
   return (
     <div className="tags">
@@ -308,7 +294,7 @@ function Tags({ tags }: { tags: string[] }) {
   );
 }
 
-function Copy({ article, p }: { article: Article; p?: string }) {
+export function ArticleCopy({ article, p }: { article: Article; p?: string }) {
   return (
     <>
       <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>

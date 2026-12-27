@@ -35,6 +35,7 @@ await emit(
   `/* ${header} */
 :root {
 ${cssColors(0)}
+  --wordmark-ratio: ${wordmark.width} / ${wordmark.height};
 ${lines(tokens.type, (k, v) => `  --type-${k}: ${v / 16}rem;`)}
 ${lines(dimensions, (key) => lines(tokens[key], (k, v) => `  --${key}-${kebab(k)}: ${v}px;`))}
 }
@@ -75,6 +76,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal const val wordmarkRatio = ${wordmark.width}f / ${wordmark.height}f
+
 internal object ReaderType {
 ${lines(tokens.type, (k, v) => `    val ${k} = ${v}.sp`)}
 }
@@ -105,8 +108,16 @@ const catalog = `${apple}/Brand.xcassets`;
 const info = { version: 1, author: "xcode" };
 await emit(`${catalog}/Contents.json`, JSON.stringify({ info }, null, 2));
 async function artwork(name, resource, w, h, paths, template = false) {
+  const svgPath = ({ color, path }) =>
+    template
+      ? `  <path fill="none" stroke="${color}" stroke-width="${wordmark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" d="${path}"/>`
+      : `  <path fill="${color}" d="${path}"/>`;
+  const androidPath = ({ color, path }) =>
+    template
+      ? `    <path android:strokeColor="${color}" android:strokeWidth="${wordmark.strokeWidth}" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="${path}" />`
+      : `    <path android:fillColor="${color}" android:pathData="${path}" />`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-${paths.map((p) => `  <path fill="${p.color}" fill-rule="evenodd" d="${p.path}"/>`).join("\n")}
+${paths.map(svgPath).join("\n")}
 </svg>`;
   const set = `${catalog}/${name}.imageset`;
   await emit(`${set}/${name}.svg`, svg);
@@ -130,7 +141,7 @@ ${paths.map((p) => `  <path fill="${p.color}" fill-rule="evenodd" d="${p.path}"/
     `${android}/res/drawable/${resource}.xml`,
     `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="${w / 2}dp" android:height="${h / 2}dp" android:viewportWidth="${w}" android:viewportHeight="${h}">
-${paths.map((p) => `    <path android:fillColor="${p.color}" android:fillType="evenOdd" android:pathData="${p.path}"/>`).join("\n")}
+${paths.map(androidPath).join("\n")}
 </vector>`,
   );
 }
@@ -146,6 +157,6 @@ await artwork(
   "yomu_wordmark",
   wordmark.width,
   wordmark.height,
-  [{ color: "#211F1E", path: wordmark.path }],
+  [{ color: tokens.colors.ink[0], path: wordmark.path }],
   true,
 );

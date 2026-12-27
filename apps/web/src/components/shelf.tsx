@@ -4,6 +4,7 @@ import {
   CheckCheck,
   Circle,
   Clock3,
+  Command,
   Folder,
   History,
   Inbox,
@@ -24,13 +25,16 @@ import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { dateLabel, folderNames, title } from "../lib/library";
+import type { Shortcut } from "../lib/shortcuts";
 import { labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
 import { Stamp } from "./common";
 import { Brand } from "./ui/brand";
 import { IconButton } from "./ui/controls";
+import { KeyHint } from "./ui/shortcut";
 
 function Row({
+  shortcut,
   search = false,
   to,
   icon,
@@ -39,6 +43,7 @@ function Row({
   children,
   onClick,
 }: {
+  shortcut?: Shortcut;
   search?: boolean;
   to?: Place;
   icon?: LucideIcon;
@@ -65,7 +70,8 @@ function Row({
     >
       {Icon ? <Icon /> : children}
       <span className="one-line">{label}</span>
-      {count !== undefined && count !== 0 && (
+      {shortcut && <KeyHint name={shortcut} />}
+      {Boolean(count) && (
         <small>
           {typeof count === "number" ? count.toLocaleString("ja-JP") : count}
         </small>
@@ -118,34 +124,45 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           search
           icon={Search}
           label="検索"
-          count="/"
+          shortcut="search"
           onClick={() => open({ kind: "search" })}
         />
         <Row
+          icon={Command}
+          label="コマンド"
+          shortcut="palette"
+          onClick={() => open({ kind: "palette" })}
+        />
+        <Row
+          shortcut="all"
           to={{ view: "all" }}
           icon={Inbox}
           label={labels.all}
           count={articles.length}
         />
         <Row
+          shortcut="unread"
           to={{ view: "unread" }}
           icon={Circle}
           label={labels.unread}
           count={unreadCount}
         />
         <Row
+          shortcut="picks"
           to={{ view: "picks" }}
           icon={Star}
           label={labels.picks}
           count={picks}
         />
         <Row
+          shortcut="saved"
           to={{ view: "saved" }}
           icon={Bookmark}
           label={labels.saved}
           count={saved}
         />
         <Row
+          shortcut="wiki"
           to={{ view: "wiki" }}
           icon={BookOpen}
           label="Wiki"
@@ -246,7 +263,8 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           <ShieldCheck />
         </IconButton>
         <IconButton
-          label="キーボード操作（?）"
+          shortcut="keys"
+          label="キーボード操作"
           onClick={() => open({ kind: "keys" })}
         >
           <Keyboard />

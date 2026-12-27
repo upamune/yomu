@@ -54,6 +54,6 @@ internal fun YomuBrand(modifier: Modifier = Modifier, large: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(if (large) Space.md else Space.sm)) {
         Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(size))
         Icon(painterResource(R.drawable.yomu_wordmark), "yomu",
-            Modifier.height(size * 0.75f).aspectRatio(200f / 60f).offset(y = size * 0.06f), tint = colors.onSurface)
+            Modifier.height(size * 0.75f).aspectRatio(wordmarkRatio).offset(y = size * 0.06f), tint = colors.onSurface)
     }
 }

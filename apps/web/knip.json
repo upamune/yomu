@@ -3,7 +3,16 @@
     "src/routes/**/*.{ts,tsx}",
     "src/components/ui/**/*.tsx",
     "src/lib/utils.ts",
-    "tests/host.mjs"
+    "tests/host.mjs",
+    ".storybook/*.{ts,tsx}",
+    "stories/**/*.stories.tsx",
+    "stories/preview-session.ts",
+    "stories/*.test.ts"
   ],
-  "project": ["src/**/*.{ts,tsx,css}", "tests/**"]
+  "project": [
+    "src/**/*.{ts,tsx,css}",
+    "tests/**",
+    "stories/**",
+    ".storybook/**"
+  ]
 }

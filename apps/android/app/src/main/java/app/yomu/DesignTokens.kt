@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+internal const val wordmarkRatio = 202f / 63f
+
 internal object ReaderType {
     val meta = 13.sp
     val summary = 14.sp

@@ -68,6 +68,8 @@ jobs:
           bun run build
           bunx playwright install --with-deps chromium --only-shell
           bun run test:ui
+          bun run build-storybook
+          bun run test-storybook
   apple:
     # Avoid hosted Arm runner capacity timeouts before the build starts.
     runs-on: macos-26-intel

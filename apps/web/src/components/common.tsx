@@ -62,11 +62,8 @@ export function SafeImage({
 }) {
   const [failed, setFailed] = useState("");
   const original = safeUrl(url);
-  const { place } = useReader();
-  const src =
-    import.meta.env.DEV && place.data
-      ? original
-      : original && `/v1/media/${target}`;
+  const { mediaUrl } = useReader();
+  const src = original && mediaUrl(target, original);
   if (!src || failed === src) {
     return fallback;
   }

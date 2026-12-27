@@ -36,3 +36,13 @@ run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow",
 [tasks."android:release"]
 description = "Build and verify a signed Android APK, optionally publish to GitHub Releases"
 run = "node apps/android/release.mjs"
+
+[tasks.storybook]
+description = "Browse the yomu components and fixtures"
+dir = "apps/web"
+run = "bun run storybook"
+
+[tasks."storybook:check"]
+description = "Build and exercise the static component library"
+dir = "apps/web"
+run = ["bun run build-storybook", "bun run test-storybook"]
