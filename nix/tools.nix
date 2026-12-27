@@ -57,8 +57,7 @@ in
       {
         nativeBuildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
           pkgs.patchelf
-          pkgs.clang
-          pkgs.binutils
+          pkgs.makeWrapper
         ];
         compiler = fetchurl {
           url = "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-${platform.blood}.tar.gz";
@@ -74,6 +73,17 @@ in
         tar xzf "$source" --strip-components=1 --wildcards '*/pkg/xml/*'
         ${patchLoader "blood"}
         ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+          # Blood prefers versioned clang binaries and can invoke ld directly.
+          # Keep both links on the Nix wrapper so it supplies the CRT and libc.
+          wrapProgram "$out/blood" \
+            --set BLOOD_CC ${pkgs.clang}/bin/clang \
+            --set BLOOD_DIRECT_LD 0 \
+            --prefix PATH : ${
+              lib.makeBinPath [
+                pkgs.clang
+                pkgs.binutils
+              ]
+            }
           # A Blood sysroot is sealed to its compiler image. Patching the
           # ELF interpreter changes that image, so seal a matching sysroot.
           mkdir "$TMPDIR/src"
