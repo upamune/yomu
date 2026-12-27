@@ -109,6 +109,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class Reading(
     val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
+    val defaultProvider: String? = null,
     val page: String = "library", val filter: String = "all", val query: String = "",
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
@@ -117,6 +118,10 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val share: String = "", val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
+
+// Never silently reroute a request when a configured provider disappears.
+internal fun Reading.preferredProvider(available: List<String>): String? =
+    (defaultProvider ?: available.firstOrNull())?.takeIf { it in available }
 
 // Only confirmed server state is merged here. Queued edits are overlaid afterwards.
 internal fun Snapshot.merged(delta: Snapshot): Snapshot {

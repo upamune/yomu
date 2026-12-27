@@ -59,6 +59,13 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(0)
         private set
     var translation by mutableStateOf(TranslatedText())
+    val preferredProvider get() = reading.preferredProvider(data.settings.providers)
+
+    fun chooseProvider(provider: String) {
+        if (provider !in data.settings.providers || provider == reading.defaultProvider) return
+        translation = TranslatedText()
+        update(reading.copy(defaultProvider = provider, provider = if (reading.thread == null) provider else reading.provider))
+    }
     var showCommands by mutableStateOf(false)
     var jumping by mutableStateOf(false)
     private var jumpTimeout: Job? = null
@@ -147,8 +154,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             translation = state.copy(mode = mode, single = null)
             return
         }
-        val provider = state.provider.ifBlank { data.settings.providers.firstOrNull().orEmpty() }
-        if (provider.isEmpty()) { notice = "翻訳には AI 接続先を設定してください"; return }
+        val provider = state.provider.ifBlank { preferredProvider.orEmpty() }
+        if (provider !in data.settings.providers) { notice = "設定で AI プロバイダーを選んでください"; return }
         val single = mode == 't'
         val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
         if (single && state.single == index && index in state.lines) {
@@ -175,7 +182,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val index = reading.paragraph.coerceAtLeast(0)
         val text = a.paragraphs.getOrNull(index) ?: return
         val source = reading.selection?.takeIf { it.quote(a) != null } ?: Passage(index, 0, text.length)
-        update(reading.copy(selection = source, thread = null))
+        update(reading.copy(selection = source, thread = null, provider = preferredProvider))
         chat("article")
     }
 
@@ -187,7 +194,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun shortcut(key: Char, command: Boolean = false): Boolean {
-        if (login == null || reading.page != "library" || editingText || adjusting || showKeys || showCommands) return false
+        if (login == null || editingText || adjusting || showKeys || showCommands) return false
+        if (reading.page != "library" && reading.page != "menu") return false
+        if (reading.page == "menu" && !command && !jumping && key.lowercaseChar() !in "gnql?") return false
         if (command) { jumping = false; showCommands = true; return true }
         if (jumping) return jump("G " + key.uppercase())
         val a = article
@@ -546,7 +555,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val r = reading
         val goBack = if (r.page == "chat") r.returnTo else r.page
         update(r.copy(page = "chat", context = context, returnTo = goBack,
-            provider = r.provider ?: data.settings.providers.firstOrNull()))
+            provider = r.provider ?: preferredProvider))
     }
     fun highlight() {
         val a = article ?: return
@@ -573,9 +582,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun askLibrary(refs: List<Citation>) {
+    fun askLibrary(refs: List<Citation>, provider: String) {
         val r = reading
-        val fields = json("provider" to r.provider, "question" to r.question, "evidence" to wire.encodeToJsonElement(refs))
+        val fields = json("provider" to provider, "question" to r.question, "evidence" to wire.encodeToJsonElement(refs))
         call(work = { wire.decodeFromJsonElement<Message>(request("/chat",fields)) }) {
             if (reading.question == r.question) update(reading.copy(answer = it))
         }

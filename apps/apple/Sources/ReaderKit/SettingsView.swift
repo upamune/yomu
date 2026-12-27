@@ -39,6 +39,24 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("AI プロバイダー") {
+                if library.state.settings.providers.isEmpty {
+                    Text("接続先がありません。Mac で公式 CLI にログインし、サーバーとの連携を有効にしてから同期してください。")
+                } else {
+                    Picker("この端末で使う AI", selection: Binding(
+                        get: { library.preferredProvider },
+                        set: { provider in
+                            library.chooseProvider(provider)
+                            reader.translation = ReadingText()
+                            if reader.thread == nil { reader.provider = provider }
+                        }
+                    )) {
+                        if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
+                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                    Text("新しい質問、翻訳、Wiki の作成に使います。保存時の要約は「あとで読む」で設定できます。").font(.caption)
+                }
+            }
             Section("あとで読む") {
                 Picker("RSS の新着から自動で追加", selection: Binding(
                     get: { settings.later?.minimum ?? 0 },

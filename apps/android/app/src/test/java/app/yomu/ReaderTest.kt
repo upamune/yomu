@@ -1,5 +1,6 @@
 package app.yomu
 
+import android.content.res.Configuration
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -7,6 +8,25 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun onlyAnAvailablePhysicalKeyboardShowsShortcuts() {
+        val qwerty = Configuration.KEYBOARD_QWERTY
+        val visible = Configuration.HARDKEYBOARDHIDDEN_NO
+        assertTrue(keyboardAvailable(qwerty, visible))
+        assertFalse(keyboardAvailable(qwerty, Configuration.HARDKEYBOARDHIDDEN_YES))
+        assertFalse(keyboardAvailable(Configuration.KEYBOARD_NOKEYS, visible))
+        assertFalse(keyboardAvailable(Configuration.KEYBOARD_12KEY, visible))
+    }
+
+    @Test fun selectedProviderSurvivesRestartAndNeverFallsBackSilently() {
+        val selected = Reading(defaultProvider = "claude", paragraph = 7, draft = "質問")
+        val restored = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), selected))
+        assertEquals(selected, restored)
+        assertEquals("claude", restored.preferredProvider(listOf("ollama", "claude")))
+        assertNull(restored.preferredProvider(listOf("ollama")))
+        assertNull(Reading().preferredProvider(emptyList()))
+        assertEquals("ollama", Reading().preferredProvider(listOf("ollama", "chatgpt")))
+    }
+
     private val item = Article(
         id = "a", sourceId = "s", source = "船", title = "冬ダイヤ", url = "https://example.test/ferry",
         published = 1L, paragraphs = listOf("午前７時です。", "次の港まで"), revision = 2,

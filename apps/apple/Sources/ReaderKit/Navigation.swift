@@ -72,7 +72,7 @@ enum Panel: Identifiable {
         case .research: "ライブラリに質問"
         case .annotation: "ハイライトと注釈"
         case .palette: "コマンド"
-        case .feedback: "印を調整"
+        case .feedback: "スターと強調"
         case .sidebar: "ライブラリ"
         case .subscribe: "URL を保存・購読"
         case .sources: "購読元の管理"

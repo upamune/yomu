@@ -138,7 +138,7 @@ struct ConflictList: View {
                     Text("\(op.field) ・ 端末の変更 \(String(describing:op.value))")
                     if let current {
                         Text(
-                            "サーバー ・ \(current.read ? "既読" : "未読")　\(current.saved ? "保存済み" : "未保存")　印 \(current.manual)　\(current.tags.joined(separator:"、"))"
+                            "サーバー ・ \(current.read ? "既読" : "未読")　\(current.saved ? "保存済み" : "未保存")　スターと強調 \(current.manual)　\(current.tags.joined(separator:"、"))"
                         )
                         Button("端末の変更を適用") { library.resolve(op, keepLocal: true) }
                     }
@@ -231,6 +231,7 @@ private struct NotebookView: View {
 }
 
 private struct ResearchView: View {
+    @State private var provider = ""
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var question = ""
@@ -260,17 +261,18 @@ private struct ResearchView: View {
                             }
                         }
                     }
-                    Picker("送信先", selection: $reader.provider) {
+                    Picker("送信先", selection: $provider) {
                         Text("選んでください").tag("")
                         ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }
-                    Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || reader.provider.isEmpty)
+                    Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || !library.state.settings.providers.contains(provider))
                 }
             } else {
                 Button("送信前に資料を探す") { submit() }.disabled(question.trimmed.isEmpty)
             }
             if busy { ProgressView() }
         }.disabled(busy)
+            .onAppear { if provider.isEmpty { provider = library.preferredProvider } }
     }
 
     private struct Evidence: Decodable { let citations: [Citation] }
@@ -281,7 +283,7 @@ private struct ResearchView: View {
             defer { busy = false }
             do {
                 if let refs {
-                    let request = Request(provider: reader.provider, question: question, evidence: refs.filter(selected.contains))
+                    let request = Request(provider: provider, question: question, evidence: refs.filter(selected.contains))
                     let result: Message = try await library.api.post("chat", request)
                     answer = result
                     await library.sync()

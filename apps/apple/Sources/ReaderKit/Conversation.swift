@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Conversation: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var selected: Set<String>
@@ -69,7 +70,7 @@ struct Conversation: View {
                 Text("記事・定時便・Wiki から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary)
             } else {
                 Section("質問") {
-                    Button("ライブラリ全体から探す　Q") { reader.panel = .research }
+                    Button(shortcuts ? "ライブラリ全体から探す　Q" : "ライブラリ全体から探す") { reader.panel = .research }
                     TextField("資料について質問する", text: $reader.question, axis: .vertical).lineLimit(2...8)
                     Text(library.isLocalMac && reader.provider == "ollama"
                         ? "選んだ資料と履歴 \(carried.count) 件をこの Mac で処理します。"
@@ -85,7 +86,7 @@ struct Conversation: View {
             }
         }.disabled(sending)
             .onAppear {
-                if library.isLocalMac && reader.provider.isEmpty && providers.contains("ollama") { reader.provider = "ollama" }
+                if reader.provider.isEmpty { reader.provider = library.preferredProvider }
             }
     }
 

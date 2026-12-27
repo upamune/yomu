@@ -38,15 +38,21 @@ internal val readingModes = mapOf('1' to "原文で読む", '2' to "原文と日
 private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
     "L" to "URL を追加", "E" to "読み終えて次へ",
-    "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "印とタグを調整",
+    "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "スター・強調・タグを変更",
     "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
     "A" to "この段落について AI に質問"
 ) + readingModes.mapKeys { it.key.uppercase() } +
     jumps.entries.associate { (id, key) -> key to (destinations[id]?.first ?: "Wiki") }
 
+internal fun keyboardAvailable(type: Int, hidden: Int) =
+    type == Configuration.KEYBOARD_QWERTY && hidden != Configuration.HARDKEYBOARDHIDDEN_YES
+
+internal val hasHardwareKeyboard: Boolean
+    @Composable get() = with(LocalConfiguration.current) { keyboardAvailable(keyboard, hardKeyboardHidden) }
+
 @Composable
 internal fun KeyHint(key: String?) {
-    if (key != null && LocalConfiguration.current.keyboard == Configuration.KEYBOARD_QWERTY) {
+    if (key != null && hasHardwareKeyboard) {
         Text(key, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 2.dp), maxLines = 1)
     }
@@ -56,6 +62,7 @@ internal fun KeyHint(key: String?) {
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
     val providers = m.data.settings.providers
+    val selectedProvider = state.provider.ifBlank { m.preferredProvider.orEmpty() }
     var menu by remember { mutableStateOf(false) }
     Box {
         Action(Icons.Outlined.Translate, "翻訳と本文の表示",
@@ -78,11 +85,11 @@ internal fun ReadingModes(m: ReaderModel) {
             }
             HorizontalDivider()
             if (providers.isEmpty()) {
-                Text("翻訳には AI 接続先が必要です", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
+                Text("「設定」の「AI プロバイダー」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
             } else {
                 Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->
-                    val selected = provider == state.provider.ifBlank { providers.first() }
+                    val selected = provider == selectedProvider
                     DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else providerLabel(provider),
                         color = if (selected) colors.primary else colors.onSurface) }, onClick = {
                         if (!selected) m.translation = TranslatedText(provider)

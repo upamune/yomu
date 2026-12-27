@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Sidebar: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
 
@@ -13,7 +14,9 @@ struct Sidebar: View {
             }.padding(.leading, Space.lg).padding(.trailing, Space.sm).frame(minHeight: 67)
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
+                    #if os(macOS)
+                        menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
+                    #endif
                     ForEach([Shelf.all, .unread, .saved, .archive, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
@@ -70,7 +73,10 @@ struct Sidebar: View {
                 }
                 Spacer()
                 IconButton("端末の管理", "desktopcomputer") { reader.panel = .devices }
-                IconButton("ショートカット", "keyboard", key: "?") { reader.panel = .keys }
+                #if os(iOS)
+                    if shortcuts { IconButton("コマンド", "command", key: "⌘ K") { reader.panel = .palette } }
+                #endif
+                if shortcuts { IconButton("ショートカット", "keyboard", key: "?") { reader.panel = .keys } }
             }.padding(Space.sm)
         }.background(Ink.rail)
     }
@@ -114,7 +120,7 @@ struct Sidebar: View {
             }
             Text(title).foregroundStyle(selected ? Ink.link : Ink.ink).lineLimit(1)
             Spacer(minLength: 0)
-            if let key { Text(key).font(.caption.monospaced()).foregroundStyle(Ink.dim) }
+            if shortcuts, let key { Text(key).font(.caption.monospaced()).foregroundStyle(Ink.dim) }
             if source?.muted == true { Image(systemName: "speaker.slash").accessibilityLabel("ミュート中") }
         }.padding(.horizontal, Space.md).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading)
             .contentShape(Rectangle()).help(title)
@@ -143,6 +149,7 @@ struct SourceIcon: View {
 }
 
 struct Headlines: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @FocusState private var searching: Bool
@@ -225,7 +232,7 @@ struct Headlines: View {
                     Button { reader.perform("l") } label: {
                         HStack(spacing: Space.md) {
                             Text("URL を追加")
-                            Text("L").font(.caption.monospaced()).opacity(0.85)
+                            if shortcuts { Text("L").font(.caption.monospaced()).opacity(0.85) }
                         }
                     }.buttonStyle(.borderedProminent).controlSize(.large)
                     Button("購読を移行する（OPML）") { reader.panel = .sources }
@@ -236,9 +243,9 @@ struct Headlines: View {
             ContentUnavailableView {
                 Label("あとで読む記事はありません", systemImage: "bookmark")
             } description: {
-                Text("記事を開いて S で保存するか、URL を直接追加できます。")
+                Text("記事のしおりをタップするか、URL を直接追加できます。")
             } actions: {
-                Button("URL を追加　L") { reader.perform("l") }.buttonStyle(.borderedProminent)
+                Button(shortcuts ? "URL を追加　L" : "URL を追加") { reader.perform("l") }.buttonStyle(.borderedProminent)
             }
         } else {
             ContentUnavailableView {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ArticleView: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = ReaderType.reading
@@ -21,7 +22,7 @@ struct ArticleView: View {
                 Actions(article: article, current: current)
             } else {
                 ContentUnavailableView(
-                    "記事を選択", systemImage: "text.alignleft", description: Text("J / K で前後の記事に移動します。"))
+                    "記事を選択", systemImage: "text.alignleft", description: shortcuts ? Text("J / K で前後の記事に移動します。") : nil)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Ink.paper)
@@ -66,6 +67,7 @@ private struct BriefView: View {
 }
 
 private struct ReaderText: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var position: Int?
@@ -111,7 +113,7 @@ private struct ReaderText: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
-                                    Button("ハイライトを追加　H") { reader.highlight(i) }
+                                    Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
                                     Button("この段落に質問") { reader.askHere(i) }
                                     Button("この段落を翻訳") { reader.translate("T", at: i) }
                                     Button("この段落を Wiki に追加") {
@@ -129,7 +131,7 @@ private struct ReaderText: View {
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
                     }
                     if reader.shelf == .saved && current.saved {
-                        Button(reader.rows.count > 1 ? "読み終えて次へ　E" : "読み終える　E") {
+                        Button((reader.rows.count > 1 ? "読み終えて次へ" : "読み終える") + (shortcuts ? "　E" : "")) {
                             reader.finishLater()
                         }.buttonStyle(.borderedProminent)
                     }
@@ -178,6 +180,7 @@ private struct ReaderText: View {
 }
 
 private struct Actions: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var evaluating = false
@@ -242,7 +245,7 @@ private struct Actions: View {
         .foregroundStyle(current.saved ? Ink.link : .primary)
         IconButton("スター", current.level == "star" ? "star.fill" : "star", key: "F") { reader.perform("f") }
             .foregroundStyle(current.level == "star" ? Ink.gold : .primary)
-        IconButton("印を調整", "slider.horizontal.3", key: "R") { evaluating = true }
+        IconButton("スターと強調", "slider.horizontal.3", key: "R") { evaluating = true }
             .popover(isPresented: $evaluating) { Feedback(article: current).presentationDetents([.medium, .large]) }
     }
 
@@ -262,7 +265,7 @@ private struct Actions: View {
             }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く")
         }
         Menu {
-            Button("ハイライトを追加　H") { reader.highlight() }
+            Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight() }
             if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button("タグを編集") { reader.panel = .tags(current) }
@@ -282,7 +285,7 @@ struct Feedback: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
-                Text("印を調整").font(.headline)
+                Text("スターと強調").font(.headline)
                 Text("\(article.score) 点　\(article.reason)").foregroundStyle(.secondary)
                 HStack {
                     change("読みたい", "feedback", "more")
@@ -292,7 +295,7 @@ struct Feedback: View {
                 Divider()
                 change("スター", "manual", "star")
                 change("強調", "manual", "highlight")
-                change("印を外す", "manual", "off")
+                change("スターと強調を外す", "manual", "off")
                 change("自動に戻す", "manual", "inherit")
             }.padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(idealWidth: 310, idealHeight: 360).scrollBounceBehavior(.basedOnSize)

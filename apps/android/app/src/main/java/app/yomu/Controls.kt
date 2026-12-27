@@ -74,7 +74,7 @@ internal fun LinkRow(icon: ImageVector, title: String, selected: Boolean = false
         val accent = if (selected) colors.primary else colors.onSurfaceVariant
         Icon(icon, null, Modifier.size(21.dp), tint = accent)
         Text(title, Modifier.weight(1f).padding(horizontal = Space.md), color = if (selected) accent else colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (shortcut != null) Note(shortcut)
+        if (shortcut != null && hasHardwareKeyboard) Note(shortcut)
         if (count != null) { Spacer(Modifier.width(Space.sm)); Note(count) }
     }
 }

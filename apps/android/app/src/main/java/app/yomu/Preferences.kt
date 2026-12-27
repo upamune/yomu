@@ -35,6 +35,15 @@ internal fun Preferences(m: ReaderModel) {
     Screen("設定", m) {
         Note(m.origin.orEmpty())
         LinkRow(Icons.Outlined.Sync, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
+        Section("AI プロバイダー")
+        if (s.providers.isEmpty()) {
+            Note("このサーバーに接続先がありません。Mac で公式 CLI にログインし、サーバーとの連携を有効にしてから同期してください。")
+        } else {
+            Note("この端末で新しい質問、翻訳、Wiki の作成に使う AI を選びます。")
+            if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
+            Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
+        }
+        HorizontalDivider()
         LinkRow(Icons.Outlined.Difference, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
         LinkRow(Icons.Outlined.Schedule, "定時便・メール・Webhook") { m.navigate("delivery") }
         LinkRow(Icons.Outlined.Devices, "端末の登録・失効") { m.navigate("devices") }
@@ -55,10 +64,10 @@ internal fun Preferences(m: ReaderModel) {
         }
         HorizontalDivider()
         Section("ピックアップ")
-        Toggle("自動で印を付ける", s.enabled) { m.settings(json("enabled" to it)) }
-        Note("手動の印は残ります。古い反応の影響が半分になる日数を選べます。")
+        Toggle("スターと強調を自動で付ける", s.enabled) { m.settings(json("enabled" to it)) }
+        Note("自分で付けたスターと強調は残ります。過去の評価の影響が半分になるまでの期間を選べます。")
         Choices(listOf("7" to "7 日", "21" to "21 日", "60" to "60 日"), s.days.toString()) { m.settings(json("days" to it.toInt())) }
-        LinkRow(Icons.Outlined.Assessment, "印を隠して評価する") { m.navigate("sample") }
+        LinkRow(Icons.Outlined.Assessment, "スターと強調を隠して評価する") { m.navigate("sample") }
         TextButton({ confirm = "history" }) { Text("評価履歴をすべて削除", color = colors.error) }
         HorizontalDivider()
         TextButton({ confirm = "logout" }) { Text("サインアウト", color = colors.error) }
@@ -183,7 +192,7 @@ internal fun Devices(m: ReaderModel) {
 
 @Composable
 internal fun Rating(m: ReaderModel) {
-    Screen("印を隠して評価", m) {
+    Screen("記事の評価", m) {
         Note("まだ評価していない記事を無作為に表示します。")
         m.sample?.let { sample ->
             Section(sample.title)

@@ -168,7 +168,7 @@ struct WikiEditor: View {
                     Picker("接続先", selection: $provider) {
                         Text("選択してください").tag("")
                         ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
-                    }
+                    }.onAppear { if provider.isEmpty { provider = library.preferredProvider } }
                     let ids = Set(draft.citations.map(\.articleId))
                     Text("現在の記事 \(ids.count) 件と既存ページを送信します。手入力した下書きは含みません。従量料金がかかる場合があります。")
                         .font(.caption).foregroundStyle(.secondary)

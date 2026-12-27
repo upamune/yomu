@@ -56,7 +56,6 @@ internal fun Menu(m: ReaderModel) {
     val r = m.reading
     val data = m.data
     val count = remember(data.articles, data.sources) { data.filtered(Reading(filter="unread")).size }
-    LinkRow(Icons.Outlined.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
     destinations.forEach { (key, dest) ->
         if (key == "duplicates" && data.articles.none { it.duplicateOf != null }) return@forEach
         LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
@@ -70,7 +69,6 @@ internal fun Menu(m: ReaderModel) {
     LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
     LinkRow(Icons.Outlined.Add, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
     LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
-    LinkRow(Icons.Outlined.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
     LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
     if (data.settings.searches.isNotEmpty()) {
         Section("保存した検索")
@@ -90,6 +88,11 @@ internal fun Menu(m: ReaderModel) {
     val tags = remember(data.articles) { data.articles.flatMap { it.tags }.toSortedSet() }
     if (tags.isNotEmpty()) Section("タグ")
     tags.forEach { t -> LinkRow(Icons.Outlined.Tag, t, r.filter == "tag:$t") { m.select("tag:$t") } }
+    if (hasHardwareKeyboard) {
+        HorizontalDivider(Modifier.padding(vertical = Space.sm))
+        LinkRow(Icons.Outlined.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
+        LinkRow(Icons.Outlined.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
+    }
     DebugControls(m)
 }
 
@@ -315,7 +318,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
                 if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
                 m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
             }
-            Action(Icons.Outlined.Tune, "印・タグを調整", shortcut = "R") { m.adjusting = true }
+            Action(Icons.Outlined.Tune, "スター・強調・タグを変更", shortcut = "R") { m.adjusting = true }
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                 tooltip = { PlainTooltip { Text("原文を開く") } },
@@ -485,7 +488,8 @@ private fun Adjust(m: ReaderModel, a: Article, dismiss: () -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text("この記事を調整") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Note("${a.score} 点 ・ ${a.reason}")
-            Section("自分の印")
+            Section("スターと強調")
+            Note("どちらもピックアップに表示されます。スターを付けると「スター」にも残ります。")
             Choices(listOf("inherit" to "自動", "star" to "スター", "highlight" to "強調", "off" to "なし"), a.manual) {
                 m.change(a, "manual", JsonPrimitive(it))
             }

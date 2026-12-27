@@ -11,7 +11,25 @@ final class Library {
     private(set) var state = Snapshot()
     private(set) var pending: [Change] = []
     private(set) var conflicts: [Change] = []
-    private(set) var session: Session?
+    private(set) var session: Session? {
+        didSet {
+            preferredID = session.flatMap { UserDefaults.standard.string(forKey: "aiProvider." + $0.deviceId) }
+        }
+    }
+    private var preferredID: String?
+
+    var preferredProvider: String {
+        let available = state.settings.providers
+        guard let preferredID else { return available.first ?? "" }
+        return available.contains(preferredID) ? preferredID : ""
+    }
+
+    func chooseProvider(_ id: String) {
+        guard let session, state.settings.providers.contains(id) else { return }
+        preferredID = id
+        UserDefaults.standard.set(id, forKey: "aiProvider." + session.deviceId)
+    }
+
     private(set) var syncing = false
     private var repeatSync = false
     private(set) var syncError: String?

@@ -49,7 +49,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+        val config = resources.configuration
+        if (keyboardAvailable(config.keyboard, config.hardKeyboardHidden) &&
+            event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && !event.isAltPressed) {
             if (event.isCtrlPressed || event.isMetaPressed) {
                 if (!event.isShiftPressed && keyCode == KeyEvent.KEYCODE_K && state.shortcut('k', command = true)) return true
@@ -71,6 +73,14 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun App(m: ReaderModel) {
+    val keyboard = hasHardwareKeyboard
+    LaunchedEffect(keyboard) {
+        if (!keyboard) {
+            m.showKeys = false
+            m.showCommands = false
+            m.jumping = false
+        }
+    }
     val owner = LocalLifecycleOwner.current
     val waiting = remember(m) {
         derivedStateOf {
@@ -152,8 +162,8 @@ private fun App(m: ReaderModel) {
                         }
                     }
                 }
-                if (m.showKeys || m.showCommands) CommandDialog(m)
-                if (m.jumping) Surface(Modifier.align(Alignment.BottomCenter).padding(Space.xl), color = colors.inverseSurface) {
+                if (keyboard && (m.showKeys || m.showCommands)) CommandDialog(m)
+                if (keyboard && m.jumping) Surface(Modifier.align(Alignment.BottomCenter).padding(Space.xl), color = colors.inverseSurface) {
                     Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki", Modifier.padding(Space.md))
                 }
                 if (m.busy > 0) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))

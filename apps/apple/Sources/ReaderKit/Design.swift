@@ -50,7 +50,16 @@ var minimumTarget: CGFloat {
     #endif
 }
 
+extension EnvironmentValues {
+    #if os(macOS)
+        @Entry var showsShortcuts = true
+    #else
+        @Entry var showsShortcuts = false
+    #endif
+}
+
 struct IconButton: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     let label: String
     let icon: String
     let action: () -> Void
@@ -65,7 +74,7 @@ struct IconButton: View {
         Button(action: action) {
             HStack(spacing: Space.micro) {
                 Image(systemName: icon).font(.body.weight(.medium))
-                if let key { Text(key).font(.caption2.monospaced()).foregroundStyle(Ink.dim) }
+                if shortcuts, let key { Text(key).font(.caption2.monospaced()).foregroundStyle(Ink.dim) }
             }
             .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
         }.buttonStyle(.plain).help(label).accessibilityLabel(label)

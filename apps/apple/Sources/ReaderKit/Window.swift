@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+    import GameController
+#endif
 
 public struct ReaderWindow: View {
     @Environment(\.scenePhase) private var phase
@@ -93,6 +96,11 @@ private struct Registration: View {
 }
 
 struct Workspace: View {
+    #if os(iOS)
+        @State private var shortcuts = GCKeyboard.coalesced != nil
+    #else
+        private let shortcuts = true
+    #endif
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.scenePhase) private var phase
     @State var reader: Reader
@@ -137,7 +145,7 @@ struct Workspace: View {
         }
         .focusable().focused($active).focusEffectDisabled()
         .onKeyPress(phases: .down) { press in
-            guard reader.panel == nil, !reader.searchFocused else { return .ignored }
+            guard shortcuts, reader.panel == nil, !reader.searchFocused else { return .ignored }
             if press.modifiers == .command && press.key == "k" {
                 reader.panel = .palette
                 return .handled
@@ -146,7 +154,7 @@ struct Workspace: View {
             return reader.receive(press.characters.uppercased()) ? .handled : .ignored
         }
         .overlay(alignment: .bottom) {
-            if reader.jumping {
+            if shortcuts && reader.jumping {
                 Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki")
                     .font(.caption).padding().background(.regularMaterial, in: .rect(cornerRadius: Radius.control))
                     .padding()
@@ -162,6 +170,22 @@ struct Workspace: View {
             PanelView(panel: panel)
         }
         .environment(reader)
+        #if os(iOS)
+            .environment(\.showsShortcuts, shortcuts)
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidConnect)) { _ in shortcuts = true }
+            .onReceive(NotificationCenter.default.publisher(for: .GCKeyboardDidDisconnect)) { _ in shortcuts = false }
+            .onChange(of: phase, initial: true) { _, phase in
+                if phase == .active { shortcuts = GCKeyboard.coalesced != nil }
+            }
+            .onChange(of: shortcuts) { _, connected in
+                guard !connected else { return }
+                reader.jumping = false
+                switch reader.panel {
+                case .keys, .palette: reader.panel = nil
+                default: break
+                }
+            }
+        #endif
         #if os(macOS)
             .focusedSceneValue(\.reader, reader)
         #endif

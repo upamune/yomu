@@ -280,7 +280,7 @@ const levels = {
   inherit: "自動",
   star: "スター",
   highlight: "強調",
-  off: "印なし",
+  off: "なし",
 };
 export function Taste({ article }: { article: Article }) {
   const { open, notify } = useReader();
@@ -297,7 +297,7 @@ export function Taste({ article }: { article: Article }) {
         {article.score} 点 · {levels[article.level]}
       </p>
       <p className="hint">{article.reason || "評価履歴なし"}</p>
-      <h3>この記事の印</h3>
+      <h3>スターと強調</h3>
       <div className="chips">
         {Object.entries(levels).map(([value, label]) => (
           <button

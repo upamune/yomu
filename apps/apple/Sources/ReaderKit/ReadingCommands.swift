@@ -48,7 +48,7 @@ struct ReaderCommand: Identifiable {
     static let all: [ReaderCommand] =
         [
             .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
-            .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "印を調整"),
+            .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "スターと強調"),
             .init("L", "URL を追加"), .init("E", "読み終えて次へ"),
             .init("H", "ハイライトを追加"), .init("N", "ハイライト"), .init("Q", "ライブラリに質問"),
             .init("A", "段落について AI に質問"),
@@ -63,8 +63,8 @@ extension Reader {
             translation.single = nil
             return
         }
-        if translation.provider.isEmpty { translation.provider = library.state.settings.providers.first ?? "" }
-        guard !translation.provider.isEmpty else {
+        if translation.provider.isEmpty { translation.provider = library.preferredProvider }
+        guard library.state.settings.providers.contains(translation.provider) else {
             library.notice = "翻訳には AI 接続先を設定してください。"
             return
         }
@@ -141,6 +141,7 @@ extension Reader {
 }
 
 struct TranslationMenu: View {
+    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     var body: some View {
@@ -153,17 +154,18 @@ struct TranslationMenu: View {
                 Button {
                     reader.translate(item.id)
                 } label: {
-                    Label(title + "　" + item.id, systemImage: selected ? "checkmark" : "circle")
+                    Label(shortcuts ? title + "　" + item.id : title, systemImage: selected ? "checkmark" : "circle")
                 }.accessibilityIdentifier("readMode." + item.id)
             }
             if let next = state.next, next > 0, state.mode != "1" {
                 Button("続きを翻訳") { reader.translate(state.mode, more: true) }
             }
-            if let first = providers.first {
+            if !providers.isEmpty {
                 Picker("翻訳に使う接続先", selection: Binding(
-                    get: { state.provider.isEmpty ? first : state.provider },
+                    get: { state.provider.isEmpty ? library.preferredProvider : state.provider },
                     set: { reader.translation = ReadingText(provider: $0) }
                 )) {
+                    if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
                     ForEach(providers, id: \.self) { provider in
                         Text(provider == "mock" ? "テスト用の翻訳" : library.providerLabel(provider)).tag(provider)
                     }
