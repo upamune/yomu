@@ -4,6 +4,7 @@ import { useArgs } from "storybook/preview-api";
 import { fn } from "storybook/test";
 
 import {
+  OriginalLink,
   BookmarkButton,
   StarButton,
   UnreadButton,
@@ -42,4 +43,9 @@ export const Read: Example = {
   name: "未読と既読",
   args: { active: true },
   render: RenderUnreadButton,
+};
+export const Original: Example = {
+  name: "原文を開く",
+  render: () => <OriginalLink href="https://example.org/" />,
+  parameters: { controls: { disable: true } },
 };

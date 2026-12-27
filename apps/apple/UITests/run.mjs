@@ -8,6 +8,10 @@ import { Collector } from '../../../services/host/collector.ts'
 import { code } from '../../../services/host/auth.ts'
 import assert from 'node:assert/strict'
 
+delete process.env.FIREWORKS_API_KEY
+delete process.env.OLLAMA_API_KEY
+delete process.env.YOMU_BRIDGE_PROVIDERS
+process.env.YOMU_MOCK = "1"
 const db = new Store()
 const feed = '<rss version="2.0"><channel><title>港の便り</title><item><guid>1</guid><link>/1</link><title>冬のフェリー時刻表</title><description>朝の便は七時から出航します。</description></item></channel></rss>'
 const url = 'https://example.org/feed'

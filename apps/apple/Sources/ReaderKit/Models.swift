@@ -242,6 +242,7 @@ struct Question: Encodable, Sendable {
     let revision: Int?
     let pageId, issueId: String?
     let history: [String]
+    var paragraph: Int? = nil
 }
 struct Patch: Encodable, Sendable {
     let title, markdown: String

@@ -37,6 +37,7 @@ struct Discussion {
     var ids: [String] = []
     var selection: String?
     var revision: Int?
+    var paragraph: Int?
     var pageId: String?
     var issueId: String?
 }
@@ -49,6 +50,8 @@ struct Note {
 }
 
 enum Panel: Identifiable {
+    case palette
+    case feedback(Article)
     case sidebar
     case subscribe(String, Source? = nil)
     case sources, preferences, devices, issue, conflicts, assessment, keys
@@ -60,6 +63,8 @@ enum Panel: Identifiable {
     case review(Proposal)
     var id: String {
         switch self {
+        case .palette: "コマンド"
+        case .feedback: "印を調整"
         case .sidebar: "ライブラリ"
         case .subscribe: "購読を追加"
         case .sources: "購読元の管理"
@@ -84,6 +89,9 @@ final class Reader {
     let library: Library
     var shelf = Shelf.all
     var search = ""
+    var jumping = false
+    var jumpTask: Task<Void, Never>?
+    var translation = ReadingText()
     var panel: Panel?
     var pinned: Article?
     var paragraph: Int?
@@ -147,6 +155,7 @@ final class Reader {
 
     func select(_ article: Article, at target: Int? = nil) {
         opening = UUID()
+        if pinned?.id != article.id || pinned?.revision != article.revision { translation = ReadingText() }
         pinned = article
         selectedParagraph = target.flatMap { article.paragraphs.indices.contains($0) ? $0 : nil }
         if let selectedParagraph {

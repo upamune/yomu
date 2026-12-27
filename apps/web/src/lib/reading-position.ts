@@ -59,7 +59,11 @@ function visiblePosition(
   let hi = paragraphs.length;
   while (lo < hi) {
     const mid = Math.floor((lo + hi) / 2);
-    if (paragraphs[mid].getBoundingClientRect().bottom <= top) {
+    if (
+      (
+        paragraphs[mid].closest(".passage") ?? paragraphs[mid]
+      ).getBoundingClientRect().bottom <= top
+    ) {
       lo = mid + 1;
     } else {
       hi = mid;
@@ -67,7 +71,12 @@ function visiblePosition(
   }
   const node = paragraphs[lo];
   if (node) {
-    return { revision, paragraph: lo, offset: characterOffset(node, top) };
+    return {
+      revision,
+      paragraph: lo,
+      offset:
+        node.dataset.translated === "true" ? 0 : characterOffset(node, top),
+    };
   }
 }
 

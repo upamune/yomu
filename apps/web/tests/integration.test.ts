@@ -124,7 +124,37 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(dialog).toHaveCount(0);
 
-    await button("この記事に質問").click();
+    await page
+      .locator('[data-paragraph="12"]')
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("12");
+
+    await page.keyboard.press("2");
+
+    await expect(page.locator(".translation").first()).toContainText("確認訳");
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("12");
+
+    await page.keyboard.press("3");
+
+    await expect(page.locator("[data-paragraph]").first()).toContainText(
+      "確認訳"
+    );
+
+    await page.keyboard.press("1");
+    await page.locator(".paper").evaluate((el) => {
+      el.scrollTop = 0;
+    });
+    await page.keyboard.press("t");
+
+    await expect(page.locator(".translation")).toHaveCount(1);
+
+    await page.keyboard.press("a");
+
+    await expect(dialog.locator("blockquote")).toContainText("明日の始発");
+    await expect(dialog.locator("blockquote")).not.toContainText("確認訳");
+
     await page.getByLabel("質問", { exact: true }).fill("明日の始発は？");
     await dialog.getByRole("button", { name: "送信" }).click();
 

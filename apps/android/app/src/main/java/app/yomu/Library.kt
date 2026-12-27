@@ -37,7 +37,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import java.text.NumberFormat
 
-private val destinations = mapOf(
+internal val destinations = mapOf(
     "all" to ("すべての記事" to Icons.Outlined.Inbox),
     "unread" to ("未読" to Icons.Outlined.FiberManualRecord),
     "picks" to ("ピックアップ" to Icons.Outlined.CollectionsBookmark),
@@ -54,17 +54,18 @@ internal fun Menu(m: ReaderModel) {
     val r = m.reading
     val data = m.data
     val count = remember(data.articles) { data.articles.count { !it.read } }
+    LinkRow(Icons.Outlined.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
     destinations.forEach { (key, dest) ->
         LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
-            if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null) { m.select(key) }
+            if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null, jumps[key]) { m.select(key) }
     }
     HorizontalDivider(Modifier.padding(vertical = Space.sm))
     LinkRow(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
-    LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
+    LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
     LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
     LinkRow(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
     LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
-    LinkRow(Icons.Outlined.Keyboard, "キーボード操作") { m.showKeys = true }
+    LinkRow(Icons.Outlined.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
     LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
     if (data.settings.searches.isNotEmpty()) {
         Section("保存した検索")
@@ -160,7 +161,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             if (showMenu) Action(Icons.Outlined.Menu, "ライブラリ") { m.navigate("menu") }
             Text(if (r.filter == "all") "すべて" else title(r.filter, m.data), Modifier.weight(1f).padding(start = if (showMenu) 0.dp else 12.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Action(Icons.Outlined.Search, "検索") { search = !search; if (!search) m.select(r.filter) }
+            Action(Icons.Outlined.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
             Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
             Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
         }
@@ -243,7 +244,14 @@ private fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
 private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
         if (!a.read) Box(Modifier.size(7.dp).background(colors.primary, CircleShape))
-        if (images && source?.icon != null) Photo(m, "source/${source.id}", Modifier.size(17.dp).clip(RoundedCornerShape(Radius.small)))
+        if (images && source?.icon != null) {
+            val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, source.id, source.icon, m.deviceId) {
+                value = m.sourceIcon(source)
+            }
+            Box(Modifier.size(17.dp).clip(RoundedCornerShape(Radius.small))) {
+                icon?.let { Image(it, null, Modifier.fillMaxSize()) }
+            }
+        }
         else Icon(Icons.Outlined.RssFeed, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
         Text(a.source, Modifier.weight(1f), color = colors.onSurfaceVariant, fontSize = ReaderType.meta,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -274,6 +282,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true) {
     val latest = m.data.articles.find { it.id == a.id }
@@ -281,18 +290,27 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
     Column(Modifier.fillMaxSize().background(colors.surface)) {
         Header(a.source, if (back) m::back else null) {
             Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
-                if (a.read) "未読に戻す" else "既読にする") { m.change(a, "read", JsonPrimitive(!a.read)) }
+                if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
             val star = a.level == "star"
             Action(if (star) Icons.Filled.Star else Icons.Outlined.StarOutline, if (star) "スターを外す" else "スターを付ける",
-                if (star) colors.tertiary else colors.onSurfaceVariant) {
+                if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
                 m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
             }
-            Action(Icons.Outlined.Tune, "印・タグを調整") { m.adjusting = true }
-            Action(Icons.AutoMirrored.Outlined.OpenInNew, "原文を開く", enabled = a.url.startsWith("https://") || a.url.startsWith("http://")) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, a.url.toUri())) }.onFailure { m.notice = "ブラウザーが見つかりません" }
+            Action(Icons.Outlined.Tune, "印・タグを調整", shortcut = "R") { m.adjusting = true }
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                tooltip = { PlainTooltip { Text("原文を開く") } },
+                state = rememberTooltipState()
+            ) {
+                Action(Icons.AutoMirrored.Outlined.OpenInNew, "原文を開く",
+                    enabled = a.url.startsWith("https://") || a.url.startsWith("http://")) {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, a.url.toUri())) }
+                        .onFailure { m.notice = "ブラウザーが見つかりません" }
+                }
             }
         }
         HorizontalDivider()
+        ReadingModes(m)
         if (latest != null && latest.revision != a.revision) {
             TextButton({ m.open(latest) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
         }
@@ -325,7 +343,7 @@ private fun Body(m: ReaderModel, a: Article) {
             val layout = layouts[p]
             val char = layout?.getLineStart(layout.getLineForVerticalPosition(scroll.firstVisibleItemScrollOffset.toFloat())) ?: 0
             p.coerceAtMost(a.paragraphs.lastIndex) to char
-        }.distinctUntilChanged().collect { (p, char) -> m.progress(a, p, char) }
+        }.distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3') 0 else char) }
     }
     LazyColumn(Modifier.widthIn(max = 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
@@ -340,17 +358,23 @@ private fun Body(m: ReaderModel, a: Article) {
         }
         itemsIndexed(a.paragraphs) { index, paragraph ->
             val range = r.selection?.takeIf { it.paragraph == index && it.quote(a) != null }
-            val value = TextFieldValue(paragraph, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
+            val translated = m.translation.lines[index]
+            val only = m.translation.mode == '3' && translated != null
+            val value = if (only) TextFieldValue(translated.orEmpty()) else TextFieldValue(paragraph, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
             BasicTextField(value = value, onValueChange = {
                 val s = it.selection
                 // Focus loss on a fold emits a collapsed cursor. Keep the reference
                 // until the explicit clear action, even if this field leaves the tree.
                 if (!s.collapsed) {
-                    m.update(m.reading.copy(selection = Passage(index, s.start, s.end)))
+                    m.update(m.reading.copy(selection = if (only) Passage(index, 0, paragraph.length) else Passage(index, s.start, s.end)))
                 }
             }, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg),
                 textStyle = TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                 readOnly = true, onTextLayout = { layouts[index] = it })
+            if (translated != null && (m.translation.mode == '2' || m.translation.single == index)) {
+                Text(translated, Modifier.padding(horizontal = Space.xl).padding(bottom = Space.xl),
+                    color = colors.onSurfaceVariant, fontSize = ReaderType.reading, lineHeight = 33.sp)
+            }
             DisposableEffect(index) { onDispose { layouts.remove(index) } }
         }
         if (a.storyId != null) item {
@@ -382,11 +406,11 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
     HorizontalDivider()
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly) {
-        Action(Icons.Outlined.KeyboardArrowUp, "前の記事", enabled = index > 0) { m.open(list[index - 1]) }
-        Action(Icons.Outlined.KeyboardArrowDown, "次の記事", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
+        Action(Icons.Outlined.KeyboardArrowUp, "前の記事", shortcut = "K", enabled = index > 0) { m.open(list[index - 1]) }
+        Action(Icons.Outlined.KeyboardArrowDown, "次の記事", shortcut = "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
         Action(if (a.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (a.saved) "保存を解除" else "あとで読む",
-            if (a.saved) colors.primary else colors.onSurfaceVariant) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
-        Action(Icons.AutoMirrored.Outlined.Chat, "質問する") { m.chat("article") }
+            if (a.saved) colors.primary else colors.onSurfaceVariant, shortcut = "S") { m.change(a, "saved", JsonPrimitive(!a.saved)) }
+        Action(Icons.AutoMirrored.Outlined.Chat, "段落を質問", shortcut = "A") { m.askHere() }
         Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {
             val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
             val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)

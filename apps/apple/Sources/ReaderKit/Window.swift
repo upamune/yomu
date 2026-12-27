@@ -130,11 +130,20 @@ struct Workspace: View {
         }
         .focusable().focused($active).focusEffectDisabled()
         .onKeyPress(phases: .down) { press in
-            guard reader.panel == nil, !reader.searchFocused, press.modifiers.subtracting(.shift).isEmpty,
-                press.characters.count == 1, let key = press.characters.first, "jkmsf/?".contains(key)
-            else { return .ignored }
-            reader.perform(key)
-            return .handled
+            guard reader.panel == nil, !reader.searchFocused else { return .ignored }
+            if press.modifiers == .command && press.key == "k" {
+                reader.panel = .palette
+                return .handled
+            }
+            guard press.modifiers.subtracting(.shift).isEmpty, press.characters.count == 1 else { return .ignored }
+            return reader.receive(press.characters.uppercased()) ? .handled : .ignored
+        }
+        .overlay(alignment: .bottom) {
+            if reader.jumping {
+                Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki")
+                    .font(.caption).padding().background(.regularMaterial, in: .rect(cornerRadius: Radius.control))
+                    .padding()
+            }
         }
         .onOpenURL { link in Task { await reader.fromURL(link) } }
         .task {
@@ -174,6 +183,8 @@ struct Workspace: View {
                 Button("購読を追加…") { reader?.panel = .subscribe("") }.keyboardShortcut(
                     "n", modifiers: [.command, .shift])
                 Button("更新") { Task { await reader?.library.sync() } }.keyboardShortcut("r")
+                Button("コマンド…") { reader?.panel = .palette }.keyboardShortcut("k").disabled(
+                    reader?.panel != nil || reader?.searchFocused == true)
                 Button("検索") { reader?.perform("/") }.keyboardShortcut("f")
                 Divider()
                 Button("次の記事") { reader?.navigate(1) }.keyboardShortcut(.downArrow, modifiers: [.command])

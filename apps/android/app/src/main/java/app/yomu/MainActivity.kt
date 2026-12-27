@@ -49,11 +49,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        // Leave IME composition, virtual keyboards, modified and repeated keys alone.
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && !event.isCtrlPressed &&
-            !event.isAltPressed && !event.isMetaPressed && state.shortcut(event.unicodeChar.toChar())) {
-            return true
+            event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD && !event.isAltPressed) {
+            if (event.isCtrlPressed || event.isMetaPressed) {
+                if (!event.isShiftPressed && keyCode == KeyEvent.KEYCODE_K && state.shortcut('k', command = true)) return true
+            } else if (state.shortcut(event.unicodeChar.toChar())) return true
         }
         return super.onKeyDown(keyCode, event)
     }
@@ -142,12 +142,10 @@ private fun App(m: ReaderModel) {
                         }
                     }
                 }
-                if (m.showKeys) AlertDialog(
-                    onDismissRequest = { m.showKeys = false },
-                    title = { Text("キーボード操作") },
-                    text = { Text("J / K　次の記事・前の記事\nS　あとで読む\nM　未読・既読\nF　スター\nR　印とタグを調整\n/　検索\n?　この一覧") },
-                    confirmButton = { TextButton({ m.showKeys = false }) { Text("閉じる") } }
-                )
+                if (m.showKeys || m.showCommands) CommandDialog(m)
+                if (m.jumping) Surface(Modifier.align(Alignment.BottomCenter).padding(Space.xl), color = colors.inverseSurface) {
+                    Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki", Modifier.padding(Space.md))
+                }
                 if (m.busy > 0) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.page == "library" && m.deviceId != null) 56.dp else 0.dp))
             }

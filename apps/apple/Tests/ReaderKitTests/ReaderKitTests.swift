@@ -101,8 +101,9 @@ private func story(_ id: String, revision: Int = 1) -> Article {
 }
 
 @Test func offlineBatchKeepsOrderAcrossArticlesAndSubscriptions() {
-    let source = Source(id: "port", title: "港", url: "", folder: "", muted: false,
-                        blocked: false, status: "正常", render: false, icon: nil)
+    let source = Source(
+        id: "port", title: "港", url: "", folder: "", muted: false,
+        blocked: false, status: "正常", render: false, icon: nil)
     let articles = (0..<1000).map { story(String($0)) }
     var state = Snapshot(articles: articles, sources: [source])
     var edits = articles.reversed().map { Change(target: $0.id, field: "read", value: .flag(true), base: 1) }
@@ -117,4 +118,17 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     state.merge(Snapshot(deleted: [.init(kind: "sources", id: "port")]))
     #expect(state.sources.isEmpty)
     #expect(state.articles.count == 1000)
+}
+
+@Test func translationKeepsUntranslatedParagraphsAndOriginalIndices() throws {
+    var text = ReadingText(mode: "3")
+    text.append(Translation(start: 0, paragraphs: ["港"], next: 1), single: false)
+    #expect(text.original("harbor", at: 0) == "港")
+    #expect(text.original("ship", at: 1) == "ship")
+    text.append(Translation(start: 2, paragraphs: ["朝"], next: nil), single: true)
+    #expect(text.next == 1)
+    text.mode = "2"
+    #expect(text.original("morning", at: 2) == "morning")
+    #expect(text.secondLine(2) == "朝")
+    #expect(Set(ReaderCommand.all.map(\.id)).count == ReaderCommand.all.count)
 }

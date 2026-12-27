@@ -1,0 +1,133 @@
+package app.yomu
+
+import android.content.res.Configuration
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class Translation(val start: Int, val paragraphs: List<String>, val next: Int? = null)
+internal data class TranslatedText(
+    val provider: String = "", val mode: Char = '1', val single: Int? = null,
+    val lines: Map<Int, String> = emptyMap(), val next: Int? = 0
+) {
+    fun append(batch: Translation, one: Boolean) = copy(
+        lines = lines + batch.paragraphs.mapIndexed { i, text -> i + batch.start to text },
+        next = if (one) next else batch.next
+    )
+}
+
+internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
+    "picks" to "G P", "star" to "G F", "wiki" to "G W")
+internal val readingModes = mapOf('1' to "原文", '2' to "対訳", '3' to "訳文", 't' to "段落訳")
+private val commands = mapOf(
+    "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
+    "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "印とタグを調整",
+    "A" to "この段落について AI に質問"
+) + readingModes.mapKeys { it.key.uppercase() } +
+    jumps.entries.associate { (id, key) -> key to (destinations[id]?.first ?: "Wiki") }
+
+@Composable
+internal fun KeyHint(key: String?) {
+    if (key != null && LocalConfiguration.current.keyboard == Configuration.KEYBOARD_QWERTY) {
+        Text(key, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 2.dp), maxLines = 1)
+    }
+}
+
+@Composable
+internal fun ReadingModes(m: ReaderModel) {
+    val state = m.translation
+    val providers = m.data.settings.providers
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.xs),
+        verticalAlignment = Alignment.CenterVertically) {
+        readingModes.forEach { (key, title) ->
+            val selected = if (state.single != null) key == 't' else state.mode == key
+            TextButton({ m.translate(key) }, contentPadding = PaddingValues(horizontal = Space.sm)) {
+                Text(title, color = if (selected) colors.primary else colors.onSurfaceVariant)
+                KeyHint(key.uppercase())
+            }
+        }
+        if (state.next != null && state.next > 0 && state.mode != '1') {
+            TextButton({ m.translate(state.mode, more = true) }) { Text("続きを翻訳") }
+        }
+        if (providers.isNotEmpty()) Box {
+            var menu by remember { mutableStateOf(false) }
+            TextButton({ menu = true }) { Text(state.provider.ifBlank { providers.first() }) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                providers.forEach { provider ->
+                    DropdownMenuItem(text = { Text(provider) }, onClick = {
+                        m.translation = TranslatedText(provider)
+                        menu = false
+                    })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CommandDialog(m: ReaderModel) {
+    val palette = m.showCommands
+    var query by remember { mutableStateOf("") }
+    var index by remember { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    val focus = remember { FocusRequester() }
+    val entries = commands.filter { (key, name) ->
+        (key + name).replace(" ", "").contains(query.replace(" ", ""), ignoreCase = true)
+    }.entries.toList()
+    fun dismiss() { m.showKeys = false; m.showCommands = false }
+    fun perform(key: String) {
+        dismiss()
+        if (m.reading.page == "menu") m.navigate("library")
+        if (key.startsWith("G ")) m.jump(key) else m.shortcut(key.single())
+    }
+    fun enter() { entries.getOrNull(index)?.let { perform(it.key) } }
+    AlertDialog(onDismissRequest = ::dismiss,
+        title = { Text(if (palette) "コマンド" else "キーボード操作") },
+        text = {
+            Column {
+                if (palette) {
+                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    OutlinedTextField(query, { query = it; index = 0 },
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown || entries.isEmpty()) return@onPreviewKeyEvent false
+                            val delta = when (event.key) { Key.DirectionDown -> 1; Key.DirectionUp -> -1; else -> return@onPreviewKeyEvent false }
+                            index = (index + delta + entries.size) % entries.size
+                            true
+                        }, singleLine = true, placeholder = { Text("操作名やキーで検索") },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { enter() }))
+                } else Note("Ctrl K　コマンド")
+                if (entries.isEmpty()) Note("一致する操作がありません")
+                Column(Modifier.verticalScroll(scroll)) {
+                    entries.forEachIndexed { i, entry ->
+                        val selected = palette && i == index
+                        val reveal = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+                        LaunchedEffect(selected, query) { if (selected) reveal.bringIntoView() }
+                        Row(Modifier.fillMaxWidth().bringIntoViewRequester(reveal)
+                            .background(if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .clickable { perform(entry.key) }.heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.sm),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(entry.value, Modifier.weight(1f))
+                            Note(entry.key)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ dismiss() }) { Text("閉じる") } })
+}

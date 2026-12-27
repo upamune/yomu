@@ -77,7 +77,7 @@ internal fun Chat(m: ReaderModel) {
                 Note(if (msg.role == "user") "あなた" else msg.provider)
                 SelectionContainer { Text(msg.text, lineHeight = 26.sp) }
                 References(m, msg.citations)
-                if (msg.role != "user") TextButton({ m.edit(text = msg.text, citations = msg.citations) }) { Text("Wiki に保存") }
+                if (msg.role != "user" && msg.citations.isNotEmpty()) TextButton({ m.edit(text = msg.text, citations = msg.citations) }) { Text("Wiki に保存") }
                 HorizontalDivider()
             }
             Composer(m, r.context)

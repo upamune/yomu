@@ -9,13 +9,19 @@
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
-// POST /v1/chat {provider:string,question:string,thread?:string,articleIds:string[],selection?:string,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
+// POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean} => Translation (paragraph numbers are zero-based)
+// POST /v1/chat {provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
 // POST /v1/wiki {title,markdown,base:number,citations:Citation[],pageId?:string} => Proposal
 // POST /v1/approve {id:string,accept:boolean} or /v1/undo {pageId:string,base:number} => {}
 // PUT /v1/settings partial Settings => Settings; POST /v1/history/clear {} or {articleId}
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
+export interface Translation {
+  start: number;
+  paragraphs: string[];
+  next?: number;
+}
 export type Level = "star" | "highlight" | "off";
 export interface Article {
   id: string;

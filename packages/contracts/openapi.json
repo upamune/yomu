@@ -407,6 +407,88 @@
         }
       }
     },
+    "/v1/translate": {
+      "post": {
+        "operationId": "translate",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Translation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "ollama-cloud",
+                      "fireworks",
+                      "chatgpt",
+                      "ollama",
+                      "mock"
+                    ]
+                  },
+                  "articleId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "start": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "single": {
+                    "default": false,
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "provider",
+                  "articleId",
+                  "revision"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/chat": {
       "post": {
         "operationId": "chat",
@@ -478,6 +560,11 @@
                   "selection": {
                     "type": "string",
                     "maxLength": 8000
+                  },
+                  "paragraph": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "revision": {
                     "type": "integer",
@@ -864,6 +951,27 @@
       }
     },
     "schemas": {
+      "Translation": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "number"
+          },
+          "paragraphs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "next": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "paragraphs"
+        ]
+      },
       "Level": {
         "type": "string",
         "enum": [

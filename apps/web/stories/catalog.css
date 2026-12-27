@@ -144,3 +144,19 @@
     padding-left: var(--space-sm);
   }
 }
+
+.catalog-title {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-lg);
+}
+.catalog-title h2 {
+  margin: 0;
+}
+.catalog-title a {
+  color: var(--link);
+  font-size: var(--type-meta);
+}

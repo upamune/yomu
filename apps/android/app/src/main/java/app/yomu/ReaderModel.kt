@@ -3,6 +3,10 @@ package app.yomu
 import android.app.Application
 import android.net.Uri
 import android.os.Build
+import android.util.LruCache
+import androidx.core.graphics.drawable.toBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +29,20 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     val images = coil.ImageLoader.Builder(app).okHttpClient(
         okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
     ).diskCache(null).build()
+    // A cold list can request the same feed icon for every visible row before Coil caches it.
+    // One 64px bitmap per source, at most 2 MiB of decoded pixels. All access on the main thread.
+    private val icons = LruCache<String, Deferred<ImageBitmap?>>(128)
+    suspend fun sourceIcon(source: Source): ImageBitmap? {
+        val request = image("source/${source.id}") ?: return null
+        val key = "${source.id}:${source.icon}"
+        val load = icons.get(key) ?: viewModelScope.async {
+            val result = images.execute(request.newBuilder().size(64).allowHardware(false).build())
+            result.drawable?.toBitmap(64,64)?.asImageBitmap()
+        }.also { icons.put(key,it) }
+        val bitmap = load.await()
+        if (bitmap == null && icons.get(key) === load) icons.remove(key)
+        return bitmap
+    }
     fun image(path: String): coil.request.ImageRequest? {
         val session = login ?: return null
         return coil.request.ImageRequest.Builder(getApplication<Application>())
@@ -40,6 +58,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         private set
     var busy by mutableStateOf(0)
         private set
+    var translation by mutableStateOf(TranslatedText())
+    var showCommands by mutableStateOf(false)
+    var jumping by mutableStateOf(false)
+    private var jumpTimeout: Job? = null
     var showKeys by mutableStateOf(false)
     var searchRequested by mutableStateOf(false)
     var adjusting by mutableStateOf(false)
@@ -116,10 +138,65 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         conflicts = result.third
     }
 
-    fun shortcut(key: Char): Boolean {
-        if (login == null || reading.page != "library" || editingText || adjusting || showKeys) return false
+    fun translate(mode: Char, more: Boolean = false) {
+        val a = article ?: return
+        val state = translation
+        if (mode == '1') {
+            translation = state.copy(mode = mode, single = null)
+            return
+        }
+        val provider = state.provider.ifBlank { data.settings.providers.firstOrNull().orEmpty() }
+        if (provider.isEmpty()) { notice = "翻訳には AI 接続先を設定してください"; return }
+        val single = mode == 't'
+        val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
+        if (single && state.single == index && index in state.lines) {
+            translation = state.copy(single = null)
+            return
+        }
+        val start = if (single) index else state.next
+        translation = state.copy(provider = provider, mode = if (single) '1' else mode, single = if (single) index else null)
+        if (start == null || (single && index in state.lines) || (!single && start > 0 && !more)) return
+        val session = login ?: return
+        val body = json("provider" to provider, "articleId" to a.id, "revision" to a.revision, "start" to start, "single" to single)
+        runTask {
+            val batch = withContext(Dispatchers.IO) {
+                wire.decodeFromJsonElement<Translation>(Api(session.origin, session.token).request("/translate", body))
+            }
+            if (login == session && a.id == reading.articleId && a.revision == reading.revision && provider == translation.provider) {
+                translation = translation.append(batch, single)
+            }
+        }
+    }
+
+    fun askHere() {
+        val a = article ?: return
+        val index = reading.paragraph.coerceAtLeast(0)
+        val text = a.paragraphs.getOrNull(index) ?: return
+        val source = reading.selection?.takeIf { it.quote(a) != null } ?: Passage(index, 0, text.length)
+        update(reading.copy(selection = source, thread = null))
+        chat("article")
+    }
+
+    fun jump(key: String): Boolean {
+        jumping = false
+        val target = jumps.entries.firstOrNull { it.value == key }?.key ?: return false
+        if (target == "wiki") navigate("wiki") else select(target)
+        return true
+    }
+
+    fun shortcut(key: Char, command: Boolean = false): Boolean {
+        if (login == null || reading.page != "library" || editingText || adjusting || showKeys || showCommands) return false
+        if (command) { jumping = false; showCommands = true; return true }
+        if (jumping) return jump("G " + key.uppercase())
         val a = article
         when (key.lowercaseChar()) {
+            'g' -> {
+                jumping = true
+                jumpTimeout?.cancel()
+                jumpTimeout = viewModelScope.launch { delay(1400); jumping = false }
+            }
+            '1','2','3','t' -> translate(key.lowercaseChar())
+            'a' -> askHere()
             '?' -> showKeys = true
             '/' -> {
                 update(reading.copy(detail = false))
@@ -232,6 +309,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun forget() {
         login = null
+        translation = TranslatedText()
+        showCommands = false
+        jumping = false
         showKeys = false
         adjusting = false
         searchRequested = false
@@ -253,6 +333,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         withContext(disk) {
             db.clear()
             vault.clear()
+            icons.evictAll()
             images.memoryCache?.clear()
         }
     }
@@ -353,6 +434,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = data.articles.find { it.id == a.id } ?: return
         val previous = a.position?.takeIf { it.revision == a.revision }
         val same = reading.articleId == a.id && reading.revision == a.revision && paragraph == null
+        if (a.id != reading.articleId || a.revision != reading.revision) translation = TranslatedText()
         pinned = a
         viewModelScope.launch(disk) { db.pin(a) }
         update(reading.copy(page = "library", articleId = a.id, revision = a.revision, detail = true,
@@ -441,6 +523,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val fields = json(
             "provider" to provider, "question" to question, "thread" to r.thread,
             "articleIds" to wire.encodeToJsonElement(ids),
+            "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
             "selection" to if (r.context == "article" && a != null) r.selection?.quote(a) else null,
             "revision" to if (r.context == "article") a?.revision else null,
             "pageId" to if (r.context == "page") r.editor?.pageId else null,

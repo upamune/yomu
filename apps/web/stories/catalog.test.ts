@@ -57,7 +57,7 @@ test("save control responds, workspace supports keys and virtualizes rows", asyn
   await expect(title).toContainText("ポッドキャスト");
 
   await page.keyboard.press("Control+k");
-  const query = page.getByRole("combobox");
+  const query = page.getByRole("combobox", { name: "コマンドを検索" });
 
   await expect(query).toBeFocused();
 
@@ -90,3 +90,43 @@ for (const width of [390, 1440]) {
     expect(await y()).toBe(start);
   });
 }
+
+test("translate, ask about the original paragraph and save with citations", async ({
+  page,
+}) => {
+  await show(page, "screens-workspace--bilingual");
+  const original = page.locator("[data-paragraph]").first();
+
+  await expect(original).toContainText("Norway");
+
+  await page.keyboard.press("2");
+
+  await expect(page.locator(".translation").first()).toContainText(
+    "ノルウェー"
+  );
+
+  await page.keyboard.press("3");
+
+  await expect(original).toContainText("ノルウェー");
+
+  await page.keyboard.press("a");
+  const dialog = page.getByRole("dialog");
+
+  await expect(dialog.locator("blockquote")).toContainText("Norway");
+
+  await dialog.getByText("要点を教えて").click();
+  await dialog.locator("textarea").press("Control+Enter");
+  await dialog.getByRole("button", { name: "Wiki に保存" }).click();
+  await dialog.getByLabel("ページ名").fill("北欧の通勤");
+  await dialog.getByRole("button", { name: "差分を確認" }).click();
+
+  await expect(dialog.locator("ins")).toContainText("6時15分");
+
+  await dialog.getByRole("button", { name: "承認して反映" }).click();
+  await page.keyboard.press("g");
+  await page.keyboard.press("w");
+  await page.getByText("北欧の通勤").first().click();
+
+  await expect(page.locator(".reader")).toContainText("乗り継ぐ");
+  await expect(page.locator(".reference").first()).toBeVisible();
+});

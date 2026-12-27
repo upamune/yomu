@@ -1,0 +1,216 @@
+import SwiftUI
+
+private struct TranslationRequest: Encodable, Sendable {
+    let provider, articleId: String
+    let revision, start: Int
+    let single: Bool
+}
+
+struct Translation: Decodable, Sendable {
+    let start: Int
+    let paragraphs: [String]
+    let next: Int?
+}
+
+struct ReadingText {
+    var mode = "1"
+    var provider = ""
+    var single: Int?
+    var lines: [Int: String] = [:]
+    var next: Int? = 0
+    var request: UUID?
+    mutating func append(_ batch: Translation, single: Bool) {
+        for (i, text) in batch.paragraphs.enumerated() { lines[batch.start + i] = text }
+        if !single { next = batch.next }
+    }
+    func original(_ text: String, at index: Int) -> String {
+        mode == "3" ? lines[index] ?? text : text
+    }
+    func secondLine(_ i: Int) -> String? { mode == "2" || single == i ? lines[i] : nil }
+}
+
+struct ReaderCommand: Identifiable {
+    let id, label: String
+    let shelf: Shelf?
+    init(_ key: String, _ label: String, _ shelf: Shelf? = nil) {
+        self.id = key
+        self.label = label
+        self.shelf = shelf
+    }
+    static let modes: [ReaderCommand] = [
+        .init("1", "原文"), .init("2", "対訳"), .init("3", "訳文"), .init("T", "段落訳"),
+    ]
+    static let jumps: [ReaderCommand] = [
+        .init("G A", "すべての記事", .all), .init("G U", "未読", .unread), .init("G S", "あとで読む", .saved),
+        .init("G P", "ピックアップ", .picks), .init("G F", "スター", .stars), .init("G W", "Wiki"),
+    ]
+    static let all: [ReaderCommand] =
+        [
+            .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
+            .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "印を調整"),
+            .init("A", "段落について AI に質問"),
+        ] + modes + jumps
+}
+
+extension Reader {
+    func translate(_ key: String, more: Bool = false, at index: Int? = nil) {
+        guard let a = pinned else { return }
+        if key == "1" {
+            translation.mode = key
+            translation.single = nil
+            return
+        }
+        if translation.provider.isEmpty { translation.provider = library.state.settings.providers.first ?? "" }
+        guard !translation.provider.isEmpty else {
+            library.notice = "翻訳には AI 接続先を設定してください。"
+            return
+        }
+        let single = key == "T"
+        let target = index ?? selectedParagraph ?? paragraph ?? 0
+        let cached = translation.lines[target] != nil
+        let hide = single && translation.single == target && cached
+        translation.mode = single ? "1" : key
+        translation.single = single && !hide ? target : nil
+        guard translation.request == nil, let start = single ? target : translation.next,
+            single ? !cached : (more || start == 0)
+        else { return }
+        let id = UUID()
+        translation.request = id
+        let input = TranslationRequest(
+            provider: translation.provider, articleId: a.id, revision: a.revision, start: start, single: single)
+        Task {
+            defer { if translation.request == id { translation.request = nil } }
+            do {
+                let batch: Translation = try await library.api.post("translate", input)
+                if translation.request == id { translation.append(batch, single: single) }
+            } catch {
+                if translation.request == id { library.notice = error.localizedDescription }
+            }
+        }
+    }
+
+    func askHere(_ index: Int? = nil) {
+        guard let a = pinned else { return }
+        let i = index ?? selectedParagraph ?? paragraph ?? 0
+        guard a.paragraphs.indices.contains(i) else { return }
+        thread = nil
+        panel = .chat(
+            Discussion(title: a.title, ids: [a.id], selection: a.paragraphs[i], revision: a.revision, paragraph: i))
+    }
+
+    func runCommand(_ command: ReaderCommand) {
+        panel = nil
+        if let shelf = command.shelf {
+            filter(shelf)
+            return
+        }
+        switch command.id {
+        case "G W": panel = .wiki
+        case "1", "2", "3", "T": translate(command.id)
+        case "A": askHere()
+        case "R": if let current { panel = .feedback(current) }
+        default: if let first = command.id.lowercased().first { perform(first) }
+        }
+    }
+
+    func receive(_ key: String) -> Bool {
+        if jumping {
+            jumping = false
+            if let action = ReaderCommand.jumps.first(where: { $0.id == "G " + key }) { runCommand(action) }
+            return true
+        }
+        if key == "G" {
+            jumping = true
+            jumpTask?.cancel()
+            jumpTask = Task {
+                do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
+                jumping = false
+            }
+            return true
+        }
+        guard let action = ReaderCommand.all.first(where: { $0.id == key }) else { return false }
+        runCommand(action)
+        return true
+    }
+}
+
+struct TranslationBar: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    var body: some View {
+        let state = reader.translation
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.sm) {
+                ForEach(ReaderCommand.modes) { item in
+                    let selected = state.single != nil ? item.id == "T" : state.mode == item.id
+                    Button {
+                        reader.translate(item.id)
+                    } label: {
+                        HStack(spacing: Space.xs) {
+                            Text(item.label)
+                            Text(item.id).font(.caption.monospaced()).foregroundStyle(Ink.dim)
+                        }.padding(.horizontal, Space.sm).frame(minHeight: minimumTarget)
+                            .background(selected ? Ink.rail : .clear, in: .rect(cornerRadius: Radius.control))
+                    }.buttonStyle(.plain).accessibilityIdentifier("readMode." + item.id)
+                }
+                if state.request != nil { ProgressView().controlSize(.small) }
+                if let next = state.next, next > 0, state.mode != "1" {
+                    Button("続きを翻訳") { reader.translate(state.mode, more: true) }
+                }
+                if let first = library.state.settings.providers.first {
+                    Menu(state.provider.isEmpty ? first : state.provider) {
+                        ForEach(library.state.settings.providers, id: \.self) { provider in
+                            Button(provider) { reader.translation = ReadingText(provider: provider) }
+                        }
+                    }
+                }
+            }.font(.subheadline).padding(.horizontal, Space.sm)
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct CommandPalette: View {
+    @Environment(Reader.self) var reader
+    @State private var query = ""
+    @State private var index = 0
+    @FocusState private var focused: Bool
+    private var matches: [ReaderCommand] {
+        let text = query.replacingOccurrences(of: " ", with: "")
+        return ReaderCommand.all.filter { row in
+            text.isEmpty
+                || (row.id.replacingOccurrences(of: " ", with: "") + row.label).localizedCaseInsensitiveContains(text)
+        }
+    }
+    var body: some View {
+        let rows = matches
+        VStack {
+            TextField("操作名やキーで検索", text: $query)
+                .textFieldStyle(.roundedBorder).focused($focused)
+                .onSubmit { if rows.indices.contains(index) { reader.runCommand(rows[index]) } }
+                .onChange(of: query) { index = 0 }
+                .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+                    guard !rows.isEmpty else { return .ignored }
+                    index = (index + (key.key == .upArrow ? -1 : 1) + rows.count) % rows.count
+                    return .handled
+                }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    if rows.isEmpty { Text("一致する操作がありません").foregroundStyle(Ink.dim) }
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
+                        Button {
+                            reader.runCommand(row)
+                        } label: {
+                            HStack {
+                                Text(row.label)
+                                Spacer()
+                                Text(row.id).font(.callout.monospaced()).foregroundStyle(Ink.dim)
+                            }.padding(Space.md).contentShape(Rectangle())
+                        }.buttonStyle(.plain).background(
+                            i == index ? Ink.focus : .clear, in: .rect(cornerRadius: Radius.control)
+                        ).id(i)
+                    }
+                }.onChange(of: index) { _, next in proxy.scrollTo(next) }
+            }
+        }.padding().onAppear { focused = true }
+    }
+}

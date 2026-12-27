@@ -22,7 +22,7 @@ interface Navigation {
 }
 type Actions = Partial<Record<Shortcut, () => void>>;
 function bindings(
-  { active, open, navigate }: Reader,
+  { active, open, navigate, tools }: Reader,
   { move, back }: Navigation
 ) {
   const result: Actions = {
@@ -37,6 +37,17 @@ function bindings(
     result[view] = () => navigate({ view });
   }
   if (active) {
+    if (tools) {
+      for (const key of [
+        "original",
+        "bilingual",
+        "translated",
+        "translate",
+        "ask",
+      ] as const) {
+        result[key] = () => tools.current?.[key]();
+      }
+    }
     result.save = () => enqueue(op(active, "saved", !active.saved));
     result.read = () => enqueue(op(active, "read", !active.read));
     result.star = () =>

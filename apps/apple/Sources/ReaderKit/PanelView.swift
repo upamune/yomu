@@ -41,6 +41,8 @@ struct PanelView: View {
         case .issue: IssueList()
         case .conflicts: ConflictList()
         case .assessment: Assessment()
+        case .palette: CommandPalette()
+        case .feedback(let article): Feedback(article: article)
         case .keys: KeyGuide()
         case .chat(let discussion): Conversation(scope: discussion)
         case .wiki: WikiList()
@@ -114,12 +116,10 @@ struct KeyGuide: View {
     var body: some View {
         Form {
             Section("キーボード") {
-                LabeledContent("前後の記事", value: "K / J")
-                LabeledContent("保存", value: "S")
-                LabeledContent("スター", value: "F")
-                LabeledContent("既読・未読", value: "M")
-                LabeledContent("検索", value: "/")
-                LabeledContent("ショートカット", value: "?")
+                LabeledContent("コマンド", value: "⌘ K")
+                ForEach(ReaderCommand.all) { command in
+                    LabeledContent(command.label, value: command.id)
+                }
             }
         }
     }

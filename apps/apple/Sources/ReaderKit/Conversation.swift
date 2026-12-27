@@ -54,10 +54,11 @@ struct Conversation: View {
                                 }
                             }
                             Text(item.text).textSelection(.enabled).lineSpacing(4)
-                            if item.role != "user" {
+                            if item.role != "user" && !item.citations.isEmpty {
                                 Citations(items: item.citations)
                                 Button("回答を Wiki に追加") {
-                                    reader.panel = .note(Note(markdown: item.text, citations: item.citations))
+                                    reader.panel = .note(
+                                        Note(title: scope.title, markdown: item.text, citations: item.citations))
                                 }
                             }
                         }
@@ -125,7 +126,8 @@ struct Conversation: View {
         let request = Question(
             provider: reader.provider, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
-            revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: Array(carried))
+            revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: Array(carried),
+            paragraph: scope.paragraph)
         do {
             let answer: Message = try await library.api.post("chat", request)
             reader.thread = answer.thread
