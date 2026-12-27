@@ -27,8 +27,8 @@ export const patch = z.strictObject({
   base: z.int().nonnegative(),
   citations: z.array(citation).max(300),
 });
-export function verify(db: Store, c: Citation) {
-  const a = db.article(c.articleId, c.revision);
+export function verify(read: ReturnType<Store["articles"]>, c: Citation) {
+  const a = read(c.articleId, c.revision);
   need(
     a.paragraphs[c.paragraph]?.includes(c.quote),
     "引用が本文と一致しません",
@@ -77,7 +77,8 @@ export function propose(db: Store, body: unknown) {
     : db.all("pages").find((p) => normalize(p.title) === normalize(edit.title));
   need((page?.version || 0) === edit.base, "既存ページと比較してください", 409);
   edit.pageId = page?.id || randomUUID();
-  for (const c of edit.citations) verify(db, c);
+  const read = db.articles(edit.citations);
+  for (const c of edit.citations) verify(read, c);
   const before = page?.markdown || "";
   const warnings = conflicts(before, edit.markdown);
   if (!edit.citations.length) warnings.push("出典がありません");
@@ -164,23 +165,29 @@ function write(db: Store, edit: Patch) {
   );
   db.put("pages", page);
   const pages = db.all("pages");
+  const incoming = new Map<string, string[]>();
+  const cited = new Set<string>();
   for (const p of pages) {
-    const backlinks = pages
-      .filter(
-        (other) =>
-          other.id !== p.id && links(other).includes(normalize(p.title)),
-      )
-      .map((other) => other.id)
-      .sort();
+    for (const title of new Set(links(p))) {
+      if (title === normalize(p.title)) continue;
+      const ids = incoming.get(title) ?? [];
+      ids.push(p.id);
+      incoming.set(title, ids);
+    }
+    for (const c of p.citations) cited.add(c.articleId);
+  }
+  for (const p of pages) {
+    const backlinks = (incoming.get(normalize(p.title)) ?? []).sort();
     if (backlinks.join() !== p.backlinks.join())
       db.put("pages", { ...p, backlinks });
   }
-  for (const c of page.citations) signal(db, verify(db, c), "wiki", "wiki");
-  for (const c of old?.citations || [])
-    if (
-      !pages.some((p) => p.citations.some((x) => x.articleId === c.articleId))
-    )
-      signal(db, db.article(c.articleId), "wiki");
+  const read = db.articles([...page.citations, ...(old?.citations ?? [])]);
+  const checked = page.citations.map((c) => verify(read, c));
+  for (const a of new Map(checked.map((a) => [a.id, a])).values())
+    signal(db, a, "wiki", "wiki");
+  for (const articleId of new Set(old?.citations.map((c) => c.articleId))) {
+    if (!cited.has(articleId)) signal(db, read(articleId), "wiki");
+  }
   rescore(db);
 }
 export function approve(db: Store, id: string, accept: boolean) {
@@ -242,15 +249,15 @@ export function undo(db: Store, pageId: string, base: number) {
 }
 export function audit(db: Store) {
   const pages = db.all("pages");
+  const titles = new Set(pages.map((p) => normalize(p.title)));
+  const read = db.articles(pages.flatMap((p) => p.citations));
   return pages.map((p) => ({
     id: p.id,
     orphan: !p.backlinks.length && !links(p).length,
-    missing: links(p).filter(
-      (t) => !pages.some((x) => normalize(x.title) === t),
-    ),
+    missing: links(p).filter((t) => !titles.has(t)),
     invalid: p.citations.filter((c) => {
       try {
-        verify(db, c);
+        verify(read, c);
         return false;
       } catch {
         return true;
@@ -264,10 +271,12 @@ export function exportWiki(db: Store) {
     "index.md": "# Wiki\n",
     "log.md": "# 変更履歴\n",
   };
-  for (const p of db.all("pages")) {
+  const pages = db.all("pages");
+  const read = db.articles(pages.flatMap((p) => p.citations));
+  for (const p of pages) {
     files["index.md"] += "- [[" + p.title + "]]\n";
     const refs = p.citations.map((c, i) => {
-      const a = verify(db, c);
+      const a = verify(read, c);
       const path = "raw/" + a.id + "/" + a.revision + ".md";
       files[path] =
         "# " +

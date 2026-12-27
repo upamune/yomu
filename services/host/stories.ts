@@ -10,39 +10,64 @@ function headline(title: string) {
 
 // Only group for display. A matched headline never merges the article,
 // read state, permissions or revision history of two different publishers.
-export function story(db: Store, article: Article) {
+// One sorted window per feed. Only compare the nearest 500 eligible
+// headlines, just as for a single article. Compute each peer's grams once.
+export function assignStories(db: Store, articles: Article[]) {
+  if (!articles.length) return;
   const span = 7 * 86400000;
-  const peers = db.rows(
-    "SELECT title,url,story FROM headlines WHERE published BETWEEN ? AND ? AND source<>? ORDER BY published DESC,id LIMIT 500",
-    article.published - span,
-    article.published + span,
-    article.sourceId,
+  const dates = articles.map((a) => a.published);
+  const peers = db.rows<{
+    title: string;
+    url: string;
+    story: string;
+    published: number;
+    grams?: Set<string>;
+  }>(
+    "SELECT title,url,story,published FROM headlines WHERE published BETWEEN ? AND ? AND source<>? ORDER BY published DESC,id",
+    Math.min(...dates) - span,
+    Math.max(...dates) + span,
+    articles[0].sourceId,
   );
-  const left = headline(article.title);
-  let group = digest("story:" + article.id),
-    best = 0;
-  for (const peer of peers) {
-    if (article.url && peer.url === article.url) {
-      group = peer.story;
-      break;
+  let start = 0;
+  for (const article of articles.toSorted(
+    (a, b) => b.published - a.published,
+  )) {
+    while (
+      start < peers.length &&
+      peers[start].published > article.published + span
+    )
+      start++;
+    const left = headline(article.title);
+    let group = digest("story:" + article.id),
+      best = 0;
+    for (let i = start; i < Math.min(peers.length, start + 500); i++) {
+      const peer = peers[i];
+      if (peer.published < article.published - span) break;
+      if (article.url && peer.url === article.url) {
+        group = peer.story;
+        break;
+      }
+      if (left.size < 7) continue;
+      const right = (peer.grams ??= headline(peer.title));
+      if (2 * Math.min(left.size, right.size) < 0.8 * (left.size + right.size))
+        continue;
+      let matches = 0;
+      for (const gram of left) if (right.has(gram)) matches++;
+      const score = (2 * matches) / (left.size + right.size);
+      if (score >= 0.8 && score > best) {
+        group = peer.story;
+        best = score;
+      }
     }
-    if (left.size < 7) continue;
-    const right = headline(peer.title);
-    const score =
-      (2 * left.intersection(right).size) / (left.size + right.size);
-    if (score >= 0.8 && score > best) {
-      group = peer.story;
-      best = score;
-    }
+    article.storyId = group;
+    db.run(
+      "REPLACE INTO headlines VALUES(?,?,?,?,?,?)",
+      article.id,
+      article.sourceId,
+      article.published,
+      article.title,
+      article.url,
+      group,
+    );
   }
-  db.run(
-    "REPLACE INTO headlines VALUES(?,?,?,?,?,?)",
-    article.id,
-    article.sourceId,
-    article.published,
-    article.title,
-    article.url,
-    group,
-  );
-  return group;
 }

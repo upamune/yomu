@@ -1,3 +1,4 @@
+import type { Source } from "../../packages/contracts/api.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -37,33 +38,33 @@ const tools = {
 const counts = new Map<string, { at: number; n: number }>();
 export function mcpServer(db: Store, user: Identity, collector: Collector) {
   const server = new McpServer({ name: "yomu", version: "1.0.0" });
+  const inScope = (source: Source) =>
+    !source.blocked &&
+    source.status !== "停止" &&
+    !source.url.includes("…") &&
+    (user.folder === null ||
+      source.folder === user.folder ||
+      source.extraFolders?.includes(user.folder) === true);
   function article(id: string, revision?: number) {
     const a = db.article(id, revision);
-    const source = need(db.get("sources", a.sourceId));
-    need(
-      !source.blocked &&
-        source.status !== "停止" &&
-        !source.url.includes("…") &&
-        (user.folder === null ||
-          source.folder === user.folder ||
-          source.extraFolders?.includes(user.folder)),
-      "範囲外です",
-      403,
-    );
+    need(inScope(need(db.get("sources", a.sourceId))), "範囲外です", 403);
     return a;
   }
-  function visible(id: string) {
-    try {
-      article(id);
-      return true;
-    } catch {
-      return false;
-    }
+  function visibleArticles(ids: string[]) {
+    const articles = db.many("articles", ids);
+    const sources = db.many(
+      "sources",
+      Array.from(articles.values(), (a) => a.sourceId),
+    );
+    return (id: string) => {
+      const a = articles.get(id);
+      const s = a && sources.get(a.sourceId);
+      return s && inScope(s);
+    };
   }
   function search(q: string) {
     return db
-      .find(q, user.folder ?? undefined)
-      .filter((a) => visible(a.id))
+      .find(q, user.folder ?? undefined, (_, s) => inScope(s))
       .slice(0, 100);
   }
   function wiki() {
@@ -72,9 +73,11 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
       "Wiki には専用の範囲指定が必要です",
       403,
     );
-    return db
-      .all("pages")
-      .filter((p) => p.citations.every((c) => visible(c.articleId)));
+    const pages = db.all("pages");
+    const visible = visibleArticles(
+      pages.flatMap((p) => p.citations.map((c) => c.articleId)),
+    );
+    return pages.filter((p) => p.citations.every((c) => visible(c.articleId)));
   }
   for (const [name, [scope, shape]] of Object.entries(tools)) {
     if (!user.scopes.includes(scope)) continue;
@@ -98,6 +101,9 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
                 return article(p.id, p.revision);
               case "get_issue": {
                 const issue = need(db.get("issues", p.id));
+                const visible = visibleArticles(
+                  issue.items.map((i) => i.articleId),
+                );
                 const items = issue.items.filter((i) => visible(i.articleId));
                 need(items.length);
                 return {

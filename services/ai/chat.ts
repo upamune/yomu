@@ -39,19 +39,32 @@ export const chatInput = z.object({
 });
 type Request = z.infer<typeof chatInput>;
 type Prompt = { system: string; user: string };
-function allowed(db: Store, a: Article) {
-  const s = need(db.get("sources", a.sourceId));
-  need(
-    !s.blocked && !s.url.includes("…") && s.status !== "停止",
-    "この資料は AI に送信できません",
-    403,
+function checkSources(db: Store, ids: Iterable<string>) {
+  const unique = new Set(ids);
+  const sources = db.many("sources", unique);
+  for (const id of unique) {
+    const s = need(sources.get(id));
+    need(
+      !s.blocked && !s.url.includes("…") && s.status !== "停止",
+      "この資料は AI に送信できません",
+      403,
+    );
+  }
+}
+// Re-read permissions and versions on each side of the network call.
+function checkCitations(db: Store, refs: Citation[]) {
+  const read = db.articles(refs);
+  checkSources(
+    db,
+    refs.map((c) => verify(read, c).sourceId),
   );
 }
 function prepare(db: Store, req: Request) {
   const refs: Citation[] = [];
+  const sourceIds = new Set<string>();
   let budget = 28000;
   const add = (a: Article, selection?: string) => {
-    allowed(db, a);
+    sourceIds.add(a.sourceId);
     const text = a.paragraphs.join("\n");
     const start = selection ? text.indexOf(selection) : 0;
     need(start >= 0, "選択範囲が本文と一致しません");
@@ -72,38 +85,44 @@ function prepare(db: Store, req: Request) {
       }
     });
   };
-  for (const id of req.articleIds)
-    add(db.article(id, req.revision), req.selection);
-  if (req.issueId)
-    for (const i of need(db.get("issues", req.issueId)).items)
-      add(db.article(i.articleId, i.revision));
-  let wiki = "";
-  if (req.pageId) {
-    const p = need(db.get("pages", req.pageId));
-    wiki = p.markdown.slice(0, 8000);
-    for (const c of p.citations) {
-      allowed(db, verify(db, c));
-      refs.push(c);
-    }
-  }
-  const history = req.thread
+  const direct = req.articleIds.map((articleId) => ({
+    articleId,
+    revision: req.revision,
+  }));
+  const items = req.issueId ? need(db.get("issues", req.issueId)).items : [];
+  const page = req.pageId ? need(db.get("pages", req.pageId)) : undefined;
+  const wiki = page?.markdown.slice(0, 8000) ?? "";
+  const messages = req.thread
     ? db
-        .all("messages")
-        .filter(
-          (x) =>
-            x.thread === req.thread &&
-            !x.pending &&
-            (req.history
-              ? req.history.includes(x.id)
-              : x.provider === req.provider),
+        .rows(
+          `SELECT body FROM library WHERE kind='messages' AND body IS NOT NULL
+    AND json_extract(body,'$.thread')=? AND NOT coalesce(json_extract(body,'$.pending'),0)
+    AND ${req.history ? "id IN (SELECT value FROM json_each(?))" : "json_extract(body,'$.provider')=?"}
+    ORDER BY seq DESC LIMIT 8`,
+          req.thread,
+          req.history ? JSON.stringify(req.history) : req.provider,
         )
-        .slice(0, 8)
+        .map((r) => JSON.parse(r.body) as Message)
         .reverse()
-        .map((x) => {
-          for (const c of x.citations) allowed(db, verify(db, c));
-          return { role: x.role, text: x.text.slice(0, 1200) };
-        })
     : [];
+  const read = db.articles([
+    ...direct,
+    ...items,
+    ...(page?.citations ?? []),
+    ...messages.flatMap((m) => m.citations),
+  ]);
+  for (const ref of direct)
+    add(read(ref.articleId, ref.revision), req.selection);
+  for (const i of items) add(read(i.articleId, i.revision));
+  for (const c of page?.citations ?? []) {
+    sourceIds.add(verify(read, c).sourceId);
+    refs.push(c);
+  }
+  const history = messages.map((x) => {
+    for (const c of x.citations) sourceIds.add(verify(read, c).sourceId);
+    return { role: x.role, text: x.text.slice(0, 1200) };
+  });
+  checkSources(db, sourceIds);
   need(refs.length || wiki, "参照できる本文がありません");
   const prompt: Prompt = {
     system:
@@ -230,7 +249,7 @@ export function bridgeJob(db: Store, provider: string) {
     const { prompt, refs } = JSON.parse(db.open(row.request));
     if (!enabled().some((id) => id === provider)) return {};
     try {
-      for (const c of refs) allowed(db, verify(db, c));
+      checkCitations(db, refs);
     } catch {
       closeJob(db, row.id, "資料の送信許可が取り消されました");
       return {};
@@ -330,7 +349,7 @@ function answerMessage(
       "根拠のない回答です",
       422,
     );
-  for (const c of citations) allowed(db, verify(db, c));
+  checkCitations(db, citations);
   const result: Message = {
     id,
     role: "assistant",

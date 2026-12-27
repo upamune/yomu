@@ -47,7 +47,13 @@ void loop("edition", 15000, async () => {
     if (provider && job.batch.items.length) {
       try {
         const first = job.batch.items.slice(0, 5);
-        if (first.every((i) => db.article(i.articleId).revision === i.revision))
+        const current = db.many(
+          "articles",
+          first.map((i) => i.articleId),
+        );
+        if (
+          first.every((i) => current.get(i.articleId)?.revision === i.revision)
+        )
           summary = (
             await ask(
               db,

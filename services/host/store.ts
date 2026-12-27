@@ -11,6 +11,7 @@ import {
 import type {
   Snapshot,
   Settings,
+  Source,
   Article,
 } from "../../packages/contracts/api.ts";
 export const digest = (s: string) =>
@@ -59,6 +60,7 @@ export class Store {
   db: DatabaseSync;
   key: Buffer;
   now = () => Date.now();
+  private writes = new Map<string, ReturnType<DatabaseSync["prepare"]>>();
   constructor(path = ":memory:", key = randomBytes(32)) {
     this.key = key;
     this.db = new DatabaseSync(path);
@@ -79,6 +81,20 @@ export class Store {
         "utf8",
       ),
     );
+    // The unindexed FTS id column cannot locate a row efficiently. Retain
+    // existing rowids once, then replace each document by its stable rowid.
+    if (
+      !this.one(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='search_keys'",
+      )
+    ) {
+      this.atomic(() =>
+        this.db.exec(`
+        CREATE TABLE IF NOT EXISTS search_keys (doc INTEGER PRIMARY KEY, id TEXT UNIQUE);
+        INSERT OR IGNORE INTO search_keys SELECT rowid,id FROM search;
+      `),
+      );
+    }
     if (path !== ":memory:") {
       this.run(
         "INSERT OR IGNORE INTO config VALUES('keyCheck',?)",
@@ -96,7 +112,12 @@ export class Store {
     );
   }
   run(sql: string, ...args: SQLInputValue[]) {
-    return this.db.prepare(sql).run(...args);
+    let statement = this.writes.get(sql);
+    if (!statement) {
+      statement = this.db.prepare(sql);
+      if (this.writes.size < 128) this.writes.set(sql, statement);
+    }
+    return statement.run(...args);
   }
   rows<T = Record<string, any>>(sql: string, ...args: SQLInputValue[]): T[] {
     return this.db.prepare(sql).all(...args) as T[];
@@ -158,6 +179,50 @@ export class Store {
       id,
     )?.body;
     if (body) return JSON.parse(body);
+  }
+  many<K extends Kind>(kind: K, ids: Iterable<string>) {
+    const unique = [...new Set(ids)];
+    const result = new Map<string, Item<K>>();
+    if (unique.length) {
+      for (const row of this.rows(
+        "SELECT id,body FROM library WHERE kind=? AND id IN (SELECT value FROM json_each(?)) AND body IS NOT NULL",
+        kind,
+        JSON.stringify(unique),
+      ))
+        result.set(row.id, JSON.parse(row.body));
+    }
+    return result;
+  }
+  // Return a request-local reader. Current permissions and reading state
+  // belong to the article, while the quoted text belongs to the pinned revision.
+  articles(refs: { articleId: string; revision?: number }[]) {
+    const current = this.many(
+      "articles",
+      refs.map((r) => r.articleId),
+    );
+    const historical = new Map<string, Article>();
+    const older = refs.filter(
+      (r) => r.revision && current.get(r.articleId)?.revision !== r.revision,
+    );
+    if (older.length) {
+      for (const row of this.rows(
+        `SELECT r.id,r.version,r.body FROM json_each(?) j
+        JOIN revisions r ON r.id=json_extract(j.value,'$.articleId') AND r.version=json_extract(j.value,'$.revision')`,
+        JSON.stringify(
+          older.map(({ articleId, revision }) => ({ articleId, revision })),
+        ),
+      )) {
+        historical.set(row.id + "/" + row.version, JSON.parse(row.body));
+      }
+    }
+    return (id: string, revision?: number) => {
+      const a = need(current.get(id), "記事が見つかりません", 404);
+      if (!revision || a.revision === revision) return a;
+      return {
+        ...a,
+        ...need(historical.get(id + "/" + revision), "版が見つかりません", 404),
+      };
+    };
   }
   all<K extends Kind>(kind: K): Item<K>[] {
     return this.rows(
@@ -221,14 +286,19 @@ export class Store {
     };
   }
   index(a: Article) {
-    this.run("DELETE FROM search WHERE id=?", a.id);
+    this.run("INSERT OR IGNORE INTO search_keys(id) VALUES(?)", a.id);
     this.run(
-      "INSERT INTO search VALUES(?,?)",
+      "INSERT OR REPLACE INTO search(rowid,id,body) VALUES((SELECT doc FROM search_keys WHERE id=?),?,?)",
+      a.id,
       a.id,
       normalize([a.title, a.source, ...a.tags, ...a.paragraphs].join("\n")),
     );
   }
-  find(q: string, folder?: string) {
+  find(
+    q: string,
+    folder?: string,
+    include?: (article: Article, source: Source) => boolean,
+  ) {
     const text = normalize(q);
     const where =
       text.length >= 3 && Array.from(text).length >= 3
@@ -237,7 +307,7 @@ export class Store {
     const args = where.startsWith("search")
       ? ['"' + text.replaceAll('"', '""') + '"']
       : [text];
-    const allowed = new Set(
+    const allowed = new Map(
       this.all("sources")
         .filter(
           (s) =>
@@ -245,7 +315,7 @@ export class Store {
             s.folder === folder ||
             s.extraFolders?.includes(folder),
         )
-        .map((s) => s.id),
+        .map((s) => [s.id, s]),
     );
     return this.rows(
       "SELECT library.body FROM search JOIN library ON library.kind='articles' AND library.id=search.id WHERE " +
@@ -253,7 +323,10 @@ export class Store {
       ...args,
     )
       .map((r) => JSON.parse(r.body) as Article)
-      .filter((a) => allowed.has(a.sourceId))
+      .filter((a) => {
+        const s = allowed.get(a.sourceId);
+        return s && (!include || include(a, s));
+      })
       .sort((a, b) => b.published - a.published);
   }
 }

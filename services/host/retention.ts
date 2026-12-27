@@ -80,13 +80,17 @@ export function expireBodies(db: Store) {
       AND json_array_length(r.body,'$.paragraphs')>0 LIMIT 500`,
       cutoff,
     );
+    const current = db.many(
+      "articles",
+      candidates.map((r) => r.id),
+    );
     for (const { id, version } of candidates) {
       db.run(
         "UPDATE revisions SET body=json_set(body,'$.paragraphs',json('[]')) WHERE id=? AND version=?",
         id,
         version,
       );
-      const article = db.article(id);
+      const article = current.get(id)!;
       if (article.revision !== version) continue;
       article.paragraphs = [];
       db.index(article);

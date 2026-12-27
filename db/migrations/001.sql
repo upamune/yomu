@@ -24,3 +24,8 @@ CREATE TABLE IF NOT EXISTS ai_jobs(id TEXT PRIMARY KEY,provider TEXT,request TEX
 PRAGMA user_version=1;
 CREATE TABLE IF NOT EXISTS headlines(id TEXT PRIMARY KEY,source TEXT,published INTEGER,title TEXT,url TEXT,story TEXT);
 CREATE INDEX IF NOT EXISTS by_date ON headlines(published DESC,id);
+CREATE INDEX IF NOT EXISTS due_outbox ON outbox(due) WHERE status='queued';
+CREATE INDEX IF NOT EXISTS library_by_kind ON library(kind,seq DESC) WHERE body IS NOT NULL;
+CREATE INDEX IF NOT EXISTS polls_due ON polls(due);
+CREATE INDEX IF NOT EXISTS pending_slot ON slots(series) WHERE state='pending';
+CREATE INDEX IF NOT EXISTS by_thread ON library(json_extract(body,'$.thread'),seq DESC) WHERE kind='messages' AND body IS NOT NULL;

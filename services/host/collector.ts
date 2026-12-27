@@ -228,9 +228,13 @@ export class Collector {
       previous ??
       infer(page.links, need(examples, "二つの記事を選んでください"));
     const items: Feed["items"] = extract(page.links, rule);
+    const existing = this.db.many(
+      "articles",
+      items.map((item) => digest(s.id + "\0" + item.url)),
+    );
     let remaining = 10;
     for (const item of items) {
-      const prior = this.db.get("articles", digest(s.id + "\0" + item.url));
+      const prior = existing.get(digest(s.id + "\0" + item.url));
       if (prior) {
         item.paragraphs = prior.paragraphs;
         item.image ??= prior.image;

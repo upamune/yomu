@@ -8,7 +8,7 @@ import type {
 import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
-import { story } from "./stories.ts";
+import { assignStories } from "./stories.ts";
 import { queue } from "../delivery/jobs.ts";
 
 const day = 86400000;
@@ -88,7 +88,7 @@ export function rescore(db: Store, articles = db.all("articles")) {
                 "」"
               : "評価履歴なし";
       if (a.score !== score || a.level !== level || a.reason !== reason)
-        db.put("articles", { ...a, score, level, reason });
+        db.put("articles", Object.assign(a, { score, level, reason }));
     });
   }
 }
@@ -113,25 +113,39 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         return [];
       }
       seen.set(id, hash);
-      const old = db.get("articles", id);
-      const prior = db.one(
-        "SELECT digest FROM revisions WHERE id=? AND version=?",
-        id,
-        old?.revision ?? 0,
-      );
-      return [{ id, data, e, hash, old, prior }];
+      return [{ id, data, e, hash }];
     });
-    const actions = rules(
-      rows.map(({ old, data, hash, prior }) => ({
-        op: "revision",
-        low: old?.revision ?? 0,
-        high: old?.url && data.url && old.url !== data.url ? 1 : 0,
-        left: hash,
-        right: prior?.digest || "",
-      })),
+    const known = new Map(
+      db
+        .rows(
+          `
+      SELECT r.id,r.version,r.digest,json_extract(r.body,'$.url') url
+      FROM json_each(?) j JOIN revisions r ON r.id=j.value
+      WHERE r.version=(SELECT max(version) FROM revisions WHERE id=j.value)
+    `,
+          JSON.stringify(rows.map((r) => r.id)),
+        )
+        .map((r) => [r.id, r]),
     );
+    const actions = rules(
+      rows.map(({ id, data, hash }) => {
+        const prior = known.get(id);
+        return {
+          op: "revision" as const,
+          low: prior?.version ?? 0,
+          high: prior?.url && data.url && prior.url !== data.url ? 1 : 0,
+          left: hash,
+          right: prior?.digest || "",
+        };
+      }),
+    );
+    const previous = db.many(
+      "articles",
+      rows.filter((_, i) => actions[i] === "update").map((r) => r.id),
+    );
+    const changed: Article[] = [];
     const fresh: Article[] = [];
-    rows.forEach(({ id, data, e, hash, old }, i) => {
+    rows.forEach(({ id, data, e, hash }, i) => {
       const decision = actions[i];
       if (decision === "same") return;
       need(
@@ -139,6 +153,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         "記事 ID が衝突しました",
         409,
       );
+      const old = decision === "update" ? need(previous.get(id)) : undefined;
       const revision = (old?.revision || 0) + 1;
       const a: Article = {
         sourceId: source.id,
@@ -157,7 +172,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         revision,
         version: (old?.version || 0) + 1,
       };
-      a.storyId = story(db, a);
+      changed.push(a);
       db.run(
         "INSERT INTO revisions VALUES(?,?,?,?,?)",
         id,
@@ -166,18 +181,24 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         JSON.stringify({ ...data, revision }),
         db.now(),
       );
-      db.put("articles", a);
-      db.index(a);
       if (!old) fresh.push(a);
     });
+    assignStories(db, changed);
+    for (const a of changed) {
+      db.put("articles", a);
+      db.index(a);
+    }
+    if (!fresh.length) return 0;
     rescore(db, fresh);
+    const settings = db.settings;
+    const sources = new Map([[source.id, source]]);
     for (const a of fresh) {
       db.run(
         "INSERT INTO events(id,kind,at) VALUES(?,'new',?)",
         a.id,
         db.now(),
       );
-      queue(db, "instant", a.id, a.title, [db.article(a.id)], db.settings);
+      queue(db, "instant", a.id, a.title, [a], settings, sources);
     }
     return fresh.length;
   });
@@ -214,21 +235,78 @@ export function apply(db: Store, device: string, ops: Op[]) {
   return db.atomic(() => {
     const conflicts: Op[] = [];
     let changed = false;
-    for (const raw of ops) {
-      const op = operation.parse(raw);
+    const parsed = ops.map((op) => operation.parse(op));
+    const seen = new Map(
+      db
+        .rows(
+          "SELECT id,conflict FROM operations WHERE device=? AND id IN (SELECT value FROM json_each(?))",
+          device,
+          JSON.stringify(parsed.map((o) => o.id)),
+        )
+        .map((row) => [row.id, row]),
+    );
+    const targets = parsed.filter((o) => !seen.has(o.id)).map((o) => o.target);
+    const articles = db.many("articles", targets);
+    const sources = db.many("sources", targets);
+    const olderPositions = parsed.flatMap(({ id, field, target, value }) =>
+      field === "position" &&
+      !seen.has(id) &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      articles.get(target)?.revision !== value.revision
+        ? [{ id: target, revision: value.revision }]
+        : [],
+    );
+    const revisions = new Set(
+      olderPositions.length
+        ? db
+            .rows(
+              `SELECT r.id,r.version FROM json_each(?) p JOIN revisions r
+      ON r.id=json_extract(p.value,'$.id') AND r.version=json_extract(p.value,'$.revision')`,
+              JSON.stringify(olderPositions),
+            )
+            .map((r) => r.id + "/" + r.version)
+        : [],
+    );
+    const clocks = new Map(
+      db
+        .rows(
+          "SELECT id,field,version FROM clocks WHERE id IN (SELECT value FROM json_each(?))",
+          JSON.stringify(targets),
+        )
+        .map((r) => [r.id + "/" + r.field, r.version]),
+    );
+    // Resolve stale edits in one IPC round trip. If a previous operation
+    // in this batch advanced the same field, re-evaluate with the new clock.
+    const stale = parsed.filter(
+      (o) =>
+        !seen.has(o.id) && (clocks.get(o.target + "/" + o.field) ?? 0) > o.base,
+    );
+    const comparisons = stale.map((o) => ({
+      op: "merge" as const,
+      low: o.base,
+      high: clocks.get(o.target + "/" + o.field)!,
+      left: o.field,
+      right: String(o.value),
+    }));
+    const decisions = rules(comparisons);
+    const preflight = new Map(
+      stale.map((o, i) => [
+        o,
+        { clock: comparisons[i].high, decision: decisions[i] },
+      ]),
+    );
+    for (const op of parsed) {
       const { id, target, field, base, value } = op;
-      const prior = db.one(
-        "SELECT conflict FROM operations WHERE device=? AND id=?",
-        device,
-        id,
-      );
+      const prior = seen.get(id);
       if (prior) {
         if (prior.conflict) conflicts.push(op);
         continue;
       }
+      seen.set(id, { id, conflict: 0 });
       db.run("INSERT INTO operations VALUES(?,?,0)", device, id);
       if (["folder", "sourceMuted", "blocked", "unsubscribe"].includes(field)) {
-        const s = need(db.get("sources", target));
+        const s = need(sources.get(target));
         if (field === "folder") {
           const names = [
             ...new Set(
@@ -247,33 +325,32 @@ export function apply(db: Store, device: string, ops: Op[]) {
         db.put("sources", s);
         continue;
       }
-      const a = db.article(target);
+      const a = need(articles.get(target), "記事が見つかりません", 404);
       if (
         (field === "read" || field === "saved" || field === "muted") &&
         a[field] === value &&
         base < a.version
       )
         continue;
-      const clock =
-        db.one(
-          "SELECT version FROM clocks WHERE id=? AND field=?",
-          target,
-          field,
-        )?.version ?? 0;
-      if (
-        base > a.version ||
-        (clock > base &&
-          rules([
-            {
-              op: "merge",
-              low: base,
-              high: clock,
-              left: field,
-              right: String(value),
-            },
-          ])[0] !== "apply")
-      ) {
+      const clock = clocks.get(target + "/" + field) ?? 0;
+      const checked = preflight.get(op);
+      const merge =
+        clock > base
+          ? checked && checked.clock === clock
+            ? checked.decision
+            : rules([
+                {
+                  op: "merge",
+                  low: base,
+                  high: clock,
+                  left: field,
+                  right: String(value),
+                },
+              ])[0]
+          : "apply";
+      if (base > a.version || merge !== "apply") {
         conflicts.push(op);
+        seen.set(id, { id, conflict: 1 });
         db.run(
           "UPDATE operations SET conflict=1 WHERE device=? AND id=?",
           device,
@@ -292,7 +369,12 @@ export function apply(db: Store, device: string, ops: Op[]) {
           const pos = z
             .object({ revision: z.int(), paragraph: z.int(), offset: z.int() })
             .parse(value);
-          db.article(target, pos.revision);
+          need(
+            a.revision === pos.revision ||
+              revisions.has(target + "/" + pos.revision),
+            "版が見つかりません",
+            404,
+          );
           a.position = pos;
           break;
         }
@@ -331,6 +413,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
           break;
       }
       a.version++;
+      clocks.set(target + "/" + field, a.version);
       db.run("REPLACE INTO clocks VALUES(?,?,?)", target, field, a.version);
       db.put("articles", a);
     }

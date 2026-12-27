@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { spawn } from "node:child_process";
 import type {
   Article,
+  Source,
   Settings,
   Issue,
   Route,
@@ -47,8 +48,7 @@ export function latest(
   }
   return 0;
 }
-export function permitted(db: Store, a: Article) {
-  const s = db.get("sources", a.sourceId);
+function permitted(a: Article, s?: Source) {
   return (
     !!s &&
     !s.blocked &&
@@ -80,13 +80,19 @@ export function queue(
   title: string,
   articles: Article[],
   settings: Settings,
+  knownSources?: Map<string, Source>,
 ) {
+  let sources = knownSources;
   for (const channel of ["email", "webhook"] as const) {
     const route = settings[channel];
     if (!route.enabled || route.mode !== mode) continue;
+    sources ??= db.many(
+      "sources",
+      articles.map((a) => a.sourceId),
+    );
     const items = articles.filter(
       (a) =>
-        permitted(db, a) &&
+        permitted(a, sources?.get(a.sourceId)) &&
         (route.filter === "all" ||
           a.level === "star" ||
           (route.filter === "picks" && a.level === "highlight")),
@@ -198,10 +204,18 @@ export function claim(
       levels: [],
       settings,
     };
+    const candidates = db.many(
+      "articles",
+      events.map((e) => e.id),
+    );
+    const sources = db.many(
+      "sources",
+      Array.from(candidates.values(), (a) => a.sourceId),
+    );
     events.forEach(({ id }, i) => {
       if (selected[i] !== "include" || unique.has(id)) return;
-      const a = db.article(id);
-      const s = db.get("sources", a.sourceId);
+      const a = need(candidates.get(id));
+      const s = sources.get(a.sourceId);
       if (
         a.muted ||
         !s ||
@@ -267,15 +281,17 @@ export function finish(db: Store, job: Claim, summary = "") {
     );
     if (items.length) {
       const id = digest(series + "/" + slot);
-      const articles = items.map(({ articleId, revision }, i) => {
-        db.run(
-          "INSERT INTO issue_items VALUES(?,?,?)",
-          id,
-          articleId,
-          revision,
-        );
-        return { ...db.article(articleId, revision), level: levels[i] };
-      });
+      const read = db.articles(items);
+      const articles = items.map(({ articleId, revision }, i) => ({
+        ...read(articleId, revision),
+        level: levels[i],
+      }));
+      db.run(
+        `INSERT INTO issue_items(issue,article,revision)
+        SELECT ?, json_extract(value,'$.articleId'),json_extract(value,'$.revision') FROM json_each(?)`,
+        id,
+        JSON.stringify(items),
+      );
       db.put("issues", { id, title, at: slot, items, summary });
       queue(db, "edition", id, title, articles, settings);
     }
@@ -348,17 +364,31 @@ export function deliver(channel: Channel, payload: string) {
 }
 export async function drain(db: Store, send = deliver) {
   const started = db.atomic(() => {
+    const settings = db.settings;
+    if (!settings.email.enabled && !settings.webhook.enabled) return;
     for (const row of db.rows(
-      "SELECT * FROM outbox WHERE status='queued' AND due<=? ORDER BY due",
+      `SELECT * FROM outbox WHERE status='queued' AND due<=?
+        AND ((channel='email' AND ?) OR (channel='webhook' AND ?))
+        ORDER BY due LIMIT 16`,
       db.now(),
+      +settings.email.enabled,
+      +settings.webhook.enabled,
     )) {
       const channel = row.channel as Channel;
-      if (!db.settings[channel].enabled) continue;
+      const ids: string[] = JSON.parse(row.payload).articles.map(
+        (a: { id: string }) => a.id,
+      );
+      const articles = db.many("articles", ids);
+      const sources = db.many(
+        "sources",
+        Array.from(articles.values(), (a) => a.sourceId),
+      );
       if (
         destination(channel) !== row.destination ||
-        !JSON.parse(row.payload).articles.every((a: { id: string }) =>
-          permitted(db, db.article(a.id)),
-        )
+        !ids.every((id) => {
+          const a = articles.get(id);
+          return a && permitted(a, sources.get(a.sourceId));
+        })
       ) {
         status(db, row.id, "held");
         continue;
@@ -404,38 +434,9 @@ export function rss(db: Store, hash: string) {
     404,
   );
   const entries = row.issues
-    ? db
-        .all("issues")
-        .flatMap((x) => {
-          const items = x.items.filter((i) =>
-            permitted(db, db.article(i.articleId, i.revision)),
-          );
-          return items.length
-            ? [
-                {
-                  ...x,
-                  items,
-                  summary: items.length === x.items.length ? x.summary : "",
-                },
-              ]
-            : [];
-        })
-        .slice(0, 100)
-        .map((x) => ({
-          id: x.id,
-          title: x.title,
-          at: x.at,
-          url: "",
-          body: [
-            x.summary,
-            ...x.items.map(
-              (i) => i.title + " " + db.article(i.articleId, i.revision).url,
-            ),
-          ].join("\n"),
-        }))
+    ? issueEntries(db)
     : db
-        .find(row.query)
-        .filter((a) => permitted(db, a))
+        .find(row.query, undefined, permitted)
         .slice(0, 200)
         .map((a) => ({
           id: a.id,
@@ -464,4 +465,52 @@ export function rss(db: Store, hash: string) {
       .join("") +
     "</channel></rss>"
   );
+}
+
+// Page through older issues only when permissions removed whole recent
+// issues. Preserve the pinned URL and suppress summaries for partial issues.
+function issueEntries(db: Store) {
+  const entries: {
+    id: string;
+    title: string;
+    at: number;
+    url: string;
+    body: string;
+  }[] = [];
+  let before = Number.MAX_SAFE_INTEGER;
+  while (entries.length < 100) {
+    const rows = db.rows(
+      "SELECT seq,body FROM library WHERE kind='issues' AND body IS NOT NULL AND seq<? ORDER BY seq DESC LIMIT 100",
+      before,
+    );
+    if (!rows.length) break;
+    const issues = rows.map((r) => JSON.parse(r.body) as Issue);
+    const refs = issues.flatMap((x) => x.items);
+    const read = db.articles(refs);
+    const sources = db.many(
+      "sources",
+      refs.map((i) => read(i.articleId).sourceId),
+    );
+    for (const x of issues) {
+      const links: string[] = [];
+      for (const i of x.items) {
+        const article = read(i.articleId, i.revision);
+        if (permitted(article, sources.get(article.sourceId)))
+          links.push(i.title + " " + article.url);
+      }
+      if (!links.length) continue;
+      const summary = links.length === x.items.length ? x.summary : "";
+      entries.push({
+        id: x.id,
+        title: x.title,
+        at: x.at,
+        url: "",
+        body: [summary, ...links].join("\n"),
+      });
+      if (entries.length === 100) break;
+    }
+    if (rows.length < 100) break;
+    before = rows.at(-1)!.seq;
+  }
+  return entries;
 }

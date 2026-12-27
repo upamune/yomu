@@ -291,3 +291,48 @@ test("similar headlines group across publishers without sharing IDs, read state 
   now += 8 * 86400000;
   assert.notEqual((await add(3)).storyId, b.storyId);
 });
+
+test("a batch sees earlier writes, preserves conflicts on replay and replaces the search document", async () => {
+  const db = new Store();
+  const c = new Collector(db, async () => response(feed()));
+  await c.subscribe({ url });
+  const article = db.find("雪の旅")[0];
+  const target = article.id;
+  const tag = {
+    target,
+    id: "tags",
+    field: "tags",
+    value: ["夜行寝台"],
+    base: article.version,
+  } as const;
+  const read = {
+    target,
+    id: "read",
+    field: "read",
+    value: true,
+    base: article.version,
+  } as const;
+  const unread = { ...read, id: "unread", value: false };
+  const stale = { ...read, id: "stale" };
+  const ops = [read, unread, stale, stale, { ...tag, value: [...tag.value] }];
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(apply(db, "batch", ops).conflicts, [stale, stale]);
+  assert.equal(db.article(target).read, false);
+  assert.equal(db.article(target).version, article.version + 3);
+  assert.equal(db.find("夜行寝台").length, 1);
+  const replace = {
+    ...tag,
+    id: "replace",
+    base: db.article(target).version,
+    value: ["深夜特急"],
+  };
+  const missing = { ...read, target: "missing", id: "missing" };
+  assert.throws(() => apply(db, "batch", [replace, missing]));
+  assert.equal(db.find("夜行寝台").length, 1);
+  assert.equal(db.find("深夜特急").length, 0);
+  apply(db, "batch", [replace]);
+  assert.equal(db.find("夜行寝台").length, 0);
+  assert.equal(db.find("深夜特急").length, 1);
+  assert.equal(db.find("雪の旅").length, 1);
+  db.db.close();
+});
