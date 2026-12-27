@@ -1,5 +1,7 @@
 # 1 台で運用する
 
+Mac だけで使う場合は [Mac ローカル版](../README.md#mac-で使う) の手順を使います。以下は VPN と Compose を使う場合の手順です。
+
 このリポジトリは公開です。VPN 内の本人用サーバーに Docker と Compose を用意し、作業はリポジトリ直下で行います。以下の手順は新しいインストール用です。既存の `.env` やボリュームは使い回す前に確認してください。
 
 ## 初回の起動と登録
@@ -60,7 +62,7 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 - 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
 - 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`ollama` です。要約が間に合わないときは目次で発行します。
 
-### 自分の Mac を使う
+### 別のサーバーから Mac の AI を呼び出す
 
 サーバーの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,ollama` を設定します。使わない接続先は外してください。ホストを再作成し、ブリッジ専用の鍵を発行します。
 
