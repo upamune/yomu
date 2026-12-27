@@ -1,4 +1,4 @@
-// Six new icons, including three interpretations of the original bookmark.
+// C2 and the production design tokens, with a portable sample reader.
 // Run "bun prototype/identity/build.mjs" to make a portable offline file.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -19,21 +19,17 @@ const photos = Object.fromEntries(
       ),
   ]),
 );
-const kits = Object.fromEntries(
-  Object.entries(proposals).map(([k, p]) => [k, kit(here, k, p)]),
-);
-const previews = Object.fromEntries(
-  Object.keys(proposals).map((key) => [
-    key,
-    Object.fromEntries(
-      ["Default", "Dark", "TintedLight", "TintedDark"].map((name) => [
-        name,
-        "data:image/webp;base64," +
-          readFileSync(
-            resolve(here, "renders", key + "-" + name + ".webp"),
-          ).toString("base64"),
-      ]),
-    ),
+const production = resolve(here, "../..");
+const fromApp = (file) =>
+  readFileSync(resolve(production, file), "utf8").trim();
+const kitData = kit(here, "C2", proposals.C2);
+const displays = Object.fromEntries(
+  ["Default", "Dark", "TintedLight", "TintedDark"].map((mode) => [
+    mode,
+    "data:image/webp;base64," +
+      readFileSync(resolve(here, "renders/C2-" + mode + ".webp")).toString(
+        "base64",
+      ),
   ]),
 );
 const reader = read("../index.html")
@@ -74,12 +70,12 @@ const source = read("studio.html")
       "const readerDocument=" +
         JSON.stringify(reader).replaceAll("<", "\\u003c") +
         ";",
-      "const kits=" + JSON.stringify(kits) + ";",
-      "const proposals=" + JSON.stringify(proposals) + ";",
-      "const previews=" + JSON.stringify(previews) + ";",
-      read("icons.js"),
+      "const kitData=" + JSON.stringify(kitData) + ";",
+      "const displays=" + JSON.stringify(displays) + ";",
+      "const mark=" + JSON.stringify(fromApp("apps/web/src/mark.svg")) + ";",
+      "const brand=" + fromApp("packages/design/brand.json") + ";",
+      "const tokens=" + fromApp("packages/design/tokens.json") + ";",
       read("marks.js"),
-      read("tokens.js"),
       read("studio.js"),
     ].join("\n"),
   );

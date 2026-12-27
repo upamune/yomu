@@ -1,9 +1,8 @@
 const typepaths = {
   A: [
-    201,
-    60,
-    `<path fill-rule="evenodd" d="M0 5h14.5L24 28.4 32.7 5h14L24.1 59H10l7.1-16.6ZM65 4q9.6 0 15.6 6T86.4 25q0 9-5.8 15T65 46Q55.3 46 49.5 40t-5.9-15q0-9 5.9-15T65 4Zm0 10.9c-11.3 0-11.3 20.3 0 20.3s11.3-20.3 0-20.3ZM90.6 5h12.1v5.4A14.7 14.7 0 0 1 115 4q8.7 0 11.7 6.9Q131 4 139.8 4 154 4 154 20v25h-12.7V22q0-7-6.1-7-6.6 0-6.6 8.2V45H116V22q0-7-6.1-7-6.6 0-6.6 8.2V45H90.6Z" />
-  <path transform="translate(158.8)" d="M0 5h14v23q0 7.1 6.6 7.1 7.2 0 7.2-8.2V5h14v40H28.2v-5.2Q24 46 15 46 0 46 0 30Z"/>`,
+    brand.wordmark.width,
+    brand.wordmark.height,
+    `<path fill-rule="evenodd" d="${brand.wordmark.path}"/>`,
   ],
   B: [
     178,
@@ -17,11 +16,6 @@ const typepaths = {
   <path d="M7 9v15c0 20 28 20 28 0V9m0 14v13q0 21-21 21"/>
   <circle cx="67" cy="24" r="16"/>
   <path d="M99 40V21c0-17.7 24-17.7 24 0v19-19c0-17.7 24-17.7 24 0v19M165 9v16c0 20.3 30 20.3 30 0V9"/></g>`,
-  ],
-  D: [
-    202,
-    46,
-    `<path fill-rule="evenodd" d="M0 2h13l10 16L33 2h13L29 28v16H17V28ZM58 2h27l8 8v26l-8 8H58l-8-8V10Zm6 10-2 2v18l2 2h15l2-2V14l-2-2ZM101 2h15l10 21 10-21h15v42h-11V19l-10 20h-8l-10-20v25h-11ZM160 2h12v29l3 3h12l3-3V2h12v34l-8 8h-26l-8-8Z"/>`,
   ],
 };
 function svg(viewBox, body, cls = "") {

@@ -18,16 +18,17 @@
 }
 #switchBrand {
   opacity: 1;
-  gap: 11px;
+  gap: 8px;
   cursor: default;
 }
 #switchBrand .tile {
-  width: 34px;
-  height: 34px;
+  width: 28px;
+  height: 28px;
 }
 #switchBrand .word {
-  width: 84px;
-  height: 33px;
+  width: 70px;
+  height: auto;
+  transform: translateY(8%);
 }
 #app .icon {
   stroke-width: var(--stroke);
@@ -307,23 +308,11 @@
   }
 }
 
-/* A ribbon is part of the page edge. Leave the save button in the toolbar. */
-[data-saved="ribbon"] #rows .by > .filled:has(use[href="#i-bookmark"]) {
-  position: absolute;
-  top: 0;
-  right: var(--gutter);
-  width: 11px;
-  height: 18px;
-  background: var(--ribbon);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+#app .srow.sel {
+  background: var(--focus);
+  box-shadow: none;
 }
-[data-saved="ribbon"] #rows .by > .filled:has(use[href="#i-bookmark"]) use {
-  display: none;
-}
-[data-saved="ribbon"] [data-go="save"].on .icon {
-  fill: var(--ribbon);
-  color: var(--ribbon);
-}
-[data-saved="ribbon"]:not([data-layout="B"]) #rows .by:has(> .filled) {
-  padding-right: 15px;
+#app .entry.sel {
+  background: var(--paper);
+  box-shadow: none;
 }
