@@ -34,20 +34,11 @@ let
   # the executable, and Lean resolves imports relative to its installation.
   unpack =
     name: attrs: script:
-    pkgs.runCommand name
-      (
-        {
-          nativeBuildInputs = [
-            pkgs.zstd
-          ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf ];
-        }
-        // attrs
-      )
-      ''
-        mkdir -p "$out"
-        cd "$out"
-        ${script}
-      '';
+    pkgs.runCommand name attrs ''
+      mkdir -p "$out"
+      cd "$out"
+      ${script}
+    '';
   patchLoader =
     binary:
     lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
@@ -64,6 +55,11 @@ in
   blood =
     unpack "blood-0.0.23"
       {
+        nativeBuildInputs = lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+          pkgs.patchelf
+          pkgs.clang
+          pkgs.binutils
+        ];
         compiler = fetchurl {
           url = "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-${platform.blood}.tar.gz";
           hash = platform.bloodHash;
@@ -91,6 +87,9 @@ in
   lean =
     unpack "lean-4.14.0"
       {
+        nativeBuildInputs = [
+          pkgs.zstd
+        ] ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.patchelf ];
         archive = fetchurl {
           url = "https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-${platform.lean}.tar.zst";
           hash = platform.leanHash;
