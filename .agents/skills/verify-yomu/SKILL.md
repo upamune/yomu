@@ -9,10 +9,10 @@ description: Check yomu interest marks, replay, delivery safety and edition wind
 
 ## 変更前に照合する
 
-最終照合コミットは `a87a08973591671a3da07efb1b8aabc6f7d2916a`。作業中の差分も含めて読む。
+最終照合コミットは `874a78a9f48077c6a787610d02b41fb27b23d26d`。作業中の差分も含めて読む。
 
 ```sh
-git diff a87a08973591671a3da07efb1b8aabc6f7d2916a -- engine/runner services/delivery services/host/{store,library,main}.ts db/migrations delivery spec verification
+git diff 874a78a9f48077c6a787610d02b41fb27b23d26d -- engine/runner services/delivery services/host/{store,library,main,stories,retention,collector}.ts db/migrations delivery spec verification
 ```
 
 | 実装 | 対応する検査 |
@@ -21,6 +21,7 @@ git diff a87a08973591671a3da07efb1b8aabc6f7d2916a -- engine/runner services/deli
 | `engine/runner/rules.blood` の `window`、`services/delivery/jobs.ts` の `claim` と `finish` | `spec/Windows.lean` と `spec/editions.qnt`。対象は `lo < seq ≤ hi`。予約時の版、空の区間、カーソル、号、明細、送信待ちを確認 |
 | `services/host/store.ts` の `atomic`、`db/migrations/001.sql` の slots・series・issue_items・outbox | `claim` と `finish` は各々独立した `BEGIN IMMEDIATE`。要約作成は取引の外。発行には同じ世代かつ有効な処理期限が必要。発行途中の例外は全体をロールバックする |
 | `services/delivery/jobs.ts` の `queue`、`drain`、`retry`、`recover` と `delivery/worker.py` | `spec/delivery.qnt`、実装の障害注入、Python 単体検査。送信開始と結果記録は別々の取引。通信は間にある。結果不明なら保留し、明示した経路だけ再送する |
+| `services/host/{store,library,stories}.ts` と `services/delivery/jobs.ts` の一括取得 | `verification/performance.mjs` で固定 500 件の初回・再取得・既読、1,000 件の発行・RSS を実行。`Store.rows` の回数と発行確定の書き込み回数を制限。実測時間は参考値 |
 
 ## 実行
 
