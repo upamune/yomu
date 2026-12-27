@@ -74,19 +74,22 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
     fun write(r: Reading) = save("reading", "", wire.encodeToString(r))
     fun pin(article: Article) = save("pin", "", wire.encodeToString(article))
     fun pinned() = one("pin")?.let { wire.decodeFromString<Article>(it) }
-    fun snapshot() = Snapshot(
+    // All calls run on ReaderModel's serial disk dispatcher. Never put an
+    // optimistic overlay in this cache or retain it across a login change.
+    private var confirmed: Snapshot? = null
+    fun snapshot(): Snapshot = confirmed ?: Snapshot(
         cursor = one("cursor")?.toLong() ?: 0,
         settings = one("settings")?.let { wire.decodeFromString<Settings>(it) } ?: Settings(),
         articles = list("articles"), sources = list("sources"), pages = list("pages"),
         proposals = list("proposals"), issues = list("issues"), messages = list("messages"),
         deliveries = list("deliveries")
-    )
+    ).also { confirmed = it }
     fun enqueueAll(ops: List<Op>) = writableDatabase.transaction { ops.forEach(::enqueue) }
     fun enqueue(op: Op) = writableDatabase.execSQL(
         "INSERT INTO queue(id,body) VALUES(?,?)", arrayOf(op.id, wire.encodeToString(op))
     )
-    fun operations(conflicts: Boolean = false): List<Op> =
-        readableDatabase.rawQuery("SELECT body FROM queue WHERE conflict=? ORDER BY rowid", arrayOf(if (conflicts) "1" else "0"))
+    fun operations(conflicts: Boolean = false, limit: Int = -1): List<Op> =
+        readableDatabase.rawQuery("SELECT body FROM queue WHERE conflict=? ORDER BY rowid LIMIT ?", arrayOf(if (conflicts) "1" else "0", limit.toString()))
             .use { c -> buildList { while (c.moveToNext()) add(wire.decodeFromString<Op>(c.getString(0))) } }
 
     fun discard(id: String) { writableDatabase.delete("queue", "id=?", arrayOf(id)) }
@@ -98,27 +101,32 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
 
     // Changes, cursor and acknowledged operation IDs move together. A crash before
     // commit repeats the same UUIDs, never a fresh operation against a stale base.
-    fun apply(delta: Snapshot, sent: List<Op>, conflicts: List<Op>) = writableDatabase.transaction {
-        val kinds = setOf("articles", "sources", "pages", "proposals", "issues", "messages", "deliveries")
-        if (delta.reset) kinds.forEach { delete("records", "kind=?", arrayOf(it)) }
-        delta.deleted.filter { it.kind in kinds }.forEach { delete("records", "kind=? AND id=?", arrayOf(it.kind, it.id)) }
-        delta.articles.forEach { save("articles", it.id, wire.encodeToString(it)) }
-        delta.sources.forEach { save("sources", it.id, wire.encodeToString(it)) }
-        delta.pages.forEach { save("pages", it.id, wire.encodeToString(it)) }
-        delta.issues.forEach { save("issues", it.id, wire.encodeToString(it)) }
-        delta.messages.forEach { save("messages", it.id, wire.encodeToString(it)) }
-        delta.proposals.forEach { save("proposals", it.id, wire.encodeToString(it)) }
-        delta.deliveries.forEach { save("deliveries", it.id, wire.encodeToString(it)) }
-        save("cursor", "", delta.cursor.toString())
-        save("settings", "", wire.encodeToString(delta.settings))
-        val ids = conflicts.map { it.id }.toSet()
-        sent.forEach { op ->
-            if (op.id in ids) execSQL("UPDATE queue SET conflict=1 WHERE id=?", arrayOf(op.id))
-            else discard(op.id)
+    fun apply(delta: Snapshot, sent: List<Op>, conflicts: List<Op>) {
+        val updated = confirmed?.merged(delta)
+        writableDatabase.transaction {
+            val kinds = setOf("articles", "sources", "pages", "proposals", "issues", "messages", "deliveries")
+            if (delta.reset) kinds.forEach { delete("records", "kind=?", arrayOf(it)) }
+            delta.deleted.filter { it.kind in kinds }.forEach { delete("records", "kind=? AND id=?", arrayOf(it.kind, it.id)) }
+            delta.articles.forEach { save("articles", it.id, wire.encodeToString(it)) }
+            delta.sources.forEach { save("sources", it.id, wire.encodeToString(it)) }
+            delta.pages.forEach { save("pages", it.id, wire.encodeToString(it)) }
+            delta.issues.forEach { save("issues", it.id, wire.encodeToString(it)) }
+            delta.messages.forEach { save("messages", it.id, wire.encodeToString(it)) }
+            delta.proposals.forEach { save("proposals", it.id, wire.encodeToString(it)) }
+            delta.deliveries.forEach { save("deliveries", it.id, wire.encodeToString(it)) }
+            if (confirmed?.cursor != delta.cursor) save("cursor", "", delta.cursor.toString())
+            if (confirmed?.settings != delta.settings) save("settings", "", wire.encodeToString(delta.settings))
+            val ids = conflicts.map { it.id }.toSet()
+            sent.forEach { op ->
+                if (op.id in ids) execSQL("UPDATE queue SET conflict=1 WHERE id=?", arrayOf(op.id))
+                else discard(op.id)
+            }
         }
+        confirmed = updated
     }
 
     fun clear() = writableDatabase.transaction {
+        confirmed = null
         delete("queue", null, null)
         delete("records", null, null)
     }

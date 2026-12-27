@@ -53,7 +53,7 @@ private fun title(filter: String, data: Snapshot): String = destinations[filter]
 internal fun Menu(m: ReaderModel) {
     val r = m.reading
     val data = m.data
-    val count = data.articles.count { !it.read }
+    val count = remember(data.articles) { data.articles.count { !it.read } }
     destinations.forEach { (key, dest) ->
         LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
             if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null) { m.select(key) }
@@ -72,7 +72,11 @@ internal fun Menu(m: ReaderModel) {
     }
     if (data.sources.isNotEmpty()) {
         Section("購読先")
-        data.sources.flatMap { s -> s.folderNames.ifEmpty { listOf("") }.map { it to s } }.groupBy({ it.first }, { it.second }).toSortedMap().forEach { (folder, feeds) ->
+        val grouped = remember(data.sources) {
+            data.sources.flatMap { s -> s.folderNames.ifEmpty { listOf("") }.map { it to s } }
+                .groupBy({ it.first }, { it.second }).toSortedMap()
+        }
+        grouped.forEach { (folder, feeds) ->
             if (folder.isNotBlank()) LinkRow(Icons.Outlined.Folder, folder, r.filter == "folder:$folder") { m.select("folder:$folder") }
             feeds.forEach { s -> LinkRow(Icons.Outlined.RssFeed, s.title, r.filter == "source:${s.id}") { m.select("source:${s.id}") } }
         }
@@ -142,6 +146,7 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
 @Composable
 private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
     val r = m.reading
+    val sources = remember(m.data.sources) { m.data.sources.associateBy { it.id } }
     var markAll by remember { mutableStateOf<List<Article>?>(null) }
     var search by rememberSaveable(r.filter) { mutableStateOf(r.query.isNotEmpty()) }
     val focus = remember { FocusRequester() }
@@ -207,7 +212,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             }
             LazyColumn(Modifier.weight(1f), state = scroll) {
                 items(list, key = { it.id }) { a ->
-                    Headline(m, a, m.data.sources.firstOrNull { it.id == a.sourceId }, a.id == r.articleId, r.images) { m.open(a) }
+                    Headline(m, a, sources[a.sourceId], a.id == r.articleId, r.images) { m.open(a) }
                 }
             }
             HorizontalDivider()

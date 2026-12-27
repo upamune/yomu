@@ -16,6 +16,25 @@ class ReaderTest {
     private val source = Source("s", "船", "https://example.test", "船旅", false, true, "正常", false)
     private val snapshot = Snapshot(cursor = 6, articles = listOf(item), sources = listOf(source))
 
+    @Test fun mergeDeltaWithoutReplayingUnconfirmedEditsOrReloadingUnchangedLists() {
+        val base = snapshot.copy(articles = List(1000) { item.copy(id = it.toString()) })
+        val unchanged = base.merged(Snapshot(cursor = 7))
+        assertSame(base.articles, unchanged.articles)
+        val updated = unchanged.merged(Snapshot(cursor = 8,
+            deleted = listOf(Deleted("articles", "5")),
+            articles = listOf(item.copy(id = "9", version = 10), item.copy(id = "1001"))))
+        assertSame(base.sources, updated.sources)
+        assertSame(base.articles.first(), updated.articles.first())
+        assertEquals(1000, updated.articles.size)
+        assertEquals(10L, updated.articles.single { it.id == "9" }.version)
+        assertFalse(updated.articles.any { it.id == "5" })
+        val optimistic = updated.overlay(listOf(Op(target = "9", field = "saved", value = JsonPrimitive(true), base = 10)))
+        assertTrue(optimistic.articles.single { it.id == "9" }.saved)
+        assertFalse(updated.articles.single { it.id == "9" }.saved)
+        assertEquals(snapshot, updated.merged(snapshot.copy(reset = true)))
+        assertEquals(Snapshot(), updated.merged(Snapshot(reset = true)))
+    }
+
     @Test fun normalizeAndFilterIncludingMuted() {
         assertEquals(listOf(item), snapshot.filtered(Reading(query = "午前7時")))
         assertEquals(listOf(item), snapshot.filtered(Reading(filter = "folder:船旅")))

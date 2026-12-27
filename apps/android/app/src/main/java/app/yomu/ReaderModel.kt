@@ -74,8 +74,13 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var devices by mutableStateOf<List<Device>>(emptyList())
         private set
     var secret by mutableStateOf<String?>(null)
+    private val selected = androidx.compose.runtime.derivedStateOf { reading.articleId }
+    private val selectedArticle = androidx.compose.runtime.derivedStateOf {
+        val id = selected.value
+        if (id == null) null else data.articles.find { it.id == id }
+    }
     val article: Article? get() {
-        val current = data.articles.find { it.id == reading.articleId } ?: return null
+        val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
             published = old.published, image = old.image, url = old.url)
@@ -289,15 +294,18 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     do {
                         if (login != session) return@withLock
                         dirty = false
-                        val batch = withContext(disk) { db.operations().take(BATCH_LIMIT) }
+                        val batch = withContext(disk) { db.operations(limit = BATCH_LIMIT) }
                         val cursor = data.cursor
                         val (delta, rejected) = withContext(Dispatchers.IO) {
                             val rejected = if (batch.isEmpty()) emptyList() else api.upload(batch)
                             api.changes(cursor) to rejected
                         }
-                        withContext(disk) { db.apply(delta, batch, rejected) }
+                        if (login != session) return@withLock
                         offline = false
-                        load()
+                        if (batch.isNotEmpty() || delta.reset || delta.cursor != cursor || delta.settings != data.settings) {
+                            withContext(disk) { db.apply(delta, batch, rejected) }
+                            load()
+                        }
                     } while (dirty || pending > 0)
                 }
             } finally {

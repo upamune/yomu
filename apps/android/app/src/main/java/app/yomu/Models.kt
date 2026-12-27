@@ -103,6 +103,36 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
 
+// Only confirmed server state is merged here. Queued edits are overlaid afterwards.
+internal fun Snapshot.merged(delta: Snapshot): Snapshot {
+    val removals = delta.deleted.groupBy { it.kind }
+    fun <T> merge(kind: String, existing: List<T>, changed: List<T>, id: (T) -> String): List<T> {
+        val removed = removals[kind].orEmpty()
+        if (!delta.reset && changed.isEmpty() && removed.isEmpty()) return existing
+        if (delta.reset) return changed.sortedBy(id)
+        val replacements = changed.associateByTo(linkedMapOf(), id)
+        val deleted = removed.mapTo(hashSetOf()) { it.id }
+        return buildList {
+            for (item in existing) {
+                val key = id(item)
+                val replacement = replacements.remove(key)
+                if (replacement != null) add(replacement) else if (key !in deleted) add(item)
+            }
+            addAll(replacements.values)
+        }
+    }
+    return Snapshot(
+        cursor = delta.cursor, settings = delta.settings,
+        articles = merge("articles", articles, delta.articles) { it.id },
+        sources = merge("sources", sources, delta.sources) { it.id },
+        pages = merge("pages", pages, delta.pages) { it.id },
+        issues = merge("issues", issues, delta.issues) { it.id },
+        messages = merge("messages", messages, delta.messages) { it.id },
+        proposals = merge("proposals", proposals, delta.proposals) { it.id },
+        deliveries = merge("deliveries", deliveries, delta.deliveries) { it.id }
+    )
+}
+
 internal fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
 
 internal fun Snapshot.filtered(r: Reading): List<Article> {
