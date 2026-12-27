@@ -37,7 +37,7 @@ private func story(_ id: String, revision: Int = 1) -> Article {
         Change(target: "b", field: "manual", value: .text("star"), base: 2),
     ]
     state.merge(Snapshot(cursor: 9, reset: true, articles: [story("b", revision: 4)]))
-    for change in edits { state.apply(change) }
+    state.apply(edits)
     #expect(!state.articles[0].read)
     #expect(state.articles[0].level == "star")
     #expect(state.articles[0].revision == 4)
@@ -68,7 +68,7 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(try cache.read(.conflicts, fallback: [Change]()).first?.id == conflict.id)
     #expect(queue.map(\.id) == changes.map(\.id))
     #expect(state.cursor == 88)
-    for op in queue { state.apply(op) }
+    state.apply(queue)
     #expect(state.articles[0].saved)
     #expect(state.articles[0].tags == ["旅", "新着"])
     #expect(state.articles[0].position?.paragraph == 1)
@@ -98,4 +98,23 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(times == ["07:30", "12:15"])
     #expect(throws: Problem.self) { try parseTimes("25:00", zone: "Asia/Tokyo") }
     #expect(throws: Problem.self) { try parseTimes("08:00", zone: "Yomu/Unknown") }
+}
+
+@Test func offlineBatchKeepsOrderAcrossArticlesAndSubscriptions() {
+    let source = Source(id: "port", title: "港", url: "", folder: "", muted: false,
+                        blocked: false, status: "正常", render: false, icon: nil)
+    let articles = (0..<1000).map { story(String($0)) }
+    var state = Snapshot(articles: articles, sources: [source])
+    var edits = articles.reversed().map { Change(target: $0.id, field: "read", value: .flag(true), base: 1) }
+    edits.append(Change(target: "port", field: "sourceMuted", value: .flag(true), base: 0))
+    edits.append(Change(target: "42", field: "read", value: .flag(false), base: 2))
+    edits.append(Change(target: "missing", field: "read", value: .flag(false), base: 0))
+    state.apply(edits)
+    #expect(state.articles.filter { !$0.read }.map(\.id) == ["42"])
+    #expect(state.sources.first?.muted == true)
+    state.apply([Change(target: "port", field: "sourceMuted", value: .flag(false), base: 0)])
+    #expect(state.sources.first?.muted == false)
+    state.merge(Snapshot(deleted: [.init(kind: "sources", id: "port")]))
+    #expect(state.sources.isEmpty)
+    #expect(state.articles.count == 1000)
 }

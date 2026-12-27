@@ -178,6 +178,7 @@ struct Headlines: View {
     var body: some View {
         @Bindable var reader = reader
         let rows = reader.rows
+        let sources = Dictionary(library.state.sources.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         VStack(spacing: 0) {
             header(rows)
             if reader.isSearching {
@@ -229,7 +230,7 @@ struct Headlines: View {
                     ScrollView {
                         LazyVStack(spacing: 1) {
                             ForEach(rows) { article in
-                                ArticleRow(article: article)
+                                ArticleRow(article: article, icon: sources[article.sourceId]?.icon)
                             }
                         }.scrollTargetLayout().padding(.horizontal, 10).padding(.bottom, 14)
                     }
@@ -290,6 +291,7 @@ struct ArticleRow: View {
     @Environment(\.colorScheme) var scheme
     @Environment(\.openWindow) var openWindow
     let article: Article
+    let icon: String?
     var body: some View {
         let selected = reader.pinned?.id == article.id
         let comparing = reader.comparison.contains(article.id)
@@ -300,7 +302,7 @@ struct ArticleRow: View {
                 HStack(spacing: 6) {
                     SourceIcon(
                         title: article.source, id: article.sourceId,
-                        url: library.state.sources.first { $0.id == article.sourceId }?.icon)
+                        url: icon)
                     Text(article.source).lineLimit(1)
                     if comparing { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
                     if article.saved { Image(systemName: "bookmark.fill").accessibilityLabel("保存済み") }

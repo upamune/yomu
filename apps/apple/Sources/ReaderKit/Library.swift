@@ -116,7 +116,7 @@ final class Library {
         do {
             try cache.write(.pending, pending + edits)
             pending += edits
-            for edit in edits { state.apply(edit) }
+            state.apply(edits)
             Task { await sync() }
         } catch { notice = error.localizedDescription }
     }
@@ -142,7 +142,7 @@ final class Library {
 
     private func rebuild() {
         state = committed
-        for edit in pending { state.apply(edit) }
+        state.apply(pending)
     }
 
     func sync() async {
@@ -182,10 +182,10 @@ final class Library {
             let changed = delta.reset || delta.cursor != committed.cursor || delta.settings != committed.settings
             if changed || !sent.isEmpty {
                 var confirmed = committed
-                confirmed.merge(delta)
+                if changed { confirmed.merge(delta) }
                 let next = Array(pending.dropFirst(sent.count))
                 let unresolved = conflicts + rejected
-                try cache.commit(state: confirmed, pending: next, conflicts: unresolved)
+                try cache.commit(state: changed ? confirmed : nil, pending: next, conflicts: unresolved)
                 committed = confirmed
                 pending = next
                 conflicts = unresolved

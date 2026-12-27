@@ -117,27 +117,46 @@ struct Snapshot: Codable, Sendable {
     var deliveries: [Delivery] = []
 
     mutating func merge(_ delta: Snapshot) {
-        func apply<Row: Identifiable>(_ kind: String, _ rows: [Row], _ changes: [Row]) -> [Row]
-        where Row.ID == String {
-            let removed = Set(delta.deleted.filter { $0.kind == kind }.map(\.id))
+        let removedIDs = Dictionary(grouping: delta.deleted, by: \.kind)
+        func apply<Row: Identifiable>(
+            _ kind: String, _ rows: inout [Row], _ changes: [Row], order: ((Row, Row) -> Bool)? = nil
+        ) where Row.ID == String {
+            guard delta.reset || !changes.isEmpty || removedIDs[kind] != nil else { return }
+            let removed = Set(removedIDs[kind, default: []].map(\.id))
             let updated = Set(changes.map(\.id))
             let retained = delta.reset ? [] : rows.filter { !updated.contains($0.id) && !removed.contains($0.id) }
-            return changes + retained
+            rows = changes + retained
+            if let order { rows.sort(by: order) }
         }
         cursor = delta.cursor
         settings = delta.settings
-        articles = apply("articles", articles, delta.articles).sorted { $0.published > $1.published }
-        sources = apply("sources", sources, delta.sources).sorted { $0.title < $1.title }
-        pages = apply("pages", pages, delta.pages).sorted { $0.title < $1.title }
-        proposals = apply("proposals", proposals, delta.proposals)
-        messages = apply("messages", messages, delta.messages).sorted { $0.at < $1.at }
-        issues = apply("issues", issues, delta.issues).sorted { $0.at > $1.at }
-        deliveries = apply("deliveries", deliveries, delta.deliveries).sorted { $0.at > $1.at }
+        apply("articles", &articles, delta.articles) { $0.published > $1.published }
+        apply("sources", &sources, delta.sources) { $0.title < $1.title }
+        apply("pages", &pages, delta.pages) { $0.title < $1.title }
+        apply("proposals", &proposals, delta.proposals)
+        apply("messages", &messages, delta.messages) { $0.at < $1.at }
+        apply("issues", &issues, delta.issues) { $0.at > $1.at }
+        apply("deliveries", &deliveries, delta.deliveries) { $0.at > $1.at }
     }
 
-    mutating func apply(_ operation: Change) {
-        let target = operation.target
-        if let i = articles.firstIndex(where: { $0.id == target }) {
+    mutating func apply(_ edits: [Change]) {
+        guard let first = edits.first else { return }
+        if edits.count == 1 {
+            let index = articles.firstIndex { $0.id == first.target }
+            let source = index == nil ? sources.firstIndex { $0.id == first.target } : nil
+            apply(first, article: index, source: source)
+            return
+        }
+        // Index once per batch, retaining the order of edits for each target.
+        let articleIndex = Dictionary(articles.indices.map { (articles[$0].id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sourceIndex = Dictionary(sources.indices.map { (sources[$0].id, $0) }, uniquingKeysWith: { a, _ in a })
+        for edit in edits {
+            apply(edit, article: articleIndex[edit.target], source: sourceIndex[edit.target])
+        }
+    }
+
+    private mutating func apply(_ operation: Change, article: Int?, source: Int?) {
+        if let i = article {
             switch (operation.field, operation.value) {
             case ("read", .flag(let flag)): articles[i].read = flag
             case ("saved", .flag(let flag)): articles[i].saved = flag
@@ -149,7 +168,7 @@ struct Snapshot: Codable, Sendable {
                 if level != "inherit" { articles[i].level = level }
             default: break
             }
-        } else if let i = sources.firstIndex(where: { $0.id == target }) {
+        } else if let i = source {
             switch (operation.field, operation.value) {
             case ("folder", .text(let name)):
                 sources[i].folder = name
