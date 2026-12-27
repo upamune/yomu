@@ -102,6 +102,11 @@ function mergeArticle(article: Article, { field, value }: Op) {
     case "muted": {
       return { ...article, [field]: Boolean(value) };
     }
+    case "position": {
+      return typeof value === "object" && !Array.isArray(value)
+        ? { ...article, position: value }
+        : article;
+    }
     case "tags": {
       return Array.isArray(value) ? { ...article, tags: value } : article;
     }

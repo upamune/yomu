@@ -525,6 +525,7 @@ button.entry {
   margin-left: var(--space-sm);
 }
 .paper {
+  overflow-anchor: none;
   container-type: inline-size;
 }
 .story {

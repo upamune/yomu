@@ -15,10 +15,11 @@ import {
   SlidersHorizontal,
   Star,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useRef } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
 import type { Article } from "../lib/library";
+import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
 import { Blank, SafeImage, Stamp } from "./common";
@@ -101,107 +102,6 @@ function selection(root: HTMLElement | null) {
   if (value) {
     return { value, paragraph: Number(paragraph.dataset.paragraph) };
   }
-}
-
-function restore(
-  scroller: HTMLElement,
-  paragraphs: HTMLElement[],
-  position: Article["position"],
-  revision: number,
-  p?: string
-) {
-  if (p !== undefined) {
-    paragraphs[Number(p)]?.scrollIntoView({ block: "start" });
-    return;
-  }
-  if (position?.revision !== revision) {
-    return;
-  }
-  const element = paragraphs[position.paragraph];
-  if (!element) {
-    return;
-  }
-  element.scrollIntoView({ block: "start" });
-  if (!position.offset || !element.firstChild) {
-    return;
-  }
-  const range = document.createRange();
-  range.setStart(
-    element.firstChild,
-    Math.min(position.offset, element.firstChild.textContent?.length ?? 0)
-  );
-  range.collapse(true);
-  scroller.scrollTop +=
-    range.getBoundingClientRect().top - element.getBoundingClientRect().top;
-}
-function characterOffset(node: HTMLElement, top: number) {
-  // Store a character offset rather than a pixel delta, so a change in column width is harmless.
-  let offset = 0;
-  if (!node.firstChild || node.getBoundingClientRect().top >= top) {
-    return offset;
-  }
-  const range = document.createRange();
-  let hi = node.firstChild.textContent?.length ?? 0;
-  while (offset < hi) {
-    const mid = Math.floor((hi + offset) / 2);
-    range.setStart(node.firstChild, mid);
-    range.collapse(true);
-    if (range.getBoundingClientRect().bottom < top) {
-      offset = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return offset;
-}
-function useReadingPosition(article: Article, p?: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const initial = useRef(article.position);
-  const { id, revision } = article;
-  const currentVersion = useEffectEvent(() => article.version);
-  useEffect(() => {
-    const scroller = ref.current;
-    if (!scroller) {
-      return;
-    }
-    const paragraphs = [
-      ...scroller.querySelectorAll<HTMLElement>("[data-paragraph]"),
-    ];
-    restore(scroller, paragraphs, initial.current, revision, p);
-    let timeout: number | undefined;
-    const save = () => {
-      timeout = undefined;
-      const { top } = scroller.getBoundingClientRect();
-      const index = paragraphs.findIndex(
-        (node) => node.getBoundingClientRect().bottom >= top
-      );
-      if (index === -1) {
-        return;
-      }
-      const node = paragraphs[index];
-      const offset = characterOffset(node, top);
-      void enqueue({
-        id: crypto.randomUUID(),
-        field: "position",
-        target: id,
-        base: currentVersion(),
-        value: { revision, paragraph: index, offset },
-      });
-    };
-    const onScroll = () => {
-      clearTimeout(timeout);
-      timeout = window.setTimeout(save, 800);
-    };
-    scroller.addEventListener("scroll", onScroll);
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      if (timeout) {
-        clearTimeout(timeout);
-        save();
-      }
-    };
-  }, [id, revision, p]);
-  return ref;
 }
 
 export function Story({

@@ -16,6 +16,15 @@ async function pair(page: Page, code: string) {
   await expect(page.locator(".workspace")).toBeVisible();
 }
 
+async function firstVisibleParagraph(page: Page) {
+  return await page.locator(".paper").evaluate((paper) => {
+    const { top } = paper.getBoundingClientRect();
+    return [...paper.querySelectorAll<HTMLElement>("[data-paragraph]")].find(
+      (node) => node.getBoundingClientRect().bottom > top
+    )?.dataset.paragraph;
+  });
+}
+
 test("Nitro → host → Blood → SQLite, offline replay and citation", async ({
   page,
   context,
@@ -80,7 +89,24 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(button("保存を解除（S）")).toBeVisible();
 
+    await page
+      .locator('[data-paragraph="21"]')
+      .evaluate((el) => el.scrollIntoView({ block: "start" }));
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("21");
+    await expect(page.getByRole("status")).toContainText(/未同期 [2-9]/u);
+
+    await page.setViewportSize({ width: 345, height: 754 });
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("21");
+
     await page.reload({ waitUntil: "domcontentloaded" });
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("21");
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    await expect.poll(() => firstVisibleParagraph(page)).toBe("21");
 
     await expect(button("保存を解除（S）")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("未同期");
