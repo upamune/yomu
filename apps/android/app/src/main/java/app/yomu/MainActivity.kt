@@ -72,9 +72,16 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(m: ReaderModel) {
     val owner = LocalLifecycleOwner.current
-    LaunchedEffect(owner, m) {
+    val waiting = remember(m) {
+        derivedStateOf {
+            m.reading.page == "library" && m.reading.detail &&
+                m.article?.reading?.brief?.status in setOf("queued", "running")
+        }
+    }
+    val interval = if (waiting.value && !m.offline) 4_000L else 60_000L
+    LaunchedEffect(owner, m, interval) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { delay(60_000); m.sync() }
+            while (true) { delay(interval); m.sync() }
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.persist() }

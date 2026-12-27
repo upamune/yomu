@@ -10,7 +10,6 @@ struct ArticleView: View {
                 if current.revision != article.revision {
                     Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(Space.sm)
                 }
-                TranslationBar()
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
                 Divider()
@@ -26,6 +25,8 @@ struct ArticleView: View {
 
 private struct BriefView: View {
     @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    @Environment(\.scenePhase) var phase
     let brief: ReadingBrief
 
     var body: some View {
@@ -47,6 +48,14 @@ private struct BriefView: View {
             }
         } else {
             Text(brief.status == "failed" ? "要点を作成できませんでした" : "要点を準備中").foregroundStyle(Ink.dim)
+                .task(id: phase) {
+                    guard brief.status != "failed" else { return }
+                    while phase == .active && !Task.isCancelled {
+                        do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                        if library.syncError != nil { return }
+                        await library.sync()
+                    }
+                }
         }
     }
 }
@@ -224,6 +233,7 @@ private struct Actions: View {
     }
 
     @ViewBuilder private var tools: some View {
+        TranslationMenu()
         IconButton("質問", "bubble.left", key: "A") { reader.askHere() }
         IconButton("Wiki に追加", "book.closed") {
             reader.panel = .note(

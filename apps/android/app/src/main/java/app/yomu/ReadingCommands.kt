@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +34,7 @@ internal data class TranslatedText(
 
 internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
     "picks" to "G P", "star" to "G F", "wiki" to "G W")
-internal val readingModes = mapOf('1' to "原文", '2' to "対訳", '3' to "訳文", 't' to "段落訳")
+internal val readingModes = mapOf('1' to "原文で読む", '2' to "原文と日本語を並べる", '3' to "日本語だけで読む", 't' to "この段落だけ翻訳")
 private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
     "L" to "URL を追加", "E" to "読み終えて次へ",
@@ -53,26 +55,36 @@ internal fun KeyHint(key: String?) {
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
     val providers = m.data.settings.providers
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.xs),
-        verticalAlignment = Alignment.CenterVertically) {
-        readingModes.forEach { (key, title) ->
-            val selected = if (state.single != null) key == 't' else state.mode == key
-            TextButton({ m.translate(key) }, contentPadding = PaddingValues(horizontal = Space.sm)) {
-                Text(title, color = if (selected) colors.primary else colors.onSurfaceVariant)
-                KeyHint(key.uppercase())
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Action(Icons.Outlined.Translate, "翻訳と本文の表示",
+            tint = if (state.mode != '1' || state.single != null) colors.primary else colors.onSurfaceVariant) { menu = true }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            readingModes.forEach { (key, title) ->
+                val selected = if (state.single != null) key == 't' else state.mode == key
+                DropdownMenuItem(
+                    text = { Text(if (key == 't' && selected) "段落の訳を隠す" else title,
+                        color = if (selected) colors.primary else colors.onSurface) },
+                    trailingIcon = { KeyHint(key.uppercase()) },
+                    onClick = { menu = false; m.translate(key) }
+                )
             }
-        }
-        if (state.next != null && state.next > 0 && state.mode != '1') {
-            TextButton({ m.translate(state.mode, more = true) }) { Text("続きを翻訳") }
-        }
-        if (providers.isNotEmpty()) Box {
-            var menu by remember { mutableStateOf(false) }
-            TextButton({ menu = true }) { Text(state.provider.ifBlank { providers.first() }) }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (state.next != null && state.next > 0 && state.mode != '1') {
+                DropdownMenuItem(text = { Text("続きを翻訳") }, onClick = {
+                    menu = false
+                    m.translate(state.mode, more = true)
+                })
+            }
+            HorizontalDivider()
+            if (providers.isEmpty()) {
+                Text("翻訳には AI 接続先が必要です", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
+            } else {
+                Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->
-                    DropdownMenuItem(text = { Text(provider) }, onClick = {
-                        m.translation = TranslatedText(provider)
-                        menu = false
+                    val selected = provider == state.provider.ifBlank { providers.first() }
+                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else provider,
+                        color = if (selected) colors.primary else colors.onSurface) }, onClick = {
+                        if (!selected) m.translation = TranslatedText(provider)
                     })
                 }
             }

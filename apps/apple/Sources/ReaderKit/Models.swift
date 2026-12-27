@@ -38,6 +38,17 @@ struct Article: Identifiable, Codable, Sendable {
     var version: Int
     var date: Date { Date(timeIntervalSince1970: Double(published) / 1000) }
 
+    var excerpt: String? {
+        guard let text = reading?.brief?.summary ?? paragraphs.first else { return nil }
+        let lead = String(text.prefix(161)).trimmed
+        var first: String?
+        lead.enumerateSubstrings(in: lead.startIndex..<lead.endIndex, options: .bySentences) { sentence, _, _, stop in
+            if let sentence, sentence.utf16.count <= 160 { first = sentence.trimmed }
+            stop = true
+        }
+        return first
+    }
+
     func cite(_ index: Int, quote: String? = nil) -> Citation? {
         guard paragraphs.indices.contains(index) else { return nil }
         let excerpt = quote ?? String(paragraphs[index].prefix(350))

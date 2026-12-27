@@ -38,7 +38,7 @@ struct ReaderCommand: Identifiable {
         self.shelf = shelf
     }
     static let modes: [ReaderCommand] = [
-        .init("1", "原文"), .init("2", "対訳"), .init("3", "訳文"), .init("T", "段落訳"),
+        .init("1", "原文で読む"), .init("2", "原文と日本語を並べる"), .init("3", "日本語だけで読む"), .init("T", "この段落だけ翻訳"),
     ]
     static let jumps: [ReaderCommand] = [
         .init("G A", "すべての記事", .all), .init("G U", "未読", .unread), .init("G S", "あとで読む", .saved),
@@ -135,38 +135,44 @@ extension Reader {
     }
 }
 
-struct TranslationBar: View {
+struct TranslationMenu: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     var body: some View {
         let state = reader.translation
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Space.sm) {
-                ForEach(ReaderCommand.modes) { item in
-                    let selected = state.single != nil ? item.id == "T" : state.mode == item.id
-                    Button {
-                        reader.translate(item.id)
-                    } label: {
-                        HStack(spacing: Space.xs) {
-                            Text(item.label)
-                            Text(item.id).font(.caption.monospaced()).foregroundStyle(Ink.dim)
-                        }.padding(.horizontal, Space.sm).frame(minHeight: minimumTarget)
-                            .background(selected ? Ink.rail : .clear, in: .rect(cornerRadius: Radius.control))
-                    }.buttonStyle(.plain).accessibilityIdentifier("readMode." + item.id)
-                }
-                if state.request != nil { ProgressView().controlSize(.small) }
-                if let next = state.next, next > 0, state.mode != "1" {
-                    Button("続きを翻訳") { reader.translate(state.mode, more: true) }
-                }
-                if let first = library.state.settings.providers.first {
-                    Menu(state.provider.isEmpty ? first : state.provider) {
-                        ForEach(library.state.settings.providers, id: \.self) { provider in
-                            Button(provider) { reader.translation = ReadingText(provider: provider) }
-                        }
+        let providers = library.state.settings.providers
+        Menu {
+            ForEach(ReaderCommand.modes) { item in
+                let selected = state.single != nil ? item.id == "T" : state.mode == item.id
+                let title = selected && item.id == "T" ? "段落の訳を隠す" : item.label
+                Button {
+                    reader.translate(item.id)
+                } label: {
+                    Label(title + "　" + item.id, systemImage: selected ? "checkmark" : "circle")
+                }.accessibilityIdentifier("readMode." + item.id)
+            }
+            if let next = state.next, next > 0, state.mode != "1" {
+                Button("続きを翻訳") { reader.translate(state.mode, more: true) }
+            }
+            if let first = providers.first {
+                Picker("翻訳に使う接続先", selection: Binding(
+                    get: { state.provider.isEmpty ? first : state.provider },
+                    set: { reader.translation = ReadingText(provider: $0) }
+                )) {
+                    ForEach(providers, id: \.self) { provider in
+                        Text(provider == "mock" ? "テスト用の翻訳" : provider).tag(provider)
                     }
                 }
-            }.font(.subheadline).padding(.horizontal, Space.sm)
-        }.fixedSize(horizontal: false, vertical: true)
+            }
+        } label: {
+            if state.request != nil {
+                ProgressView().controlSize(.small).frame(minWidth: minimumTarget, minHeight: minimumTarget)
+            } else {
+                Image(systemName: "translate").frame(minWidth: minimumTarget, minHeight: minimumTarget)
+                    .foregroundStyle(state.mode == "1" && state.single == nil ? Ink.ink : Ink.link)
+            }
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("翻訳と本文の表示").accessibilityIdentifier("reading.translation")
     }
 }
 

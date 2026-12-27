@@ -244,7 +244,9 @@ private fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
 @Composable
 private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
-        if (!a.read) Box(Modifier.size(7.dp).background(colors.primary, CircleShape))
+        Box(Modifier.size(7.dp)) {
+            if (!a.read) Box(Modifier.fillMaxSize().background(colors.primary, CircleShape))
+        }
         if (images && source?.icon != null) {
             val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, source.id, source.icon, m.deviceId) {
                 value = m.sourceIcon(source)
@@ -263,6 +265,14 @@ private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boo
     }
 }
 
+private fun Article.excerpt(): String? {
+    val text = (reading?.brief?.summary ?: paragraphs.firstOrNull())?.trimStart()?.take(161) ?: return null
+    val sentences = java.text.BreakIterator.getSentenceInstance(java.util.Locale.JAPANESE)
+    sentences.setText(text)
+    val end = sentences.next()
+    return if (end in 1..160) text.take(end).trim().ifBlank { null } else null
+}
+
 @Composable
 private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Boolean, images: Boolean, open: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.row)).background(if (selected) colors.surface else Color.Transparent).clickable(onClick = open)) {
@@ -270,10 +280,13 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
             ArticleMeta(m, a, source, images)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-                    Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    a.reading?.score?.takeIf { a.saved }?.let {
+                        Text("自動で追加 · ${it}点", color = colors.primary, fontSize = ReaderType.meta)
+                    }
+                    Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
-                    a.paragraphs.firstOrNull { it.isNotBlank() }?.let {
-                        Text(it, fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    remember(a.paragraphs, a.reading?.brief?.summary) { a.excerpt() }?.let {
+                        Text(it, fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurfaceVariant)
                     }
                 }
                 if (images && a.image != null) Photo(m, "article/${a.id}", Modifier.size(68.dp).clip(RoundedCornerShape(Radius.control)))
@@ -311,7 +324,6 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
             }
         }
         HorizontalDivider()
-        ReadingModes(m)
         if (latest != null && latest.revision != a.revision) {
             TextButton({ m.open(latest) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
         }
@@ -401,7 +413,8 @@ private fun Body(m: ReaderModel, a: Article) {
         }
         if (r.filter == "later" && a.saved) item {
             Button({ m.finishLater(a) }, Modifier.fillMaxWidth().padding(Space.xl)) {
-                Text(if (m.data.filtered(r).size > 1) "読み終えて次へ　E" else "読み終える　E")
+                Text(if (m.data.filtered(r).size > 1) "読み終えて次へ" else "読み終える")
+                KeyHint("E")
             }
         }
         if (a.storyId != null) item {
@@ -437,6 +450,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         Action(Icons.Outlined.KeyboardArrowDown, "次の記事", shortcut = "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
         Action(if (a.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (a.saved) "保存を解除" else "あとで読む",
             if (a.saved) colors.primary else colors.onSurfaceVariant, shortcut = "S") { m.change(a, "saved", JsonPrimitive(!a.saved)) }
+        ReadingModes(m)
         Action(Icons.AutoMirrored.Outlined.Chat, "段落を質問", shortcut = "A") { m.askHere() }
         Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {
             val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)

@@ -307,9 +307,13 @@ struct ArticleRow: View {
                 ArticleMeta(article: article, icon: icon, comparing: comparing)
                 HStack(alignment: .top, spacing: Space.md) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(article.title).font(.body.weight(article.read ? .medium : .bold)).lineLimit(3)
-                        if let intro = article.paragraphs.first {
-                            Text(intro).font(.subheadline).lineLimit(2).foregroundStyle(Ink.dim)
+                        if article.saved, let score = article.reading?.score {
+                            Text("自動で追加 · \(score)点").font(.caption).foregroundStyle(Ink.link)
+                        }
+                        Text(article.title).font(.body.weight(article.read ? .medium : .bold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let intro = article.excerpt {
+                            Text(intro).font(.subheadline).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
                         }
                     }.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
                     Media("article", id: article.id, key: article.image, maximum: 160) { image in
