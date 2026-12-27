@@ -1,6 +1,6 @@
 # 実装状況と受け入れ記録
 
-[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点で、[Web とホスト](https://github.com/upamune/yomu/commit/bb6f858)、[Nix 開発環境](../flake.nix)、[Android v0.1.4](https://github.com/upamune/yomu/commit/eb31f34) を検証しました。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
+[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点で、[Web とホスト](https://github.com/upamune/yomu/commit/6b3e301)、[Nix 開発環境](../flake.nix)、[Android v0.1.4](https://github.com/upamune/yomu/commit/eb31f34) を検証しました。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
 
 **本番受け入れは未完了です。** 開発機と Linux コンテナでの照合、エミュレーターとシミュレーターでの結合試験を実施しました。本人の VPS、実際の送信先、AI 契約、実機を通す最終試験は残っています。
 
@@ -34,6 +34,7 @@
 - 固定 HTML を URL から直接保存し、同じ URL の同時登録、購読記事との照合、単独ページを巡回しないことを確認しました。データはメモリ内 SQLite に置き、HTTP 取得と AI の応答は模擬しています。任意の Web サイトの抽出品質、実際の推薦の適合率と見逃し率は未評価です。
 - 自動追加の上限、ミュート、新着の再取得、手動の取り消し、学習への混入を検査しました。生成中の保存解除・改版と、Mac が取得する前の送信許可撤回も試験しました。結果不明の生成は再起動時に失敗として残し、再課金につながる自動再送は行いません。
 - macOS の Chromium で AI を選び、URL を追加して記事を開いたまま要点が届くことを確認しました。Storybook は 750 px で質問の下書き・設定・再保存、320 px で 3 件を順番に読み終えるまでを検査しました。
+- 追加の結合試験では Chromium で 12 件の新着から自動判定した 3 件と URL からの手動保存 1 件を混ぜ、模擬 AI の要点を確認しました。オフラインで最初の 1 件を読み終えて 750 → 345 px、再読み込み、750 px に戻しても同じ次の記事と残り 3 件を保持しました。再接続して 3 件を読み終え、再読み込み後も 0 件でした。
 - Android 16（API 36、arm64、テスト専用エミュレーター）の Debug 版で共有インテントから保存し、固定 RSS と同じ一覧に表示、要点と質問例からの質問、引用付き模擬回答、翻訳メニューの対訳、記事末から次への移動、幅 320 dp と約 747 dp の切り替えを確認しました。初回試験で接続エラーを 1 回観測し、手動同期で復帰しました。表示中に要点を待つ間の同期間隔を短縮した版では手動同期なしで要点が届きました。
 - macOS と iOS Simulator のビルド、Swift のオフライン保存・読了試験、iPhone 17 Pro（iOS 26.5）シミュレーターでの翻訳メニュー、記事保存、出典付き Wiki、再起動を確認しました。Apple の共有シートからの単体記事追加は実機未確認です。
 
@@ -60,7 +61,7 @@
 
 ### Android の配布と同期
 
-[Android v0.1.4](https://github.com/upamune/yomu/releases/tag/v0.1.4)（コード 5、`eb31f34`）の署名済み APK を再取得し、バージョン、証明書、SHA-256 を照合しました。Android 16 のテスト専用エミュレーターに v0.1.3 と Obtainium 1.7.6 を入れ、README の QR のリンクを開き、検出した v0.1.4 への更新と起動を確認しました。Android のインストール元は `dev.imranr.obtainium`。実機への配布操作はしていません。
+[Android v0.1.4](https://github.com/upamune/yomu/releases/tag/v0.1.4)（コード 5、[eb31f34 の CI](https://github.com/upamune/yomu/actions/runs/52065855803)）の署名済み APK を再取得し、バージョン、証明書、SHA-256 を照合しました。Android 16 のテスト専用エミュレーターに v0.1.3 と Obtainium 1.7.6 を入れ、README の QR のリンクを開き、検出した v0.1.4 への更新と起動を確認しました。Android のインストール元は `dev.imranr.obtainium`。実機への配布操作はしていません。
 
 [Android v0.1.3](https://github.com/upamune/yomu/releases/tag/v0.1.3)（コード 4）の公開 APK を再取得し、署名・バージョン・ファイルを照合しました。Android 16（API 36、arm64）のエミュレーターで v0.1.2 から adb で上書きし、起動を確認しました。今回の更新では Obtainium の操作と実機の確認は行っていません。
 
@@ -105,7 +106,7 @@ macOS 27.2、Apple Silicon、Nix 2.24.7 で `nix flake check` を実行しまし
 
 [検証スキル](../.agents/skills/verify-yomu/SKILL.md) の順で検査すると、ホスト 32 件、試作の判定 808 組と乱択 10,000 ケース、Python 配送 9 件を再現できます。Lean の判定 808 組を Blood と照合し、発行区間を 215,985 例で検査しました。Quint は各モデル 10,000 回・最大 40 遷移、fast-check は 500 回を実行しました。世代と期限の確認を個別に外した変更は両方検出されました。
 
-[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[bfc0243 の通常検査](https://github.com/upamune/yomu/actions/runs/52062828074) は host、sandbox、web、android、apple と Linux 2 環境の Nix 検査の 7 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
+[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[6b3e301 の通常検査](https://github.com/upamune/yomu/actions/runs/52066406057) は host、sandbox、web、android、apple と Linux 2 環境の Nix 検査の 7 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
 
 最終判定では同じコミットを本人の VPS と端末に置き、以下を通します。結果と時刻、コミット、実行環境だけを記録し、本人の記事や接続先を公開ログに含めないでください。
 
