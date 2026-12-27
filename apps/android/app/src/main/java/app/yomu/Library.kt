@@ -144,7 +144,7 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                     Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface), contentAlignment = Alignment.Center) {
                         if (a != null) ReadingPane(m, a, list, false)
                         else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
-                        else TextButton({ m.startSubscribe() }) { Text("サイトを購読") }
+                        else TextButton({ m.startSubscribe(feed = true) }) { Text("サイトを購読") }
                     }
                 }
             }
@@ -171,7 +171,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             if (r.filter == "later") Action(Icons.Outlined.Add, "URL を追加", shortcut = "L") { m.startSubscribe() }
             Action(Icons.Outlined.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
-            Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
+            if (r.filter != "later") Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe(feed = true) }
             Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
         }
         if (search || r.query.isNotEmpty() || m.searchRequested) {
@@ -207,7 +207,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                 Spacer(Modifier.height(50.dp))
                 Icon(Icons.AutoMirrored.Outlined.Article, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
                 Section(if (r.query.isNotBlank()) "該当する記事はありません" else "記事はありません")
-                if (r.filter == "all" && r.query.isBlank()) TextButton({ m.startSubscribe() }) { Text("購読を追加") }
+                if (r.filter == "all" && r.query.isBlank()) TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
                 else TextButton({ m.select() }) { Text("すべての記事へ") }
             }
         } else key(r.filter, r.query) {
@@ -274,7 +274,7 @@ private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boo
 }
 
 private fun Article.excerpt(): String? {
-    val text = (reading?.brief?.summary ?: paragraphs.firstOrNull())?.trimStart()?.take(161) ?: return null
+    val text = (rss?.summary ?: reading?.brief?.summary ?: paragraphs.firstOrNull())?.trimStart()?.take(161) ?: return null
     val sentences = java.text.BreakIterator.getSentenceInstance(java.util.Locale.JAPANESE)
     sentences.setText(text)
     val end = sentences.next()
@@ -293,7 +293,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
                     }
                     Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
-                    remember(a.paragraphs, a.reading?.brief?.summary) { a.excerpt() }?.let {
+                    remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }?.let {
                         Text(it, fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurfaceVariant)
                     }
                 }
@@ -378,11 +378,14 @@ private fun Body(m: ReaderModel, a: Article) {
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
                 if (a.content == "excerpt") Note("抜粋のみ")
                 if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
-                a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision }?.let { brief ->
+                (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
-                    when (brief.status) {
-                        "ready" -> {
-                            TextButton({ expanded = !expanded }) { Text(if (expanded) "要点を閉じる" else "要点と質問") }
+                    if (a.rss != null && brief.status != "ready") {
+                        Note(if (brief.status == "failed") "自動生成に失敗しました" else if (brief.summary == null) "要約と翻訳を準備中" else "本文を翻訳中")
+                    }
+                    when {
+                        brief.summary != null -> {
+                            TextButton({ expanded = !expanded }) { Text(if (expanded) "要点を閉じる" else if (brief.translation != null) "要点と質問 · 翻訳済み" else "要点と質問") }
                             if (expanded) {
                                 brief.summary?.let { Text(it) }
                                 Note(brief.topics.joinToString(" ・ "))
@@ -394,8 +397,9 @@ private fun Body(m: ReaderModel, a: Article) {
                                 }
                             }
                         }
-                        "failed" -> Note("要点を作成できませんでした")
-                        else -> Note("要点を準備中")
+                        brief.status == "failed" && a.rss == null -> Note("要点を作成できませんでした")
+                        a.rss == null -> Note("要点を準備中")
+                        else -> Unit
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })

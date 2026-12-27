@@ -19,6 +19,13 @@ struct ReadingText {
     var lines: [Int: String] = [:]
     var next: Int? = 0
     var request: UUID?
+    mutating func usePrepared(_ rss: ReadingBrief?) {
+        guard let rss, rss.status == "ready", let text = rss.translation, let source = rss.provider,
+            provider.isEmpty || provider == source, next != nil else { return }
+        provider = source
+        lines = Dictionary(uniqueKeysWithValues: text.enumerated().map { ($0.offset, $0.element) })
+        next = nil
+    }
     mutating func append(_ batch: Translation, single: Bool) {
         for (i, text) in batch.paragraphs.enumerated() { lines[batch.start + i] = text }
         if !single { next = batch.next }
@@ -63,8 +70,9 @@ extension Reader {
             translation.single = nil
             return
         }
+        if let current, current.revision == a.revision { translation.usePrepared(current.rss) }
         if translation.provider.isEmpty { translation.provider = library.preferredProvider }
-        guard library.state.settings.providers.contains(translation.provider) else {
+        guard translation.next == nil || library.state.settings.providers.contains(translation.provider) else {
             library.notice = "翻訳には AI 接続先を設定してください。"
             return
         }
@@ -146,6 +154,9 @@ struct TranslationMenu: View {
     @Environment(Library.self) var library
     var body: some View {
         let state = reader.translation
+        let prepared = reader.current.flatMap { article in
+            article.revision == reader.pinned?.revision && article.rss?.translation != nil ? article.rss?.provider : nil
+        }
         let providers = library.state.settings.providers
         Menu {
             ForEach(ReaderCommand.modes) { item in
@@ -162,10 +173,13 @@ struct TranslationMenu: View {
             }
             if !providers.isEmpty {
                 Picker("翻訳に使う接続先", selection: Binding(
-                    get: { state.provider.isEmpty ? library.preferredProvider : state.provider },
+                    get: { state.provider.isEmpty ? (prepared ?? library.preferredProvider) : state.provider },
                     set: { reader.translation = ReadingText(provider: $0) }
                 )) {
                     if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
+                    if let prepared, !providers.contains(prepared) {
+                        Text("翻訳済み · " + library.providerLabel(prepared)).tag(prepared)
+                    }
                     ForEach(providers, id: \.self) { provider in
                         Text(provider == "mock" ? "テスト用の翻訳" : library.providerLabel(provider)).tag(provider)
                     }

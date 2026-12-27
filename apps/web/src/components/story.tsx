@@ -68,6 +68,7 @@ export function useRevision(current: Article | undefined, target?: number) {
   return {
     article: {
       ...current,
+      rss: undefined,
       reading:
         current.reading?.revision === revision ? current.reading : undefined,
       content: undefined,

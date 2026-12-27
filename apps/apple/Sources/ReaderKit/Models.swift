@@ -8,6 +8,8 @@ struct ReadingBrief: Codable, Sendable {
     let status: String
     let summary: String?
     let topics, questions: [String]?
+    var provider: String? = nil
+    var translation: [String]? = nil
 }
 struct Highlight: Identifiable, Codable, Sendable {
     let id: String
@@ -23,6 +25,12 @@ struct SavedReading: Codable, Sendable {
     let score: Int?
     let brief: ReadingBrief?
 }
+struct RssOptions: Codable, Equatable, Sendable {
+    var provider = ""
+    var feeds: [String] = []
+    var folders: [String] = []
+}
+
 struct LaterOptions: Codable, Equatable, Sendable {
     var minimum = 0
     var provider = ""
@@ -31,6 +39,7 @@ struct LaterOptions: Codable, Equatable, Sendable {
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil
+    var rss: ReadingBrief? = nil
     var highlights: [Highlight]? = nil
     var duplicateOf: String? = nil
     var content: String? = nil
@@ -51,7 +60,7 @@ struct Article: Identifiable, Codable, Sendable {
     var date: Date { Date(timeIntervalSince1970: Double(published) / 1000) }
 
     var excerpt: String? {
-        guard let text = reading?.brief?.summary ?? paragraphs.first else { return nil }
+        guard let text = rss?.summary ?? reading?.brief?.summary ?? paragraphs.first else { return nil }
         let lead = String(text.prefix(161)).trimmed
         var first: String?
         lead.enumerateSubstrings(in: lead.startIndex..<lead.endIndex, options: .bySentences) { sentence, _, _, stop in
@@ -139,6 +148,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var zone = "Asia/Tokyo"
     var email = Route()
     var webhook = Route()
+    var rss: RssOptions? = nil
     var later: LaterOptions? = nil
     var providers: [String] = []
 }

@@ -10,11 +10,12 @@ import {
 import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
-import { SaveLink, LaterSettings } from "../src/components/later";
+import { LaterSettings } from "../src/components/later";
 import { ArticleList } from "../src/components/list";
 import { Annotation, Notes, Research } from "../src/components/notebook";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
+import { Discover } from "../src/components/subscriptions";
 import { Editor, Review, WikiPage } from "../src/components/wiki";
 import { optimistic } from "../src/lib/library";
 import {
@@ -31,8 +32,8 @@ import { subscribe, install } from "./preview-session";
 export type Mode = "english" | "demo" | "worst" | "one" | "empty" | "huge";
 
 function PreviewPanel({ panel }: { panel: Panel }) {
-  if (panel.kind === "later") {
-    return <SaveLink />;
+  if (panel.kind === "add") {
+    return <Discover later={panel.later} />;
   }
   if (panel.kind === "automation") {
     return <LaterSettings />;
@@ -140,7 +141,7 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
       if (
         next &&
         ![
-          "later",
+          "add",
           "automation",
           "annotation",
           "notes",

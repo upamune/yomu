@@ -262,6 +262,7 @@ export function api(
             const src = await collector.subscribe(
               { url, folder: folders[0] },
               budget,
+              folders.slice(1),
             );
             const merged = [
               ...new Set([src.folder, ...(src.extraFolders ?? []), ...folders]),

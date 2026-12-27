@@ -1,5 +1,10 @@
 import { z } from "zod";
-import type { Citation, Translation } from "../../packages/contracts/api.ts";
+import { checkRss } from "../host/auto-read.ts";
+import type {
+  Article,
+  Citation,
+  Translation,
+} from "../../packages/contracts/api.ts";
 import { need, Problem, type Store } from "../host/store.ts";
 import { chatInput, checkCitations, enabled, invoke } from "./chat.ts";
 
@@ -11,7 +16,7 @@ export const translationInput = z.object({
   single: z.boolean().default(false),
 });
 
-// Bound each paid request. Longer articles advance only on an explicit "continue".
+// Manual requests for longer articles advance on an explicit "continue".
 const maxCharacters = 4000;
 function batch(db: Store, input: z.infer<typeof translationInput>) {
   const { articleId, revision, start, single } = input;
@@ -39,13 +44,14 @@ function batch(db: Store, input: z.infer<typeof translationInput>) {
 }
 
 // Share work across tabs and clients, never across stores, revisions or providers.
-// Permission checks surround even a cache hit. No derived text goes into sync or chat.
+// Permission checks surround even a cache hit. Only explicitly automated RSS translations persist.
 const caches = new WeakMap<Store, Map<string, Promise<string[]>>>();
 async function infer(
   db: Store,
   provider: string,
   refs: Citation[],
   call: typeof invoke,
+  work?: { rssJob: string },
 ) {
   const prompt = {
     system:
@@ -54,7 +60,7 @@ async function infer(
       Object.fromEntries(refs.map((r) => [r.paragraph, r.quote])),
     ),
   };
-  const raw = await call(db, provider, prompt, refs, "TRANSLATE");
+  const raw = await call(db, provider, prompt, refs, "TRANSLATE", work);
   try {
     const values = z
       .record(z.string(), z.string().trim().min(1).max(16000))
@@ -82,6 +88,30 @@ export async function translate(
   const input = translationInput.parse(body);
   const { provider, start } = input;
   need(enabled().includes(provider), "指定された接続先を利用できません", 403);
+  const prepared = db.article(input.articleId, input.revision).rss;
+  if (
+    prepared?.provider === provider &&
+    prepared.status === "ready" &&
+    prepared.translation
+  ) {
+    need(start < prepared.translation.length);
+    const text = db.article(input.articleId, input.revision).paragraphs[start];
+    checkCitations(db, [
+      {
+        articleId: input.articleId,
+        revision: input.revision,
+        paragraph: start,
+        quote: text,
+      },
+    ]);
+    return {
+      start,
+      paragraphs: prepared.translation.slice(
+        start,
+        input.single ? start + 1 : undefined,
+      ),
+    };
+  }
   const { refs, next } = batch(db, input);
   const cache = caches.get(db) ?? new Map<string, Promise<string[]>>();
   caches.set(db, cache);
@@ -106,4 +136,57 @@ export async function translate(
     if (cache.get(key) === result) cache.delete(key);
     throw error;
   }
+}
+
+// Keep one output per original paragraph even when a paragraph itself needs
+// several bounded calls. The CLI and remote workers recheck the job at claim.
+export async function translateRss(
+  db: Store,
+  article: Article,
+  provider: string,
+  rssJob: string,
+  call: typeof invoke,
+) {
+  const { id: articleId, revision, paragraphs } = article;
+  const translated: string[] = [];
+  let bytes = 0;
+  let offset = 0;
+  let partial = "";
+  while (translated.length < paragraphs.length) {
+    const refs: Citation[] = [];
+    let remaining = maxCharacters;
+    let continued = false;
+    for (
+      let paragraph = translated.length;
+      paragraph < paragraphs.length && refs.length < 80 && remaining > 0;
+      paragraph++
+    ) {
+      const text = paragraphs[paragraph].slice(offset);
+      if (refs.length && text.length > remaining) break;
+      let quote = text.slice(0, remaining);
+      if (/[\uD800-\uDBFF]$/u.test(quote)) quote = quote.slice(0, -1);
+      need(quote.length);
+      refs.push({ articleId, revision, paragraph, quote });
+      remaining -= quote.length;
+      if (quote.length < text.length) {
+        offset += quote.length;
+        continued = true;
+        break;
+      }
+      offset = 0;
+    }
+    checkRss(db, articleId, revision, provider, rssJob);
+    const lines = await infer(db, provider, refs, call, { rssJob });
+    bytes += Buffer.byteLength(lines.join(""));
+    need(bytes <= 512 * 1024);
+    if (continued) {
+      // A split batch contains just one paragraph.
+      partial += lines[0];
+    } else {
+      lines[0] = partial + lines[0];
+      partial = "";
+      translated.push(...lines);
+    }
+  }
+  return translated;
 }

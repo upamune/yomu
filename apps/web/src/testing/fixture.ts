@@ -270,7 +270,7 @@ export function fixture(mode: string): Snapshot {
     settings: {
       days: 21,
       enabled: true,
-      providers: [],
+      providers: worst ? ["mock"] : [],
       searches: [],
       times: ["07:30", "12:15", "18:30"],
       weekdays: [1, 2, 3, 4, 5],

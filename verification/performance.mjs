@@ -122,6 +122,7 @@ for (let i = 0; i < 4; i++) {
     .map((row) => row.detail)
     .join(" ");
   assert.match(plan, /USING INDEX queued_briefs/);
+  assert.match(plan, /USING INDEX queued_rss/);
   assert.doesNotMatch(plan, /TEMP B-TREE/);
   assert.equal(
     time("idleBrief", () => db.one(nextBriefSQL)),

@@ -49,6 +49,10 @@ internal fun Preferences(m: ReaderModel) {
         LinkRow(Icons.Outlined.Devices, "端末の登録・失効") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
+        LinkRow(Icons.Outlined.Translate, "RSS の要約と翻訳", count = if (s.rss.provider.isBlank()) "オフ" else providerLabel(s.rss.provider)) {
+            m.navigate("rssAI")
+        }
+        HorizontalDivider()
         Section("あとで読む")
         val later = s.later
         fun setLater(options: LaterOptions) = m.settings(json("later" to wire.encodeToJsonElement(options)))
@@ -226,6 +230,55 @@ internal fun Conflicts(m: ReaderModel) {
                 TextButton({ m.resolve(op, true) }, enabled = article != null) { Text("この端末の値を再送") }
             }
             HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+internal fun RssPreferences(m: ReaderModel) {
+    val settings = m.data.settings
+    val feeds = remember(m.data.sources) {
+        m.data.sources.filter { !it.single && !it.blocked && it.status != "停止" && '…' !in it.url }.sortedBy { it.title }
+    }
+    val folders = remember(feeds) { feeds.flatMap { it.folderNames }.distinct().sorted() }
+    var provider by rememberSaveable { mutableStateOf(settings.rss.provider) }
+    var selected by rememberSaveable { mutableStateOf(settings.rss.feeds) }
+    var groups by rememberSaveable { mutableStateOf(settings.rss.folders) }
+    var unread by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val available = feeds.filter { it.id in selected || it.folderNames.any(groups::contains) }
+    val active = provider.isNotBlank()
+    Screen("RSS の要約と翻訳", m, {
+        TextButton(enabled = m.busy == 0 && (!active || (available.isNotEmpty() && provider in settings.providers)), onClick = {
+            val options = RssOptions(provider, selected, groups)
+            m.settings(json("rss" to wire.encodeToJsonElement(options), "prepareUnread" to (active && unread))) {
+                m.back()
+            }
+        }) { Text("保存") }
+    }) {
+        Note("あとで読むに追加しなくても、新着記事の日本語要約と訳文を用意します。")
+        Choices(listOf("" to "オフ") + settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
+        if (settings.providers.isEmpty()) Note("サーバーで AI の接続先を有効にしてください。")
+        if (active) {
+            Note("選んだ配信元の本文を ${providerLabel(provider)} に送ります。利用料が発生する場合があります。")
+            Toggle("今ある未読記事も対象にする", unread) { unread = it }
+            HorizontalDivider()
+            Section("対象の配信元　${available.size} 件")
+            if (feeds.isEmpty()) Note("自動生成できる配信元がありません。購読と AI の送信許可を確認してください。")
+            if (feeds.size > 8) Field("配信元を検索", query, { query = it })
+            val names = (folders + groups).distinct().filter { it.contains(query, true) }
+            if (names.isNotEmpty()) Section("フォルダ")
+            names.forEach { name ->
+                Toggle(name, name in groups) { groups = if (it) groups + name else groups - name }
+            }
+            if (feeds.isNotEmpty()) Section("フィード")
+            feeds.filter { it.title.contains(query, true) }.forEach { feed ->
+                val inherited = feed.folderNames.any(groups::contains)
+                val label = (listOf(feed.title) + feed.folderNames).joinToString(" · ")
+                Toggle(label, inherited || feed.id in selected, enabled = !inherited) {
+                    selected = if (it) selected + feed.id else selected - feed.id
+                }
+            }
         }
     }
 }

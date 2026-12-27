@@ -3,6 +3,13 @@ package app.yomu
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -16,23 +23,77 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
 
 @Composable
+private fun AddTabs(feed: Boolean, enabled: Boolean, select: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().selectableGroup()) {
+        listOf(false, true).forEach { rss ->
+            val active = feed == rss
+            val tint = if (active) colors.primary else colors.onSurfaceVariant
+            Column(Modifier.weight(1f).selectable(active, enabled, Role.Tab) { select(rss) }) {
+                Row(Modifier.fillMaxWidth().heightIn(min = ReaderSize.androidTouch),
+                    horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (rss) Icons.Outlined.RssFeed else Icons.Outlined.BookmarkBorder, null,
+                        modifier = Modifier.size(18.dp), tint = tint)
+                    Text(if (rss) "購読" else "あとで読む", color = tint, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.fillMaxWidth().height(2.dp), contentAlignment = Alignment.BottomCenter) {
+                    HorizontalDivider(thickness = if (active) 2.dp else 1.dp,
+                        color = if (active) tint else colors.outlineVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UrlField(label: String, text: String, enabled: Boolean, change: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Text(label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+        OutlinedTextField(text, change, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+            shape = RoundedCornerShape(Radius.row), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            placeholder = { Text("https://") }, leadingIcon = { Icon(Icons.Outlined.Link, null) },
+            trailingIcon = if (text.isEmpty()) null else {
+                { Action(Icons.Outlined.Close, "URL を消去", enabled = enabled) { change("") } }
+            })
+    }
+}
+
+@Composable
+private fun AddButton(title: String, enabled: Boolean, click: () -> Unit) {
+    Button(click, enabled = enabled, shape = RoundedCornerShape(Radius.row),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text(title, fontWeight = FontWeight.SemiBold) }
+}
+
+@Composable
 internal fun Subscribe(m: ReaderModel) {
     val r = m.reading
     val d = m.discovery
     var examples by remember(d) { mutableStateOf<List<String>>(emptyList()) }
     var preview by remember(d, examples) { mutableStateOf<List<Link>?>(null) }
+    val feed = r.repairId != null || r.addFeed
+    val idle = m.busy == 0
+    var advanced by rememberSaveable { mutableStateOf(r.render) }
     Screen(if (r.repairId == null) "URL を追加" else "抽出規則を修正", m) {
-        Field("サイトまたはフィードの URL", r.share, { m.editUrl(it, r.render) })
         if (r.repairId == null) {
-            Button(m::saveUrl, enabled = m.busy == 0 && r.share.isNotBlank()) { Text("このページをあとで読む") }
-            Note("このページだけを保存します。ログインが必要なページは取得できません。")
-            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を ${providerLabel(it)} に送ります。") }
-            Section("サイトを購読する")
+            AddTabs(feed, idle) { m.update(r.copy(addFeed = it)) }
         }
-        Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })
-        Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
-        Note("サーバーからページを取得します。ログインが必要なページは登録できません。")
-        Button(m::discover, enabled = m.busy == 0 && r.share.isNotBlank()) { Text("候補を探す") }
+        UrlField(if (feed) "サイトまたはフィードの URL" else "記事の URL", r.share, idle) { m.editUrl(it, r.render) }
+        if (!feed) {
+            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を ${providerLabel(it)} に送ります。") }
+            AddButton("あとで読むに追加", idle && r.share.isNotBlank() && r.share.trim().length <= 2048, m::saveUrl)
+            if (r.share.trim().length > 2048) Note("記事の URL は 2,048 文字以内で入力してください。")
+            return@Screen
+        }
+        TextButton({ advanced = !advanced }) {
+            Icon(if (advanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+            Text(if (r.render) "詳細設定 · JavaScript オン" else "詳細設定")
+        }
+        if (advanced) Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
+        if (d == null || (d.feeds.isEmpty() && d.links.isEmpty())) {
+            AddButton("フィードを探す", idle && r.share.isNotBlank(), m::discover)
+        } else if (r.repairId == null) {
+            Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })
+        }
         if (r.repairId != null) {
             Section("以前の記事")
             m.data.articles.filter { it.sourceId == r.repairId }.take(3).forEach { Note(it.title) }
@@ -44,7 +105,11 @@ internal fun Subscribe(m: ReaderModel) {
                 Text(item.title)
                 Note(item.url)
                 item.headlines.forEach { Note("・$it") }
-                OutlinedButton({ m.subscribe(item.url) }, enabled = m.busy == 0) { Text("このフィードを購読") }
+                if (d.feeds.size == 1) {
+                    AddButton("購読する", idle && r.folder.length <= 200) { m.subscribe(item.url) }
+                } else {
+                    OutlinedButton({ m.subscribe(item.url) }, enabled = idle && r.folder.length <= 200) { Text("このフィードを購読") }
+                }
             }
             if (d.links.isNotEmpty()) {
                 Section("一覧から記事を 2 件選ぶ")
@@ -79,7 +144,7 @@ internal fun Sources(m: ReaderModel) {
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { it?.let { m.export(it, false) } }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var stop by remember { mutableStateOf<Source?>(null) }
-    Screen("購読の管理", m, { Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() } }) {
+    Screen("購読の管理", m, { Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe(feed = true) } }) {
         FlowRow {
             TextButton({ open.launch(arrayOf("*/*")) }) { Text("OPML を取り込む") }
             TextButton({ save.launch("yomu.opml") }) { Text("OPML を保存") }

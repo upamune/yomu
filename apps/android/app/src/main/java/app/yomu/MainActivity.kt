@@ -85,7 +85,7 @@ private fun App(m: ReaderModel) {
     val waiting = remember(m) {
         derivedStateOf {
             m.reading.page == "library" && m.reading.detail &&
-                (m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
+                (m.article?.rss?.status in setOf("queued", "running") || m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
         }
     }
     val interval = if (waiting.value && !m.offline) 4_000L else 60_000L
@@ -150,6 +150,7 @@ private fun App(m: ReaderModel) {
                                             "chat" -> Chat(m)
                                             "wiki" -> Wiki(m)
                                             "edit" -> WikiEditor(m)
+                                            "rssAI" -> RssPreferences(m)
                                             "delivery" -> DeliveryOptions(m)
                                             "devices" -> Devices(m)
                                             "sample" -> Rating(m)

@@ -983,6 +983,51 @@
                     "type": "string",
                     "maxLength": 100
                   },
+                  "rss": {
+                    "type": "object",
+                    "properties": {
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "",
+                          "ollama",
+                          "chatgpt",
+                          "claude",
+                          "gemini",
+                          "ollama-cloud",
+                          "fireworks",
+                          "mock"
+                        ]
+                      },
+                      "feeds": {
+                        "maxItems": 1000,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 150
+                        }
+                      },
+                      "folders": {
+                        "maxItems": 500,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300
+                        }
+                      }
+                    },
+                    "required": [
+                      "provider",
+                      "feeds",
+                      "folders"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "prepareUnread": {
+                    "type": "boolean"
+                  },
                   "later": {
                     "type": "object",
                     "properties": {
@@ -1209,6 +1254,42 @@
       }
     },
     "schemas": {
+      "ReadingBrief": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "ready",
+              "failed"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "provider",
+          "status"
+        ]
+      },
       "Translation": {
         "type": "object",
         "properties": {
@@ -1387,44 +1468,56 @@
                 "type": "number"
               },
               "brief": {
-                "type": "object",
-                "properties": {
-                  "provider": {
-                    "type": "string"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "queued",
-                      "running",
-                      "ready",
-                      "failed"
-                    ]
-                  },
-                  "summary": {
-                    "type": "string"
-                  },
-                  "questions": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  },
-                  "topics": {
-                    "type": "array",
-                    "items": {
-                      "type": "string"
-                    }
-                  }
-                },
-                "required": [
-                  "provider",
-                  "status"
-                ]
+                "$ref": "#/components/schemas/ReadingBrief"
               }
             },
             "required": [
               "at"
+            ]
+          },
+          "rss": {
+            "type": "object",
+            "properties": {
+              "translation": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "job": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running",
+                  "ready",
+                  "failed"
+                ]
+              },
+              "summary": {
+                "type": "string"
+              },
+              "questions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "topics": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "provider",
+              "status"
             ]
           },
           "muted": {
@@ -1778,6 +1871,31 @@
       "Settings": {
         "type": "object",
         "properties": {
+          "rss": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string"
+              },
+              "feeds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "folders": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "provider",
+              "feeds",
+              "folders"
+            ]
+          },
           "later": {
             "type": "object",
             "properties": {

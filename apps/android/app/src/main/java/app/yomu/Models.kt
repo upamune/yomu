@@ -22,7 +22,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class Position(val revision: Int, val paragraph: Int, val offset: Int)
 @Serializable data class ReadingBrief(
     val status: String, val provider: String, val summary: String? = null,
-    val questions: List<String> = emptyList(), val topics: List<String> = emptyList()
+    val questions: List<String> = emptyList(), val topics: List<String> = emptyList(),
+    val translation: List<String>? = null
 )
 @Serializable data class Highlight(
     val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
@@ -30,6 +31,9 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 @Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null,
     val archivedAt: Long? = null, val revision: Int? = null)
+@Serializable data class RssOptions(
+    val provider: String = "", val feeds: List<String> = emptyList(), val folders: List<String> = emptyList()
+)
 @Serializable data class LaterOptions(val minimum: Int = 0, val provider: String = "")
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
@@ -37,7 +41,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val tags: List<String>, val read: Boolean, val saved: Boolean, val muted: Boolean,
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
-    val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList()
+    val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
+    val rss: ReadingBrief? = null
 )
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
@@ -69,7 +74,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
     val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
     val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
-    val later: LaterOptions = LaterOptions()
+    val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions()
 )
 @Serializable data class Deleted(val kind: String, val id: String)
 @Serializable data class Snapshot(
@@ -116,7 +121,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val provider: String? = null, val draft: String = "",
     val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
-    val share: String = "", val repairId: String? = null, val render: Boolean = false, val folder: String = "",
+    val share: String = "", val addFeed: Boolean = false, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
 

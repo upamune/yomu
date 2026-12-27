@@ -57,6 +57,11 @@ struct SettingsView: View {
                     Text("新しい質問、翻訳、Wiki の作成に使います。保存時の要約は「あとで読む」で設定できます。").font(.caption)
                 }
             }
+            Section {
+                NavigationLink("RSS の要約と翻訳") {
+                    RssPreferences(initial: library.state.settings.rss ?? RssOptions())
+                }
+            }
             Section("あとで読む") {
                 Picker("RSS の新着から自動で追加", selection: Binding(
                     get: { settings.later?.minimum ?? 0 },
@@ -345,5 +350,80 @@ struct Assessment: View {
             sample = nil
             try await metrics()
         }.disabled(rating)
+    }
+}
+
+private struct RssPreferences: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var options: RssOptions
+    @State private var unread = false
+    @State private var query = ""
+
+    init(initial: RssOptions) {
+        _options = State(initialValue: initial)
+    }
+
+    private struct Update: Encodable, Sendable {
+        let rss: RssOptions
+        let prepareUnread: Bool
+    }
+
+    private func selection(_ values: Binding<[String]>, _ value: String) -> Binding<Bool> {
+        Binding(get: { values.wrappedValue.contains(value) }, set: { on in
+            values.wrappedValue.removeAll { $0 == value }
+            if on { values.wrappedValue.append(value) }
+        })
+    }
+
+    var body: some View {
+        let feeds = library.state.sources.filter {
+            $0.single != true && !$0.blocked && $0.status != "停止" && !$0.url.contains("…")
+        }.sorted { $0.title < $1.title }
+        let folders = Set(feeds.flatMap(\.folderNames) + options.folders).sorted()
+        let selected = Set(options.folders)
+        let ids = Set(options.feeds)
+        let count = feeds.filter { ids.contains($0.id) || !selected.isDisjoint(with: $0.folderNames) }.count
+        let providers = library.state.settings.providers
+        let active = !options.provider.isEmpty
+        Form {
+            Section {
+                Picker("AI 接続先", selection: $options.provider) {
+                    Text("オフ").tag("")
+                    ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                }
+                if active { Toggle("今ある未読記事も対象にする", isOn: $unread) }
+            } footer: {
+                Text(providers.isEmpty ? "サーバーで AI の接続先を有効にしてください。" :
+                    "あとで読むに追加しなくても、対象の新着記事の本文を選んだ AI に送り、日本語の要約と訳文を用意します。利用料が発生する場合があります。")
+            }
+            Section {
+                AsyncButton("設定を保存", icon: "checkmark") {
+                    try await library.settings(Update(rss: options, prepareUnread: active && unread))
+                    dismiss()
+                }.disabled(active && (count == 0 || !providers.contains(options.provider)))
+            }
+            if active {
+                Section("対象の配信元　\(count) 件") {
+                    if feeds.isEmpty { Text("購読と AI の送信許可を確認してください。") }
+                    if feeds.count > 8 { TextField("配信元を検索", text: $query) }
+                }
+                if !folders.isEmpty {
+                    Section("フォルダ") {
+                        ForEach(folders.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { name in
+                            Toggle(name, isOn: selection($options.folders, name))
+                        }
+                    }
+                }
+                Section("フィード") {
+                    ForEach(feeds.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { feed in
+                        let inherited = !selected.isDisjoint(with: feed.folderNames)
+                        let label = ([feed.title] + feed.folderNames).joined(separator: " · ")
+                        Toggle(label, isOn: inherited ? .constant(true) : selection($options.feeds, feed.id))
+                            .disabled(inherited)
+                    }
+                }
+            }
+        }.navigationTitle("RSS の要約と翻訳")
     }
 }

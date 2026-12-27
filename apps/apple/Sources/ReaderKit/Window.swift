@@ -196,7 +196,7 @@ struct Workspace: View {
             guard phase == .active, reader.panel == nil,
                 let file = Library.sharedLinks.first, let link = try? BoundedInput.sharedURL(file)
             else { return }
-            reader.panel = .subscribe(link.absoluteString)
+            reader.panel = .subscribe(link.absoluteString, feed: false)
             try? FileManager.default.removeItem(at: file)
         #endif
     }

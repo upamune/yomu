@@ -36,8 +36,8 @@ private struct BriefView: View {
     let brief: ReadingBrief
 
     var body: some View {
-        if brief.status == "ready" {
-            DisclosureGroup("要点と質問") {
+        if brief.summary != nil {
+            DisclosureGroup(brief.translation == nil ? "要点と質問" : "要点と質問 · 翻訳済み") {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     Text(brief.summary ?? "").textSelection(.enabled)
                     Text((brief.topics ?? []).joined(separator: " ・ ")).foregroundStyle(Ink.dim).font(.caption)
@@ -52,8 +52,9 @@ private struct BriefView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-        } else {
-            Text(brief.status == "failed" ? "要点を作成できませんでした" : "要点を準備中").foregroundStyle(Ink.dim)
+        }
+        if brief.status != "ready" {
+            Text(brief.status == "failed" ? "自動生成に失敗しました" : brief.summary == nil ? "要点を準備中" : "本文を翻訳中").foregroundStyle(Ink.dim)
                 .task(id: phase) {
                     guard brief.status != "failed" else { return }
                     while phase == .active && !Task.isCancelled {
@@ -87,6 +88,8 @@ private struct ReaderText: View {
                                 await library.sync()
                             }
                         }
+                    } else if current.revision == article.revision, let prepared = current.rss {
+                        BriefView(brief: prepared)
                     } else if (current.saved && article.revision == current.revision) || current.reading?.revision == article.revision, let brief = current.reading?.brief {
                         BriefView(brief: brief)
                     }

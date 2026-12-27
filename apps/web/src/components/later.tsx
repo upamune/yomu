@@ -15,7 +15,7 @@ export function LaterBar() {
   const { open, results, navigate, place } = useReader();
   return (
     <div className="later-bar">
-      <button type="button" onClick={() => open({ kind: "later" })}>
+      <button type="button" onClick={() => open({ kind: "add", later: true })}>
         <Link2 />
         URL を追加
         <KeyHint name="link" />
@@ -35,57 +35,6 @@ export function LaterBar() {
         <SlidersHorizontal />
       </IconButton>
     </div>
-  );
-}
-
-export function SaveLink() {
-  const { navigate, preview, library } = useReader();
-  const [url, setUrl] = useState(
-    preview ? (library.articles[0]?.url ?? "") : ""
-  );
-  const { busy, notice, run } = useAction();
-  return (
-    <Sheet title="あとで読むに追加">
-      <form
-        className="later-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void run(async () => {
-            const saved = await request<Article>("later", { url: url.trim() });
-            await sync();
-            navigate({ view: "saved", item: saved.id });
-          });
-        }}
-      >
-        <label>
-          記事の URL
-          <input
-            type="url"
-            value={url}
-            required
-            maxLength={2048}
-            placeholder="https://"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-        </label>
-        <p>
-          {preview
-            ? "デモでは一覧にある記事の URL だけを使えます。"
-            : "公開ページの本文を保存します。このサイトの購読は開始しません。"}
-        </p>
-        {library.settings.later?.provider && (
-          <p>
-            保存した本文の抜粋を{" "}
-            {providerLabel(library.settings.later.provider)}{" "}
-            に送って要点を作ります。
-          </p>
-        )}
-        {notice}
-        <Action primary type="submit" disabled={busy || !url.trim()}>
-          {busy ? "取得中…" : "あとで読むに追加"}
-        </Action>
-      </form>
-    </Sheet>
   );
 }
 
@@ -162,9 +111,9 @@ export function LaterSettings() {
 }
 
 function useBriefRefresh(article: Article) {
-  const state = article.reading?.brief?.status;
+  const state = article.rss?.status ?? article.reading?.brief?.status;
   const pending =
-    article.saved &&
+    (article.saved || Boolean(article.rss)) &&
     (article.content === "queued" ||
       article.content === "fetching" ||
       state === "queued" ||
@@ -182,29 +131,38 @@ function useBriefRefresh(article: Article) {
   }, [pending]);
 }
 
+function briefLabel(brief: NonNullable<Article["rss"]>, translated: boolean) {
+  if (brief.status === "ready") {
+    return translated ? "要点と質問 · 翻訳済み" : "要点と質問";
+  }
+  if (brief.status === "failed") {
+    return brief.summary
+      ? "要点と質問 · 翻訳に失敗"
+      : "要点を作成できませんでした";
+  }
+  return brief.summary ? "要点と質問 · 翻訳中" : "要点を準備中";
+}
+
+function currentBrief(article: Article) {
+  if (article.rss) {
+    return article.rss;
+  }
+  if (article.saved || article.reading?.revision === article.revision) {
+    return article.reading?.brief;
+  }
+}
+
 export function Brief({ article }: { article: Article }) {
   const { open } = useReader();
-  const brief = article.reading?.brief;
+  const brief = currentBrief(article);
   useBriefRefresh(article);
-  if (
-    !brief ||
-    (!article.saved && article.reading?.revision !== article.revision)
-  ) {
+  if (!brief) {
     return null;
   }
   return (
     <details className="later-brief" key={article.id}>
-      <summary>
-        {
-          {
-            ready: "要点と質問",
-            queued: "要点を準備中",
-            running: "要点を準備中",
-            failed: "要点を作成できませんでした",
-          }[brief.status]
-        }
-      </summary>
-      {brief.status === "ready" ? (
+      <summary>{briefLabel(brief, Boolean(article.rss?.translation))}</summary>
+      {brief.summary ? (
         <>
           <p>{brief.summary}</p>
           <small>{brief.topics?.join(" ・ ")}</small>
@@ -223,7 +181,7 @@ export function Brief({ article }: { article: Article }) {
         <p>
           {brief.status === "failed"
             ? "接続先と送信許可を確認してください。本文はそのまま読めます。"
-            : "保存した記事の冒頭から要点と質問例を作成しています。"}
+            : "記事の冒頭から要点と質問例を作成しています。"}
         </p>
       )}
     </details>

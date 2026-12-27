@@ -58,7 +58,9 @@ export function Entry({
   onClick: () => void;
 }) {
   const summary = excerpt(
-    article.reading?.brief?.summary ?? article.paragraphs[0]
+    article.rss?.summary ??
+      article.reading?.brief?.summary ??
+      article.paragraphs[0]
   );
   return (
     <button

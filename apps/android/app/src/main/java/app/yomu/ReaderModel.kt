@@ -113,6 +113,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
             published = old.published, image = old.image, url = old.url,
+            rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,
             reading = current.reading.takeIf { old.revision == current.revision || it?.revision == old.revision })
     }
@@ -149,13 +150,13 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun translate(mode: Char, more: Boolean = false) {
         val a = article ?: return
-        val state = translation
+        val state = translation.prepared(a.rss)
         if (mode == '1') {
             translation = state.copy(mode = mode, single = null)
             return
         }
         val provider = state.provider.ifBlank { preferredProvider.orEmpty() }
-        if (provider !in data.settings.providers) { notice = "設定で AI プロバイダーを選んでください"; return }
+        if (state.next != null && provider !in data.settings.providers) { notice = "設定で AI プロバイダーを選んでください"; return }
         val single = mode == 't'
         val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
         if (single && state.single == index && index in state.lines) {
@@ -265,7 +266,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "library" -> if (r.detail) update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library")) else select("all")
             "chat" -> navigate(r.returnTo)
             "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
-            "devices", "sample", "delivery", "conflicts" -> navigate("settings")
+            "devices", "sample", "delivery", "conflicts", "rssAI" -> navigate("settings")
             else -> navigate("library")
         }
     }
@@ -280,7 +281,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (!ready) { shared = url; return }
         shared = null
         discovery = null
-        update(reading.copy(page = "subscribe", share = url, repairId = null, render = false, folder = ""))
+        update(reading.copy(page = "subscribe", share = url, addFeed = false, repairId = null, render = false, folder = ""))
     }
 
     private fun runTask(block: suspend () -> Unit) {
@@ -488,10 +489,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun startSubscribe(s: Source? = null) {
+    fun startSubscribe(s: Source? = null, feed: Boolean = false) {
         discovery = null
         update(reading.copy(page = "subscribe", share = s?.url.orEmpty(), folder = s?.folder.orEmpty(),
-            repairId = s?.id, render = s?.render == true))
+            repairId = s?.id, addFeed = feed || s != null, render = s?.render == true))
     }
     fun editUrl(url: String, render: Boolean) {
         discovery = null
@@ -548,9 +549,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun post(path: String, fields: JsonObject = json(), success: String = "更新しました") =
         call(work = { request(path, fields) }) { notice = success }
 
-    fun settings(fields: JsonObject) = call(work = { request("/settings", fields, "PUT") }) {
+    fun settings(fields: JsonObject, onSaved: () -> Unit = {}) = call(work = { request("/settings", fields, "PUT") }) {
         data = data.copy(settings = wire.decodeFromJsonElement(it))
         notice = "設定を保存しました"
+        onSaved()
     }
     fun chat(context: String) {
         val r = reading

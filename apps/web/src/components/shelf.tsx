@@ -171,7 +171,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           icon={Link2}
           shortcut="link"
           label="URL を追加"
-          onClick={() => open({ kind: "later" })}
+          onClick={() => open({ kind: "add", later: true })}
         />
         <Row
           icon={Archive}

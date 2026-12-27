@@ -40,6 +40,7 @@ export function useAction() {
     error,
     busy,
     run,
+    clearError: () => setError(""),
     notice: error ? (
       <p role="alert" className="danger">
         {error}

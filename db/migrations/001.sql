@@ -34,3 +34,5 @@ CREATE INDEX IF NOT EXISTS pending_slot ON slots(series) WHERE state='pending';
 CREATE INDEX IF NOT EXISTS by_thread ON library(json_extract(body,'$.thread'),seq DESC) WHERE kind='messages' AND body IS NOT NULL;
 CREATE INDEX IF NOT EXISTS headlines_source ON headlines(source);
 CREATE INDEX IF NOT EXISTS revision_size ON revisions(length(CAST(body AS BLOB)));
+CREATE INDEX IF NOT EXISTS queued_rss ON library(json_extract(body,'$.rss.status'),seq)
+  WHERE kind='articles' AND json_extract(body,'$.rss.status') IS NOT NULL;

@@ -1,3 +1,4 @@
+import { checkRss } from "../host/auto-read.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type {
@@ -210,19 +211,22 @@ function reserve(db: Store) {
     );
   });
 }
+export type AutomaticJob = { savedAt: number } | { rssJob: string };
 function checkRequest(
   db: Store,
   provider: string,
   refs: Citation[],
-  savedAt?: number,
+  work?: AutomaticJob,
 ) {
   // A saved page can leave the queue while waiting for a worker to claim it.
-  if (savedAt !== undefined) {
+  if (work && "rssJob" in work) {
+    checkRss(db, refs[0].articleId, refs[0].revision, provider, work.rssJob);
+  } else if (work) {
     const current = db.get("articles", refs[0].articleId);
     need(
       current?.saved &&
         current.revision === refs[0].revision &&
-        current.reading?.at === savedAt &&
+        current.reading?.at === work.savedAt &&
         current.reading?.brief?.status === "running" &&
         current.reading?.brief?.provider === provider &&
         db.settings.later?.provider === provider,
@@ -237,7 +241,7 @@ export async function invoke(
   prompt: Prompt,
   refs: Citation[],
   purpose: string,
-  savedAt?: number,
+  work?: AutomaticJob,
 ) {
   if (provider === "mock" && purpose === "BRIEF")
     return JSON.stringify({
@@ -268,7 +272,7 @@ export async function invoke(
       prompt,
       purpose,
       refs.map((r) => r.paragraph),
-      () => checkRequest(db, provider, refs, savedAt),
+      () => checkRequest(db, provider, refs, work),
     );
     checkCitations(db, refs);
     return raw;
@@ -279,7 +283,7 @@ export async function invoke(
       "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
       id,
       provider,
-      db.seal(JSON.stringify({ prompt, refs, purpose, savedAt })),
+      db.seal(JSON.stringify({ prompt, refs, purpose, work })),
       db.now() + 55000,
     );
     try {
@@ -352,10 +356,10 @@ export function bridgeJob(db: Store, provider: string) {
       db.now(),
     );
     if (!row) return {};
-    const { prompt, refs, purpose, savedAt } = JSON.parse(db.open(row.request));
+    const { prompt, refs, purpose, work } = JSON.parse(db.open(row.request));
     if (!usesBridge(provider)) return {};
     try {
-      checkRequest(db, provider, refs, savedAt);
+      checkRequest(db, provider, refs, work);
     } catch {
       closeJob(db, row.id, "資料の送信許可が取り消されました");
       return {};

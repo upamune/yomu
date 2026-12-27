@@ -1,3 +1,9 @@
+import {
+  pendingRss,
+  queueRss,
+  reconcileRss,
+  rssProvider,
+} from "./auto-read.ts";
 import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
 import { z } from "zod";
@@ -239,14 +245,18 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         v.body,
         db.now(),
       );
+    if (!changed.length) return 0;
     assignStories(db, changed);
+    const settings = db.settings;
+    const provider = rssProvider(settings.rss, source);
     for (const a of changed) {
+      delete a.rss;
+      if (provider) queueRss(a, provider);
       db.put("articles", a);
       db.index(a);
     }
     if (!fresh.length || source.single) return fresh.length;
     rescore(db, fresh);
-    const settings = db.settings;
     selectLater(db, source, fresh, settings);
     const sources = new Map([[source.id, source]]);
     for (const a of fresh) {
@@ -331,6 +341,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
       ? db.settings
       : undefined;
     const sources = db.many("sources", targets);
+    const scopes = new Set<Source>();
     const olderPositions = parsed.flatMap(({ id, field, target, value }) =>
       (field === "position" || field === "annotation") &&
       !seen.has(id) &&
@@ -416,6 +427,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
           db.run("DELETE FROM polls WHERE id=?", target);
         }
         db.put("sources", s);
+        if (field !== "sourceMuted") scopes.add(s);
         continue;
       }
       const a = need(articles.get(target), "記事が見つかりません", 404);
@@ -509,7 +521,10 @@ export function apply(db: Store, device: string, ops: Op[]) {
             brief:
               reading.brief?.status === "ready" ? reading.brief : undefined,
           };
-          if (a.content === "queued" || a.content === "fetching")
+          if (
+            !pendingRss(a) &&
+            (a.content === "queued" || a.content === "fetching")
+          )
             a.content = "excerpt";
           a.read = true;
           a.saved = false;
@@ -559,7 +574,10 @@ export function apply(db: Store, device: string, ops: Op[]) {
           if (yes) saveLater(db, a, need(saveSettings));
           else {
             a.saved = false;
-            if (a.content === "queued" || a.content === "fetching")
+            if (
+              !pendingRss(a) &&
+              (a.content === "queued" || a.content === "fetching")
+            )
               a.content = "partial";
             a.reading = undefined;
           }
@@ -581,6 +599,8 @@ export function apply(db: Store, device: string, ops: Op[]) {
       db.run("REPLACE INTO clocks VALUES(?,?,?)", target, key, a.version);
       db.put("articles", a);
     }
+    if (scopes.size && db.settings.rss?.provider)
+      reconcileRss(db, db.settings, false, [...scopes]);
     if (changed) rescore(db);
     return { conflicts };
   });
@@ -608,6 +628,12 @@ const schedule = {
 export const settingsPatch = z
   .strictObject({
     ...schedule,
+    rss: z.strictObject({
+      provider: z.enum(["", "ollama", ...subscriptions, "fireworks", "mock"]),
+      feeds: z.array(z.string().min(1).max(150)).max(1000),
+      folders: z.array(z.string().min(1).max(300)).max(500),
+    }),
+    prepareUnread: z.boolean(),
     later: z.strictObject({
       minimum: z.union([z.literal(0), z.literal(55), z.literal(80)]),
       provider: z.enum(["", "ollama", ...subscriptions, "fireworks", "mock"]),
@@ -622,10 +648,12 @@ export const settingsPatch = z
   .partial();
 export const schedulePatch = z.strictObject(schedule).partial();
 export function configure(db: Store, body: unknown) {
-  const patch = settingsPatch.parse(body);
+  const { prepareUnread, ...patch } = settingsPatch.parse(body);
+  need(!prepareUnread || patch.rss?.provider);
   return db.atomic(() => {
     const old = db.settings;
     db.settings = { ...old, ...patch, providers: old.providers };
+    if (patch.rss) reconcileRss(db, db.settings, prepareUnread);
     if (patch.enabled !== undefined || patch.days) rescore(db);
     return db.settings;
   });

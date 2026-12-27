@@ -1,3 +1,4 @@
+import { pendingRss, rssProvider } from "./auto-read.ts";
 import { checkIntake } from "./intake.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -90,7 +91,7 @@ export class Collector {
         "SELECT body FROM library WHERE kind='articles' AND json_extract(body,'$.content')='fetching'",
       )) {
         const a: Article = JSON.parse(body);
-        a.content = a.saved ? "queued" : "partial";
+        a.content = a.saved || pendingRss(a) ? "queued" : "partial";
         db.put("articles", a);
       }
     });
@@ -108,10 +109,13 @@ export class Collector {
       return a;
     });
     if (!job) return false;
-    const allowed = () => {
+    const allowed = (a: Article) => {
       const source = db.get("sources", job.sourceId);
       return (
         source &&
+        (a.saved ||
+          (pendingRss(a) &&
+            rssProvider(db.settings.rss, source) === a.rss?.provider)) &&
         !source.single &&
         !source.blocked &&
         !source.url.includes("…") &&
@@ -120,7 +124,7 @@ export class Collector {
     };
     let page: ReturnType<typeof articleText> | undefined;
     try {
-      need(allowed() && job.saved);
+      need(allowed(job));
       const response = await this.fetch(publicPage(job.url));
       const raw = gate(response);
       need(html(raw));
@@ -133,14 +137,14 @@ export class Collector {
     db.atomic(() => {
       const a = db.get("articles", job.id);
       if (
-        !a?.saved ||
+        !a ||
         a.content !== "fetching" ||
-        a.reading?.at !== job.reading?.at ||
+        (!pendingRss(a) && a.reading?.at !== job.reading?.at) ||
         a.revision !== job.revision
       )
         return;
       a.content = "excerpt";
-      if (page && allowed()) {
+      if (page && allowed(a)) {
         const { id, title, url, author, attachments } = a;
         const body = JSON.stringify({
           id,
@@ -161,6 +165,13 @@ export class Collector {
           return;
         }
         const old = a.revision++;
+        if (a.rss) {
+          const provider = rssProvider(
+            db.settings.rss,
+            db.get("sources", a.sourceId),
+          );
+          a.rss = provider ? { provider, status: "queued" } : undefined;
+        }
         a.paragraphs = page.paragraphs;
         a.image = page.image || a.image;
         a.content = "full";
@@ -310,7 +321,11 @@ export class Collector {
       links: page.links.map(({ url, title }) => ({ url, title })),
     };
   }
-  async subscribe(input: unknown, budget?: { remaining: number }) {
+  async subscribe(
+    input: unknown,
+    budget?: { remaining: number },
+    extraFolders?: string[],
+  ) {
     const config = subscription.parse(input),
       u = validateURL(config.url);
     u.hash = "";
@@ -336,6 +351,7 @@ export class Collector {
       id,
       title: u.hostname,
       folder: config.folder,
+      extraFolders,
       blocked: !!new URL(url).search,
       muted: false,
       status: "正常",

@@ -45,7 +45,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await page
       .getByLabel("サイトまたはフィードの URL")
       .fill("https://example.org/feed");
-    await button("記事を探す").click();
+    await button("フィードを探す").click();
 
     await expect(dialog).toContainText("航海日誌");
 
@@ -231,7 +231,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await page
       .getByLabel("サイトまたはフィードの URL")
       .fill("https://example.org/news");
-    await button("記事を探す").click();
+    await button("フィードを探す").click();
     await dialog.getByText("記事タイトル 0").click();
     await dialog.getByText("記事タイトル 1").click();
     await button("抽出結果を試し読み").click();
@@ -253,6 +253,34 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await page.keyboard.press("l");
     await page.getByLabel("記事の URL").fill("https://example.org/essay");
+    const feedTab = dialog.getByRole("tab", { name: "購読" });
+    await feedTab.hover();
+    const initialTop = await feedTab.evaluate(
+      (tab) => tab.getBoundingClientRect().top
+    );
+    await feedTab.click();
+
+    expect(
+      await feedTab.evaluate((tab) => tab.getBoundingClientRect().top)
+    ).toBeCloseTo(initialTop, 0);
+
+    await expect(page.getByLabel("サイトまたはフィードの URL")).toHaveValue(
+      "https://example.org/essay"
+    );
+    await expect(
+      dialog.getByRole("button", { name: "あとで読むに追加" })
+    ).toHaveCount(0);
+    await expect(dialog.getByLabel("フォルダ")).toHaveCount(0);
+
+    await feedTab.press("ArrowLeft");
+
+    await expect(page.getByLabel("記事の URL")).toHaveValue(
+      "https://example.org/essay"
+    );
+    await expect(
+      dialog.getByRole("button", { name: "フィードを探す" })
+    ).toHaveCount(0);
+
     await dialog
       .getByRole("button", { name: "あとで読むに追加", exact: true })
       .click();
@@ -323,6 +351,54 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await page.reload();
 
     await expect(page.getByLabel("使い切りコード")).toBeVisible();
+  } finally {
+    host.kill();
+  }
+});
+
+test("RSS summaries and Japanese text arrive without saving, and translation works offline", async ({
+  page,
+  context,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    await click("購読を追加");
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await click("フィードを探す");
+    await click("購読する");
+
+    await expect(page.locator(".entry")).toHaveCount(3);
+
+    await click("設定");
+    await click("RSS の要約と翻訳");
+    await page.getByLabel("AI 接続先").selectOption("mock");
+    await page.getByLabel("紀行", { exact: true }).check();
+    await page.getByLabel("今ある未読記事も対象にする").check();
+    await click("設定を保存");
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.locator(".entry").last().click();
+
+    await expect(page.locator(".later-brief")).toContainText("翻訳済み", {
+      timeout: 18_000,
+    });
+    await expect(
+      page.getByRole("button", { name: "保存を解除（S）" })
+    ).toHaveCount(0);
+
+    await context.setOffline(true);
+    await page.keyboard.press("2");
+
+    await expect(page.locator("article.story")).toContainText("確認訳");
   } finally {
     host.kill();
   }

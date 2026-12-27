@@ -1,13 +1,14 @@
-import { Download, RefreshCw, Rss } from "lucide-react";
+import { Bookmark, Download, Link2, RefreshCw, Rss, X } from "lucide-react";
 import { useState } from "react";
 
 import { folderNames, op, safeUrl } from "../lib/library";
-import type { Source } from "../lib/library";
+import type { Article, Source } from "../lib/library";
+import { providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { wikiArchive } from "../lib/wiki-archive";
 import { download, Sheet, useAction } from "./common";
-import { Action } from "./ui/controls";
+import { Action, IconButton } from "./ui/controls";
 
 interface Candidate {
   title: string;
@@ -18,10 +19,21 @@ interface Discovery {
   links: Candidate[];
   feeds: Candidate[];
 }
-function useDiscovery({ source }: { source?: Source }) {
+interface AddProps {
+  source?: Source;
+  later?: boolean;
+}
+function useInitialUrl({ source, later }: AddProps) {
+  const { preview, library } = useReader();
+  return (
+    source?.url ?? (later && preview ? (library.articles[0]?.url ?? "") : "")
+  );
+}
+
+function useDiscovery({ source, later }: AddProps) {
   const { library, navigate, notify } = useReader();
-  const { busy, run, notice } = useAction();
-  const [url, setUrl] = useState(source?.url ?? "");
+  const { busy, run, notice, clearError } = useAction();
+  const [url, setUrl] = useState(useInitialUrl({ source, later }));
   const [folder, setFolder] = useState(source?.folder ?? "");
   const [render, setRender] = useState(source?.render ?? false);
   const [found, setFound] = useState<Discovery>();
@@ -38,6 +50,7 @@ function useDiscovery({ source }: { source?: Source }) {
       setPreview(result.links);
     });
   function reset() {
+    clearError();
     setPreview(undefined);
     setFound(undefined);
     setFeed("");
@@ -84,6 +97,7 @@ function useDiscovery({ source }: { source?: Source }) {
     setPreview,
     previewLinks,
     reset,
+    clearError,
     discover,
     subscribe,
     busy,
@@ -216,48 +230,164 @@ function Subscribe({ selection }: { selection: Selection }) {
     </>
   );
 }
-export function Discover({ source }: { source?: Source }) {
-  const selection = useDiscovery({ source });
-  const {
-    busy,
-    notice,
-    url,
-    setUrl,
-    render,
-    setRender,
-    reset,
-    found,
-    discover,
-    run,
-    navigate,
-    notify,
-  } = selection;
+function ImportOpml({ selection }: { selection: Selection }) {
+  const { busy, run, navigate, notify } = selection;
   return (
-    <Sheet title={source ? "抽出ルールを再設定" : "購読を追加"}>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void discover();
-        }}
-      >
-        <label>
-          サイトまたはフィードの URL
-          <input
-            type="url"
-            value={url}
-            placeholder="https://example.org"
-            required
-            maxLength={4096}
-            onChange={(event) => {
-              setUrl(event.target.value);
-              reset();
+    <details>
+      <summary>OPML でまとめて登録</summary>
+      <label>
+        OPML ファイル
+        <input
+          type="file"
+          accept=".opml,.xml"
+          disabled={busy}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) {
+              void run(async () => {
+                const result = await request<{
+                  count: number;
+                  failed: number;
+                }>("opml", { xml: await file.text() });
+                await sync();
+                navigate({ view: "all" });
+                notify(`登録 ${result.count} 件、失敗 ${result.failed} 件`);
+              });
+            }
+          }}
+        />
+      </label>
+    </details>
+  );
+}
+
+function AddTabs({
+  later,
+  change,
+  busy,
+}: {
+  later: boolean;
+  change: (value: boolean) => void;
+  busy: boolean;
+}) {
+  return (
+    <div role="tablist" className="add-tabs" aria-label="追加方法">
+      {[true, false].map((save) => (
+        <button
+          key={String(save)}
+          type="button"
+          role="tab"
+          disabled={busy}
+          aria-controls="add-panel"
+          aria-selected={later === save}
+          tabIndex={later === save ? 0 : -1}
+          onClick={() => change(save)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
+              const tabs =
+                event.currentTarget.parentElement?.querySelectorAll("button");
+              tabs?.[save ? 1 : 0]?.focus();
+              change(!save);
+            }
+          }}
+        >
+          {save ? <Bookmark /> : <Rss />}
+          {save ? "あとで読む" : "購読"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function UrlField({
+  selection,
+  later,
+}: {
+  selection: Selection;
+  later: boolean;
+}) {
+  const { url, setUrl, reset, busy } = selection;
+  function change(value: string) {
+    setUrl(value);
+    reset();
+  }
+  return (
+    <div className="add-url">
+      <label htmlFor="add-url">
+        {later ? "記事の URL" : "サイトまたはフィードの URL"}
+      </label>
+      <div>
+        <Link2 />
+        <input
+          id="add-url"
+          type="url"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          placeholder="https://"
+          required
+          maxLength={later ? 2048 : 4096}
+          value={url}
+          disabled={busy}
+          onChange={(e) => change(e.target.value)}
+        />
+        {url && (
+          <IconButton
+            label="URL を消去"
+            disabled={busy}
+            onClick={() => {
+              change("");
+              document.querySelector<HTMLInputElement>("#add-url")?.focus();
             }}
-          />
-        </label>
+          >
+            <X />
+          </IconButton>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SavePage({ selection }: { selection: Selection }) {
+  const { preview } = useReader();
+  const { busy, library, url } = selection;
+  const provider = library.settings.later?.provider;
+  return (
+    <>
+      {preview && <p>デモでは一覧にある記事の URL だけを使えます。</p>}
+      {provider && (
+        <p>
+          要点を作成するため、本文の抜粋を {providerLabel(provider)}{" "}
+          に送ります。
+        </p>
+      )}
+      {url.trim().length > 2048 && (
+        <p>記事の URL は 2,048 文字以内で入力してください。</p>
+      )}
+      <Action
+        primary
+        type="submit"
+        disabled={busy || !safeUrl(url) || url.trim().length > 2048}
+      >
+        {busy ? "取得中…" : "あとで読むに追加"}
+      </Action>
+    </>
+  );
+}
+
+function FindFeed({ selection }: { selection: Selection }) {
+  const { render, setRender, reset, found, busy, url } = selection;
+  const choices = found && (found.feeds.length > 0 || found.links.length >= 2);
+  return (
+    <>
+      <details>
+        <summary>{render ? "詳細設定 · JavaScript オン" : "詳細設定"}</summary>
         <label className="check">
           <input
             type="checkbox"
             checked={render}
+            disabled={busy}
             onChange={(event) => {
               setRender(event.target.checked);
               reset();
@@ -265,50 +395,70 @@ export function Discover({ source }: { source?: Source }) {
           />
           JavaScript で記事を表示するサイト
         </label>
-        {render && (
-          <p className="hint">
-            ログインや秘密の URL が不要な公開ページだけを指定してください。
-          </p>
-        )}
-        <div className="actions">
-          <Action
-            type="submit"
-            primary={!found}
-            disabled={busy || !safeUrl(url)}
-          >
-            {busy ? "確認中…" : "記事を探す"}
-          </Action>
-        </div>
-      </form>
-      <Choices selection={selection} />
-      {notice}
-      {!source && (
-        <details>
-          <summary>OPML でまとめて登録</summary>
-          <label>
-            OPML ファイル
-            <input
-              type="file"
-              accept=".opml,.xml"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) {
-                  void run(async () => {
-                    const result = await request<{
-                      count: number;
-                      failed: number;
-                    }>("opml", { xml: await file.text() });
-                    await sync();
-                    navigate({ view: "all" });
-                    notify(`登録 ${result.count} 件、失敗 ${result.failed} 件`);
-                  });
-                }
-              }}
-            />
-          </label>
-        </details>
+        <p className="hint">
+          ログインや秘密の URL が不要な公開ページだけを指定してください。
+        </p>
+      </details>
+      {!choices && (
+        <Action type="submit" primary disabled={busy || !safeUrl(url)}>
+          {busy ? "確認中…" : "フィードを探す"}
+        </Action>
       )}
+    </>
+  );
+}
+
+export function Discover({ source, later: initialLater = false }: AddProps) {
+  const [later, setLater] = useState(initialLater);
+  const selection = useDiscovery({ source, later });
+  const { busy, url, run, navigate, discover, notice, found } = selection;
+  function submit() {
+    if (later) {
+      return run(async () => {
+        const saved = await request<Article>("later", { url: url.trim() });
+        await sync();
+        navigate({ view: "saved", item: saved.id });
+      });
+    }
+    if (!found?.feeds.length && (found?.links.length ?? 0) < 2) {
+      return discover();
+    }
+  }
+  return (
+    <Sheet title={source ? "抽出ルールを再設定" : "URL を追加"}>
+      {!source && (
+        <AddTabs
+          later={later}
+          busy={busy}
+          change={(value) => {
+            selection.clearError();
+            setLater(value);
+          }}
+        />
+      )}
+      <div
+        id="add-panel"
+        role={source ? undefined : "tabpanel"}
+        aria-label={later ? "あとで読む" : "購読"}
+      >
+        <form
+          className="add-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <UrlField selection={selection} later={later} />
+          {later ? (
+            <SavePage selection={selection} />
+          ) : (
+            <FindFeed selection={selection} />
+          )}
+        </form>
+        {!later && <Choices selection={selection} />}
+        {notice}
+        {!later && !source && <ImportOpml selection={selection} />}
+      </div>
     </Sheet>
   );
 }

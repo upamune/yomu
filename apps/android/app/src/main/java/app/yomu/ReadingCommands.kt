@@ -26,6 +26,12 @@ internal data class TranslatedText(
     val provider: String = "", val mode: Char = '1', val single: Int? = null,
     val lines: Map<Int, String> = emptyMap(), val next: Int? = 0
 ) {
+    fun prepared(rss: ReadingBrief?): TranslatedText {
+        val text = rss?.translation ?: return this
+        if (rss.status != "ready" || (provider.isNotBlank() && provider != rss.provider) ||
+            (provider == rss.provider && next == null)) return this
+        return copy(provider = rss.provider, next = null, lines = text.indices.associateWith { text[it] })
+    }
     fun append(batch: Translation, one: Boolean) = copy(
         lines = lines + batch.paragraphs.mapIndexed { i, text -> i + batch.start to text },
         next = if (one) next else batch.next
@@ -62,7 +68,7 @@ internal fun KeyHint(key: String?) {
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
     val providers = m.data.settings.providers
-    val selectedProvider = state.provider.ifBlank { m.preferredProvider.orEmpty() }
+    val selectedProvider = state.provider.ifBlank { m.article?.rss?.takeIf { it.translation != null }?.provider ?: m.preferredProvider.orEmpty() }
     var menu by remember { mutableStateOf(false) }
     Box {
         Action(Icons.Outlined.Translate, "翻訳と本文の表示",
@@ -84,9 +90,12 @@ internal fun ReadingModes(m: ReaderModel) {
                 })
             }
             HorizontalDivider()
-            if (providers.isEmpty()) {
+            if (m.article?.rss?.translation != null && selectedProvider == m.article?.rss?.provider) {
+                Text("翻訳済み · " + providerLabel(selectedProvider), Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
+            }
+            if (providers.isEmpty() && m.article?.rss?.translation == null) {
                 Text("「設定」の「AI プロバイダー」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
-            } else {
+            } else if (providers.isNotEmpty()) {
                 Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->
                     val selected = provider == selectedProvider

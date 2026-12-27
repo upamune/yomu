@@ -95,6 +95,7 @@ export function expireBodies(db: Store) {
       const article = current.get(id)!;
       if (article.revision !== version) continue;
       article.paragraphs = [];
+      delete article.rss;
       db.index(article);
       db.put("articles", article);
     }

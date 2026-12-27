@@ -27,7 +27,7 @@ function bindings(reader: Reader, { move, back }: Navigation) {
   const result: Actions = {
     notes: () => open({ kind: "notes" }),
     research: () => open({ kind: "research" }),
-    link: () => open({ kind: "later" }),
+    link: () => open({ kind: "add", later: true }),
     palette: () => open({ kind: "palette" }),
     keys: () => open({ kind: "keys" }),
     search: () => open({ kind: "search" }),

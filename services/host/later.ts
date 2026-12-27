@@ -80,7 +80,8 @@ export function saveLater(
     return;
   }
   if (a.content === "partial" || a.content === "excerpt") a.content = "queued";
-  const provider = settings.later?.provider;
+  const provider =
+    a.rss && a.rss.status !== "failed" ? undefined : settings.later?.provider;
   a.saved = true;
   a.reading = {
     at,

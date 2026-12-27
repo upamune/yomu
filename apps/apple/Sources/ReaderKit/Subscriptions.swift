@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 struct SubscriptionView: View {
     @Environment(Library.self) var library
     @Environment(Reader.self) var reader
+    @State private var feed: Bool
+    @State private var busy = false
+    @State private var advanced: Bool
     @State private var url: String
     @State private var folder: String
     @State private var render: Bool
@@ -13,60 +16,117 @@ struct SubscriptionView: View {
     @State private var preview: [LinkCandidate] = []
     private let existing: Source?
 
-    init(url: String, source: Source?) {
+    init(url: String, source: Source?, feed: Bool) {
+        _feed = State(initialValue: source != nil || feed)
+        _advanced = State(initialValue: source?.render ?? false)
         _url = State(initialValue: url)
         _folder = State(initialValue: source?.folder ?? "")
         _render = State(initialValue: source?.render ?? false)
         existing = source
     }
 
-    var body: some View {
-        Form {
-            Section(existing == nil ? "記事・サイト・フィードの URL" : "抽出規則を再設定") {
-                TextField("URL", text: $url, prompt: Text("URL を貼り付ける"), axis: .vertical)
+    private func tab(_ isFeed: Bool) -> some View {
+        let active = isFeed == feed
+        return Button { feed = isFeed } label: {
+            Label(isFeed ? "購読" : "あとで読む", systemImage: isFeed ? "dot.radiowaves.left.and.right" : "bookmark")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(active ? Ink.link : Ink.ink.opacity(0.65))
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .contentShape(Rectangle())
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(active ? Ink.link : Ink.ink.opacity(0.14)).frame(height: active ? 2 : 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .disabled(busy)
+    }
+
+    private var urlField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(feed ? "サイトまたはフィードの URL" : "記事の URL").font(.subheadline.weight(.semibold))
+            HStack {
+                Image(systemName: "link").foregroundStyle(.secondary)
+                TextField(feed ? "サイトまたはフィードの URL" : "記事の URL", text: $url, prompt: Text("https://"))
+                    .textFieldStyle(.plain)
                     .labelsHidden()
-                    .lineLimit(1...4)
                     .autocorrectionDisabled()
                     #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.URL)
                     #endif
                     .onChange(of: url) { clear() }
-                if existing == nil {
-                    AsyncButton("このページをあとで読む", icon: "bookmark") {
+                if !url.isEmpty {
+                    Button("URL を消去", systemImage: "xmark") { url = "" }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).frame(minWidth: 32, minHeight: 40)
+                }
+            }
+            .padding(.horizontal, 12).frame(minHeight: 48)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Ink.ink.opacity(0.25)))
+        }.disabled(busy)
+    }
+
+    private var primaryAction: some View {
+        Button {
+            busy = true
+            Task {
+                defer { busy = false }
+                do {
+                    if feed {
+                        try await discover()
+                    } else {
                         let saved: Article = try await library.api.post("later", ["url": url.trimmed])
                         await library.sync()
                         reader.filter(.saved)
                         reader.select(saved)
-                    }.disabled(url.trimmed.link == nil)
-                    if let provider = library.state.settings.later?.provider, !provider.isEmpty {
-                        Text("保存すると、\(library.providerLabel(provider)) で要点と質問例を作ります。").font(.caption)
                     }
-                }
+                } catch { library.notice = error.localizedDescription }
             }
-            Section("サイトを購読") {
-                TextField("フォルダ（任意）", text: $folder)
-                if !library.isLocalMac {
-                    Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
+        } label: {
+            Text(busy ? "確認中…" : feed ? "フィードを探す" : "あとで読むに追加")
+                .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36)
+        }
+        .buttonStyle(.borderedProminent).tint(Ink.link)
+        .disabled(busy || url.trimmed.link == nil || url.trimmed.utf16.count > (feed ? 4096 : 2048))
+    }
+
+    private func discover() async throws {
+        struct Request: Encodable {
+            let url: String
+            let render: Bool
+        }
+        clear()
+        let request = Request(url: url.trimmed, render: render)
+        let discovery: Discovery = try await library.api.post("discover", request)
+        guard url.trimmed == request.url, render == request.render else { return }
+        result = discovery
+        chosen = discovery.feeds.first?.url ?? ""
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                if existing == nil {
+                    HStack(spacing: 0) { tab(false); tab(true) }
                 }
-                AsyncButton("候補を探す", icon: "magnifyingglass") {
-                    struct Request: Encodable {
-                        let url: String
-                        let render: Bool
-                    }
-                    clear()
-                    let request = Request(url: url.trimmed, render: render)
-                    let discovery: Discovery = try await library.api.post("discover", request)
-                    guard url.trimmed == request.url, render == request.render else { return }
-                    result = discovery
-                    chosen = discovery.feeds.first?.url ?? ""
-                }.disabled(url.trimmed.link == nil || folder.utf16.count > 200)
+                urlField
+                if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
+                    Text("保存すると、\(library.providerLabel(provider)) で要点と質問例を作ります。").font(.caption)
+                }
+                if feed && !library.isLocalMac {
+                    DisclosureGroup(render ? "詳細設定 · JavaScript オン" : "詳細設定", isExpanded: $advanced) {
+                        Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
+                    }.disabled(busy)
+                }
+                if !feed || result == nil || (result?.feeds.isEmpty == true && result?.links.isEmpty == true) {
+                    primaryAction
+                }
             }
             if let existing {
                 Section("これまでに取得した記事") {
                     ForEach(library.state.articles.filter { $0.sourceId == existing.id }.prefix(3)) { Text($0.title) }
                 }
             }
-            if let result {
+            if feed, let result {
                 if result.feeds.isEmpty && result.links.isEmpty {
                     Text("記事が見つかりませんでした。URL または描画方法を確認してください。")
                 }
@@ -111,6 +171,9 @@ struct SubscriptionView: View {
                         ForEach(Array(preview.prefix(6).enumerated()), id: \.offset) { _, row in
                             if let link = row.url.link { Link(row.title, destination: link) }
                         }
+                    }
+                    if existing == nil && (chosen != "" || examples.count == 2) {
+                        TextField("フォルダ（任意）", text: $folder)
                     }
                     AsyncButton(existing == nil ? "購読する" : "設定を更新", icon: "plus.circle") {
                         let request = Subscription(

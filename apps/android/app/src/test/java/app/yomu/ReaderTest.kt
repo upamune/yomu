@@ -8,6 +8,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun preparedRssUsesSyncedParagraphsWithoutChangingAnExplicitProvider() {
+        val rss = ReadingBrief("ready", "mock", translation = listOf("一", "二"))
+        val prepared = TranslatedText().prepared(rss)
+        assertEquals("mock", prepared.provider)
+        assertEquals(mapOf(0 to "一", 1 to "二"), prepared.lines)
+        assertNull(prepared.next)
+        assertTrue(TranslatedText("other").prepared(rss).lines.isEmpty())
+        assertTrue(TranslatedText().prepared(rss.copy(status = "failed")).lines.isEmpty())
+    }
+
     @Test fun onlyAnAvailablePhysicalKeyboardShowsShortcuts() {
         val qwerty = Configuration.KEYBOARD_QWERTY
         val visible = Configuration.HARDKEYBOARDHIDDEN_NO

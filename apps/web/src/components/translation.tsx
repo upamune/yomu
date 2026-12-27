@@ -16,12 +16,22 @@ type Mode = (typeof modes)[number];
 
 export function useTranslation(article: Article) {
   const { library, notify } = useReader();
-  const { providers } = library.settings;
+  const prepared = article.rss?.status === "ready" ? article.rss : undefined;
+  const providers = [
+    ...new Set([
+      ...(prepared ? [prepared.provider] : []),
+      ...library.settings.providers,
+    ]),
+  ];
   const [choice, setChoice] = useState("");
   const provider = providers.includes(choice) ? choice : providers[0];
   const [mode, setMode] = useState<Mode>("original");
-  const [lines, setLines] = useState<Record<number, string>>({});
-  const [next, setNext] = useState<number | undefined>(0);
+  const [manual, setManual] = useState<Record<number, string>>({});
+  const [cursor, setCursor] = useState<number | undefined>(0);
+  const cached =
+    prepared?.provider === provider ? prepared?.translation : undefined;
+  const lines = cached ?? manual;
+  const next = cached ? undefined : cursor;
   const [single, setSingle] = useState<number>();
   const { run, busy, error } = useAction();
 
@@ -45,7 +55,7 @@ export function useTranslation(article: Article) {
       ) {
         notify("訳文は原文と同じです");
       }
-      setLines((prev) => {
+      setManual((prev) => {
         const combined = { ...prev };
         for (const [i, text] of result.paragraphs.entries()) {
           combined[result.start + i] = text;
@@ -53,7 +63,7 @@ export function useTranslation(article: Article) {
         return combined;
       });
       if (!only) {
-        setNext(result.next);
+        setCursor(result.next);
       }
     });
   }
@@ -92,12 +102,13 @@ export function useTranslation(article: Article) {
   function changeProvider(value: string) {
     setChoice(value);
     setMode("original");
-    setLines({});
-    setNext(0);
+    setManual({});
+    setCursor(0);
     setSingle(undefined);
   }
   return {
     mode,
+    prepared: Boolean(cached),
     single,
     lines,
     change,
@@ -121,6 +132,9 @@ function Destination({ reading }: { reading: Reading }) {
   }
   if (!provider) {
     return <p>翻訳にはサーバーで AI 接続先を設定してください。</p>;
+  }
+  if (reading.prepared && providers.length === 1) {
+    return <p>翻訳済み · {providerLabel(provider)}</p>;
   }
   if (providers.length === 1) {
     return <p>翻訳時に本文を {providerLabel(provider)} に送信します。</p>;

@@ -58,7 +58,7 @@ enum Panel: Identifiable {
     case palette
     case feedback(Article)
     case sidebar
-    case subscribe(String, Source? = nil)
+    case subscribe(String, Source? = nil, feed: Bool = true)
     case sources, preferences, devices, issue, conflicts, assessment, keys
     case chat(Discussion)
     case wiki
@@ -74,7 +74,7 @@ enum Panel: Identifiable {
         case .palette: "コマンド"
         case .feedback: "スターと強調"
         case .sidebar: "ライブラリ"
-        case .subscribe: "URL を保存・購読"
+        case .subscribe(_, let source, _): source == nil ? "URL を追加" : "抽出規則を修正"
         case .sources: "購読元の管理"
         case .preferences: "設定と配信"
         case .devices: "端末の管理"
@@ -223,7 +223,7 @@ final class Reader {
 
     func perform(_ key: Character) {
         switch key {
-        case "l": panel = .subscribe("")
+        case "l": panel = .subscribe("", feed: false)
         case "e": finishLater()
         case "j": navigate(1)
         case "k": navigate(-1)

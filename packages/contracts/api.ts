@@ -16,10 +16,17 @@
 // POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
 // POST /v1/wiki {title,markdown,base:number,citations:Citation[],pageId?:string} => Proposal
 // POST /v1/approve {id:string,accept:boolean} or /v1/undo {pageId:string,base:number} => {}
-// PUT /v1/settings partial Settings => Settings; POST /v1/history/clear {} or {articleId}
+// PUT /v1/settings partial Settings and optional one-shot prepareUnread with rss => Settings; POST /v1/history/clear {} or {articleId}
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
+export interface ReadingBrief {
+  provider: string;
+  status: "queued" | "running" | "ready" | "failed";
+  summary?: string;
+  questions?: string[];
+  topics?: string[];
+}
 export interface Translation {
   start: number;
   paragraphs: string[];
@@ -61,14 +68,9 @@ export interface Article {
     archivedAt?: number;
     revision?: number;
     score?: number; // Only present for automatically saved articles.
-    brief?: {
-      provider: string;
-      status: "queued" | "running" | "ready" | "failed";
-      summary?: string;
-      questions?: string[];
-      topics?: string[];
-    };
+    brief?: ReadingBrief;
   };
+  rss?: ReadingBrief & { translation?: string[]; job?: string };
   muted: boolean;
   level: Level;
   manual: Level | "inherit";
@@ -143,6 +145,7 @@ export interface Route {
   filter: "stars" | "picks" | "all";
 }
 export interface Settings {
+  rss?: { provider: string; feeds: string[]; folders: string[] };
   later?: { minimum: 0 | 55 | 80; provider: string };
   days: number;
   enabled: boolean;

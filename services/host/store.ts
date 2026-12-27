@@ -220,6 +220,7 @@ export class Store {
       if (!revision || a.revision === revision) return a;
       return {
         ...a,
+        rss: undefined,
         ...need(historical.get(id + "/" + revision), "版が見つかりません", 404),
       };
     };
@@ -287,6 +288,7 @@ export class Store {
     if (!revision || current.revision === revision) return current;
     return {
       ...current,
+      rss: undefined,
       reading:
         current.reading?.revision === revision ? current.reading : undefined,
       ...JSON.parse(

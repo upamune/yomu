@@ -11,6 +11,19 @@ private func story(_ id: String, revision: Int = 1) -> Article {
         level: "off", manual: "inherit", score: 30, reason: "評価履歴なし", version: revision)
 }
 
+@Test func preparedRssKeepsExplicitProviderAndParagraphs() {
+    let rss = ReadingBrief(status: "ready", summary: "要約", topics: [], questions: [],
+                           provider: "mock", translation: ["一", "二"])
+    var prepared = ReadingText()
+    prepared.usePrepared(rss)
+    #expect(prepared.provider == "mock")
+    #expect(prepared.lines == [0: "一", 1: "二"])
+    #expect(prepared.next == nil)
+    var manual = ReadingText(provider: "other")
+    manual.usePrepared(rss)
+    #expect(manual.lines.isEmpty)
+}
+
 @Test func originAndLinkBoundary() throws {
     for bad in [
         "http://example.org", "https://a@b.test", "https://example.org/a", "https://example.org?q=x",
