@@ -16,6 +16,7 @@ clients = {
     "chatgpt": ("YOMU_CODEX_CLI", "codex"),
     "claude": ("YOMU_CLAUDE_CLI", "claude"),
     "gemini": ("YOMU_AGY_CLI", "agy"),
+    "ollama-cloud": ("YOMU_OLLAMA_CLI", "ollama"),
 }
 
 
@@ -36,6 +37,7 @@ def install():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("providers", nargs="+", choices=[*clients, "ollama"])
     parser.add_argument("--model", default="qwen2.5:1.5b")
+    parser.add_argument("--cloud-model", default="glm-5.2:cloud")
     args = parser.parse_args()
     os.umask(0o077)
     compose = ["docker", "compose", "exec", "-T", "host", "node"]
@@ -78,23 +80,29 @@ def install():
         if provider not in enabled:
             raise SystemExit(f"{provider} をホストで有効にしてください")
         env = common.copy()
-        if provider == "ollama":
-            env["YOMU_MODEL"] = args.model
+        if provider in clients:
+            key, name = clients[provider]
+            env[key] = binary(name)
+        if provider in ("ollama", "ollama-cloud"):
+            cloud = provider == "ollama-cloud"
+            model = args.cloud_model if cloud else args.model
+            env["YOMU_OLLAMA_CLOUD_MODEL" if cloud else "YOMU_MODEL"] = model
             subprocess.run(
                 [
                     common["YOMU_NODE"],
                     "--input-type=module",
                     "-e",
-                    'import {verifyLocalModel} from "./services/ai/ollama.ts"; await verifyLocalModel(process.argv[1])',
+                    (
+                        'import {verifyLocalModel, verifyCloudModel} from "./services/ai/ollama.ts";'
+                        'await (process.argv[1] === "ollama" ? verifyLocalModel : verifyCloudModel)(process.argv[2])'
+                    ),
                     "--",
-                    args.model,
+                    provider,
+                    model,
                 ],
                 cwd=root,
                 check=True,
             )
-        else:
-            key, name = clients[provider]
-            env[key] = binary(name)
         configs[provider] = env
 
     config.mkdir(mode=0o700, parents=True, exist_ok=True)

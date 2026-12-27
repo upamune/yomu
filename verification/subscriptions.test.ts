@@ -32,7 +32,28 @@ const clients = {
   chatgpt: "YOMU_CODEX_CLI",
   claude: "YOMU_CLAUDE_CLI",
   gemini: "YOMU_AGY_CLI",
+  "ollama-cloud": "YOMU_OLLAMA_CLI",
 };
+
+const cloudTag = {
+  name: "test:cloud",
+  remote_host: "https://ollama.com:443",
+  remote_model: "test",
+  capabilities: ["completion", "thinking"],
+};
+
+function mockTags(t: TestContext, tag = cloudTag) {
+  return t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init: RequestInit) => {
+      assert.equal(url, "http://127.0.0.1:11434/api/tags");
+      assert.equal(init.redirect, "error");
+      assert.equal(init.body, undefined);
+      return Response.json({ models: [tag] });
+    },
+  );
+}
 
 function fixture(t: TestContext, mode = "ok") {
   const db = new Store();
@@ -45,7 +66,10 @@ function fixture(t: TestContext, mode = "ok") {
     rmSync(dir, { force: true, recursive: true });
   });
   process.env.YOMU_LOCAL_OLLAMA_MODEL = "fixture";
+  process.env.YOMU_OLLAMA_CLOUD_MODEL = cloudTag.name;
+  process.env.OLLAMA_HOST = "https://example.invalid";
   process.env.YOMU_KEY =
+    process.env.OLLAMA_API_KEY =
     process.env.OPENAI_API_KEY =
     process.env.ANTHROPIC_API_KEY =
     process.env.GEMINI_API_KEY =
@@ -78,6 +102,11 @@ if(id==="chatgpt"){
 } else if(id==="claude"){
  if(args[args.indexOf("--tools")+1]!=="" || !args.includes("--no-session-persistence")) process.exit(4);
  console.log(JSON.stringify({structured_output:answer}));
+} else if(id==="ollama-cloud"){
+ if(args[0]!=="run" || args[1]!=="test:cloud" || !args.includes("--hidethinking") ||
+    process.env.OLLAMA_HOST!=="http://127.0.0.1:11434" || process.env.OLLAMA_NOHISTORY!=="1" ||
+    !data.includes('"additionalProperties":false')) process.exit(6);
+ console.log("\`\`\`json\\n"+JSON.stringify(answer)+"\\n\`\`\`");
 } else {
  if(JSON.parse(data).event!=="user" || args.includes("--json-schema") || !args.includes("--sandbox")) process.exit(5);
  console.log(JSON.stringify({event:"message",text:"discard"}));
@@ -101,6 +130,7 @@ for (const provider of subscriptions) {
       " uses private stdin for cited answers, translation and one brief per save",
     async (t) => {
       const { db, article, marker } = fixture(t);
+      if (provider === "ollama-cloud") mockTags(t);
       assert.equal(enabled()[0], "ollama");
       configure(db, { later: { provider, minimum: 0 } });
       const a = await article();
@@ -131,6 +161,97 @@ for (const provider of subscriptions) {
     },
   );
 }
+test("Ollama Cloud refuses local, untrusted and attachment-capable tags before sending any text", async (t) => {
+  const { db, article, marker } = fixture(t);
+  const a = await article();
+  const req = {
+    provider: "ollama-cloud",
+    question: "時刻は？",
+    articleIds: [a.id],
+  };
+  for (const tag of [
+    { ...cloudTag, remote_host: "", remote_model: "" },
+    { ...cloudTag, remote_host: "https://ollama.com.example.org" },
+    { ...cloudTag, name: "other:cloud" },
+    { ...cloudTag, capabilities: ["embedding"] },
+    { ...cloudTag, capabilities: ["completion", "vision"] },
+  ]) {
+    const tags = mockTags(t, tag);
+    await assert.rejects(ask(db, req), /テキスト専用/);
+    tags.mock.restore();
+  }
+  process.env.YOMU_OLLAMA_CLOUD_MODEL = "local:latest";
+  await assert.rejects(ask(db, req), /Cloud モデル/);
+  assert.equal(existsSync(marker), false);
+});
+
+test("an Ollama Cloud CLI error cannot switch to API billing or local inference", async (t) => {
+  const { db, article } = fixture(t, "error");
+  const a = await article();
+  process.env.OLLAMA_MODEL = "paid";
+  process.env.YOMU_BRIDGE_PROVIDERS = "ollama-cloud";
+  const calls = mockTags(t);
+  await assert.rejects(
+    ask(db, {
+      provider: "ollama-cloud",
+      question: "時刻は？",
+      articleIds: [a.id],
+    }),
+    /Ollama Cloud のログイン/,
+  );
+  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(db.rows("SELECT * FROM usage").length, 0);
+  assert.equal(db.rows("SELECT * FROM ai_jobs").length, 0);
+});
+
+test("Ollama Cloud uses its own bridge scope even when an API key is present", async (t) => {
+  const { db, article } = fixture(t);
+  delete process.env.YOMU_OLLAMA_CLI;
+  delete process.env.YOMU_LOCAL_OLLAMA_MODEL;
+  delete process.env.YOMU_BRIDGE_PROVIDERS;
+  delete process.env.OLLAMA_MODEL;
+  assert.ok(!enabled().includes("ollama-cloud"));
+  process.env.YOMU_BRIDGE_PROVIDERS = "ollama-cloud";
+  assert.ok(enabled().includes("ollama-cloud"));
+  assert.ok(!enabled().includes("ollama"));
+  process.env.OLLAMA_MODEL = "paid";
+  const a = await article();
+  const server = api(db).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const origin = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+  const provider = "ollama-cloud";
+  const post = (token: string, action: string, body: object = {}) =>
+    fetch(origin + "/v1/bridge/" + action, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ provider, ...body }),
+    });
+  const local = issue(db, "local", "bridge", ["ollama"]);
+  const cloud = issue(db, "cloud", "bridge", [provider]);
+  const pending = translate(db, {
+    provider,
+    articleId: a.id,
+    revision: a.revision,
+  });
+  assert.equal((await post(local.token, "claim")).status, 403);
+  const job = await (await post(cloud.token, "claim")).json();
+  assert.equal(job.purpose, "TRANSLATE");
+  const answer = { id: job.id, response: JSON.stringify({ "0": "フェリー" }) };
+  assert.equal((await post(local.token, "finish", answer)).status, 403);
+  assert.equal((await post(cloud.token, "finish", answer)).status, 200);
+  assert.deepEqual((await pending).paragraphs, ["フェリー"]);
+  assert.equal(db.rows("SELECT * FROM usage").length, 0);
+  delete process.env.YOMU_BRIDGE_PROVIDERS;
+  assert.ok(enabled().includes("ollama-cloud"));
+});
+
 test("missing subscription never falls back to bridge, API keys or Ollama", async (t) => {
   const { db, article, marker } = fixture(t, "key");
   const a = await article();

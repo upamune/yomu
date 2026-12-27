@@ -588,14 +588,7 @@ export const settingsPatch = z
     ...schedule,
     later: z.strictObject({
       minimum: z.union([z.literal(0), z.literal(55), z.literal(80)]),
-      provider: z.enum([
-        "",
-        "ollama",
-        "ollama-cloud",
-        ...subscriptions,
-        "fireworks",
-        "mock",
-      ]),
+      provider: z.enum(["", "ollama", ...subscriptions, "fireworks", "mock"]),
     }),
     days: z.union([z.literal(7), z.literal(21), z.literal(60)]),
     enabled: z.boolean(),

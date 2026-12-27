@@ -2,8 +2,10 @@ import { z } from "zod";
 import { need } from "../host/store.ts";
 import { responseSchema, type Prompt } from "./schema.ts";
 
+export const ollamaOrigin = "http://127.0.0.1:11434";
+
 async function post(path: "show" | "chat", body: unknown) {
-  const res = await fetch("http://127.0.0.1:11434/api/" + path, {
+  const res = await fetch(ollamaOrigin + "/api/" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     redirect: "error",
@@ -12,6 +14,35 @@ async function post(path: "show" | "chat", body: unknown) {
   });
   need(res.ok, "Ollama とモデルを確認してください", 503);
   return res.json();
+}
+
+// /api/show can omit the remote host. Check the installed tag on the same
+// daemon used by the CLI, without giving it the article or pulling a model.
+export async function verifyCloudModel(model: string) {
+  need(
+    /^[a-z0-9][a-z0-9._:-]*[:-]cloud$/i.test(model),
+    "Cloud モデルを指定してください",
+  );
+  const res = await fetch(ollamaOrigin + "/api/tags", {
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  need(res.ok, "Ollama のモデル一覧を確認できません", 503);
+  const data = await res.json();
+  const tag = data.models?.find(
+    (item: { name: string }) => item.name === model,
+  );
+  // Multimodal ollama run can attach local files mentioned in untrusted text.
+  need(
+    tag?.remote_model &&
+      /^https:\/\/ollama\.com(?::443)?\/?$/.test(tag.remote_host) &&
+      Array.isArray(tag.capabilities) &&
+      tag.capabilities.includes("completion") &&
+      !tag.capabilities.includes("vision") &&
+      !tag.capabilities.includes("audio"),
+    "Ollama Cloud のテキスト専用モデルを登録してください",
+    503,
+  );
 }
 
 // A local Ollama daemon can also proxy hosted models. Do not send it a

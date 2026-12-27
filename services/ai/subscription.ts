@@ -3,9 +3,15 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { Problem } from "../host/store.ts";
+import { ollamaOrigin, verifyCloudModel } from "./ollama.ts";
 import { responseSchema, type Prompt } from "./schema.ts";
 
-export const subscriptions = ["chatgpt", "claude", "gemini"] as const;
+export const subscriptions = [
+  "chatgpt",
+  "claude",
+  "gemini",
+  "ollama-cloud",
+] as const;
 type Subscription = (typeof subscriptions)[number];
 export function isSubscription(id: string): id is Subscription {
   return subscriptions.some((provider) => provider === id);
@@ -14,6 +20,7 @@ const clients = {
   chatgpt: ["YOMU_CODEX_CLI", "Codex"],
   claude: ["YOMU_CLAUDE_CLI", "Claude Code"],
   gemini: ["YOMU_AGY_CLI", "Antigravity"],
+  "ollama-cloud": ["YOMU_OLLAMA_CLI", "Ollama Cloud"],
 } as const;
 
 export function executable(provider: Subscription) {
@@ -23,7 +30,13 @@ export function executable(provider: Subscription) {
 
 // No shell, inherited API keys, host secrets, workspace or article text in argv.
 // Keep stderr private even if a CLI prints a copy of the entire request.
-function run(file: string, cwd: string, args: string[], input = "") {
+function run(
+  file: string,
+  cwd: string,
+  args: string[],
+  input = "",
+  env: Record<string, string> = {},
+) {
   const user = userInfo().username;
   return new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
     const child = execFile(
@@ -42,6 +55,7 @@ function run(file: string, cwd: string, args: string[], input = "") {
           PATH: dirname(process.execPath) + ":/usr/local/bin:/usr/bin:/bin",
           LANG: "en_US.UTF-8",
           DISABLE_AUTOUPDATER: "1",
+          ...env,
         },
       },
       (error, stdout, stderr) => {
@@ -71,10 +85,15 @@ async function signedIn(provider: Subscription, file: string, cwd: string) {
       const status = JSON.parse(stdout);
       return status.loggedIn && status.authMethod === "claude.ai";
     }
+    case "ollama-cloud":
     case "gemini":
-      // agy uses the signed-in Google account. No Gemini API key is passed.
+      // These CLIs verify their account during inference. No API key is passed.
       return true;
   }
+}
+
+function unfence(text: string) {
+  return text.trim().replace(/^```(?:json)?\s*([\s\S]+)\s*```$/i, "$1");
 }
 
 export async function subscriptionCompletion(
@@ -91,6 +110,8 @@ export async function subscriptionCompletion(
   try {
     if (!(await signedIn(provider, file, cwd)))
       throw new Problem(name + " に契約アカウントでログインしてください", 503);
+    const cloudModel = process.env.YOMU_OLLAMA_CLOUD_MODEL ?? "";
+    if (provider === "ollama-cloud") await verifyCloudModel(cloudModel);
     const schema = JSON.stringify(responseSchema(purpose, paragraphs));
     const input =
       prompt.system +
@@ -98,6 +119,11 @@ export async function subscriptionCompletion(
       prompt.user;
     if (provider === "chatgpt")
       await writeFile(join(cwd, "schema.json"), schema, { mode: 0o600 });
+    const content =
+      "出力は次のスキーマに従う JSON 1 件のみ。コードフェンス不要。\n" +
+      schema +
+      "\n" +
+      input;
     beforeSend?.();
     switch (provider) {
       case "chatgpt": {
@@ -159,14 +185,25 @@ export async function subscriptionCompletion(
         if (result.is_error || !result.structured_output) throw new Error();
         return JSON.stringify(result.structured_output);
       }
+      case "ollama-cloud": {
+        const { stdout } = await run(
+          file,
+          cwd,
+          [
+            "run",
+            cloudModel,
+            "--hidethinking",
+            "--nowordwrap",
+            "--truncate=false",
+          ],
+          content,
+          { OLLAMA_HOST: ollamaOrigin, OLLAMA_NOHISTORY: "1" },
+        );
+        return unfence(stdout);
+      }
       case "gemini": {
         // agy --json-schema may append a second, re-encoded answer to the
         // original. Request a single JSON value and validate it in yomu.
-        const content =
-          "出力は次のスキーマに従う JSON 1 件のみ。コードフェンス不要。\n" +
-          schema +
-          "\n" +
-          input;
         const { stdout } = await run(
           file,
           cwd,
@@ -208,9 +245,7 @@ export async function subscriptionCompletion(
             event.result?.status === "SUCCESS" &&
             typeof event.result?.response === "string"
           )
-            return event.result.response
-              .trim()
-              .replace(/^```(?:json)?\s*([\s\S]+)\s*```$/i, "$1");
+            return unfence(event.result.response);
         }
         throw new Error();
       }

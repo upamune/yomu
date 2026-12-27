@@ -17,13 +17,7 @@ import {
 } from "./subscription.ts";
 import type { Prompt } from "./schema.ts";
 
-const providers = [
-  "ollama",
-  ...subscriptions,
-  "ollama-cloud",
-  "fireworks",
-  "mock",
-] as const;
+const providers = ["ollama", ...subscriptions, "fireworks", "mock"] as const;
 function usesBridge(provider: string) {
   return (
     process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider) &&
@@ -34,8 +28,11 @@ function usesBridge(provider: string) {
 }
 export function enabled() {
   return providers.filter((provider) => {
-    if (isSubscription(provider))
-      return executable(provider) || usesBridge(provider);
+    if (
+      isSubscription(provider) &&
+      (executable(provider) || usesBridge(provider))
+    )
+      return true;
     switch (provider) {
       case "mock":
         return (
