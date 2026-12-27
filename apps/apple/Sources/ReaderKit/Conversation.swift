@@ -70,7 +70,7 @@ struct Conversation: View {
             } else {
                 Section("質問") {
                     TextField("資料について質問する", text: $reader.question, axis: .vertical).lineLimit(2...8)
-                    Text(library.isLocalMac
+                    Text(library.isLocalMac && reader.provider == "ollama"
                         ? "選んだ資料と履歴 \(carried.count) 件をこの Mac で処理します。"
                         : "選んだ資料と履歴 \(carried.count) 件を指定先へ送ります。従量料金がかかる場合があります。"
                     ).font(.caption).foregroundStyle(.secondary)
@@ -84,7 +84,7 @@ struct Conversation: View {
             }
         }.disabled(sending)
             .onAppear {
-                if library.isLocalMac && providers == ["ollama"] { reader.provider = "ollama" }
+                if library.isLocalMac && reader.provider.isEmpty && providers.contains("ollama") { reader.provider = "ollama" }
             }
     }
 

@@ -82,7 +82,7 @@ internal fun ReadingModes(m: ReaderModel) {
                 Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->
                     val selected = provider == state.provider.ifBlank { providers.first() }
-                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else provider,
+                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else providerLabel(provider),
                         color = if (selected) colors.primary else colors.onSurface) }, onClick = {
                         if (!selected) m.translation = TranslatedText(provider)
                     })

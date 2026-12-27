@@ -70,11 +70,11 @@ internal fun Chat(m: ReaderModel) {
                     history = false
                     m.update(r.copy(thread = first.thread, provider = first.provider))
                 }
-                Note("${first.provider} ・ ${stamp(messages.last().at)}")
+                Note("${providerLabel(first.provider)} ・ ${stamp(messages.last().at)}")
             }
         } else {
             groups.find { it.first().thread == r.thread }.orEmpty().forEach { msg ->
-                Note(if (msg.role == "user") "あなた" else msg.provider)
+                Note(if (msg.role == "user") "あなた" else providerLabel(msg.provider))
                 SelectionContainer { Text(msg.text, lineHeight = 26.sp) }
                 References(m, msg.citations)
                 if (msg.role != "user" && msg.citations.isNotEmpty()) TextButton({ m.edit(text = msg.text, citations = msg.citations) }) { Text("Wiki に保存") }
@@ -119,7 +119,7 @@ internal fun Composer(m: ReaderModel, context: String) {
             "page" -> Note(r.editor?.title.orEmpty())
         }
         Section("接続先")
-        Choices(providers.map { it to it }, r.provider) {
+        Choices(providers.map { it to providerLabel(it) }, r.provider) {
             if (it != r.provider) m.update(r.copy(provider = it, thread = null))
         }
         Note("質問と対象の資料を選択した接続先に送ります。切り替えると新しい対話を開始します。")
@@ -221,7 +221,7 @@ internal fun WikiEditor(m: ReaderModel) {
             Section("AI で統合する")
             Note("出典の最新の本文と既存ページを送信します。編集中の下書きは残ります。")
             var provider by rememberSaveable { mutableStateOf<String?>(null) }
-            Choices(m.data.settings.providers.map { it to it }, provider) { provider = it }
+            Choices(m.data.settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
             OutlinedButton({ provider?.let { m.generate(e, it, ids) } },
                 enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider != null) {
                 Text("提案を作成（${ids.size} 記事）")

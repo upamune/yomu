@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { need } from "../host/store.ts";
-import type { Citation } from "../../packages/contracts/api.ts";
-
-type Prompt = { system: string; user: string };
+import { responseSchema, type Prompt } from "./schema.ts";
 
 async function post(path: "show" | "chat", body: unknown) {
   const res = await fetch("http://127.0.0.1:11434/api/" + path, {
@@ -33,47 +31,18 @@ export async function verifyLocalModel(model: string) {
   );
 }
 
-const text = { type: "string", minLength: 1 };
-function object(properties: Record<string, unknown>) {
-  return {
-    type: "object",
-    properties,
-    required: Object.keys(properties),
-    additionalProperties: false,
-  };
-}
-
-function format(purpose: string, refs: Citation[]) {
-  if (purpose === "TRANSLATE")
-    return object(Object.fromEntries(refs.map((ref) => [ref.paragraph, text])));
-  if (purpose === "BRIEF")
-    return object({
-      summary: text,
-      topics: { type: "array", items: text, minItems: 1, maxItems: 5 },
-      questions: { type: "array", items: text, minItems: 2, maxItems: 2 },
-    });
-  return object({
-    text,
-    citations: {
-      type: "array",
-      items: { type: "integer", minimum: 1, maximum: Math.max(1, refs.length) },
-      maxItems: Math.min(8, refs.length),
-    },
-  });
-}
-
 export async function localCompletion(
   model: string,
   prompt: Prompt,
   purpose?: string,
-  refs: Citation[] = [],
+  paragraphs: number[] = [],
 ) {
   await verifyLocalModel(model);
   const data = await post("chat", {
     model,
     stream: false,
     think: false,
-    format: purpose ? format(purpose, refs) : "json",
+    format: purpose ? responseSchema(purpose, paragraphs) : "json",
     options: {
       temperature: 0,
       num_ctx: 16384,

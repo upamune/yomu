@@ -26,7 +26,7 @@ internal fun Subscribe(m: ReaderModel) {
         if (r.repairId == null) {
             Button(m::saveUrl, enabled = m.busy == 0 && r.share.isNotBlank()) { Text("このページをあとで読む") }
             Note("このページだけを保存します。ログインが必要なページは取得できません。")
-            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を $it に送ります。") }
+            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を ${providerLabel(it)} に送ります。") }
             Section("サイトを購読する")
         }
         Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })

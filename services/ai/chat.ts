@@ -9,26 +9,40 @@ import { Store, need, Problem } from "../host/store.ts";
 import { localCompletion } from "./ollama.ts";
 import { verify } from "./wiki.ts";
 import { setTimeout as sleep } from "node:timers/promises";
+import {
+  executable,
+  isSubscription,
+  subscriptionCompletion,
+  subscriptions,
+} from "./subscription.ts";
+import type { Prompt } from "./schema.ts";
+
 const providers = [
+  "ollama",
+  ...subscriptions,
   "ollama-cloud",
   "fireworks",
-  "chatgpt",
-  "ollama",
   "mock",
 ] as const;
+function usesBridge(provider: string) {
+  return (
+    process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider) &&
+    (provider === "ollama"
+      ? !process.env.YOMU_LOCAL_OLLAMA_MODEL
+      : isSubscription(provider) && !executable(provider))
+  );
+}
 export function enabled() {
   return providers.filter((provider) => {
+    if (isSubscription(provider))
+      return executable(provider) || usesBridge(provider);
     switch (provider) {
       case "mock":
         return (
           process.env.YOMU_MOCK === "1" && process.env.NODE_ENV !== "production"
         );
       case "ollama":
-      case "chatgpt":
-        return (
-          (provider === "ollama" && !!process.env.YOMU_LOCAL_OLLAMA_MODEL) ||
-          process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider)
-        );
+        return process.env.YOMU_LOCAL_OLLAMA_MODEL || usesBridge(provider);
       case "fireworks":
         return process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL;
       case "ollama-cloud":
@@ -49,7 +63,7 @@ export const chatInput = z.object({
   history: z.array(z.string()).max(20).optional(),
 });
 type Request = z.infer<typeof chatInput>;
-type Prompt = { system: string; user: string };
+
 function checkSources(db: Store, ids: Iterable<string>) {
   const unique = new Set(ids);
   const sources = db.many("sources", unique);
@@ -185,6 +199,27 @@ function reserve(db: Store) {
     );
   });
 }
+function checkRequest(
+  db: Store,
+  provider: string,
+  refs: Citation[],
+  savedAt?: number,
+) {
+  // A saved page can leave the queue while waiting for a Mac to claim it.
+  if (savedAt !== undefined) {
+    const current = db.get("articles", refs[0].articleId);
+    need(
+      current?.saved &&
+        current.revision === refs[0].revision &&
+        current.reading?.at === savedAt &&
+        current.reading?.brief?.status === "running" &&
+        current.reading?.brief?.provider === provider &&
+        db.settings.later?.provider === provider,
+    );
+  }
+  checkCitations(db, refs);
+}
+
 export async function invoke(
   db: Store,
   provider: string,
@@ -213,16 +248,27 @@ export async function invoke(
       process.env.YOMU_LOCAL_OLLAMA_MODEL,
       prompt,
       purpose,
-      refs,
+      refs.map((r) => r.paragraph),
     );
   }
-  if (provider === "ollama" || provider === "chatgpt") {
+  if (isSubscription(provider) && executable(provider)) {
+    const raw = await subscriptionCompletion(
+      provider,
+      prompt,
+      purpose,
+      refs.map((r) => r.paragraph),
+      () => checkRequest(db, provider, refs, savedAt),
+    );
+    checkCitations(db, refs);
+    return raw;
+  }
+  if (usesBridge(provider)) {
     const id = randomUUID();
     db.run(
       "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
       id,
       provider,
-      db.seal(JSON.stringify({ prompt, refs, savedAt })),
+      db.seal(JSON.stringify({ prompt, refs, purpose, savedAt })),
       db.now() + 55000,
     );
     try {
@@ -239,6 +285,11 @@ export async function invoke(
       db.run("DELETE FROM ai_jobs WHERE id=?", id);
     }
   }
+  need(
+    provider === "ollama-cloud" || provider === "fireworks",
+    "指定された接続先を利用できません",
+    403,
+  );
   const limit = purpose === "TRANSLATE" ? 8192 : 2000;
   const fireworks = provider === "fireworks";
   const prefix = fireworks ? "FIREWORKS" : "OLLAMA";
@@ -287,28 +338,21 @@ export function bridgeJob(db: Store, provider: string) {
       db.now(),
     );
     if (!row) return {};
-    const { prompt, refs, savedAt } = JSON.parse(db.open(row.request));
-    if (!enabled().some((id) => id === provider)) return {};
+    const { prompt, refs, purpose, savedAt } = JSON.parse(db.open(row.request));
+    if (!usesBridge(provider)) return {};
     try {
-      // A saved page can leave the queue while waiting for a Mac to claim it.
-      if (savedAt !== undefined) {
-        const current = db.get("articles", refs[0].articleId);
-        need(
-          current?.saved &&
-            current.revision === refs[0].revision &&
-            current.reading?.at === savedAt &&
-            current.reading?.brief?.status === "running" &&
-            current.reading?.brief?.provider === provider &&
-            db.settings.later?.provider === provider,
-        );
-      }
-      checkCitations(db, refs);
+      checkRequest(db, provider, refs, savedAt);
     } catch {
       closeJob(db, row.id, "資料の送信許可が取り消されました");
       return {};
     }
     db.run("UPDATE ai_jobs SET response='' WHERE id=?", row.id);
-    return { id: row.id, prompt };
+    return {
+      id: row.id,
+      prompt,
+      purpose,
+      paragraphs: refs.map((r: Citation) => r.paragraph),
+    };
   });
 }
 export async function ask(
@@ -335,12 +379,7 @@ export async function ask(
       at: db.now(),
       citations: refs,
     });
-  if (
-    purpose === "CHAT" &&
-    call === invoke &&
-    (req.provider === "chatgpt" ||
-      (req.provider === "ollama" && !process.env.YOMU_LOCAL_OLLAMA_MODEL))
-  ) {
+  if (purpose === "CHAT" && call === invoke && usesBridge(req.provider)) {
     const id = randomUUID();
     const pending: Message = {
       id,
@@ -357,7 +396,7 @@ export async function ask(
         "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
         id,
         req.provider,
-        db.seal(JSON.stringify({ prompt, refs, thread })),
+        db.seal(JSON.stringify({ prompt, refs, purpose, thread })),
         db.now() + 86400000,
       );
       db.put("messages", pending);

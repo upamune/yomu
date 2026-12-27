@@ -29,7 +29,9 @@ final class Library {
         switch provider {
         case "ollama": isLocalMac ? "この Mac の Ollama" : "Ollama"
         case "ollama-cloud": "Ollama Cloud"
-        case "chatgpt": "ChatGPT"
+        case "chatgpt": "ChatGPT（Codex）"
+        case "claude": "Claude（Claude Code）"
+        case "gemini": "Gemini（Antigravity）"
         case "fireworks": "Fireworks"
         case "mock": "動作確認用"
         default: provider

@@ -17,6 +17,17 @@ import kotlinx.serialization.json.*
 import java.text.NumberFormat
 import java.time.ZoneId
 
+internal fun providerLabel(id: String) = when (id) {
+    "chatgpt" -> "ChatGPT（Codex）"
+    "claude" -> "Claude（Claude Code）"
+    "gemini" -> "Gemini（Antigravity）"
+    "ollama" -> "Ollama"
+    "ollama-cloud" -> "Ollama Cloud"
+    "fireworks" -> "Fireworks"
+    "mock" -> "動作確認用"
+    else -> id
+}
+
 @Composable
 internal fun Preferences(m: ReaderModel) {
     val s = m.data.settings
@@ -38,7 +49,7 @@ internal fun Preferences(m: ReaderModel) {
         }
         if (s.providers.isNotEmpty() || later.provider.isNotEmpty()) {
             Note("要点・話題・質問例を作るため、今後手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ AI に送ります。利用料が発生する場合があります。")
-            Choices(listOf("" to "送信しない") + s.providers.map { it to it }, later.provider) {
+            Choices(listOf("" to "送信しない") + s.providers.map { it to providerLabel(it) }, later.provider) {
                 setLater(later.copy(provider = it))
             }
         }

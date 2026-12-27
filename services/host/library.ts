@@ -1,3 +1,4 @@
+import { subscriptions } from "../ai/subscription.ts";
 import { z } from "zod";
 import type {
   Article,
@@ -475,7 +476,7 @@ export const settingsPatch = z
         "",
         "ollama",
         "ollama-cloud",
-        "chatgpt",
+        ...subscriptions,
         "fireworks",
         "mock",
       ]),

@@ -1,3 +1,4 @@
+import { subscriptions } from "../ai/subscription.ts";
 import { monitor } from "./retention.ts";
 import {
   createServer,
@@ -160,7 +161,9 @@ export function api(
     }
     if (path.startsWith("/v1/bridge/")) {
       const agent = authorize(db, bearer || "", "bridge");
-      const provider = z.enum(["ollama", "chatgpt"]).parse(body.provider);
+      const provider = z
+        .enum(["ollama", ...subscriptions])
+        .parse(body.provider);
       need(
         agent.scopes.includes(provider),
         "この接続先は許可されていません",

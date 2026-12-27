@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import {
+  mkdtempSync,
+  writeFileSync,
+  rmSync,
+  existsSync,
+  readFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Store } from "../services/host/store.ts";
+import { Collector } from "../services/host/collector.ts";
+import {
+  ask,
+  bridgeJob,
+  completeJob,
+  enabled,
+  invoke,
+} from "../services/ai/chat.ts";
+import { configure } from "../services/host/library.ts";
+import { prepareNext } from "../services/ai/brief.ts";
+import { translate } from "../services/ai/translate.ts";
+import { subscriptions } from "../services/ai/subscription.ts";
+
+const clients = {
+  chatgpt: "YOMU_CODEX_CLI",
+  claude: "YOMU_CLAUDE_CLI",
+  gemini: "YOMU_AGY_CLI",
+};
+
+function fixture(t: TestContext, mode = "ok") {
+  const db = new Store();
+  const dir = mkdtempSync(join(tmpdir(), "yomu-test-"));
+  const marker = join(dir, "calls");
+  const old = { ...process.env };
+  t.after(() => {
+    db.db.close();
+    process.env = old;
+    rmSync(dir, { force: true, recursive: true });
+  });
+  process.env.YOMU_LOCAL_OLLAMA_MODEL = "fixture";
+  process.env.YOMU_KEY =
+    process.env.OPENAI_API_KEY =
+    process.env.ANTHROPIC_API_KEY =
+    process.env.GEMINI_API_KEY =
+      "private";
+  for (const id of subscriptions) {
+    const file = join(dir, id + ".cjs");
+    process.env[clients[id]] = file;
+    writeFileSync(
+      file,
+      `#!${process.execPath}
+const fs=require("node:fs");
+const args=process.argv.slice(2);
+const id=${JSON.stringify(id)}, mode=${JSON.stringify(mode)};
+if (Object.values(process.env).includes("private") || args.join(" ").includes("ferry")) process.exit(1);
+if (args.includes("status")) {
+  if(id==="chatgpt") console.error(mode==="key"?"using API key":"Logged in using ChatGPT");
+  else console.log(JSON.stringify({loggedIn:true,authMethod:mode==="key"?"api_key":"claude.ai"}));
+  process.exit(0);
+}
+fs.appendFileSync(${JSON.stringify(marker)},process.cwd()+"\\n");
+const data=fs.readFileSync(0,"utf8");
+if(!data.includes("ferry")) process.exit(2);
+if(mode==="error") { console.error(data);process.exit(1); }
+const answer=data.includes("翻訳してください")?{"0":"フェリー"}:
+ data.includes("summary")?{summary:"要点",topics:["話題"],questions:["なぜ？","いつ？"]}:
+ {text:"回答",citations:[mode==="invalid"?5:1]};
+if(id==="chatgpt"){
+ if(!args.includes("--ephemeral") || !args.includes("shell_tool") || !fs.existsSync("schema.json")) process.exit(3);
+ fs.writeFileSync("answer.json",JSON.stringify(answer));
+} else if(id==="claude"){
+ if(args[args.indexOf("--tools")+1]!=="" || !args.includes("--no-session-persistence")) process.exit(4);
+ console.log(JSON.stringify({structured_output:answer}));
+} else {
+ if(JSON.parse(data).event!=="user" || args.includes("--json-schema") || !args.includes("--sandbox")) process.exit(5);
+ console.log(JSON.stringify({event:"message",text:"discard"}));
+ console.log(JSON.stringify({event:"result",result:{status:"SUCCESS",response:JSON.stringify(answer)}}));
+}`,
+      { mode: 0o700 },
+    );
+  }
+  const article = () =>
+    new Collector(db, async (url) => ({
+      url,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from("<article><p>The ferry</p></article>"),
+    })).later({ url: "https://example.org/ferry" }, "test");
+  return { db, marker, article };
+}
+for (const provider of subscriptions) {
+  test(
+    provider +
+      " uses private stdin for cited answers, translation and one brief per save",
+    async (t) => {
+      const { db, article, marker } = fixture(t);
+      assert.equal(enabled()[0], "ollama");
+      configure(db, { later: { provider, minimum: 0 } });
+      const a = await article();
+      const request = { provider, question: "質問", articleIds: [a.id] };
+      const result = await ask(db, request);
+      assert.equal(result.citations[0].articleId, a.id);
+      assert.deepEqual(
+        (
+          await translate(db, {
+            provider,
+            articleId: a.id,
+            revision: a.revision,
+          })
+        ).paragraphs,
+        ["フェリー"],
+      );
+      await prepareNext(db);
+      assert.equal(db.article(a.id).reading?.brief?.status, "ready");
+      assert.equal(await prepareNext(db), false);
+      const source = db.get("sources", a.sourceId)!;
+      db.put("sources", { ...source, blocked: true });
+      await assert.rejects(ask(db, request), /送信できません/);
+      const calls = readFileSync(marker, "utf8").trim().split("\n");
+      assert.equal(calls.length, 3);
+      assert.ok(calls.every((dir) => !existsSync(dir)));
+      assert.equal(db.rows("SELECT * FROM ai_jobs").length, 0);
+      assert.equal(db.rows("SELECT * FROM usage").length, 0);
+    },
+  );
+}
+test("missing subscription never falls back to bridge, API keys or Ollama", async (t) => {
+  const { db, article, marker } = fixture(t, "key");
+  const a = await article();
+  process.env.YOMU_BRIDGE_PROVIDERS = "chatgpt,claude";
+  for (const provider of ["chatgpt", "claude"])
+    await assert.rejects(
+      ask(db, { provider, question: "質問", articleIds: [a.id] }),
+      /ログイン/,
+    );
+  assert.equal(existsSync(marker), false);
+  assert.equal(db.rows("SELECT * FROM ai_jobs").length, 0);
+});
+test("revocation while checking the login prevents sending the excerpt", async (t) => {
+  const { db, article, marker } = fixture(t);
+  const a = await article();
+  const pending = ask(db, {
+    provider: "chatgpt",
+    question: "質問",
+    articleIds: [a.id],
+  });
+  db.put("sources", { ...db.get("sources", a.sourceId)!, blocked: true });
+  await assert.rejects(pending, /送信できません/);
+  assert.equal(existsSync(marker), false);
+});
+test("CLI failures do not disclose private excerpts or diagnostics", async (t) => {
+  const { db, article } = fixture(t, "error");
+  const a = await article();
+  await assert.rejects(
+    ask(db, { provider: "gemini", question: "質問", articleIds: [a.id] }),
+    (error) =>
+      error instanceof Error &&
+      error.message.includes("Antigravity") &&
+      !error.message.includes("ferry"),
+  );
+});
+test("out of range citations are rejected", async (t) => {
+  const { db, article } = fixture(t, "invalid");
+  const a = await article();
+  await assert.rejects(
+    ask(db, { provider: "claude", question: "質問", articleIds: [a.id] }),
+  );
+  assert.equal(
+    db.all("messages").filter((m) => m.role === "assistant").length,
+    0,
+  );
+});
+test("bridge uses the requested provider and preserves paragraph indexes", async (t) => {
+  const { db, article } = fixture(t);
+  delete process.env.YOMU_AGY_CLI;
+  process.env.YOMU_BRIDGE_PROVIDERS = "gemini";
+  const a = await article();
+  const pending = translate(db, {
+    provider: "gemini",
+    articleId: a.id,
+    revision: a.revision,
+  });
+  assert.deepEqual(bridgeJob(db, "claude"), {});
+  const job = bridgeJob(db, "gemini");
+  assert.equal(job.purpose, "TRANSLATE");
+  assert.deepEqual(job.paragraphs, [0]);
+  completeJob(db, "gemini", job.id!, JSON.stringify({ "0": "フェリー" }));
+  assert.deepEqual((await pending).paragraphs, ["フェリー"]);
+  delete process.env.YOMU_BRIDGE_PROVIDERS;
+  await assert.rejects(
+    invoke(db, "gemini", { system: "", user: "" }, [], "CHAT"),
+    /接続先/,
+  );
+});

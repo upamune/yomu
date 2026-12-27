@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 import { op, title } from "../lib/library";
 import type { Article, Settings } from "../lib/library";
+import { providerLabel } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import type { Reader } from "../lib/view";
@@ -74,7 +75,8 @@ export function SaveLink() {
         </p>
         {library.settings.later?.provider && (
           <p>
-            保存した本文の抜粋を {library.settings.later.provider}{" "}
+            保存した本文の抜粋を{" "}
+            {providerLabel(library.settings.later.provider)}{" "}
             に送って要点を作ります。
           </p>
         )}
@@ -129,7 +131,7 @@ export function LaterSettings() {
             <option value="">作成しない</option>
             {providers.map((id) => (
               <option key={id} value={id}>
-                {preview ? "デモ用の回答例" : id}
+                {preview ? "デモ用の回答例" : providerLabel(id)}
               </option>
             ))}
           </select>

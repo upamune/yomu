@@ -13,6 +13,7 @@ import Markdown from "react-markdown";
 
 import { safeUrl, title } from "../lib/library";
 import type { Citation, Page, Proposal } from "../lib/library";
+import { providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { download, Sheet, useAction } from "./common";
@@ -327,7 +328,9 @@ function Generate({
           onChange={(event) => setProvider(event.target.value)}
         >
           {library.settings.providers.map((item) => (
-            <option key={item}>{item}</option>
+            <option key={item} value={item}>
+              {providerLabel(item)}
+            </option>
           ))}
         </select>
       </label>

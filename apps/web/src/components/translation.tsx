@@ -3,6 +3,7 @@ import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
 import { useState, useRef } from "react";
 
 import type { Article, Translation } from "../lib/library";
+import { providerLabel } from "../lib/provider";
 import { request } from "../lib/session";
 import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
@@ -121,7 +122,7 @@ function Destination({ reading }: { reading: Reading }) {
     return <p>翻訳にはサーバーで AI 接続先を設定してください。</p>;
   }
   if (providers.length === 1) {
-    return <p>翻訳時に本文を {provider} に送信します。</p>;
+    return <p>翻訳時に本文を {providerLabel(provider)} に送信します。</p>;
   }
   return (
     <label>
@@ -132,7 +133,9 @@ function Destination({ reading }: { reading: Reading }) {
         onChange={(event) => changeProvider(event.target.value)}
       >
         {providers.map((value) => (
-          <option key={value}>{value}</option>
+          <option key={value} value={value}>
+            {providerLabel(value)}
+          </option>
         ))}
       </select>
     </label>

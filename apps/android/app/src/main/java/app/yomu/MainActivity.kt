@@ -170,7 +170,7 @@ private fun PairDevice(m: ReaderModel) {
         Column(Modifier.widthIn(max = 424.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
             YomuBrand(large = true)
             Text("自分のライブラリを開く", fontSize = ReaderType.title, fontWeight = FontWeight.SemiBold)
-            Note("VPN に接続して、管理画面か登録済みの端末で発行したコードを入力してください。")
+            Note("管理画面か登録済みの端末で発行したコードを入力してください。")
             if (m.reading.share.isNotEmpty()) Note("共有された URL は登録後に確認できます。")
             OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("サーバー URL") },
                 placeholder = { Text("https://yomu.example.test") }, singleLine = true,

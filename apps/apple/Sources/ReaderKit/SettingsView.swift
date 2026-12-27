@@ -64,7 +64,9 @@ struct SettingsView: View {
                     Text("作成しない").tag("")
                     ForEach(settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                 }
-                if library.isLocalMac {
+                if settings.later?.provider.isEmpty ?? true {
+                    Text("保存した記事を AI に送りません。").font(.caption)
+                } else if library.isLocalMac && settings.later?.provider == "ollama" {
                     Text("保存した記事の冒頭 8,000 文字までをこの Mac で処理します。").font(.caption)
                 } else {
                     Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)

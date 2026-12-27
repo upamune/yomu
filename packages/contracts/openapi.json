@@ -508,10 +508,12 @@
                   "provider": {
                     "type": "string",
                     "enum": [
+                      "ollama",
+                      "chatgpt",
+                      "claude",
+                      "gemini",
                       "ollama-cloud",
                       "fireworks",
-                      "chatgpt",
-                      "ollama",
                       "mock"
                     ]
                   },
@@ -590,10 +592,12 @@
                   "provider": {
                     "type": "string",
                     "enum": [
+                      "ollama",
+                      "chatgpt",
+                      "claude",
+                      "gemini",
                       "ollama-cloud",
                       "fireworks",
-                      "chatgpt",
-                      "ollama",
                       "mock"
                     ]
                   },
@@ -847,6 +851,8 @@
                           "ollama",
                           "ollama-cloud",
                           "chatgpt",
+                          "claude",
+                          "gemini",
                           "fireworks",
                           "mock"
                         ]

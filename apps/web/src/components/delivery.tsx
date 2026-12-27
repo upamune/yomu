@@ -236,8 +236,7 @@ export function PersonalRss({
     <details>
       <summary>個人用 RSS</summary>
       <p className="hint">
-        この端末専用の秘密の URL です。自分の VPN
-        内だけで使い、共有しないでください。
+        この URL を知っている人は記事を読めます。他の人に共有しないでください。
       </p>
       {url ? (
         <input

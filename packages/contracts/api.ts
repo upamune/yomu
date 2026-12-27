@@ -172,7 +172,7 @@ export interface Op {
     | { revision: number; paragraph: number; offset: number };
   base: number;
 } // new UUID for id; target article id, base article.version. feedback more|less|clear. folder accepts one path or an ordered array of paths. folder,sourceMuted,blocked,unsubscribe target source id, base 0.
-// Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','ollama','mock'.
+// Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','claude','gemini','ollama','mock'.
 // Web pair returns {deviceId}. QR contains code only. Export includes wiki/topics/<title>.md, index.md, log.md, raw/<article>/<revision>.md.
 // Delivery.status queued|sending|accepted|held|failed; retry only held/failed.
 // GET /v1/sample => {id,title,source} (blind evaluation), POST /v1/rate {id,wanted:boolean} => {}. GET /v1/metrics => {weeks:{week:string,count:number,precision:number,miss:number,lift:number}[]}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { dateLabel } from "../lib/library";
 import type { Message } from "../lib/library";
+import { providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
@@ -27,7 +28,7 @@ export function Threads() {
           onClick={() => open({ kind: "chat", thread: row.thread })}
         >
           <small>
-            {row.provider} · {dateLabel(row.at)}
+            {providerLabel(row.provider)} · {dateLabel(row.at)}
           </small>
           <span className="summary">{row.text}</span>
         </button>
@@ -140,7 +141,9 @@ function Transcript({ messages }: { messages: Message[] }) {
           className={`message ${row.role === "user" ? "question" : "answer"}`}
           key={row.id}
         >
-          <small>{row.role === "user" ? "自分" : row.provider}</small>
+          <small>
+            {row.role === "user" ? "自分" : providerLabel(row.provider)}
+          </small>
           <p>{row.text}</p>
           {row.citations.length > 0 && (
             <details>
@@ -249,11 +252,13 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
             }}
           >
             {providers.map((value) => (
-              <option key={value}>{value}</option>
+              <option key={value} value={value}>
+                {providerLabel(value)}
+              </option>
             ))}
             {!providers.includes(provider) && (
               <option disabled value={provider}>
-                {provider || "未設定"}
+                {providerLabel(provider) || "未設定"}
               </option>
             )}
           </select>

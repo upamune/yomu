@@ -159,7 +159,7 @@ export async function request<T = void>(
     redirect: "error",
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(
-      ["chat", "translate"].includes(path) ? 120_000 : 45_000
+      ["chat", "translate", "wiki/generate"].includes(path) ? 120_000 : 45_000
     ),
   });
   await requireSuccess(response, path);
