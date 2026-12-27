@@ -1,6 +1,6 @@
 # 実装状況と受け入れ記録
 
-[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点の実装は `3791ea3`（Android 配布版は `c3000b4`）。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
+[実装計画](../PLAN.md) の受け入れ条件を確認するための記録です。2026 年 12 月 27 日時点の検証対象は [`c630a76`](https://github.com/upamune/yomu/commit/c630a76)（Android v0.1.3）。コードは公開し、読書データとサービスの接続情報は利用者の環境に分離します。
 
 **本番受け入れは未完了です。** 開発機と Linux コンテナでの照合、エミュレーターとシミュレーターでの結合試験を実施しました。本人の VPS、実際の送信先、AI 契約、実機を通す最終試験は残っています。
 
@@ -23,7 +23,7 @@
 
 [OpenAPI](../packages/contracts/openapi.json) から生成した TypeScript、Swift、Kotlin のクライアントで同期します。生成範囲は差分取得と操作送信です。残りの API 呼び出しやネイティブ向けデータ型は手書きです。
 
-- **[Web](../apps/web/README.md)**　Vitest 12 件と Chromium 22 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
+- **[Web](../apps/web/README.md)**　Vitest 12 件、Chromium 23 件、Storybook のブラウザー検査 5 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
 - **[Apple](../apps/apple/README.md)**　Swift の 7 テスト、macOS ビルド、iPhone 17 Pro シミュレーターでの登録・保存・Wiki 承認・再起動を確認。読書位置と引用は段落単位です。実機の共有拡張、VoiceOver、署名付き Mac でのフォルダ操作は未確認です。
 - **[Android](../apps/android/README.md)**　JVM 8 件、実ホスト結合 1 件、Debug と署名済み Release のビルド。Lint はエラー 0 件、警告 17 件です。Pixel Fold エミュレーターで開閉、卓上、回転、プロセス再生成を検証しました。選択範囲は 1 段落内です。Galaxy Z Fold 実機、分割ウィンドウ、TalkBack、QR の実撮影は未確認です。
 
@@ -45,6 +45,8 @@
 - ホストでは同じ版への同時翻訳要求が 1 回の推論になること、番号不一致の応答の拒否、翻訳中の送信禁止への変更、キャッシュ利用時の送信許可を検査しました。
 
 ### Android の配布と同期
+
+[Android v0.1.3](https://github.com/upamune/yomu/releases/tag/v0.1.3)（コード 4）の公開 APK を再取得し、署名・バージョン・ファイルを照合しました。Android 16（API 36、arm64）のエミュレーターで v0.1.2 から adb で上書きし、起動を確認しました。今回の更新では Obtainium の操作と実機の確認は行っていません。
 
 [Android v0.1.1](https://github.com/upamune/yomu/releases/tag/v0.1.1) を公開し、Android 16（API 36、arm64）のテスト専用エミュレーターで Obtainium 1.7.6 の追加用リンクを開きました。GitHub を直接参照し、同じ証明書で署名して事前に入れた検証用 0.1.0（コード 1）を 0.1.1（コード 2）へ更新しました。初回インストール日時は同じで、更新元は `dev.imranr.obtainium`、インストールされた APK の SHA-256 は公開ファイルと一致しました。更新後に登録画面まで起動しています。実際の VPS には接続していません。
 
@@ -72,9 +74,9 @@ macOS 27.2（Apple M3、メモリ 24 GB）、Node 24.24.0、メモリ内 SQLite�
 
 ## 検査の再現とリリース判定
 
-[検証スキル](../.agents/skills/verify-yomu/SKILL.md) の順で検査すると、ホスト 23 件、試作の判定 808 組と乱択 10,000 ケース、Python 配送 9 件を再現できます。Lean の判定 808 組を Blood と照合し、発行区間を 215,985 例で検査しました。Quint は各モデル 10,000 回・最大 40 遷移、fast-check は 500 回を実行しました。世代と期限の確認を個別に外した変更は両方検出されました。
+[検証スキル](../.agents/skills/verify-yomu/SKILL.md) の順で検査すると、ホスト 27 件、試作の判定 808 組と乱択 10,000 ケース、Python 配送 9 件を再現できます。Lean の判定 808 組を Blood と照合し、発行区間を 215,985 例で検査しました。Quint は各モデル 10,000 回・最大 40 遷移、fast-check は 500 回を実行しました。世代と期限の確認を個別に外した変更は両方検出されました。
 
-[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[3791ea3 の通常検査](https://github.com/upamune/yomu/actions/runs/52043436822) は host、sandbox、web、android、apple の 5 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
+[CI](../.github/workflows/ci.yml) は通常と夜間の検査を分けています。[c630a76 の通常検査](https://github.com/upamune/yomu/actions/runs/52057699636) は host、sandbox、web、android、apple の 5 ジョブがすべて成功しました。Apple は GitHub の macOS 26 Intel ランナーと開発機の Apple Silicon で検査しました。開発スキルは [.agents/skills](../.agents/skills) に固定しました。個人のグローバルなエージェント設定は変更していません。
 
 最終判定では同じコミットを本人の VPS と端末に置き、以下を通します。結果と時刻、コミット、実行環境だけを記録し、本人の記事や接続先を公開ログに含めないでください。
 
