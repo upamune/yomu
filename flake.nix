@@ -52,7 +52,10 @@
                 MISE_AUTO_INSTALL = "0";
                 MISE_LOCKFILE = "0";
                 shellHook = ''
-                  export MISE_CONFIG_DIR="$PWD/.local/mise"
+                  export MISE_CONFIG_DIR="$PWD/.local/mise/config"
+                  export MISE_DATA_DIR="$PWD/.local/mise/data"
+                  export MISE_STATE_DIR="$PWD/.local/mise/state"
+                  export MISE_CACHE_DIR="$PWD/.local/mise/cache"
                   export MISE_TRUSTED_CONFIG_PATHS="$PWD/mise.toml"
                   ${lib.optionalString mobile android.init}
                   ${pkgs.bash}/bin/bash ${./nix/setup.sh} || exit 1

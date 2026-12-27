@@ -106,7 +106,10 @@ in
         };
       }
       ''
-        tar --zstd -xf "$archive" --strip-components=1
+        # Only expose the proof interpreter. Lean also ships clang, llvm-ar
+        # and ld.lld, which would otherwise override the Nix link tools.
+        tar --zstd -xf "$archive" --strip-components=1 --wildcards \
+          '*/bin/lean' '*/lib/*' '*/LICENSE*'
         ${patchLoader "bin/lean"}
       '';
 
