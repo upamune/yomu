@@ -9,13 +9,16 @@ const fonts = {
   mono: '"SFMono-Regular", "Menlo", "Consolas", monospace',
 };
 const descriptions = {
+  C1: "元のCと同じく、栞は右寄り。布目と縫い目を取り、表紙の左端に細い帯を残しました。",
+  C2: "朱の地に、少し角度の違う二枚の栞を重ねました。手前の一枚が、いま読んでいるページです。",
+  C3: "表紙を省き、折り返したリボンだけにしました。斜めの辺とV字の切り込みが、単色でも残ります。",
+  I: "開いた紙面の向こうから日が昇ります。毎朝届く朝便のための印です。",
+  J: "めくる前の二枚の紙を小口から見た形です。青地に、白と水色のカーブが重なります。",
+  K: "左を揃え、最後の一行を少し短くしました。行末がめくれた三本の線で段落を表しています。",
   A: "日本語の「。」を左下にひとつ。文を読み終えたところに置きました。",
   B: "引用の前と後ろだけ残し、中央に一文字ぶんの空間を取りました。",
   C: "布張りの表紙から、赤い栞が一本だけ垂れています。「あとで読む」に保存すると、一覧でも記事の右上に栞が付きます。",
   D: "紙を留める銀のクリップ。青い地に、一本の針金が重なる影を落としました。",
-  E: "少し冷めたコーヒーを真上から。朝の一杯と一緒に読む時間を形にしました。",
-  F: "欄外への目印になる「※」。紙面では、強調された見出しの上に同じ印が付きます。",
-  G: "まだ火をつけていないマッチを一本。頭の赤い粒と木の軸だけで描きました。",
   H: "ページの角をつまんだ瞬間。白から黒へ、紙の裏だけを光らせました。",
 };
 const layoutNotes = {
@@ -26,15 +29,25 @@ const layoutNotes = {
 };
 const icons = Object.keys(iconNames);
 const words = { A: "太字", B: "斜体", C: "丸字", D: "角字" };
-const colorNames = { A: "朱", B: "生成り", C: "青磁", D: "青墨", E: "墨と黄" };
+const colorNames = {
+  A: "朱",
+  B: "生成り",
+  C: "青磁",
+  D: "青墨",
+  E: "墨と黄",
+  L: "ライム",
+};
 const defaults = {
   A: "AAAA",
   B: "ADAD",
   C: "BBBB",
   D: "DDDD",
-  E: "CCCC",
-  F: "DEDD",
-  G: "CBAB",
+  C1: "AAAA",
+  C2: "CAAA",
+  C3: "AAAD",
+  I: "BBBB",
+  J: "CDCC",
+  K: "DLDD",
   H: "AEAA",
 };
 const roles = {
@@ -219,6 +232,21 @@ const colors = {
     ),
   },
 };
+colors.L = {
+  light: {
+    ...colors.E.light,
+    focus: "#E5F9A1",
+    glow: "#D8FA58",
+    gold: "#55630D",
+  },
+  dark: {
+    ...colors.E.dark,
+    focus: "#37431A",
+    glow: "#48581E",
+    gold: "#D8FA58",
+    accent: "#DCF779",
+  },
+};
 const types = {
   A: {
     name: "ゴシック",
@@ -275,8 +303,7 @@ function resolve(parts) {
     icon: { name: iconNames[mark], paperGradient: papers[mark] },
     color: colors[color],
     indicators: {
-      saved: mark === "C" ? "ribbon" : "bookmark",
-      highlight: mark === "F" ? "komejirushi" : "marker",
+      saved: mark.startsWith("C") ? "ribbon" : "bookmark",
     },
     typography: {
       body: { family, size, lineHeight: leading, measure },
@@ -307,11 +334,7 @@ function variables(t, mode) {
   const body = t.typography.body;
   return {
     ...t.color[mode],
-    ...(t.indicators.highlight === "komejirushi"
-      ? {
-          annotation: `url("data:image/svg+xml,${encodeURIComponent(svg("36 36 184 184", komejirushi))}")`,
-        }
-      : {}),
+    ribbon: mode === "dark" ? "#FF755F" : "#DC301D",
     font: t.typography.ui.family,
     body: body.family,
     clock: t.typography.time.family,

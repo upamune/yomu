@@ -314,33 +314,16 @@
   right: var(--gutter);
   width: 11px;
   height: 18px;
-  background: var(--accent);
+  background: var(--ribbon);
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
 }
 [data-saved="ribbon"] #rows .by > .filled:has(use[href="#i-bookmark"]) use {
   display: none;
 }
 [data-saved="ribbon"] [data-go="save"].on .icon {
-  fill: var(--accent);
-  color: var(--accent);
+  fill: var(--ribbon);
+  color: var(--ribbon);
 }
 [data-saved="ribbon"]:not([data-layout="B"]) #rows .by:has(> .filled) {
   padding-right: 15px;
-}
-[data-highlight="komejirushi"] .flag.highlight {
-  color: #241806;
-  background: #ffd141;
-  border-radius: 3px;
-  width: 16px;
-  height: 16px;
-  justify-content: center;
-}
-[data-highlight="komejirushi"] .flag.highlight .icon {
-  width: 13px;
-  height: 13px;
-  background: currentColor;
-  mask: var(--annotation) center / contain no-repeat;
-}
-[data-highlight="komejirushi"] .flag.highlight .icon use {
-  display: none;
 }

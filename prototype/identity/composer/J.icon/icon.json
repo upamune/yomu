@@ -1,0 +1,66 @@
+{
+  "fill": {
+    "solid": "extended-srgb:0.08627,0.30196,0.98824,1.00000"
+  },
+  "groups": [
+    {
+      "name": "leaf",
+      "layers": [
+        {
+          "name": "leaf",
+          "image-name": "leaf.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.53725,0.84706,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "under",
+      "layers": [
+        {
+          "name": "under",
+          "image-name": "under.svg",
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "extended-srgb:0.56078,0.79216,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "extended-srgb:0.12549,0.35294,0.92549,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-srgb:0.65098,0.65098,0.65098,1.00000"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

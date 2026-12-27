@@ -7,7 +7,7 @@ const param = (name, options) =>
 const variant = () => param("variant", icons);
 const mode = () => param("theme", ["light", "dark"]);
 const view = () => param("view", ["grid", "live", "spec"]);
-const sheet = () => param("sheet", ["icons", "systems"]);
+const sheet = () => param("sheet", ["icons", "ribbons", "systems"]);
 const dataModes = {
   demo: "サンプル",
   worst: "長い見出し",
@@ -49,6 +49,8 @@ function update(values) {
   render();
 }
 function choose(k, screen = view()) {
+  if (sheet() === "ribbons" && !["square", "circle"].includes(mask()))
+    url.searchParams.delete("mask");
   const overrides = Object.fromEntries(
     Object.keys(parts).map((part) => [part, null]),
   );
@@ -81,38 +83,82 @@ const bar = (name, group, current) =>
   `<div class="bar">${Object.entries(group)
     .map(([k, v]) => button(name + " " + k, v, icon(k), current === k))
     .join("")}</div>`;
-const mask = () => param("mask", ["square", "circle"]);
+const mask = () => param("mask", Object.keys(appearances));
 const size = () => param("size", Object.keys(sizes));
 const dataMode = () => param("data", Object.keys(dataModes));
 function renderHeader() {
   const grid = view() === "grid";
   get("menu").innerHTML = `
- <div class="left">${grid ? "<strong>yomu</strong><span>デザイン比較</span>" : button("view grid", "8案を比較", icon("grid") + "<span>8案を比較</span>")}</div>
- ${grid ? `<div class="tabs">${button("sheet icons", "アイコン", "アイコン", sheet() === "icons")}${button("sheet systems", "ロゴと紙面", "ロゴと紙面", sheet() === "systems")}</div>` : `<div class="tabs">${button("view live", "試し読み", "試し読み", view() === "live")}${button("view spec", "仕様と素材", "仕様と素材", view() === "spec")}${button("mix", "組み合わせ", icon("mix") + "<span>組み合わせ</span>")}</div>`}
- <div class="tools">${view() === "live" ? bar("size", sizes, size()) : bar("mask", { square: "角丸のアイコン", circle: "丸いアイコン" }, mask())}
+ <div class="left">${grid ? "<strong>yomu</strong><span>デザイン比較</span>" : button("view grid", "一覧に戻る", icon("grid") + "<span>一覧に戻る</span>")}</div>
+ ${grid ? `<div class="tabs">${button("sheet icons", "新案", "新案", sheet() === "icons")}${button("sheet ribbons", "栞の比較", "栞の比較", sheet() === "ribbons")}${button("sheet systems", "ロゴと紙面", "ロゴと紙面", sheet() === "systems")}</div>` : `<div class="tabs">${button("view live", "試し読み", "試し読み", view() === "live")}${button("view spec", "仕様と素材", "仕様と素材", view() === "spec")}${button("mix", "組み合わせ", icon("mix") + "<span>組み合わせ</span>")}</div>`}
+ <div class="tools">${view() === "live" ? bar("size", sizes, size()) : ""}
  ${button("theme", mode() === "light" ? "ダークモード" : "ライトモード", icon(mode() === "light" ? "moon" : "sun"))}</div>`;
 }
+const appearances = {
+  square: "iOS",
+  tinted: "iOS 着色",
+  circle: "Android",
+  mono: "Android 単色",
+};
+const ribbons = ["C", "C1", "C2", "C3"];
 function gallery() {
   if (sheet() === "systems") {
     samples();
     return;
   }
-  get("grid").innerHTML =
-    '<div class="collection">' +
-    icons
-      .map((k) => {
-        const name = iconNames[k];
-        return `<button class="board" data-cmd="choose ${k}" aria-label="${k} ${name} で試し読み">
-   ${appIcon(k, mask())}
-   <span class="caption"><span>${k}</span>${name}</span>
-   <span class="cuts">${appIcon(k, mask())}${appIcon(k, mask() === "square" ? "circle" : "square")}${appIcon(k, mask())}</span>
+  const compare = sheet() === "ribbons";
+  const keys = compare ? ribbons : fresh;
+  const theme = mode();
+  const selected = mask();
+  const filters = compare ? { square: "角丸", circle: "円形" } : appearances;
+  const preview = compare && !filters[selected] ? "square" : selected;
+  const group = keys
+    .map((k) => {
+      const old = !!previous[k];
+      const others = old
+        ? [
+            ["square", theme],
+            ["circle", theme],
+          ]
+        : [
+            ["square", "light"],
+            ["square", "dark"],
+            ["circle", "light"],
+            ["mono", theme],
+          ]
+            .filter(
+              ([s, m]) => s !== preview || (s === "square" && m !== theme),
+            )
+            .slice(0, 3);
+      return `<button class="board" data-cmd="choose ${k}" aria-label="${k} ${iconNames[k]} で試し読み">
+    ${appIcon(k, preview)}
+    <span class="caption"><span>${k}</span>${old ? "元の栞" : iconNames[k]}</span>
+    ${compare ? `<span class="explain">${descriptions[k]}</span>` : `<span class="cuts">${others.map(([shape, style]) => appIcon(k, shape, style)).join("")}${appIcon(k, preview)}</span>`}
    </button>`;
-      })
-      .join("") +
-    "</div><p>アイコンを選んで試し読み。ロゴや配色は「組み合わせ」で変えられます。</p>";
+    })
+    .join("");
+  const other = Object.keys(previous)
+    .map((k) =>
+      button(
+        "choose " + k,
+        k + " " + iconNames[k] + " で試し読み",
+        appIcon(k, "square") +
+          `<span>${k}<span>　${iconNames[k]}</span></span>`,
+      ),
+    )
+    .join("");
+  get("grid").innerHTML = `
+   <div class="filter">${Object.entries(filters)
+     .map(([key, label]) =>
+       button("mask " + key, label, label, preview === key),
+     )
+     .join("")}</div>
+   <div class="collection">${group}</div>
+   <p>${compare ? "元のCは前回のイラストです。" : "新案を選んで試し読み。"}${!compare ? "<br class=mobile>" : " "}${preview === "circle" || preview === "mono" ? "Android は円形マスクでの表示例です。" : "新案の角丸アイコンは Icon Composer で描画しました。"}</p>
+   ${compare ? "" : `<aside class="previous"><h2>前回の候補</h2><div>${other}</div></aside>`}`;
 }
 function samples() {
-  const matched = ["A", "C", "E", "D"];
+  const matched = ["C1", "I", "J", "K"];
   const title =
     '<b class="sample-title"><span>フィヨルドを渡る、</span><span>35分の通勤</span></b>';
   const image = `<img class="scene" alt="" src="${pictures.ferry}">`;
@@ -239,7 +285,10 @@ function specs() {
     t = resolve(c),
     p = t.color[mode()];
   const downloads = {
-    icon: "アイコン SVG",
+    icon: "原画 SVG",
+    ...(proposals[c.mark]
+      ? { mono: "単色 SVG", kit: "iOS・Android 素材 ZIP" }
+      : {}),
     word: "ロゴ SVG",
     json: "トークン JSON",
     css: "トークン CSS",
@@ -260,7 +309,7 @@ function specs() {
    .join("")}</div></div>
  <div class="specRow"><h2>組版</h2><div><h3>フィヨルドを渡る、35分の通勤</h3><p class="copy">今週から冬のダイヤに切り替わり、始発が午前6時40分から6時15分に変わった。海を渡る時間は、これまでと同じ35分だ。</p>
  <small>${types[c.type].name}　本文 ${types[c.type].size}px　行高 ${types[c.type].leading}　最大 ${types[c.type].measure} 字</small></div></div>
- <div class="specRow"><h2>操作と余白</h2><div><div class="states"><span><i></i>未読</span><span>既読</span><span>${icon("bookmark")}保存済み</span><span>${icon("star")}スター</span><mark>${t.indicators.highlight === "komejirushi" ? svg("36 36 184 184", komejirushi, "note") : ""}強調</mark></div>
+ <div class="specRow"><h2>操作と余白</h2><div><div class="states"><span><i></i>未読</span><span>既読</span><span>${icon("bookmark")}保存済み</span><span>${icon("star")}スター</span><mark>強調</mark></div>
  <p>基本単位 4px　左右余白 ${t.spacing.gutter}px　角丸 ${t.radius}px　線幅 ${t.iconStroke}px</p>
  <small>タップ領域は iOS 44pt、Android 48dp。押下 120ms、ポップオーバー 160ms、シート 240ms。視差効果を減らす設定では移動を省きます。</small></div></div>
  <div class="specRow"><h2>書き出し</h2><div class="downloads">${Object.entries(
@@ -270,11 +319,12 @@ function specs() {
    .join("")}</div></div></div>`;
   get("spec").style.cssText = cssVars(t, mode());
 }
-function assets(c, shape, theme) {
+function assets(c, theme) {
   const t = resolve(c),
     ink = t.color[theme].ink;
   return {
-    icon: iconSource(c.mark, shape),
+    icon: iconSource(c.mark, "bleed"),
+    ...(proposals[c.mark] ? { mono: monoSource(c.mark) } : {}),
     word: wordmark(c.word, ink),
     json: JSON.stringify(t, null, 2),
     css:
@@ -287,9 +337,15 @@ function assets(c, shape, theme) {
 }
 function save(key) {
   const c = chosen();
-  const content = assets(c, mask(), mode())[key];
   const a = document.createElement("a");
-  const ext = key === "icon" || key === "word" ? "svg" : key;
+  if (key === "kit") {
+    a.href = "data:application/zip;base64," + kits[c.mark];
+    a.download = "yomu-" + c.mark + ".zip";
+    a.click();
+    return;
+  }
+  const content = assets(c, mode())[key];
+  const ext = key === "icon" || key === "mono" || key === "word" ? "svg" : key;
   a.href = URL.createObjectURL(
     new Blob([content], {
       type:
@@ -305,7 +361,7 @@ function save(key) {
     Object.values(c).join("") +
     "-" +
     key +
-    (key === "icon" ? "-" + mask() : key === "word" ? "-" + mode() : "") +
+    (key === "word" ? "-" + mode() : "") +
     "." +
     ext;
   a.click();
@@ -329,8 +385,10 @@ function render() {
   if (get("mix").open) composition();
 }
 function cycle(d) {
+  const options =
+    sheet() === "ribbons" && ribbons.includes(variant()) ? ribbons : icons;
   choose(
-    icons[(icons.indexOf(variant()) + d + icons.length) % icons.length],
+    options[(options.indexOf(variant()) + d + options.length) % options.length],
     "grid" === view() ? "live" : view(),
   );
 }
@@ -350,7 +408,7 @@ document.addEventListener("click", (e) => {
   else if (action === "set") update({ [k]: v });
   else if (action === "save") save(k);
   else update({ [action]: k });
-  if (["view", "choose"].includes(action)) window.scrollTo(0, 0);
+  if (["view", "choose", "sheet"].includes(action)) window.scrollTo(0, 0);
   if (e.detail === 0 && b.dataset.cmd !== "mix")
     document
       .querySelector('[data-cmd="' + b.dataset.cmd + '"]')

@@ -65,7 +65,7 @@ function skin(x) {
   root.dataset.layout = x.parts.layout;
   root.dataset.type = x.parts.type;
   root.dataset.saved = x.indicators.saved;
-  root.dataset.highlight = x.indicators.highlight;
+
   setTheme(x.mode === "dark");
   el("switchBrand").innerHTML = x.tile + x.word;
   el("switchBrand").setAttribute("aria-label", "yomu");

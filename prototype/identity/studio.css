@@ -169,8 +169,8 @@ svg {
 }
 .collection {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: clamp(24px, 5vh, 66px) 2vw;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 2.6vh, 40px) 1.5vw;
 }
 .board {
   display: flex;
@@ -802,7 +802,7 @@ fieldset i {
   }
 }
 fieldset[data-part="color"] {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 fieldset i {
   width: 82%;
@@ -812,8 +812,214 @@ fieldset i {
   align-items: center;
   gap: 4px;
 }
-.states .note {
-  width: 16px;
-  height: 16px;
-  color: var(--ink);
+[data-view="grid"] .tools > button:before,
+.mobile {
+  display: none;
+}
+[data-sheet="icons"] #grid,
+[data-sheet="ribbons"] #grid {
+  max-width: 1080px;
+  padding-top: 24px;
+}
+[data-sheet="ribbons"] #grid {
+  max-width: 1280px;
+}
+[data-sheet="ribbons"] .collection {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: clamp(24px, 10vh, 110px) 0 48px;
+  align-items: start;
+}
+[data-sheet="ribbons"] .board {
+  justify-content: start;
+}
+.explain {
+  font-size: 14px;
+  text-align: left;
+  max-width: 15em;
+  line-height: 1.8;
+  color: var(--weak);
+  text-wrap: pretty;
+}
+.filter {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto 18px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--neutral) 6%, transparent);
+  border-radius: 14px;
+}
+.filter button {
+  color: var(--weak);
+  font-size: 14px;
+  line-height: 1.25;
+  border-radius: 11px;
+  min-height: 38px;
+  padding: 4px 18px;
+}
+.filter button[aria-pressed="true"] {
+  background: var(--base);
+  color: var(--neutral);
+  font-weight: 600;
+  box-shadow: 0 1px 3px #0001;
+}
+.board > .tile {
+  width: min(70cqw, 20vh, 180px);
+}
+.board > .caption {
+  margin: 15px 0 14px;
+}
+.cuts {
+  gap: clamp(8px, 1.3vw, 18px);
+}
+.cuts .tile {
+  width: min(38px, 18cqw);
+}
+.cuts .tile:last-child {
+  width: 20px;
+}
+#grid > p {
+  margin-top: 24px;
+  line-height: 1.7;
+}
+.previous {
+  margin: 36px auto 0;
+  padding: 26px 0 12px;
+  border-top: 1px solid var(--rule);
+  max-width: 910px;
+  display: flex;
+  gap: 36px;
+  align-items: center;
+}
+.previous h2 {
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--weak);
+  flex: none;
+}
+.previous > div {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.previous button {
+  font-size: 13px;
+  gap: 10px;
+}
+.previous .tile {
+  width: 44px;
+}
+.previous button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 960px) {
+  [data-sheet="ribbons"] .collection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: 0;
+    gap: 18px;
+  }
+  .previous {
+    display: block;
+  }
+  .previous h2 {
+    margin-bottom: 16px;
+  }
+}
+@media (max-width: 760px) {
+  [data-view="grid"] #menu {
+    padding-inline: 12px;
+  }
+  [data-view="grid"] .tabs button {
+    font-size: 13px;
+    padding: 0 8px;
+    min-width: 0;
+  }
+  [data-sheet="icons"] #grid,
+  [data-sheet="ribbons"] #grid {
+    padding: 16px;
+  }
+  [data-sheet="icons"] .collection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .filter {
+    margin-bottom: 19px;
+  }
+  .filter button {
+    font-size: 13px;
+    min-height: 40px;
+    padding: 4px 11px;
+  }
+  .mobile {
+    display: block;
+  }
+  .board {
+    padding-block: 3px;
+  }
+  .board > .caption {
+    margin: 10px 0;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .board > .tile {
+    width: min(64cqw, 148px);
+  }
+  .cuts .tile {
+    width: min(17cqw, 33px);
+  }
+  .cuts .tile:last-child {
+    width: 16px;
+  }
+  .explain {
+    font-size: 13px;
+  }
+  .previous {
+    margin-top: 24px;
+  }
+  .previous button {
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .previous button span {
+    max-width: 6em;
+    text-wrap: balance;
+  }
+  .previous > div {
+    gap: 6px;
+    align-items: start;
+  }
+}
+@media (max-width: 370px) {
+  [data-view="grid"] .tabs button {
+    padding: 2px 5px;
+  }
+  .filter button {
+    padding: 4px 7px;
+  }
+  #variants button {
+    width: 36px;
+  }
+}
+@media (max-width: 760px) {
+  .previous button span span {
+    display: none;
+  }
+  .previous button {
+    min-width: 44px;
+  }
+  .previous button > span {
+    font: 13px var(--mono);
+  }
+}
+@media (min-width: 761px) {
+  [data-view="grid"] #menu {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  [data-view="grid"] .tools {
+    justify-self: end;
+  }
 }

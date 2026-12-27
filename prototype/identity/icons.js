@@ -1,22 +1,24 @@
 // Icon studies. Artwork is drawn in a 256 unit square, before the OS mask.
-const iconNames = {
+const previous = {
   A: "句点",
   B: "かぎ括弧",
   C: "栞",
   D: "クリップ",
-  E: "一服",
-  F: "米印",
-  G: "マッチ",
   H: "ページの端",
 };
+const fresh = Object.keys(proposals);
+const iconNames = {
+  ...Object.fromEntries(fresh.map((k) => [k, proposals[k].name])),
+  ...previous,
+};
 const papers = {
+  ...Object.fromEntries(
+    fresh.map((k) => [k, [proposals[k].background, proposals[k].background]]),
+  ),
   A: ["#FF523C", "#EA301D", "#CF1F11"],
   B: ["#373739", "#222224", "#131314"],
   C: ["#F7F2E7", "#E9E4D7", "#D7D1C3"],
   D: ["#497DFF", "#1453E6", "#0733B7"],
-  E: ["#32846F", "#116151", "#054A41"],
-  F: ["#FFDC56", "#FFC432", "#FAB21D"],
-  G: ["#323745", "#1B1E2A", "#0D0F18"],
   H: ["#FFFFFF", "#F6F5F3", "#D3D2CF"],
 };
 const stops = (list) =>
@@ -30,8 +32,6 @@ const stops = (list) =>
     .join("");
 const lin = (name, colors, x2 = 0, y2 = 1, x1 = 0, y1 = 0) =>
   `<linearGradient id="${name}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(colors)}</linearGradient>`;
-const spot = (name, colors, cx, cy, r) =>
-  `<radialGradient id="${name}" cx="${cx}" cy="${cy}" r="${r}">${stops(colors)}</radialGradient>`;
 const shadow = (name, blur, y, opacity, x = 0, color = "#000000") =>
   `<filter id="${name}" x="-60%" y="-60%" width="220%" height="220%" color-interpolation-filters="sRGB"><feDropShadow dx="${x}" dy="${y}" stdDeviation="${blur}" flood-opacity="${opacity}" flood-color="${color}"/></filter>`;
 const grain = (amount, freq = ".75") =>
@@ -42,10 +42,11 @@ ${shadow("lip", 1.1, 1.8, 0.26, 0, light ? "#280700" : "#FFFECA")}
 </defs>
 <path d="${d}" transform="translate(0 ${light ? 1.5 : 2})" fill="${light ? "#985445" : "#FFF9A7"}" opacity=".45"/>
 <path d="${d}" fill-rule="evenodd" fill="url(#stamp)" filter="url(#lip)"/>`;
-const komejirushi = `<path d="M57 75 75 57 128 110 181 57 199 75 146 128 199 181 181 199 128 146 75 199 57 181 110 128Z"/>
- <circle cx="128" cy="63" r="15"/><circle cx="128" cy="193" r="15"/>
- <circle cx="63" cy="128" r="15"/><circle cx="193" cy="128" r="15"/>`;
 function drawing(k) {
+  if (proposals[k])
+    return proposals[k].layers
+      .map((l) => `<path d="${l.path}" fill="${l.color}"/>`)
+      .join("");
   switch (k) {
     case "A":
       return `
@@ -142,66 +143,6 @@ function drawing(k) {
  <use href="#bent" stroke="url(#metal)" stroke-width="12.5" transform="translate(-.6 -.9)"/>
  <use href="#bent" stroke="#FFF" stroke-width="3.8" transform="translate(-2 -3)" opacity=".91"/>
  </g></g>`;
-    case "E":
-      return `
- <defs>
- ${spot("cup", ["#947B61", "#CFBDA6", "#FFFDF6"], 0.38, 0.28, 0.66)}
- ${spot(
-   "coffee",
-   [
-     [0, "#251208"],
-     [0.76, "#311309"],
-     [0.9, "#59220D"],
-     [0.97, "#A6531B"],
-     [1, "#48220A"],
-   ],
-   0.53,
-   0.52,
-   0.49,
- )}
- ${shadow("ceramic", 10, 11, 0.41, -5, "#031B14")}
- ${lin("handle", ["#FFF", "#EDE8DE", "#B2ABA1"], 0.35, 1)}
- ${lin("rim", ["#FFFEFB", "#F3F0E7"])}
- </defs>
- ${grain(0.14)}
- <g filter="url(#ceramic)" transform="rotate(-35 120 134)">
- <rect x="174" y="115" width="58" height="38" rx="19" fill="none" stroke="url(#handle)" stroke-width="16"/>
- <circle cx="120" cy="134" r="80" fill="url(#rim)"/>
- <circle cx="120" cy="134" r="71" fill="url(#cup)"/>
- <circle cx="120" cy="134" r="63" fill="url(#coffee)"/>
- <g fill="#F2B36B"><circle cx="156" cy="89" r="2.2"/><circle cx="161" cy="94" r="2.7"/><circle cx="150" cy="86" r="1.3"/><circle cx="163" cy="99" r="1.2"/></g>
- <path d="M65 132a55 55 0 0 0 45 56A83 83 0 0 1 65 132" fill="#FFDFBA" opacity=".4"/>
- </g>`;
-    case "F":
-      return `<defs>${shadow("ink", 1.15, 2, 0.58, 0, "#FFFAD1")}
- ${lin("note", ["#412811", "#201409"])}</defs>
- <g filter="url(#ink)" fill="url(#note)">
- ${komejirushi}</g>`;
-    case "G":
-      return `
- <defs>${shadow("match", 7, 7, 0.7, -6)}
- ${lin(
-   "wood",
-   [
-     [0, "#977059"],
-     [0.26, "#C69673"],
-     [0.33, "#FED7A9"],
-     [0.66, "#FFDFB2"],
-     [1, "#B28461"],
-   ],
-   1,
-   0,
- )}
- ${spot("phosphor", ["#FF8555", "#F94A23", "#D0210D", "#720600"], 0.53, 0.27, 0.69)}
- </defs>
- ${grain(0.24)}
- <g filter="url(#match)"><g transform="translate(-1 1) rotate(39 128 128)">
- <path d="M117 83h22v147h-22z" fill="url(#wood)"/>
- <path d="M117 230h22l-1 2h-21z" fill="#805334"/>
- <path d="M123 115v107m10-84v44" stroke="#784220" opacity=".19"/>
- <path id="head" d="M128 28c17 0 22 16 22 33 0 16-6 33-22 33s-22-17-22-33c0-17 5-33 22-33" fill="url(#phosphor)"/>
- <clipPath id="tip-edge"><use href="#head"/></clipPath><g clip-path="url(#tip-edge)">${grain(0.53, ".4")}</g>
- </g></g>`;
     case "H":
       return `
  <defs>
@@ -235,10 +176,40 @@ function iconSource(key, mask = "square") {
  <g clip-path="url(#edge)"><rect width="256" height="256" fill="url(#paper)"/>${drawing(key)}
  <rect x="1" y="1" width="254" height="254" rx="${Math.max(0, r - 1)}" fill="none" stroke="#FFF" stroke-opacity=".12" stroke-width="2"/></g></svg>`;
 }
-function appIcon(k, mask = "square") {
-  return (
-    '<img class="tile" alt="" src="data:image/svg+xml;charset=utf-8,' +
-    encodeURIComponent(iconSource(k, mask)) +
-    '">'
-  );
+// The themed Android preview and export both use the single-colour outline.
+function silhouette(k, color = "black") {
+  return proposals[k].layers
+    .filter((l) => l.mono)
+    .map((l) => `<path d="${l.mono}" fill="${color}"/>`)
+    .join("");
+}
+function monoSource(k, theme) {
+  const [bg, fg] =
+    theme === "dark" ? ["#313C37", "#B2EBD0"] : ["#CEEEDC", "#183F34"];
+  const content = theme
+    ? `<clipPath id="mask"><circle cx="128" cy="128" r="128"/></clipPath><g clip-path="url(#mask)"><rect width="256" height="256" fill="${bg}"/>${silhouette(k, fg)}</g>`
+    : silhouette(k);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">${content}</svg>`;
+}
+function appIcon(k, shape = mask(), theme = mode()) {
+  let src;
+  if (proposals[k] && (shape === "square" || shape === "tinted")) {
+    src =
+      previews[k][
+        shape === "tinted"
+          ? theme === "dark"
+            ? "TintedDark"
+            : "TintedLight"
+          : theme === "dark"
+            ? "Dark"
+            : "Default"
+      ];
+  } else {
+    const art =
+      shape === "mono" && proposals[k]
+        ? monoSource(k, theme)
+        : iconSource(k, shape === "mono" ? "circle" : shape);
+    src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(art);
+  }
+  return `<img class="tile" src="${src}" alt="">`;
 }

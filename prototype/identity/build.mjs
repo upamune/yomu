@@ -1,8 +1,10 @@
-// Eight icon studies and four layouts, shown on the original reader with ?variant=A..H.
+// Six new icons, including three interpretations of the original bookmark.
 // Run "bun prototype/identity/build.mjs" to make a portable offline file.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { proposals } from "./art.mjs";
+import { kit } from "./kit.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (path) => readFileSync(resolve(here, path), "utf8");
 const output = resolve(
@@ -15,6 +17,23 @@ const photos = Object.fromEntries(
       readFileSync(resolve(here, "../images/" + name + ".jpg")).toString(
         "base64",
       ),
+  ]),
+);
+const kits = Object.fromEntries(
+  Object.entries(proposals).map(([k, p]) => [k, kit(here, k, p)]),
+);
+const previews = Object.fromEntries(
+  Object.keys(proposals).map((key) => [
+    key,
+    Object.fromEntries(
+      ["Default", "Dark", "TintedLight", "TintedDark"].map((name) => [
+        name,
+        "data:image/webp;base64," +
+          readFileSync(
+            resolve(here, "renders", key + "-" + name + ".webp"),
+          ).toString("base64"),
+      ]),
+    ),
   ]),
 );
 const reader = read("../index.html")
@@ -55,6 +74,9 @@ const source = read("studio.html")
       "const readerDocument=" +
         JSON.stringify(reader).replaceAll("<", "\\u003c") +
         ";",
+      "const kits=" + JSON.stringify(kits) + ";",
+      "const proposals=" + JSON.stringify(proposals) + ";",
+      "const previews=" + JSON.stringify(previews) + ";",
       read("icons.js"),
       read("marks.js"),
       read("tokens.js"),
