@@ -3,6 +3,7 @@ import { createContext, useContext, useMemo } from "react";
 import { articleMatcher, folderNames } from "./library";
 import type {
   Article,
+  Highlight,
   Citation,
   Page,
   Proposal,
@@ -21,6 +22,7 @@ export interface Place {
   data?: string;
 }
 export type Panel =
+  | { kind: "annotation"; article: Article; mark: Highlight }
   | { kind: "add"; source?: Source }
   | { kind: "source"; source: Source }
   | { kind: "taste" | "article"; article: Article }
@@ -37,6 +39,8 @@ export type Panel =
     }
   | {
       kind:
+        | "notes"
+        | "research"
         | "later"
         | "automation"
         | "settings"
@@ -54,7 +58,7 @@ export type Panel =
         | "review";
     };
 export type ReadingTools = Record<
-  "original" | "bilingual" | "translated" | "translate" | "ask",
+  "original" | "bilingual" | "translated" | "translate" | "ask" | "annotate",
   () => void
 >;
 export interface Reader {
@@ -89,6 +93,8 @@ export const labels: Record<string, string> = {
   picks: "ピックアップ",
   stars: "スター",
   saved: "あとで読む",
+  archive: "読了",
+  duplicates: "重複記事",
   wiki: "Wiki",
   search: "検索結果",
   muted: "ミュート",
@@ -144,26 +150,34 @@ export function articlesIn(
   const muted = (row: Article) =>
     row.muted || bySource.get(row.sourceId)?.muted === true;
   const filters: Record<string, (row: Article) => boolean> = {
+    all: (row) => !row.duplicateOf,
+    archive: (row) => row.reading?.archivedAt !== undefined,
+    duplicates: (row) => Boolean(row.duplicateOf),
     search: articleMatcher(q ?? ""),
     source: (row) => row.sourceId === filter,
     folder: (row) =>
       folderNames(bySource.get(row.sourceId)).includes(filter ?? ""),
     tag: (row) => row.tags.includes(filter ?? ""),
     muted,
-    unread: (row) => !row.read && !muted(row),
-    picks: (row) => row.level !== "off" && !muted(row),
+    unread: (row) => !row.read && !muted(row) && !row.duplicateOf,
+    picks: (row) => row.level !== "off" && !muted(row) && !row.duplicateOf,
     stars: (row) => row.level === "star",
     saved: (row) => row.saved,
     wiki: () => false,
   };
   const include = Object.hasOwn(filters, view) ? filters[view] : () => true;
+  const order = (a: Article) => {
+    if (view === "archive") {
+      return a.reading?.archivedAt ?? 0;
+    }
+    if (view === "saved") {
+      return a.reading?.at ?? a.published;
+    }
+    return a.published;
+  };
   return library.articles
     .filter(include)
-    .toSorted((a, b) =>
-      view === "saved"
-        ? (b.reading?.at ?? b.published) - (a.reading?.at ?? a.published)
-        : b.published - a.published
-    );
+    .toSorted((a, b) => order(b) - order(a));
 }
 export function citationFor(article: Article, index = 0): Citation {
   return {

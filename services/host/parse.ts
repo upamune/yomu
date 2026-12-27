@@ -4,6 +4,7 @@ import { z } from "zod";
 import { engine } from "./engine.ts";
 import { need, Problem } from "./store.ts";
 export interface Entry {
+  partial?: boolean;
   guid: string;
   url: string;
   title: string;
@@ -146,6 +147,7 @@ export function parseFeed(raw: string, base: string): Feed {
           : (a.content_text || a.summary || "").split("\n").filter(Boolean);
         return {
           guid: a.id,
+          partial: !a.content_html && !a.content_text,
           url,
           title: a.title || paragraphs[0]?.slice(0, 100) || url,
           paragraphs,
@@ -212,6 +214,7 @@ export function parseFeed(raw: string, base: string): Feed {
         title:
           clean(field(el, "title")) || c.paragraphs[0]?.slice(0, 100) || url,
         ...c,
+        partial: !field(el, "encoded", "content"),
         published: date(field(el, "published", "pubdate", "date", "updated")),
         author: field(el, "author", "creator"),
         attachments,

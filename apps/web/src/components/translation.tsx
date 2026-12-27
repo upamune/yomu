@@ -8,6 +8,7 @@ import { request } from "../lib/session";
 import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { useAction } from "./common";
+import { MarkedText } from "./notebook";
 import { KeyHint } from "./ui/shortcut";
 
 const modes = ["original", "bilingual", "translated"] as const;
@@ -257,12 +258,15 @@ export function TranslationStatus({ reading }: { reading: Reading }) {
 function showBoth(index: number, reading?: Reading) {
   return reading?.mode === "bilingual" || reading?.single === index;
 }
+
 export function Paragraph({
+  article,
   text,
   index,
   cited,
   reading,
 }: {
+  article: Article;
   text: string;
   index: number;
   cited: boolean;
@@ -279,7 +283,9 @@ export function Paragraph({
         data-translated={Boolean(translated)}
         className={cited ? "cited" : ""}
       >
-        {translated || text}
+        {translated || (
+          <MarkedText article={article} index={index} text={text} />
+        )}
       </p>
       {both && line && line !== text && (
         <p lang="ja" className="translation">

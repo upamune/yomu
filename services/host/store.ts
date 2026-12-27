@@ -272,7 +272,8 @@ export class Store {
     if (!revision || current.revision === revision) return current;
     return {
       ...current,
-      reading: undefined,
+      reading:
+        current.reading?.revision === revision ? current.reading : undefined,
       ...JSON.parse(
         need(
           this.one(

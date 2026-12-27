@@ -33,6 +33,9 @@ struct PanelView: View {
 
     @ViewBuilder var content: some View {
         switch panel {
+        case .notes: NotebookView()
+        case .research: ResearchView()
+        case .annotation(let article, let mark): AnnotationView(article: article, mark: mark)
         case .sidebar: Sidebar()
         case .subscribe(let url, let source): SubscriptionView(url: url, source: source)
         case .sources: SourcesView()
@@ -144,6 +147,150 @@ struct ConflictList: View {
             }
         }.overlay {
             if library.conflicts.isEmpty { ContentUnavailableView("競合はありません", systemImage: "checkmark.circle") }
+        }
+    }
+}
+
+private struct AnnotationView: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    let article: Article
+    @State var mark: Highlight
+    @State private var labels = ""
+    private var existing: Bool { article.highlights?.contains { $0.id == mark.id } == true }
+
+    var body: some View {
+        Form {
+            Section(article.title) {
+                if existing { Text(mark.quote) }
+                else {
+                    Text("引用する箇所だけ残してください。").foregroundStyle(.secondary)
+                    TextEditor(text: $mark.quote).frame(minHeight: 100)
+                }
+                TextField("注釈", text: $mark.note, axis: .vertical)
+                TextField("タグをスペースで区切る", text: $labels)
+            }
+            Button("ハイライトを保存") {
+                if !existing {
+                    let range = (article.paragraphs[mark.paragraph] as NSString).range(of: mark.quote)
+                    guard range.location != NSNotFound, !mark.quote.trimmed.isEmpty, mark.quote.utf16.count <= 8000 else {
+                        library.notice = "原文から8,000文字以内で選んでください。"
+                        return
+                    }
+                    mark.start = range.location
+                }
+                mark.tags = labels.split { $0.isWhitespace || $0 == "," || $0 == "、" }.map(String.init)
+                guard mark.tags.count <= 24, mark.tags.allSatisfy({ $0.utf16.count <= 80 }), mark.note.utf16.count <= 4000 else {
+                    library.notice = "注釈は4,000文字、タグは各80文字で24個までです。"
+                    return
+                }
+                commit(.annotation(mark))
+            }
+            if existing { Button("ハイライトを削除", role: .destructive) { commit(.text(mark.id)) } }
+        }.onAppear { labels = mark.tags.joined(separator: " ") }
+    }
+
+    private func commit(_ value: Change.Value) {
+        library.update(article, "annotation", value)
+        if library.notice == nil { reader.panel = nil }
+    }
+}
+
+private struct NotebookView: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    @State private var query = ""
+    @State private var tag = ""
+
+    var body: some View {
+        let rows = library.state.articles.filter { $0.highlights?.isEmpty == false }
+        let tags = Set(rows.flatMap { $0.tags + ($0.highlights ?? []).flatMap(\.tags) }).sorted()
+        Form {
+            TextField("引用、注釈、記事名、タグで検索", text: $query)
+            Picker("タグ", selection: $tag) {
+                Text("すべて").tag("")
+                ForEach(tags, id: \.self) { Text($0).tag($0) }
+            }
+            if rows.isEmpty { Text("記事の段落を長押ししてハイライトを追加できます。") }
+            ForEach(rows) { article in
+                ForEach(article.highlights ?? []) { h in
+                    let names = article.tags + h.tags
+                    let text = ([article.source, article.title, h.quote, h.note] + names).joined(separator: " ")
+                    if (tag.isEmpty || names.contains(tag)) && (query.isEmpty || text.localizedCaseInsensitiveContains(query)) {
+                        Section(article.title) {
+                            Button(h.quote) { Task { await reader.open(article.id, revision: h.revision, at: h.paragraph) } }
+                            if !h.note.isEmpty { Text(h.note) }
+                            if !names.isEmpty { Text(names.map { "#" + $0 }.joined(separator: " ")).foregroundStyle(.secondary) }
+                            Button("注釈とタグを編集") { reader.panel = .annotation(article, h) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct ResearchView: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    @State private var question = ""
+    @State private var refs: [Citation]?
+    @State private var selected = Set<Citation>()
+    @State private var answer: Message?
+    @State private var busy = false
+
+    var body: some View {
+        @Bindable var reader = reader
+        Form {
+            TextField("ライブラリに質問", text: $question, axis: .vertical)
+                .onChange(of: question) { refs = nil; answer = nil }
+            if let answer {
+                Text(answer.text).textSelection(.enabled)
+                Citations(items: answer.citations)
+            } else if let refs {
+                if refs.isEmpty { Text("本文に見つかりません。キーワードを変えてください。") }
+                else {
+                    Section("質問とチェックした引用だけを送ります") {
+                        ForEach(refs, id: \.self) { ref in
+                            Toggle(isOn: Binding(get: { selected.contains(ref) }, set: { on in
+                                if on { selected.insert(ref) } else { selected.remove(ref) }
+                            })) {
+                                Text(library.state.articles.first { $0.id == ref.articleId }?.title ?? "出典")
+                                Text(ref.quote).font(.callout)
+                            }
+                        }
+                    }
+                    Picker("送信先", selection: $reader.provider) {
+                        Text("選んでください").tag("")
+                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                    Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || reader.provider.isEmpty)
+                }
+            } else {
+                Button("送信前に資料を探す") { submit() }.disabled(question.trimmed.isEmpty)
+            }
+            if busy { ProgressView() }
+        }.disabled(busy)
+    }
+
+    private struct Evidence: Decodable { let citations: [Citation] }
+    private struct Request: Encodable { let provider, question: String; let evidence: [Citation] }
+    private func submit() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                if let refs {
+                    let request = Request(provider: reader.provider, question: question, evidence: refs.filter(selected.contains))
+                    let result: Message = try await library.api.post("chat", request)
+                    answer = result
+                    await library.sync()
+                } else {
+                    let data: Evidence = try await library.api.post("evidence", ["question": question])
+                    refs = data.citations
+                    selected = Set(data.citations)
+                }
+            } catch { library.notice = error.localizedDescription }
         }
     }
 }

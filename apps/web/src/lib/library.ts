@@ -106,12 +106,14 @@ function setManual(article: Article, value: Op["value"]): Article {
 function isPosition(
   value: Op["value"]
 ): value is NonNullable<Article["position"]> {
-  return typeof value === "object" && !Array.isArray(value);
+  return (
+    typeof value === "object" && !Array.isArray(value) && "offset" in value
+  );
 }
-function mergeArticle(article: Article, { field, value }: Op): Article {
+function mergeArticle(article: Article, operation: Op): Article {
+  const { field, value } = operation;
   switch (field) {
     case "read":
-    case "saved":
     case "muted": {
       return { ...article, [field]: Boolean(value) };
     }
@@ -128,7 +130,7 @@ function mergeArticle(article: Article, { field, value }: Op): Article {
       return setManual(article, value);
     }
     default: {
-      return article;
+      return updateReading(article, operation);
     }
   }
 }
@@ -266,4 +268,52 @@ export function unresolved(snapshot: Snapshot | undefined, conflicts: Op[]) {
     const current = Reflect.get(article, row.field);
     return JSON.stringify(current) !== JSON.stringify(row.value);
   });
+}
+function annotate(article: Article, value: Op["value"]): Article {
+  const mark =
+    typeof value === "object" && "quote" in value ? value : undefined;
+  const highlights = (article.highlights ?? []).filter(
+    (h) => h.id !== (mark?.id ?? value)
+  );
+  if (mark) {
+    highlights.push(mark);
+  }
+  return { ...article, highlights };
+}
+function updateReading(article: Article, { field, value }: Op): Article {
+  const at = article.reading?.at ?? article.published;
+  switch (field) {
+    case "saved": {
+      return {
+        ...article,
+        saved: Boolean(value),
+        reading: value
+          ? {
+              ...article.reading,
+              at,
+              archivedAt: undefined,
+            }
+          : undefined,
+      };
+    }
+    case "archive": {
+      return {
+        ...article,
+        saved: false,
+        read: true,
+        reading: {
+          at,
+          ...article.reading,
+          archivedAt: at,
+          revision: article.revision,
+        },
+      };
+    }
+    case "annotation": {
+      return annotate(article, value);
+    }
+    default: {
+      return article;
+    }
+  }
 }

@@ -196,6 +196,8 @@
                           "enum": [
                             "read",
                             "saved",
+                            "archive",
+                            "annotation",
                             "manual",
                             "feedback",
                             "tags",
@@ -209,6 +211,59 @@
                         },
                         "value": {
                           "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 100
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "paragraph": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "start": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                },
+                                "quote": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 8000
+                                },
+                                "note": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                },
+                                "tags": {
+                                  "maxItems": 24,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 80
+                                  }
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "revision",
+                                "paragraph",
+                                "start",
+                                "quote",
+                                "note",
+                                "tags"
+                              ],
+                              "additionalProperties": false
+                            },
                             {
                               "type": "boolean"
                             },
@@ -548,6 +603,74 @@
         }
       }
     },
+    "/v1/evidence": {
+      "post": {
+        "operationId": "evidence",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "citations": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Citation"
+                      }
+                    }
+                  },
+                  "required": [
+                    "citations"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 6000
+                  }
+                },
+                "required": [
+                  "question"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/chat": {
       "post": {
         "operationId": "chat",
@@ -616,6 +739,41 @@
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "evidence": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "articleId": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "paragraph": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "quote": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 600
+                        }
+                      },
+                      "required": [
+                        "articleId",
+                        "revision",
+                        "paragraph",
+                        "quote"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "selection": {
@@ -1080,9 +1238,66 @@
           "off"
         ]
       },
+      "Highlight": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "paragraph": {
+            "type": "number"
+          },
+          "start": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "paragraph",
+          "start",
+          "quote",
+          "note",
+          "tags"
+        ]
+      },
       "Article": {
         "type": "object",
         "properties": {
+          "highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Highlight"
+            }
+          },
+          "duplicateOf": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "queued",
+              "fetching",
+              "full",
+              "excerpt"
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -1160,6 +1375,12 @@
             "type": "object",
             "properties": {
               "at": {
+                "type": "number"
+              },
+              "archivedAt": {
+                "type": "number"
+              },
+              "revision": {
                 "type": "number"
               },
               "score": {
@@ -1730,6 +1951,8 @@
             "enum": [
               "read",
               "saved",
+              "archive",
+              "annotation",
               "manual",
               "feedback",
               "tags",
@@ -1743,6 +1966,9 @@
           },
           "value": {
             "anyOf": [
+              {
+                "$ref": "#/components/schemas/Highlight"
+              },
               {
                 "type": "boolean"
               },

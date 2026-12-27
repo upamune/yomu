@@ -20,7 +20,7 @@ v0.1.4 の URL 保存と自動処理には対応するホストが必要です�
 
 下部の翻訳アイコンから、原文、日本語との対訳、日本語のみの表示を選べます。「この段落だけ翻訳」は選択中または表示中の段落に使えます。吹き出しを押すと原文付きで質問できます。回答を Wiki に保存するときは出典と差分を確認して承認します。翻訳には最新のホストが必要です。
 
-外付けキーボードでは Ctrl K でコマンド、? で一覧を開きます。1 / 2 / 3 は表示切り替え、T は段落訳、A は質問です。G に続けて A / U / S / P / F / W を押すとライブラリ内を移動できます。
+外付けキーボードでは Ctrl K でコマンド、? で一覧を開きます。1 / 2 / 3 は表示切り替え、T は段落訳、A は質問です。H はハイライトの追加、N は注釈の一覧、Q はライブラリ全体への質問です。G に続けて A / U / S / E / D / P / F / W を押すとライブラリ内を移動できます。
 
 ## ビルドとテスト
 
@@ -46,7 +46,7 @@ cd apps/android
 ```
 
 - `-PwithHost` を付けると、[HostTest](app/src/hostTest/java/app/yomu/HostTest.kt) が Node の API と Blood を起動します。一時 SQLite を使い、ネットワーク取得は固定データ、AI は mock に差し替えています。登録コードの再利用拒否、同期、既読の重送、引用、Wiki 提案の承認と削除差分、端末失効を検査します。
-- Android 単独の開発には `./gradlew :app:testDebugUnitTest :app:assembleDebug` が使えます。JVM テストは 8 件です。
+- Android 単独の開発には `./gradlew :app:testDebugUnitTest :app:assembleDebug` が使えます。JVM テストは 9 件です。
 - Debug は `app.yomu.debug`、Release は `app.yomu` で別のデータを使います。Gradle の出力は未署名で、配布時に専用の署名機で署名します。
 
 ### 安定版を公開する

@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Shelf: Hashable {
-    case all, unread, saved, picks, stars, muted
+    case all, unread, saved, archive, duplicates, picks, stars, muted
     case source(String)
     case folder(String)
     case tag(String)
@@ -9,6 +9,8 @@ enum Shelf: Hashable {
         switch self {
         case .all: "すべての記事"
         case .unread: "未読"
+        case .archive: "読了"
+        case .duplicates: "重複記事"
         case .saved: "あとで読む"
         case .picks: "ピックアップ"
         case .stars: "スター"
@@ -21,6 +23,8 @@ enum Shelf: Hashable {
         switch self {
         case .all: "tray.full"
         case .unread: "circle.fill"
+        case .archive: "archivebox"
+        case .duplicates: "doc.on.doc"
         case .saved: "bookmark"
         case .picks: "sparkles"
         case .stars: "star"
@@ -50,6 +54,7 @@ struct Note {
 }
 
 enum Panel: Identifiable {
+    case notes, research, annotation(Article, Highlight)
     case palette
     case feedback(Article)
     case sidebar
@@ -63,6 +68,9 @@ enum Panel: Identifiable {
     case review(Proposal)
     var id: String {
         switch self {
+        case .notes: "ハイライト"
+        case .research: "ライブラリに質問"
+        case .annotation: "ハイライトと注釈"
         case .palette: "コマンド"
         case .feedback: "印を調整"
         case .sidebar: "ライブラリ"
@@ -120,10 +128,12 @@ final class Reader {
             let muted = item.muted || source?.muted == true
             let match: Bool =
                 switch shelf {
-                case .all: true
-                case .unread: (!item.read || item.id == pinned?.id) && !muted
+                case .archive: item.reading?.archivedAt != nil
+                case .duplicates: item.duplicateOf != nil
+                case .all: item.duplicateOf == nil
+                case .unread: (!item.read || item.id == pinned?.id) && !muted && item.duplicateOf == nil
                 case .saved: item.saved
-                case .picks: item.level != "off" && !muted
+                case .picks: item.level != "off" && !muted && item.duplicateOf == nil
                 case .stars: item.level == "star"
                 case .muted: muted
                 case .source(let id): item.sourceId == id
@@ -135,6 +145,7 @@ final class Reader {
                 .precomposedStringWithCompatibilityMapping
             return keys.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }
+        if shelf == .archive { return rows.sorted { ($0.reading?.archivedAt ?? 0) > ($1.reading?.archivedAt ?? 0) } }
         if shelf == .saved {
             return rows.sorted { ($0.reading?.at ?? $0.published) > ($1.reading?.at ?? $1.published) }
         }
@@ -156,7 +167,17 @@ final class Reader {
         panel = nil
     }
 
-    func select(_ article: Article, at target: Int? = nil) {
+    func highlight(_ index: Int? = nil) {
+        let i = index ?? selectedParagraph ?? paragraph ?? 0
+        guard let a = pinned, a.paragraphs.indices.contains(i) else { return }
+        panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i, start: 0, quote: a.paragraphs[i], note: "", tags: []))
+    }
+
+    func select(_ article: Article, at target: Int? = nil, exact: Bool = false) {
+        if !exact, shelf == .archive, let revision = article.reading?.revision, revision != article.revision {
+            Task { await open(article.id, revision: revision, at: target) }
+            return
+        }
         opening = UUID()
         if pinned?.id != article.id || pinned?.revision != article.revision { translation = ReadingText() }
         pinned = article
@@ -179,7 +200,7 @@ final class Reader {
         opening = request
         do {
             let article = try await library.revision(id, revision)
-            if opening == request, library.session != nil { select(article, at: paragraph) }
+            if opening == request, library.session != nil { select(article, at: paragraph, exact:true) }
         } catch { library.notice = error.localizedDescription }
     }
 
@@ -195,11 +216,7 @@ final class Reader {
         let queue = rows
         let index = queue.firstIndex { $0.id == current.id }
         let following = index.flatMap { queue.dropFirst($0 + 1).first } ?? queue.first { $0.id != current.id }
-        var changes = [Change(target: current.id, field: "saved", value: .flag(false), base: current.version)]
-        if !current.read {
-            changes.insert(Change(target: current.id, field: "read", value: .flag(true), base: current.version), at: 0)
-        }
-        library.enqueue(changes)
+        library.update(current,"archive",.flag(true))
         guard self.current?.saved == false else { return }
         if let following { select(following) } else { filter(.saved) }
     }

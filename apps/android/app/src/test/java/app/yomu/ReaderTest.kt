@@ -16,6 +16,24 @@ class ReaderTest {
     private val source = Source("s", "船", "https://example.test", "船旅", false, true, "正常", false)
     private val snapshot = Snapshot(cursor = 6, articles = listOf(item), sources = listOf(source))
 
+    @Test fun archiveHighlightsAndDuplicateViewsSurviveOfflineReplay() {
+        val h = Highlight("id", 2, 0, 2, "７時", "時刻", listOf("便"))
+        val base = snapshot.copy(articles = listOf(
+            item.copy(saved = true, reading = SavedReading(1)),
+            item.copy(id = "b", duplicateOf = item.id)
+        ))
+        val operations = listOf(
+            Op(target = "a", field = "annotation", value = wire.encodeToJsonElement(h), base = 9),
+            Op(target = "a", field = "archive", value = JsonPrimitive(true), base = 9)
+        )
+        val result = base.overlay(operations)
+        assertEquals(result, result.overlay(operations))
+        assertEquals(listOf(h), result.filtered(Reading(filter = "archive")).single().highlights)
+        assertEquals("b", result.filtered(Reading(filter = "duplicates")).single().id)
+        assertEquals("a", result.filtered(Reading()).single().id)
+        assertTrue(result.filtered(Reading(filter = "later")).isEmpty())
+    }
+
     @Test fun mergeDeltaWithoutReplayingUnconfirmedEditsOrReloadingUnchangedLists() {
         val base = snapshot.copy(articles = List(1000) { item.copy(id = it.toString()) })
         val unchanged = base.merged(Snapshot(cursor = 7))

@@ -56,6 +56,7 @@ const collector = new Collector(db, (url) => {
 });
 const { prepareNext } = await import("../../../services/ai/brief.ts");
 setInterval(() => {
+  void collector.expandNext();
   void prepareNext(db);
 }, 150).unref();
 const host = api(db, collector);

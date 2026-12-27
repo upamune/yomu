@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Highlighter,
   BookPlus,
   ThumbsUp,
   ThumbsDown,
@@ -67,7 +68,9 @@ export function useRevision(current: Article | undefined, target?: number) {
   return {
     article: {
       ...current,
-      reading: undefined,
+      reading:
+        current.reading?.revision === revision ? current.reading : undefined,
+      content: undefined,
       title: heading,
       url,
       paragraphs,
@@ -121,9 +124,31 @@ export function Story({
     });
     picked.current = undefined;
   };
+  const annotate = () => {
+    const selection = selectedPassage(ref.current, article) ?? picked.current;
+    const paragraph = selection?.paragraph ?? currentParagraph(ref.current);
+    const quote = selection?.value ?? article.paragraphs[paragraph];
+    if (!quote) {
+      return;
+    }
+    open({
+      kind: "annotation",
+      article,
+      mark: {
+        id: crypto.randomUUID(),
+        quote,
+        note: "",
+        tags: [],
+        revision: article.revision,
+        paragraph,
+        start: selection?.offset ?? 0,
+      },
+    });
+  };
   const translate = () => reading.toggle(current());
   useImperativeHandle(tools, () => ({
     ask,
+    annotate,
     translate,
     original: () => reading.change("original"),
     bilingual: () => reading.change("bilingual"),
@@ -193,6 +218,15 @@ export function Story({
           onClick={write}
         >
           <BookPlus />
+        </IconButton>
+        <IconButton
+          label="ハイライトを追加"
+          shortcut="annotate"
+          onPointerDown={grab}
+          onClick={annotate}
+          disabled={!article.paragraphs.length}
+        >
+          <Highlighter />
         </IconButton>
         <TranslationMenu reading={reading} current={current} />
         <IconButton
@@ -342,6 +376,10 @@ export function ArticleCopy({
             </span>
           ))}
       </h1>
+      {article.content === "excerpt" && <small>抜粋のみ</small>}
+      {(article.content === "queued" || article.content === "fetching") && (
+        <output>本文を取得中…</output>
+      )}
       <Brief article={article} />
       <SafeImage
         target={`article/${encodeURIComponent(article.id)}`}
@@ -352,6 +390,7 @@ export function ArticleCopy({
         <Paragraph
           key={index}
           index={index}
+          article={article}
           text={body}
           cited={String(index) === p}
           reading={reading}

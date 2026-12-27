@@ -25,6 +25,8 @@ type Actions = Partial<Record<Shortcut, () => void>>;
 function bindings(reader: Reader, { move, back }: Navigation) {
   const { active, open, navigate, tools } = reader;
   const result: Actions = {
+    notes: () => open({ kind: "notes" }),
+    research: () => open({ kind: "research" }),
     link: () => open({ kind: "later" }),
     palette: () => open({ kind: "palette" }),
     keys: () => open({ kind: "keys" }),
@@ -46,6 +48,7 @@ function bindings(reader: Reader, { move, back }: Navigation) {
       "translated",
       "translate",
       "ask",
+      "annotate",
     ] as const) {
       result[key] = () => tools.current?.[key]();
     }

@@ -5,6 +5,24 @@ import { enqueue } from "./session";
 
 type Position = NonNullable<Article["position"]>;
 
+// A highlight splits a paragraph into multiple text nodes. Positions use
+// UTF-16 offsets in the complete original paragraph, independent of markup.
+function caret(element: HTMLElement, range: Range, offset: number) {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  let remaining = offset;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const { length } = node as Text;
+    if (remaining <= length) {
+      range.setStart(node, remaining);
+      range.collapse(true);
+      return;
+    }
+    remaining -= length;
+  }
+  range.selectNodeContents(element);
+  range.collapse(false);
+}
+
 function restore(
   scroller: HTMLElement,
   paragraphs: HTMLElement[],
@@ -19,11 +37,7 @@ function restore(
     return;
   }
   const range = document.createRange();
-  range.setStart(
-    element.firstChild,
-    Math.min(position.offset, element.firstChild.textContent?.length ?? 0)
-  );
-  range.collapse(true);
+  caret(element, range, position.offset);
   scroller.scrollTop +=
     range.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
 }
@@ -35,11 +49,10 @@ function characterOffset(node: HTMLElement, top: number) {
     return offset;
   }
   const range = document.createRange();
-  let hi = node.firstChild.textContent?.length ?? 0;
+  let hi = node.textContent?.length ?? 0;
   while (offset < hi) {
     const mid = Math.floor((hi + offset) / 2);
-    range.setStart(node.firstChild, mid);
-    range.collapse(true);
+    caret(node, range, mid);
     if (range.getBoundingClientRect().bottom < top) {
       offset = mid + 1;
     } else {

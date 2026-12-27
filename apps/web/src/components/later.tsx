@@ -163,7 +163,12 @@ export function LaterSettings() {
 
 function useBriefRefresh(article: Article) {
   const state = article.reading?.brief?.status;
-  const pending = article.saved && (state === "queued" || state === "running");
+  const pending =
+    article.saved &&
+    (article.content === "queued" ||
+      article.content === "fetching" ||
+      state === "queued" ||
+      state === "running");
   useEffect(() => {
     if (!pending) {
       return;
@@ -181,7 +186,10 @@ export function Brief({ article }: { article: Article }) {
   const { open } = useReader();
   const brief = article.reading?.brief;
   useBriefRefresh(article);
-  if (!brief || !article.saved) {
+  if (
+    !brief ||
+    (!article.saved && article.reading?.revision !== article.revision)
+  ) {
     return null;
   }
   return (
@@ -231,10 +239,7 @@ export async function finishArticle(
   article: Article
 ) {
   const next = following(results, article);
-  const operations = [op(article, "saved", false)];
-  if (!article.read) {
-    operations.unshift(op(article, "read", true));
-  }
+  const operations = [op(article, "archive", true)];
   if (!(await persistEdits(operations))) {
     return;
   }

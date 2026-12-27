@@ -11,7 +11,8 @@
 // POST /v1/later {url} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean} => Translation (paragraph numbers are zero-based)
-// POST /v1/chat {provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
+// POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
+// POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
 // POST /v1/wiki {title,markdown,base:number,citations:Citation[],pageId?:string} => Proposal
 // POST /v1/approve {id:string,accept:boolean} or /v1/undo {pageId:string,base:number} => {}
 // PUT /v1/settings partial Settings => Settings; POST /v1/history/clear {} or {articleId}
@@ -24,7 +25,20 @@ export interface Translation {
   next?: number;
 }
 export type Level = "star" | "highlight" | "off";
+// start counts UTF-16 code units within the original paragraph, on the cited revision.
+export interface Highlight {
+  id: string;
+  revision: number;
+  paragraph: number;
+  start: number;
+  quote: string;
+  note: string;
+  tags: string[];
+}
 export interface Article {
+  highlights?: Highlight[];
+  duplicateOf?: string;
+  content?: "partial" | "queued" | "fetching" | "full" | "excerpt";
   id: string;
   sourceId: string;
   storyId?: string;
@@ -43,6 +57,8 @@ export interface Article {
   saved: boolean;
   reading?: {
     at: number;
+    archivedAt?: number;
+    revision?: number;
     score?: number; // Only present for automatically saved articles.
     brief?: {
       provider: string;
@@ -156,6 +172,8 @@ export interface Op {
   field:
     | "read"
     | "saved"
+    | "archive"
+    | "annotation"
     | "manual"
     | "feedback"
     | "tags"
@@ -166,6 +184,7 @@ export interface Op {
     | "unsubscribe"
     | "position";
   value:
+    | Highlight
     | boolean
     | string
     | string[]

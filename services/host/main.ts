@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "./api.ts";
+import { indexCopies } from "./stories.ts";
 import { openStore, need } from "./store.ts";
 import { Collector } from "./collector.ts";
 import { egress } from "./render.ts";
@@ -24,6 +25,7 @@ const web = local
       .middleware
   : undefined;
 const db = openStore();
+indexCopies(db);
 if (local && !db.one("SELECT 1 FROM config WHERE key='settings'")) {
   db.settings = {
     ...db.settings,
@@ -37,6 +39,7 @@ const collector = new Collector(db);
 collector.captures = new Captures(db);
 recover(db);
 recoverBriefs(db);
+collector.recoverPages();
 if (process.env.NODE_ENV === "production") {
   need(process.env.YOMU_ORIGIN?.startsWith("https://"));
   egress();
@@ -56,6 +59,9 @@ async function loop(name: string, period: number, job: () => Promise<void>) {
     await sleep(period);
   }
 }
+void loop("expand", 1000, async () => {
+  await collector.expandNext();
+});
 void loop("brief", 2500, async () => {
   await prepareNext(db);
 });

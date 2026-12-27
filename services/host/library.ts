@@ -185,7 +185,24 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         published: e.published || db.now(),
         ...old,
         ...data,
-        reading: old?.reading && { ...old.reading, brief: undefined },
+        content:
+          !source.single &&
+          e.url &&
+          (e.paragraphs.length === 0 ||
+            (e.partial !== false &&
+              e.paragraphs.length <= 3 &&
+              e.paragraphs.join("").length < 900) ||
+            /(?:…|\.\.\.|read more|続きを読む)\s*$/i.test(
+              e.paragraphs.at(-1) || "",
+            ))
+            ? old?.saved
+              ? "queued"
+              : "partial"
+            : undefined,
+        reading:
+          old?.reading?.archivedAt !== undefined
+            ? old.reading
+            : old?.reading && { ...old.reading, brief: undefined },
         revision,
         version: (old?.version || 0) + 1,
       };
@@ -211,6 +228,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
     selectLater(db, source, fresh, settings);
     const sources = new Map([[source.id, source]]);
     for (const a of fresh) {
+      if (a.duplicateOf) continue;
       db.run(
         "INSERT INTO events(id,kind,at) VALUES(?,'new',?)",
         a.id,
@@ -221,12 +239,31 @@ export function ingest(db: Store, source: Source, feed: Feed) {
     return fresh.length;
   });
 }
+const annotation = z.strictObject({
+  id: z.string().min(1).max(100),
+  revision: z.int().positive(),
+  paragraph: z.int().nonnegative(),
+  start: z.int().nonnegative(),
+  quote: z.string().min(1).max(8000),
+  note: z.string().max(4000),
+  tags: z.array(z.string().trim().min(1).max(80)).max(24),
+});
+function clockField(op: Op) {
+  if (op.field === "archive") return "saved";
+  if (op.field !== "annotation") return op.field;
+  return (
+    "annotation:" +
+    (typeof op.value === "string" ? op.value : annotation.parse(op.value).id)
+  );
+}
 export const operation = z.strictObject({
   id: z.string().min(1).max(150),
   target: z.string().min(1).max(150),
   field: z.enum([
     "read",
     "saved",
+    "archive",
+    "annotation",
     "manual",
     "feedback",
     "tags",
@@ -238,6 +275,7 @@ export const operation = z.strictObject({
     "position",
   ]),
   value: z.union([
+    annotation,
     z.boolean(),
     z.string().max(300),
     z.array(z.string().trim().min(1).max(300)).max(50),
@@ -272,7 +310,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
       : undefined;
     const sources = db.many("sources", targets);
     const olderPositions = parsed.flatMap(({ id, field, target, value }) =>
-      field === "position" &&
+      (field === "position" || field === "annotation") &&
       !seen.has(id) &&
       typeof value === "object" &&
       !Array.isArray(value) &&
@@ -280,15 +318,21 @@ export function apply(db: Store, device: string, ops: Op[]) {
         ? [{ id: target, revision: value.revision }]
         : [],
     );
-    const revisions = new Set(
+    const revisions = new Map<string, string[]>(
       olderPositions.length
         ? db
             .rows(
-              `SELECT r.id,r.version FROM json_each(?) p JOIN revisions r
+              `SELECT r.id,r.version,r.body FROM json_each(?) p JOIN revisions r
       ON r.id=json_extract(p.value,'$.id') AND r.version=json_extract(p.value,'$.revision')`,
               JSON.stringify(olderPositions),
             )
-            .map((r) => r.id + "/" + r.version)
+            .map(
+              (r) =>
+                [
+                  r.id + "/" + r.version,
+                  JSON.parse(r.body).paragraphs,
+                ] as const,
+            )
         : [],
     );
     const clocks = new Map(
@@ -303,12 +347,13 @@ export function apply(db: Store, device: string, ops: Op[]) {
     // in this batch advanced the same field, re-evaluate with the new clock.
     const stale = parsed.filter(
       (o) =>
-        !seen.has(o.id) && (clocks.get(o.target + "/" + o.field) ?? 0) > o.base,
+        !seen.has(o.id) &&
+        (clocks.get(o.target + "/" + clockField(o)) ?? 0) > o.base,
     );
     const comparisons = stale.map((o) => ({
       op: "merge" as const,
       low: o.base,
-      high: clocks.get(o.target + "/" + o.field)!,
+      high: clocks.get(o.target + "/" + clockField(o))!,
       left: o.field,
       right: String(o.value),
     }));
@@ -319,6 +364,9 @@ export function apply(db: Store, device: string, ops: Op[]) {
         { clock: comparisons[i].high, decision: decisions[i] },
       ]),
     );
+    // Archive and note edits from one offline queue are ordered. Only
+    // compare their base with work committed before this batch.
+    const beforeBatch = new Map(clocks);
     for (const op of parsed) {
       const { id, target, field, base, value } = op;
       const prior = seen.get(id);
@@ -355,7 +403,12 @@ export function apply(db: Store, device: string, ops: Op[]) {
         base < a.version
       )
         continue;
-      const clock = clocks.get(target + "/" + field) ?? 0;
+      const key = clockField(op);
+      const clock =
+        (field === "archive" || field === "annotation"
+          ? beforeBatch
+          : clocks
+        ).get(target + "/" + key) ?? 0;
       const checked = preflight.get(op);
       const merge =
         clock > base
@@ -371,7 +424,12 @@ export function apply(db: Store, device: string, ops: Op[]) {
                 },
               ])[0]
           : "apply";
-      if (base > a.version || merge !== "apply") {
+      if (
+        base > a.version ||
+        merge !== "apply" ||
+        (field === "archive" &&
+          (!a.saved || (!a.read && (clocks.get(target + "/read") ?? 0) > base)))
+      ) {
         conflicts.push(op);
         seen.set(id, { id, conflict: 1 });
         db.run(
@@ -388,6 +446,60 @@ export function apply(db: Store, device: string, ops: Op[]) {
         continue;
       }
       switch (field) {
+        case "annotation": {
+          const mark =
+            typeof value === "string" ? undefined : annotation.parse(value);
+          const items = (a.highlights ?? []).filter(
+            (x) => x.id !== (mark?.id ?? value),
+          );
+          if (mark) {
+            const text = (
+              mark.revision === a.revision
+                ? a.paragraphs
+                : revisions.get(target + "/" + mark.revision)
+            )?.[mark.paragraph];
+            need(
+              text?.slice(mark.start, mark.start + mark.quote.length) ===
+                mark.quote && mark.quote.trim(),
+              "引用が本文と一致しません",
+              422,
+            );
+            const old = a.highlights?.find((x) => x.id === mark.id);
+            if (old)
+              need(
+                old.revision === mark.revision &&
+                  old.start === mark.start &&
+                  old.paragraph === mark.paragraph &&
+                  old.quote === mark.quote,
+              );
+            items.push({ ...mark, tags: [...new Set(mark.tags)] });
+          }
+          a.highlights = items;
+          break;
+        }
+        case "archive": {
+          need(value === true && a.saved);
+          const reading = a.reading ?? { at: db.now() };
+          a.reading = {
+            ...reading,
+            archivedAt: db.now(),
+            revision: a.revision,
+            brief:
+              reading.brief?.status === "ready" ? reading.brief : undefined,
+          };
+          if (a.content === "queued" || a.content === "fetching")
+            a.content = "excerpt";
+          a.read = true;
+          a.saved = false;
+          clocks.set(target + "/read", a.version + 1);
+          db.run(
+            "REPLACE INTO clocks VALUES(?,?,?)",
+            target,
+            "read",
+            a.version + 1,
+          );
+          break;
+        }
         case "position": {
           const pos = z
             .object({ revision: z.int(), paragraph: z.int(), offset: z.int() })
@@ -420,9 +532,13 @@ export function apply(db: Store, device: string, ops: Op[]) {
         case "saved": {
           const yes = z.boolean().parse(value);
           const automatic = a.reading?.score !== undefined;
+          if (yes === a.saved && !(a.reading?.archivedAt !== undefined && !yes))
+            continue;
           if (yes) saveLater(db, a, need(saveSettings));
           else {
             a.saved = false;
+            if (a.content === "queued" || a.content === "fetching")
+              a.content = "partial";
             a.reading = undefined;
           }
           // Automatic entries never created a signal. Finishing one should
@@ -439,8 +555,8 @@ export function apply(db: Store, device: string, ops: Op[]) {
           break;
       }
       a.version++;
-      clocks.set(target + "/" + field, a.version);
-      db.run("REPLACE INTO clocks VALUES(?,?,?)", target, field, a.version);
+      clocks.set(target + "/" + key, a.version);
+      db.run("REPLACE INTO clocks VALUES(?,?,?)", target, key, a.version);
       db.put("articles", a);
     }
     if (changed) rescore(db);

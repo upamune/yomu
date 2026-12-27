@@ -77,6 +77,8 @@ export function expireBodies(db: Store) {
     JOIN library l ON l.kind='articles' AND l.id=r.id
     LEFT JOIN pinned p ON r.id=p.id AND r.version=p.version
     WHERE r.at<=? AND p.id IS NULL AND NOT json_extract(l.body,'$.saved')
+      AND json_extract(l.body,'$.reading.revision') IS NOT r.version
+      AND NOT EXISTS(SELECT 1 FROM json_each(l.body,'$.highlights') h WHERE json_extract(h.value,'$.revision')=r.version)
       AND json_array_length(r.body,'$.paragraphs')>0 LIMIT 500`,
       cutoff,
     );

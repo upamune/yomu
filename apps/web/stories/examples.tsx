@@ -12,6 +12,7 @@ import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
 import { SaveLink, LaterSettings } from "../src/components/later";
 import { ArticleList } from "../src/components/list";
+import { Annotation, Notes, Research } from "../src/components/notebook";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
 import { Editor, Review, WikiPage } from "../src/components/wiki";
@@ -36,7 +37,20 @@ function PreviewPanel({ panel }: { panel: Panel }) {
   if (panel.kind === "automation") {
     return <LaterSettings />;
   }
-  return <PreviewMenu panel={panel} />;
+  switch (panel.kind) {
+    case "annotation": {
+      return <Annotation {...panel} />;
+    }
+    case "notes": {
+      return <Notes />;
+    }
+    case "research": {
+      return <Research />;
+    }
+    default: {
+      return <PreviewMenu panel={panel} />;
+    }
+  }
 }
 
 function PreviewMenu({ panel }: { panel: Panel }) {
@@ -128,6 +142,9 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
         ![
           "later",
           "automation",
+          "annotation",
+          "notes",
+          "research",
           "search",
           "batch",
           "menu",

@@ -1,4 +1,8 @@
 import {
+  Archive,
+  Copy,
+  Highlighter,
+  MessageCircleQuestion,
   BookOpen,
   Bookmark,
   CheckCheck,
@@ -94,7 +98,7 @@ function totals({
     sources.filter((source) => source.muted).map((source) => source.id)
   );
   const visible = articles.filter(
-    (row) => !row.muted && !muted.has(row.sourceId)
+    (row) => !row.duplicateOf && !row.muted && !muted.has(row.sourceId)
   );
   return {
     unread,
@@ -140,7 +144,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           to={{ view: "all" }}
           icon={Inbox}
           label={labels.all}
-          count={articles.length}
+          count={articles.filter((a) => !a.duplicateOf).length}
         />
         <Row
           shortcut="unread"
@@ -169,6 +173,35 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           label="URL を追加"
           onClick={() => open({ kind: "later" })}
         />
+        <Row
+          icon={Archive}
+          shortcut="archive"
+          label={labels.archive}
+          to={{ view: "archive" }}
+          count={
+            articles.filter((a) => a.reading?.archivedAt !== undefined).length
+          }
+        />
+        <Row
+          icon={Highlighter}
+          shortcut="notes"
+          label="ハイライト"
+          onClick={() => open({ kind: "notes" })}
+        />
+        <Row
+          icon={MessageCircleQuestion}
+          shortcut="research"
+          label="ライブラリに質問"
+          onClick={() => open({ kind: "research" })}
+        />
+        {articles.some((a) => a.duplicateOf) && (
+          <Row
+            icon={Copy}
+            shortcut="duplicates"
+            label={labels.duplicates}
+            to={{ view: "duplicates" }}
+          />
+        )}
         <Row
           shortcut="wiki"
           to={{ view: "wiki" }}

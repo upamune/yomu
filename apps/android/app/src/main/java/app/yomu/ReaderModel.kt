@@ -106,7 +106,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
             published = old.published, image = old.image, url = old.url,
-            reading = current.reading.takeIf { old.revision == current.revision })
+            content = if (old.revision == current.revision) current.content else old.content,
+            reading = current.reading.takeIf { old.revision == current.revision || it?.revision == old.revision })
     }
 
     init {
@@ -197,6 +198,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 jumpTimeout = viewModelScope.launch { delay(1400); jumping = false }
             }
             '1','2','3','t' -> translate(key.lowercaseChar())
+            'h' -> if (a != null && reading.detail) highlight()
+            'n' -> navigate("notes")
+            'q' -> navigate("research")
             'a' -> askHere()
             '?' -> showKeys = true
             '/' -> {
@@ -433,7 +437,12 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (keep) sync()
     }
 
-    fun open(a: Article, paragraph: Int? = null, citation: Boolean = false) {
+    fun open(a: Article, paragraph: Int? = null, citation: Boolean = false, exact: Boolean = false) {
+        val revision = a.reading?.revision
+        if (!citation && !exact && reading.filter == "archive" && revision != null && revision != a.revision) {
+            cite(a.id,revision)
+            return
+        }
         val current = data.articles.find { it.id == a.id } ?: return
         val previous = a.position?.takeIf { it.revision == a.revision }
         val same = reading.articleId == a.id && reading.revision == a.revision && paragraph == null
@@ -506,8 +515,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val index = rows.indexOfFirst { it.id == a.id }
         if (index < 0) return
         val next = rows.getOrNull(index + 1) ?: rows.firstOrNull { it.id != a.id }
-        if (!a.read) change(a, "read", JsonPrimitive(true))
-        change(a, "saved", JsonPrimitive(false))
+        change(a, "archive", JsonPrimitive(true))
         if (next != null) open(next) else {
             update(reading.copy(articleId = null, revision = 0, detail = false))
             notice = "あとで読むをすべて読み終えました"
@@ -540,6 +548,39 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         update(r.copy(page = "chat", context = context, returnTo = goBack,
             provider = r.provider ?: data.settings.providers.firstOrNull()))
     }
+    fun highlight() {
+        val a = article ?: return
+        val s = reading.selection
+        val i = s?.paragraph ?: reading.paragraph.coerceAtLeast(0)
+        val text = a.paragraphs.getOrNull(i) ?: return
+        val quote = s?.quote(a) ?: text
+        val start = if (s == null || quote == text) 0 else minOf(s.start,s.end)
+        if (quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }
+        val mark = Highlight(UUID.randomUUID().toString(),a.revision,i,start,quote)
+        update(reading.copy(page = "annotation",annotation = mark,markTarget = a.id,returnTo = "library"))
+    }
+
+    fun saveMark(mark: Highlight, delete: Boolean = false) {
+        val a = data.articles.find { it.id == reading.markTarget } ?: return
+        change(a,"annotation",if (delete) JsonPrimitive(mark.id) else wire.encodeToJsonElement(mark))
+        update(reading.copy(annotation = null,markTarget = null,page = reading.returnTo))
+    }
+
+    fun findEvidence() {
+        val q = reading.question
+        call(false,{ wire.decodeFromJsonElement<List<Citation>>(request("/evidence",json("question" to q)).getValue("citations")) }) {
+            if (reading.question == q) update(reading.copy(evidence = it))
+        }
+    }
+
+    fun askLibrary(refs: List<Citation>) {
+        val r = reading
+        val fields = json("provider" to r.provider, "question" to r.question, "evidence" to wire.encodeToJsonElement(refs))
+        call(work = { wire.decodeFromJsonElement<Message>(request("/chat",fields)) }) {
+            if (reading.question == r.question) update(reading.copy(answer = it))
+        }
+    }
+
     fun ask(ids: List<String>) {
         val r = reading
         val a = article

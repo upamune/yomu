@@ -51,7 +51,14 @@ for (let i = 0; i < 4; i++) {
   db.put("sources", base);
   const another = { ...base, id: "sky" };
   db.put("sources", another);
-  ingest(db, another, feed);
+  ingest(db, another, {
+    ...feed,
+    items: feed.items.map((a) => ({
+      ...a,
+      title: "空路 " + a.title,
+      url: a.url + "/sky",
+    })),
+  });
   db.run(
     "INSERT INTO devices VALUES('d','hash','dev','device','[]',NULL,?,0)",
     db.now() + 1e6,

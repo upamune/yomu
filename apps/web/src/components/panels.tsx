@@ -5,12 +5,15 @@ import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
 import { LaterSettings, SaveLink } from "./later";
+import { Annotation, Notes, Research } from "./notebook";
 import { Devices, Evaluation, Settings } from "./settings";
 import { Shelf } from "./shelf";
 import { Discover, SourceSettings } from "./subscriptions";
 import { Editor, Review } from "./wiki";
 
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
+  notes: Notes,
+  research: Research,
   later: SaveLink,
   automation: LaterSettings,
   review: Proposals,
@@ -37,6 +40,12 @@ export function Panels({
   if (View) {
     return <View />;
   }
+  if (panel.kind === "annotation") {
+    return <Annotation {...panel} />;
+  }
+  return <DetailPanel {...{ panel, dark, toggle }} />;
+}
+function DetailPanel({ panel, dark, toggle }: Parameters<typeof Panels>[0]) {
   switch (panel.kind) {
     case "menu": {
       return (

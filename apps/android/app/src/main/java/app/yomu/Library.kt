@@ -42,6 +42,8 @@ internal val destinations = mapOf(
     "unread" to ("未読" to Icons.Outlined.FiberManualRecord),
     "picks" to ("ピックアップ" to Icons.Outlined.CollectionsBookmark),
     "star" to ("スター" to Icons.Outlined.StarOutline),
+    "archive" to ("読了" to Icons.Outlined.Archive),
+    "duplicates" to ("重複記事" to Icons.Outlined.ContentCopy),
     "later" to ("あとで読む" to Icons.Outlined.BookmarkBorder),
     "muted" to ("ミュート" to Icons.AutoMirrored.Outlined.VolumeOff)
 )
@@ -53,13 +55,16 @@ private fun title(filter: String, data: Snapshot): String = destinations[filter]
 internal fun Menu(m: ReaderModel) {
     val r = m.reading
     val data = m.data
-    val count = remember(data.articles) { data.articles.count { !it.read } }
+    val count = remember(data.articles, data.sources) { data.filtered(Reading(filter="unread")).size }
     LinkRow(Icons.Outlined.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
     destinations.forEach { (key, dest) ->
+        if (key == "duplicates" && data.articles.none { it.duplicateOf != null }) return@forEach
         LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
             if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null, jumps[key]) { m.select(key) }
     }
     HorizontalDivider(Modifier.padding(vertical = Space.sm))
+    LinkRow(Icons.Outlined.EditNote, "ハイライト", shortcut = "N") { m.navigate("notes") }
+    LinkRow(Icons.Outlined.QuestionAnswer, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
     LinkRow(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
     LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
     LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
@@ -325,7 +330,10 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
         }
         HorizontalDivider()
         if (latest != null && latest.revision != a.revision) {
-            TextButton({ m.open(latest) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
+            LaunchedEffect(latest.revision) {
+                if (latest.content == "full" && a.content in setOf("partial","queued","fetching") && latest.revision == a.revision + 1) m.open(latest,exact = true)
+            }
+            TextButton({ m.open(latest,exact = true) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
             key(a.id, a.revision, maxWidth, LocalDensity.current.fontScale) { Body(m, a) }
@@ -365,7 +373,9 @@ private fun Body(m: ReaderModel, a: Article) {
                 Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
-                a.reading?.brief?.takeIf { a.saved }?.let { brief ->
+                if (a.content == "excerpt") Note("抜粋のみ")
+                if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
+                a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision }?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
                     when (brief.status) {
                         "ready" -> {
@@ -394,7 +404,13 @@ private fun Body(m: ReaderModel, a: Article) {
             val range = r.selection?.takeIf { it.paragraph == index && it.quote(a) != null }
             val translated = m.translation.lines[index]
             val only = m.translation.mode == '3' && translated != null
-            val value = if (only) TextFieldValue(translated.orEmpty()) else TextFieldValue(paragraph, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
+            val value = if (only) TextFieldValue(translated.orEmpty()) else TextFieldValue(androidx.compose.ui.text.buildAnnotatedString {
+                append(paragraph)
+                for (mark in a.highlights) {
+                    if (mark.revision == a.revision && mark.paragraph == index && paragraph.startsWith(mark.quote,mark.start))
+                        addStyle(androidx.compose.ui.text.SpanStyle(background = androidx.compose.ui.graphics.Color(0x55F7C144)), mark.start,mark.start+mark.quote.length)
+                }
+            }, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
             BasicTextField(value = value, onValueChange = {
                 val s = it.selection
                 // Focus loss on a fold emits a collapsed cursor. Keep the reference
@@ -441,6 +457,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
     if (quote != null) Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(start = Space.lg),
         verticalAlignment = Alignment.CenterVertically) {
         Text("選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
         Action(Icons.Outlined.Close, "選択を解除") { m.update(r.copy(selection = null)) }
     }
     HorizontalDivider()
@@ -450,6 +467,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         Action(Icons.Outlined.KeyboardArrowDown, "次の記事", shortcut = "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
         Action(if (a.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (a.saved) "保存を解除" else "あとで読む",
             if (a.saved) colors.primary else colors.onSurfaceVariant, shortcut = "S") { m.change(a, "saved", JsonPrimitive(!a.saved)) }
+        if (quote == null) Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
         ReadingModes(m)
         Action(Icons.AutoMirrored.Outlined.Chat, "段落を質問", shortcut = "A") { m.askHere() }
         Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {

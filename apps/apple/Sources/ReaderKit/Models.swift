@@ -9,7 +9,16 @@ struct ReadingBrief: Codable, Sendable {
     let summary: String?
     let topics, questions: [String]?
 }
+struct Highlight: Identifiable, Codable, Sendable {
+    let id: String
+    let revision, paragraph: Int
+    var start: Int
+    var quote, note: String
+    var tags: [String]
+}
 struct SavedReading: Codable, Sendable {
+    var archivedAt: Int64? = nil
+    var revision: Int? = nil
     let at: Int64
     let score: Int?
     let brief: ReadingBrief?
@@ -22,6 +31,9 @@ struct LaterOptions: Codable, Equatable, Sendable {
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil
+    var highlights: [Highlight]? = nil
+    var duplicateOf: String? = nil
+    var content: String? = nil
     var storyId: String? = nil
     var image: String?
     var author: String?
@@ -188,7 +200,20 @@ struct Snapshot: Codable, Sendable {
         if let i = article {
             switch (operation.field, operation.value) {
             case ("read", .flag(let flag)): articles[i].read = flag
-            case ("saved", .flag(let flag)): articles[i].saved = flag
+            case ("saved", .flag(let flag)):
+                articles[i].saved = flag
+                if flag { articles[i].reading?.archivedAt = nil } else { articles[i].reading = nil }
+            case ("archive", .flag(true)):
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                var reading = articles[i].reading ?? SavedReading(at: now, score: nil, brief: nil)
+                reading.archivedAt = now
+                reading.revision = articles[i].revision
+                articles[i].reading = reading
+                articles[i].saved = false
+                articles[i].read = true
+            case ("annotation", .annotation(let mark)):
+                articles[i].highlights = (articles[i].highlights ?? []).filter { $0.id != mark.id } + [mark]
+            case ("annotation", .text(let id)): articles[i].highlights?.removeAll { $0.id == id }
             case ("muted", .flag(let flag)): articles[i].muted = flag
             case ("tags", .tags(let list)): articles[i].tags = list
             case ("position", .position(let position)): articles[i].position = position
@@ -223,6 +248,7 @@ struct Change: Identifiable, Codable, Sendable {
         case flag(Bool)
         case text(String)
         case tags([String])
+        case annotation(Highlight)
         case position(ReadingPosition)
 
         init(from decoder: Decoder) throws {
@@ -233,6 +259,8 @@ struct Change: Identifiable, Codable, Sendable {
                 self = .text(s)
             } else if let t = try? single.decode([String].self) {
                 self = .tags(t)
+            } else if let h = try? single.decode(Highlight.self) {
+                self = .annotation(h)
             } else {
                 self = .position(try single.decode(ReadingPosition.self))
             }
@@ -244,6 +272,7 @@ struct Change: Identifiable, Codable, Sendable {
             case .flag(let b): try single.encode(b)
             case .text(let s): try single.encode(s)
             case .tags(let t): try single.encode(t)
+            case .annotation(let h): try single.encode(h)
             case .position(let p): try single.encode(p)
             }
         }

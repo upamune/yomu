@@ -268,6 +268,44 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(page.locator(".story h1")).not.toContainText("船のデッキ");
 
+    await page.keyboard.press("g");
+    await page.keyboard.press("e");
+
+    await expect(page).toHaveURL(/view=archive/u);
+    await expect(page.locator(".later-brief")).toContainText("夜の港から出発");
+
+    await page.locator("[data-paragraph]").first().selectText();
+    await page.keyboard.press("h");
+    await dialog.getByLabel("注釈").fill("もう一度読む");
+    await dialog.getByLabel("タグ").fill("船 海");
+    await button("ハイライトを保存").click();
+
+    await expect(page.locator(".passage mark").first()).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.locator(".passage mark").first()).toBeVisible();
+
+    await page.keyboard.press("n");
+    await dialog.getByLabel("タグで絞り込む").selectOption("船");
+
+    await expect(dialog).toContainText("もう一度読む");
+
+    await dialog.locator(".quote").click();
+    await page.keyboard.press("q");
+    await dialog.getByLabel("質問", { exact: true }).fill("夜の港から出発");
+    await button("送信前に資料を探す").click();
+
+    await expect(dialog.getByRole("checkbox").first()).toBeChecked();
+
+    await button("選んだ資料で質問").click();
+
+    await expect(dialog.locator(".reference").first()).toContainText(
+      "夜の港から出発"
+    );
+
+    await button("閉じる").click();
+
     await button("登録端末").click();
     await button("登録コードを発行").click();
 

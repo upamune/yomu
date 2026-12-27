@@ -145,9 +145,15 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(copy.settings.later == saved.settings.later)
     #expect(copy.articles[0].reading?.brief?.questions == ["何時ですか？"])
     copy.apply([
-        Change(target: article.id, field: "read", value: .flag(true), base: article.version),
-        Change(target: article.id, field: "saved", value: .flag(false), base: article.version)
+        Change(target: article.id, field: "archive", value: .flag(true), base: article.version)
     ])
+    #expect(copy.articles[0].reading?.revision == article.revision)
+    #expect(copy.articles[0].reading?.archivedAt != nil)
+    #expect(copy.articles[0].reading?.brief?.summary == "船の時刻表")
+    let mark = Highlight(id: "a", revision: article.revision, paragraph: 0, start: 0, quote: "船", note: "乗り場", tags: ["港"])
+    let op = Change(target: article.id, field: "annotation", value: .annotation(mark), base: article.version)
+    copy.apply([try JSONDecoder().decode(Change.self, from: JSONEncoder().encode(op))])
+    #expect(copy.articles[0].highlights?.first?.note == "乗り場")
     #expect(copy.articles[0].read)
     #expect(!copy.articles[0].saved)
     #expect(copy.articles[0].paragraphs == article.paragraphs)

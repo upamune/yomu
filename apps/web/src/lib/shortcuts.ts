@@ -8,6 +8,8 @@ const jumps = {
   unread: "G U",
   picks: "G P",
   saved: "G S",
+  archive: "G E",
+  duplicates: "G D",
   stars: "G F",
   wiki: "G W",
 };
@@ -29,6 +31,9 @@ export const shortcuts = {
   translated: "3",
   translate: "T",
   ask: "A",
+  notes: "N",
+  annotate: "H",
+  research: "Q",
   ...jumps,
 };
 export type Shortcut = keyof typeof shortcuts;
@@ -50,6 +55,11 @@ export const commands: Record<Shortcut, string> = {
   translated: "日本語だけで読む",
   translate: "この段落だけ翻訳",
   ask: "この段落について AI に質問",
+  archive: labels.archive,
+  duplicates: labels.duplicates,
+  annotate: "ハイライトを追加",
+  notes: "ハイライト",
+  research: "ライブラリに質問",
   all: labels.all,
   unread: labels.unread,
   picks: labels.picks,
@@ -64,7 +74,19 @@ export const groups: [string, Shortcut[]][] = [
     "記事",
     ["next", "previous", "link", "finish", "save", "read", "star", "taste"],
   ],
-  ["読む", ["original", "bilingual", "translated", "translate", "ask"]],
+  [
+    "読む",
+    [
+      "original",
+      "bilingual",
+      "translated",
+      "translate",
+      "ask",
+      "annotate",
+      "notes",
+      "research",
+    ],
+  ],
   ["移動", jumpNames],
 ];
 export function withKey(label: string, name?: Shortcut) {

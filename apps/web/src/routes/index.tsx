@@ -126,8 +126,23 @@ function useArticle(selection: ReturnType<typeof useSelection>, place: Place) {
   if (pin !== pinned) {
     setPin(pinned);
   }
-  const requested = Number(place.revision) || pinnedIssue || pinned?.revision;
-  return useRevision(current, requested);
+  const fallback =
+    place.view === "archive" ? current?.reading?.revision : pinnedIssue;
+  return useRevision(current, versionToRead(current, pinned, place, fallback));
+}
+function versionToRead(
+  current: Article | undefined,
+  pinned: Article | undefined,
+  place: Place,
+  fallback?: number
+) {
+  if (!current) {
+    return;
+  }
+  if (current.content === "full" && pinned?.content !== "full" && !place.p) {
+    return current.revision;
+  }
+  return Number(place.revision) || fallback || pinned?.revision;
 }
 function useMarkRead(place: Place, current?: Article) {
   const lastOpened = useRef<string | undefined>(undefined);
@@ -159,6 +174,7 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
   const select = (row: Article) => {
     const revision =
       issue?.items.find((entry) => entry.articleId === row.id)?.revision ??
+      (view === "archive" ? row.reading?.revision : undefined) ??
       row.revision;
     navigate({ view, filter, q, item: row.id, revision: String(revision) });
   };

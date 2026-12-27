@@ -224,6 +224,7 @@ export function claim(
         (config.folder &&
           s.folder !== config.folder &&
           !s.extraFolders?.includes(config.folder)) ||
+        (config.kind === "new" && a.duplicateOf) ||
         (config.kind === "saved" && !a.saved)
       )
         return;

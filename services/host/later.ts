@@ -66,13 +66,27 @@ export function saveLater(
 ) {
   if (a.saved) return;
   const at = db.now();
+  if (
+    a.reading?.archivedAt !== undefined &&
+    a.reading.revision === a.revision
+  ) {
+    a.saved = true;
+    a.reading = {
+      ...a.reading,
+      archivedAt: undefined,
+      revision: undefined,
+      at,
+    };
+    return;
+  }
+  if (a.content === "partial" || a.content === "excerpt") a.content = "queued";
   const provider = settings.later?.provider;
   a.saved = true;
   a.reading = {
     at,
     score,
     brief:
-      provider && a.paragraphs.length
+      provider && (a.paragraphs.length || a.content === "queued")
         ? { provider, status: "queued" }
         : undefined,
   };
@@ -96,7 +110,7 @@ export function selectLater(
     return;
   const ranked = rankLater(
     db,
-    fresh.filter((a) => !a.saved && !a.muted && !a.read),
+    fresh.filter((a) => !a.duplicateOf && !a.saved && !a.muted && !a.read),
   );
   // Bound the queue impact of a new subscription or a large backfill.
   for (const { article, score } of ranked.slice(0, 3)) {

@@ -1,0 +1,384 @@
+import { useState } from "react";
+
+import type { Article, Highlight, Citation, Message } from "../lib/library";
+import { op } from "../lib/library";
+import { providerLabel } from "../lib/provider";
+import { persistEdits, request, sync } from "../lib/session";
+import { useReader } from "../lib/view";
+import { Sheet, useAction, Blank } from "./common";
+import { Action } from "./ui/controls";
+import { Citations } from "./wiki";
+
+interface Entry {
+  article: Article;
+  mark: Highlight;
+}
+export function MarkedText({
+  article,
+  index,
+  text,
+}: {
+  article: Article;
+  index: number;
+  text: string;
+}) {
+  const { open } = useReader();
+  const marks =
+    article.highlights?.filter(
+      (m) => m.revision === article.revision && m.paragraph === index
+    ) ?? [];
+  if (!marks.length) {
+    return text;
+  }
+  const ends = new Set([0, text.length]);
+  for (const m of marks) {
+    ends.add(m.start);
+    ends.add(m.start + m.quote.length);
+  }
+  const cuts = [...ends].toSorted((a, b) => a - b);
+  return (
+    <>
+      {cuts.slice(1).map((end, i) => {
+        const start = cuts[i];
+        const piece = text.slice(start, end);
+        const mark = marks.find(
+          (m) => m.start <= start && m.start + m.quote.length >= end
+        );
+        return mark ? (
+          <mark key={start}>
+            <button
+              type="button"
+              title={mark.note || "ハイライトを編集"}
+              onClick={() => open({ kind: "annotation", article, mark })}
+            >
+              {piece}
+            </button>
+          </mark>
+        ) : (
+          piece
+        );
+      })}
+    </>
+  );
+}
+function tagsFrom(value: string) {
+  return [
+    ...new Set(
+      value
+        .split(/[,、\s]+/u)
+        .map((s) => s.replace(/^#/u, ""))
+        .filter(Boolean)
+    ),
+  ];
+}
+export function Annotation({ article, mark }: Entry) {
+  const { open, notify } = useReader();
+  const exists = article.highlights?.some((h) => h.id === mark.id);
+  const [note, setNote] = useState(mark.note);
+  const [tags, setTags] = useState(mark.tags.join(" "));
+  const [quote, setQuote] = useState(mark.quote);
+  const { run, notice, busy } = useAction();
+  const save = (remove: boolean) =>
+    run(async () => {
+      const value = remove
+        ? mark.id
+        : editedMark({ article, mark }, quote, note, tags);
+      if (await persistEdits(op(article, "annotation", value))) {
+        open();
+        notify(
+          remove ? "ハイライトを削除しました" : "ハイライトを保存しました"
+        );
+      }
+    });
+  return (
+    <Sheet title={exists ? "ハイライトを編集" : "ハイライトを追加"}>
+      <div className="later-form notebook">
+        <small>
+          {article.title} · 段落 {mark.paragraph + 1}
+        </small>
+        {exists ? (
+          <blockquote>{quote}</blockquote>
+        ) : (
+          <label>
+            引用する原文
+            <textarea
+              value={quote}
+              rows={4}
+              onChange={(e) => setQuote(e.target.value)}
+            />
+          </label>
+        )}
+        <label>
+          注釈
+          <textarea
+            maxLength={4000}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+          />
+        </label>
+        <label>
+          タグ
+          <input
+            value={tags}
+            placeholder="スペースで区切る"
+            onChange={(e) => setTags(e.target.value)}
+          />
+        </label>
+        {notice}
+        <Action primary disabled={busy} onClick={() => save(false)}>
+          ハイライトを保存
+        </Action>
+        {exists && (
+          <Action disabled={busy} onClick={() => save(true)}>
+            ハイライトを削除
+          </Action>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+function EntryRow({ article, mark }: Entry) {
+  const { visit, open } = useReader();
+  return (
+    <section className="notebook-entry">
+      <small>
+        {article.source} · {article.title}
+      </small>
+      <button
+        type="button"
+        className="quote"
+        onClick={() =>
+          visit({
+            articleId: article.id,
+            revision: mark.revision,
+            paragraph: mark.paragraph,
+            quote: mark.quote,
+          })
+        }
+      >
+        {mark.quote}
+      </button>
+      {mark.note && <p>{mark.note}</p>}
+      <div>
+        {[...new Set([...article.tags, ...mark.tags])]
+          .map((t) => `#${t}`)
+          .join(" ")}
+      </div>
+      <Action onClick={() => open({ kind: "annotation", article, mark })}>
+        注釈とタグを編集
+      </Action>
+    </section>
+  );
+}
+export function Notes() {
+  const { library } = useReader();
+  const [q, setQ] = useState("");
+  const [tag, setTag] = useState("");
+  const entries = library.articles.flatMap(
+    (article) => article.highlights?.map((mark) => ({ article, mark })) ?? []
+  );
+  const names = new Set(
+    entries.flatMap((e) => [...e.article.tags, ...e.mark.tags])
+  );
+  const results = entries.filter(({ article, mark }) => {
+    const tags = [...article.tags, ...mark.tags];
+    return (
+      (!tag || tags.includes(tag)) &&
+      [article.title, article.source, mark.quote, mark.note, ...tags]
+        .join(" ")
+        .normalize("NFKC")
+        .toLowerCase()
+        .includes(q.normalize("NFKC").trim().toLowerCase())
+    );
+  });
+  return (
+    <Sheet title="ハイライト">
+      <div className="later-form notebook">
+        <input
+          aria-label="ハイライトを検索"
+          placeholder="引用、注釈、記事名、タグで検索"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <select
+          aria-label="タグで絞り込む"
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+        >
+          <option value="">すべてのタグ</option>
+          {[...names].toSorted().map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+        {results.map((entry) => (
+          <EntryRow key={entry.article.id + entry.mark.id} {...entry} />
+        ))}
+        {!results.length && (
+          <Blank
+            title={
+              entries.length
+                ? "該当するハイライトはありません"
+                : "本文を選択して H でハイライトを追加できます"
+            }
+          />
+        )}
+      </div>
+    </Sheet>
+  );
+}
+export function Research() {
+  const { library } = useReader();
+  const [question, setQuestion] = useState("");
+  const [refs, setRefs] = useState<Citation[]>();
+  const [answer, setAnswer] = useState<Message>();
+  const [provider, setProvider] = useState(library.settings.providers[0] ?? "");
+  const [selected, setSelected] = useState<string[]>([]);
+  const { run, notice, busy } = useAction();
+  const find = () =>
+    run(async () => {
+      const { citations } = await request<{ citations: Citation[] }>(
+        "evidence",
+        { question }
+      );
+      setRefs(citations);
+      setSelected(citations.map((c) => c.articleId));
+    });
+  const send = () =>
+    run(async () => {
+      const evidence = refs?.filter((c) => selected.includes(c.articleId));
+      setAnswer(
+        await request<Message>("chat", { question, provider, evidence })
+      );
+      await sync();
+    });
+  return (
+    <Sheet title="ライブラリに質問">
+      <div className="later-form notebook">
+        <label>
+          質問
+          <textarea
+            disabled={busy}
+            rows={2}
+            value={question}
+            onChange={(e) => {
+              setQuestion(e.target.value);
+              setAnswer(undefined);
+              setRefs(undefined);
+            }}
+            placeholder="冬のフェリーの始発は何時？"
+          />
+        </label>
+        {notice}
+        {!refs && (
+          <Action primary disabled={busy || !question.trim()} onClick={find}>
+            送信前に資料を探す
+          </Action>
+        )}
+        {refs?.length === 0 && (
+          <Blank title="本文に見つかりません。キーワードを変えてください" />
+        )}
+        {refs && refs.length > 0 && !answer && (
+          <ReviewEvidence
+            {...{
+              provider,
+              setProvider,
+              busy,
+              refs,
+              selected,
+              setSelected,
+              send,
+            }}
+          />
+        )}
+        {answer && (
+          <>
+            <p>{answer.text}</p>
+            <Citations items={answer.citations} />
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+function editedMark(
+  { article, mark }: Entry,
+  quote: string,
+  note: string,
+  tags: string
+) {
+  const text = article.paragraphs[mark.paragraph] ?? "";
+  const start = quote === mark.quote ? mark.start : text.indexOf(quote);
+  if (!quote.trim() || start < 0 || quote.length > 8000) {
+    throw new Error("原文の1段落から8,000文字以内で選んでください");
+  }
+  const names = tagsFrom(tags);
+  if (names.length > 24 || names.some((s) => s.length > 80)) {
+    throw new Error("タグは各80文字、24個までです");
+  }
+  return { ...mark, quote, start, note, tags: names };
+}
+function ReviewEvidence({
+  provider,
+  setProvider,
+  busy,
+  refs,
+  selected,
+  setSelected,
+  send,
+}: {
+  provider: string;
+  setProvider: (value: string) => void;
+  busy: boolean;
+  refs: Citation[];
+  selected: string[];
+  setSelected: (value: string[]) => void;
+  send: () => void;
+}) {
+  const { library, articlesById } = useReader();
+  return (
+    <>
+      {" "}
+      <small>質問とチェックした引用だけを送ります。</small>
+      {refs.map((c) => (
+        <label className="notebook-entry" key={c.articleId}>
+          <input
+            type="checkbox"
+            disabled={busy}
+            checked={selected.includes(c.articleId)}
+            onChange={(e) =>
+              setSelected(
+                e.target.checked
+                  ? [...selected, c.articleId]
+                  : selected.filter((id) => id !== c.articleId)
+              )
+            }
+          />
+          {articlesById.get(c.articleId)?.title}
+          <blockquote>{c.quote}</blockquote>
+        </label>
+      ))}
+      <select
+        aria-label="質問の送信先"
+        value={provider}
+        disabled={busy}
+        onChange={(e) => setProvider(e.target.value)}
+      >
+        {library.settings.providers.map((id) => (
+          <option key={id} value={id}>
+            {providerLabel(id)}
+          </option>
+        ))}
+      </select>
+      <Action
+        primary
+        disabled={busy || !selected.length || !provider}
+        onClick={send}
+      >
+        {provider ? "選んだ資料で質問" : "AI の接続先を設定してください"}
+      </Action>
+    </>
+  );
+}

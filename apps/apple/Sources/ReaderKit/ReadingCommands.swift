@@ -42,6 +42,7 @@ struct ReaderCommand: Identifiable {
     ]
     static let jumps: [ReaderCommand] = [
         .init("G A", "すべての記事", .all), .init("G U", "未読", .unread), .init("G S", "あとで読む", .saved),
+        .init("G E", "読了", .archive), .init("G D", "重複記事", .duplicates),
         .init("G P", "ピックアップ", .picks), .init("G F", "スター", .stars), .init("G W", "Wiki"),
     ]
     static let all: [ReaderCommand] =
@@ -49,6 +50,7 @@ struct ReaderCommand: Identifiable {
             .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
             .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "印を調整"),
             .init("L", "URL を追加"), .init("E", "読み終えて次へ"),
+            .init("H", "ハイライトを追加"), .init("N", "ハイライト"), .init("Q", "ライブラリに質問"),
             .init("A", "段落について AI に質問"),
         ] + modes + jumps
 }
@@ -108,6 +110,9 @@ extension Reader {
         switch command.id {
         case "G W": panel = .wiki
         case "1", "2", "3", "T": translate(command.id)
+        case "H": highlight()
+        case "N": panel = .notes
+        case "Q": panel = .research
         case "A": askHere()
         case "R": if let current { panel = .feedback(current) }
         default: if let first = command.id.lowercased().first { perform(first) }

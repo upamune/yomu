@@ -7,7 +7,7 @@ import type {
 } from "../../packages/contracts/api.ts";
 import { Store, need, Problem } from "../host/store.ts";
 import { localCompletion } from "./ollama.ts";
-import { verify } from "./wiki.ts";
+import { verify, citation } from "./wiki.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   executable,
@@ -55,6 +55,11 @@ export const chatInput = z.object({
   question: z.string().trim().min(1).max(6000),
   thread: z.string().max(150).optional(),
   articleIds: z.array(z.string()).max(50).default([]),
+  evidence: z
+    .array(citation.extend({ quote: z.string().trim().min(1).max(600) }))
+    .min(1)
+    .max(6)
+    .optional(),
   selection: z.string().max(8000).optional(),
   paragraph: z.int().nonnegative().optional(),
   revision: z.int().positive().optional(),
@@ -140,16 +145,25 @@ function prepare(db: Store, req: Request) {
         .map((r) => JSON.parse(r.body) as Message)
         .reverse()
     : [];
+  if (req.evidence)
+    need(
+      !direct.length &&
+        !req.issueId &&
+        !req.pageId &&
+        !req.thread &&
+        !req.selection,
+    );
+  const selected = req.evidence ?? page?.citations ?? [];
   const read = db.articles([
     ...direct,
     ...items,
-    ...(page?.citations ?? []),
+    ...selected,
     ...messages.flatMap((m) => m.citations),
   ]);
   for (const ref of direct)
     add(read(ref.articleId, ref.revision), req.selection);
   for (const i of items) add(read(i.articleId, i.revision));
-  for (const c of page?.citations ?? []) {
+  for (const c of selected) {
     sourceIds.add(verify(read, c).sourceId);
     refs.push(c);
   }

@@ -6,6 +6,7 @@ import { settingsPatch, operation } from "../../services/host/library.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
 import { translationInput } from "../../services/ai/translate.ts";
+import { evidenceInput } from "../../services/ai/evidence.ts";
 import { chatInput } from "../../services/ai/chat.ts";
 
 // Shared sync wire protocol. Keep native persistence and transports independent.
@@ -84,6 +85,13 @@ endpoint(
   "translate",
   input(translationInput),
   ref("Translation"),
+);
+endpoint(
+  "evidence",
+  "post",
+  "evidence",
+  input(evidenceInput),
+  obj({ citations: { type: "array", items: ref("Citation") } }),
 );
 endpoint("chat", "post", "chat", input(chatInput), ref("Message"));
 endpoint("suggest", "post", "wiki", input(patch), ref("Proposal"));

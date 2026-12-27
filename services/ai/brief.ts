@@ -51,6 +51,7 @@ export function recoverBriefs(db: Store) {
 // Without an explicit index SQLite can sort every article on every idle poll.
 export const nextBriefSQL = `SELECT body FROM library INDEXED BY queued_briefs
   WHERE kind='articles' AND json_extract(body,'$.reading.brief.status')='queued'
+  AND coalesce(json_extract(body,'$.content'),'') NOT IN ('queued','fetching')
   ORDER BY seq LIMIT 1`;
 
 export async function prepareNext(db: Store, call = invoke) {

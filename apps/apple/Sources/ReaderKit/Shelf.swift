@@ -14,9 +14,12 @@ struct Sidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
-                    ForEach([Shelf.all, .unread, .saved, .picks, .stars, .muted], id: \.self) { item in
+                    ForEach([Shelf.all, .unread, .saved, .archive, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
+                    if library.state.articles.contains(where: { $0.duplicateOf != nil }) { itemRow(.duplicates) }
+                    menuRow("ハイライト", icon: "highlighter", target: .notes, key: "N")
+                    menuRow("ライブラリに質問", icon: "text.bubble", target: .research, key: "Q")
                     menuRow("定時便", icon: "newspaper", target: .issue)
                     menuRow("Wiki", icon: "book.closed", target: .wiki, key: "G W")
                     menuRow("変更案（\(library.state.proposals.count)）", icon: "text.badge.checkmark", target: .proposals)

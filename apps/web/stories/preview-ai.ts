@@ -12,6 +12,20 @@ const source = [
 export function previewLibrary(mode: string, later = false) {
   const data = fixture(mode);
   data.settings.providers = [sample];
+  const [, example] = data.articles;
+  if (mode === "demo" && example) {
+    example.highlights = [
+      {
+        id: "passage",
+        revision: example.revision,
+        paragraph: 0,
+        start: 0,
+        quote: example.paragraphs[0].slice(0, 23),
+        note: "次の収録で試す",
+        tags: ["音声", "編集"],
+      },
+    ];
+  }
   if (mode === "english") {
     data.articles[0].paragraphs = source;
   }
@@ -46,6 +60,7 @@ interface Input {
   articleIds?: string[];
   start?: number;
   single?: boolean;
+  evidence?: Citation[];
   selection?: string;
   paragraph?: number;
   question?: string;
@@ -62,27 +77,38 @@ export function sessionFor(
   update: (data: Snapshot) => void
 ) {
   return (path: string, body: Input) => {
-    if (["later", "settings"].includes(path)) {
-      return saveLater(path, body);
+    switch (path) {
+      case "later":
+      case "settings": {
+        return saveLater(path, body);
+      }
+      case "evidence": {
+        return evidence(library, body);
+      }
+      case "wiki": {
+        return propose(body);
+      }
+      default: {
+        break;
+      }
     }
-    const article = library.articles.find(
-      (row) => row.id === (body.articleId ?? body.articleIds?.[0])
-    );
+    return readOrApprove(path, body);
+  };
+  function readOrApprove(path: string, body: Input) {
+    const article = findArticle(library, body);
     if (path === "translate" && article) {
       return translation(article, body);
     }
     if (path === "chat" && article) {
       return respond(article, body);
     }
-    if (path === "wiki") {
-      return propose(body);
-    }
+
     const proposal = library.proposals.find((row) => row.id === body.id);
     if (path === "approve" && proposal) {
       return approve(proposal, body);
     }
     throw new Error("この操作はアプリで利用できます。");
-  };
+  }
   function saveLater(path: string, body: Input) {
     if (path === "later") {
       const saved = library.articles.find((row) => row.url === body.url);
@@ -106,7 +132,7 @@ export function sessionFor(
   }
   function respond(article: Snapshot["articles"][number], body: Input) {
     const at = Date.now();
-    const ref = citationFor(article, body.paragraph ?? 0);
+    const ref = body.evidence?.[0] ?? citationFor(article, body.paragraph ?? 0);
     const user: Message = {
       id: crypto.randomUUID(),
       thread: body.thread ?? crypto.randomUUID(),
@@ -175,4 +201,21 @@ function translation(article: Snapshot["articles"][number], body: Input) {
     start,
     paragraphs: lines.slice(start, body.single ? start + 1 : undefined),
   };
+}
+
+function evidence(library: Snapshot, body: Input) {
+  const citations = library.articles
+    .flatMap((a) => {
+      const index = a.paragraphs.findIndex((p) =>
+        p.includes(body.question ?? "")
+      );
+      return index === -1 ? [] : [citationFor(a, index)];
+    })
+    .slice(0, 6);
+  return { citations };
+}
+function findArticle(library: Snapshot, body: Input) {
+  const id =
+    body.articleId ?? body.articleIds?.[0] ?? body.evidence?.[0]?.articleId;
+  return library.articles.find((a) => a.id === id);
 }

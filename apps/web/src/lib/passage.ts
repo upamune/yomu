@@ -32,8 +32,25 @@ export function selectedPassage(root: HTMLElement | null, article: Article) {
       ? text
       : sourceRange(root, selected, article) || original;
   if (value) {
-    return { value, paragraph };
+    return {
+      value,
+      paragraph,
+      offset: quoteOffset(selected, start, original, value),
+    };
   }
+}
+function quoteOffset(
+  selected: Range,
+  start: HTMLElement,
+  original: string,
+  value: string
+) {
+  const raw = selected.toString();
+  const prefix = selected.cloneRange();
+  prefix.selectNodeContents(start);
+  prefix.setEnd(selected.startContainer, selected.startOffset);
+  const offset = prefix.toString().length + raw.length - raw.trimStart().length;
+  return original.startsWith(value, offset) ? offset : original.indexOf(value);
 }
 function sourceRange(root: HTMLElement, range: Range, article: Article) {
   const pieces = [...root.querySelectorAll<HTMLElement>("[data-paragraph]")]
@@ -43,11 +60,14 @@ function sourceRange(root: HTMLElement, range: Range, article: Article) {
       if (node.dataset.translated === "true") {
         return text;
       }
-      const start =
-        range.startContainer === node.firstChild ? range.startOffset : 0;
-      const end =
-        range.endContainer === node.firstChild ? range.endOffset : undefined;
-      return text.slice(start, end);
+      const piece = range.cloneRange();
+      if (!node.contains(range.startContainer)) {
+        piece.setStart(node, 0);
+      }
+      if (!node.contains(range.endContainer)) {
+        piece.setEnd(node, node.childNodes.length);
+      }
+      return piece.toString();
     });
   const result = pieces.join("\n");
   return article.paragraphs.join("\n").includes(result) ? result : "";

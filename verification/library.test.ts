@@ -232,7 +232,8 @@ test("expire ordinary text and its index without losing citations, saves, or ded
   );
   assert.equal((await c.refresh(s.id)).count, 0);
   assert.equal(db.article(a.id).revision, 2);
-  assert.equal(db.rows("SELECT id FROM events WHERE kind='new'").length, 2);
+  assert.equal(db.article(b.id).duplicateOf, a.id);
+  assert.equal(db.rows("SELECT id FROM events WHERE kind='new'").length, 1);
 });
 test("one subscription can belong to multiple folders across search, sync, OPML and offline removal", async () => {
   const db = new Store();

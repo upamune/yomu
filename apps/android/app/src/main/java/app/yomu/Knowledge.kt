@@ -118,6 +118,7 @@ internal fun Composer(m: ReaderModel, context: String) {
             "issue" -> Note(m.data.issues.find { it.id == r.issueId }?.title.orEmpty())
             "page" -> Note(r.editor?.title.orEmpty())
         }
+        TextButton({ m.navigate("research") }) { Text("ライブラリ全体から探す　Q") }
         Section("接続先")
         Choices(providers.map { it to providerLabel(it) }, r.provider) {
             if (it != r.provider) m.update(r.copy(provider = it, thread = null))
@@ -232,5 +233,87 @@ internal fun WikiEditor(m: ReaderModel) {
     if (undo) Confirm("変更を取り消す", "前の内容を新しい版として保存します。", "取り消す", { undo = false }) {
         m.post("/undo", json("pageId" to e.pageId, "base" to e.base))
         m.update(r.copy(page = "wiki", editor = null))
+    }
+}
+
+@Composable
+internal fun Notebook(m: ReaderModel) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var tag by rememberSaveable { mutableStateOf("") }
+    val entries = remember(m.data.articles) {
+        m.data.articles.flatMap { a -> a.highlights.map { a to it } }
+    }
+    val tags = remember(entries) { entries.flatMap { it.first.tags + it.second.tags }.distinct().sorted() }
+    Screen("ハイライト", m) {
+        Field("引用、注釈、記事名、タグで検索",query,{ query = it })
+        if (tags.isNotEmpty()) Choices(listOf("" to "すべて") + tags.map { it to "#$it" },tag) { tag = it }
+        if (entries.isEmpty()) Note("記事の本文を選んでハイライトを追加できます。")
+        for ((a,h) in entries) {
+            val names = (a.tags + h.tags).distinct()
+            val haystack = (listOf(a.title,a.source,h.quote,h.note) + names).joinToString(" ")
+            if (tag.isNotEmpty() && tag !in names || normalize(query) !in normalize(haystack)) continue
+            HorizontalDivider()
+            Note(a.title)
+            TextButton({ m.cite(a.id,h.revision,h.paragraph) }) { Text(h.quote) }
+            if (h.note.isNotBlank()) Text(h.note)
+            Note(names.joinToString(" ") { "#$it" })
+            TextButton({ m.update(m.reading.copy(page = "annotation", annotation = h, markTarget = a.id,returnTo="notes")) }) {
+                Text("注釈とタグを編集")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AnnotationEditor(m: ReaderModel) {
+    val h = m.reading.annotation ?: return
+    val article = m.data.articles.find { it.id == m.reading.markTarget } ?: return
+    var note by rememberSaveable(h.id) { mutableStateOf(h.note) }
+    var tags by rememberSaveable(h.id) { mutableStateOf(h.tags.joinToString(" ")) }
+    val names = tags.split(Regex("[\\s,、　]+")).filter { it.isNotEmpty() }.distinct()
+    Screen("ハイライトと注釈",m) {
+        Note(article.title)
+        Text(h.quote)
+        Field("注釈",note,{ note = it },3)
+        Field("タグをスペースで区切る",tags,{ tags = it })
+        val valid = note.length <= 4000 && names.size <= 24 && names.all { it.length <= 80 }
+        if (!valid) Note("注釈は4,000文字、タグは各80文字で24個までです。")
+        Button({ m.saveMark(h.copy(note = note, tags = names)) },enabled = valid) { Text("ハイライトを保存") }
+        if (article.highlights.any { it.id == h.id }) TextButton({ m.saveMark(h,delete = true) }) { Text("ハイライトを削除") }
+    }
+}
+
+@Composable
+internal fun Research(m: ReaderModel) {
+    val r = m.reading
+    val refs = r.evidence
+    val providers = m.data.settings.providers
+    var selected by rememberSaveable(refs) { mutableStateOf(refs.orEmpty().map { it.articleId }) }
+    Screen("ライブラリに質問",m) {
+        Field("質問",r.question,{ m.update(r.copy(question = it,evidence = null,answer = null)) },2)
+        when {
+            r.answer != null -> {
+                Text(r.answer.text)
+                References(m,r.answer.citations)
+            }
+            refs == null -> Button({ m.findEvidence() },enabled = r.question.isNotBlank() && m.busy == 0) { Text("送信前に資料を探す") }
+            refs.isEmpty() -> Note("本文に見つかりません。キーワードを変えてください。")
+            else -> {
+                Note("質問とチェックした引用だけを送ります。")
+                refs.forEach { c ->
+                    Row {
+                        Checkbox(c.articleId in selected,{ on -> selected = if (on) selected + c.articleId else selected - c.articleId })
+                        Column {
+                            Note(m.data.articles.find { it.id == c.articleId }?.title.orEmpty())
+                            Text(c.quote)
+                        }
+                    }
+                }
+                if (providers.isEmpty()) Note("AI の接続先を設定してください。")
+                Choices(providers.map { it to providerLabel(it) },r.provider) { m.update(r.copy(provider = it)) }
+                Button({ m.askLibrary(refs.filter { it.articleId in selected }) },
+                    enabled = selected.isNotEmpty() && r.provider in providers && m.busy == 0) { Text("選んだ資料で質問") }
+            }
+        }
     }
 }

@@ -233,7 +233,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
     choices,
     source,
   } = chat;
-  const { preview } = useReader();
+  const { preview, open } = useReader();
   return (
     <>
       {preview ? (
@@ -274,8 +274,15 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
         <select
           value={scope}
           disabled={busy}
-          onChange={(event) => setScope(Number(event.target.value))}
+          onChange={(event) => {
+            if (event.target.value === "library") {
+              open({ kind: "research" });
+            } else {
+              setScope(Number(event.target.value));
+            }
+          }}
         >
+          {!preview && <option value="library">ライブラリ全体から探す</option>}
           {choices.map((item, index) => (
             <option key={item.name} value={index}>
               {item.name}

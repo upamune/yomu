@@ -24,14 +24,20 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val status: String, val provider: String, val summary: String? = null,
     val questions: List<String> = emptyList(), val topics: List<String> = emptyList()
 )
-@Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null)
+@Serializable data class Highlight(
+    val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
+    val note: String = "", val tags: List<String> = emptyList()
+)
+@Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null,
+    val archivedAt: Long? = null, val revision: Int? = null)
 @Serializable data class LaterOptions(val minimum: Int = 0, val provider: String = "")
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
     val tags: List<String>, val read: Boolean, val saved: Boolean, val muted: Boolean,
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
-    val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null
+    val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
+    val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList()
 )
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
@@ -101,6 +107,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 
 @Serializable data class Reading(
+    val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
+    val evidence: List<Citation>? = null, val answer: Message? = null,
     val page: String = "library", val filter: String = "all", val query: String = "",
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
@@ -149,10 +157,12 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
         val source = sources[a.sourceId]
         val muted = a.muted || source?.muted == true
         val show = when (r.filter) {
-            "all" -> true
-            "unread" -> !muted && !a.read
+            "all" -> a.duplicateOf == null
+            "archive" -> a.reading?.archivedAt != null
+            "duplicates" -> a.duplicateOf != null
+            "unread" -> a.duplicateOf == null && !muted && !a.read
             "later" -> a.saved
-            "picks" -> !muted && a.level in listOf("star", "highlight")
+            "picks" -> a.duplicateOf == null && !muted && a.level in listOf("star", "highlight")
             "star" -> a.level == "star"
             "muted" -> muted
             else -> r.filter == "source:${a.sourceId}" || source?.folderNames?.any { r.filter == "folder:$it" } == true ||
@@ -161,6 +171,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
         show && (query.isEmpty() || (listOf(a.title, a.source) + a.tags + a.paragraphs).any { query in normalize(it) })
     }
     return if (r.filter == "picks") matches.sortedWith(compareByDescending<Article> { it.score }.thenByDescending { it.published })
+    else if (r.filter == "archive") matches.sortedByDescending { it.reading?.archivedAt }
     else if (r.filter == "later") matches.sortedByDescending { it.reading?.at ?: it.published }
     else matches.sortedByDescending { it.published }
 }
@@ -173,7 +184,17 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
         articles = articles.map { a -> grouped[a.id].orEmpty().fold(a) { row, op ->
             when (op.field) {
                 "read" -> row.copy(read = op.value.jsonPrimitive.boolean)
-                "saved" -> row.copy(saved = op.value.jsonPrimitive.boolean)
+                "saved" -> {
+                    val saved = op.value.jsonPrimitive.boolean
+                    row.copy(saved = saved, reading = if (saved) row.reading?.copy(archivedAt = null) else null)
+                }
+                "archive" -> row.copy(saved = false, read = true, reading = (row.reading ?: SavedReading(row.published))
+                    .copy(archivedAt = row.reading?.at ?: row.published, revision = row.revision))
+                "annotation" -> {
+                    val mark = if (op.value is JsonObject) wire.decodeFromJsonElement<Highlight>(op.value) else null
+                    val id = mark?.id ?: op.value.jsonPrimitive.content
+                    row.copy(highlights = row.highlights.filterNot { it.id == id } + listOfNotNull(mark))
+                }
                 "muted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
                 "manual" -> op.value.jsonPrimitive.content.let { row.copy(manual = it, level = if (it == "inherit") a.level else it) }
                 "tags" -> row.copy(tags = wire.decodeFromJsonElement(op.value))

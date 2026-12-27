@@ -1705,3 +1705,63 @@ output.translation-status {
   font-size: var(--type-title);
   line-height: 1.55;
 }
+.passage mark,
+.quote,
+.notebook blockquote {
+  color: inherit;
+  background: color-mix(in srgb, #f7c144 30%, transparent);
+}
+.passage mark button {
+  display: inline;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.notebook label {
+  margin: 0;
+}
+.notebook label,
+.notebook .notebook-entry {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.notebook input:not([type="checkbox"]),
+.notebook textarea,
+.notebook select {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-xs);
+}
+.notebook input[type="checkbox"] {
+  margin-inline-end: var(--space-sm);
+}
+.notebook .notebook-entry {
+  border-top: 1px solid var(--line);
+  padding-block: var(--space-md);
+}
+.notebook .quote,
+.notebook blockquote {
+  display: block;
+  white-space: pre-wrap;
+  text-align: start;
+  margin: var(--space-sm) 0;
+  padding: var(--space-sm);
+  border-radius: var(--radius-control);
+}
+.notebook .notebook-entry button {
+  margin-block: var(--space-sm);
+}
+@container reader (width < 490px) {
+  .tools {
+    padding-inline: var(--space-xs);
+    gap: 0;
+  }
+  .tools .ib:has(.lucide-book-plus) {
+    display: none;
+  }
+}

@@ -310,3 +310,35 @@ test("a narrow queue keeps the finish action above the next headline", async ({
 
   await expect(page.locator(".entry")).toHaveCount(0);
 });
+
+test("a selection spanning markup remains readable on a narrow display", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 760 });
+  await show(page, "screens-workspace--standard");
+  const first = page.locator("[data-paragraph]").first();
+  await first.selectText();
+  await page.keyboard.press("h");
+  const dialog = page.getByRole("dialog");
+  const quote = dialog.getByLabel("引用する原文");
+  const original = await quote.inputValue();
+  await quote.fill(original.slice(0, 15));
+  await dialog.getByLabel("注釈").fill("港の位置");
+  await dialog.getByRole("button", { name: "ハイライトを保存" }).click();
+
+  await expect(first.locator("mark")).toHaveText(original.slice(0, 15));
+
+  await first.scrollIntoViewIfNeeded();
+  await page.setViewportSize({ width: 320, height: 650 });
+  await first.selectText();
+  await page.keyboard.press("h");
+
+  await expect(quote).toHaveValue(original);
+  await expect(dialog).toBeVisible();
+  expect(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)
+  ).toBeLessThanOrEqual(1);
+  expect(errors).toHaveLength(0);
+});

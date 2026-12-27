@@ -37,6 +37,7 @@ const item = (guid: string, title = "旅の途中") => ({
   guid,
   title,
   url: url + "/" + guid,
+  partial: false,
   paragraphs: ["海へ向かう。"],
   tags: ["旅"],
   published: 1,
@@ -160,11 +161,14 @@ test("automatic saves use explicit history once per batch and never train themse
     false,
   );
   const many = feed("other", 500);
+  for (const entry of many.items) entry.partial = true;
   ingest(db, source, many);
   const automatic = db.all("articles").filter((a) => a.saved);
   assert.equal(automatic.length, 3);
   assert.ok(automatic.every((a) => a.reading?.score! >= 80));
   assert.equal(db.rows("SELECT * FROM signals").length, 2);
+  assert.equal(await prepareNext(db), false);
+  assert.equal(await page(db).expandNext(), true);
   assert.equal(await prepareNext(db), true);
   change(db, automatic[0], false);
   ingest(db, source, many);

@@ -1,7 +1,7 @@
 import { load } from "cheerio";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { type Source } from "../../packages/contracts/api.ts";
+import { type Article, type Source } from "../../packages/contracts/api.ts";
 import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
 import {
   type Extract,
@@ -110,12 +110,109 @@ export class Collector {
     this.fetch = fetch;
     this.render = render;
   }
+  recoverPages() {
+    const { db } = this;
+    db.atomic(() => {
+      for (const { body } of db.rows(
+        "SELECT body FROM library WHERE kind='articles' AND json_extract(body,'$.content')='fetching'",
+      )) {
+        const a: Article = JSON.parse(body);
+        a.content = a.saved ? "queued" : "partial";
+        db.put("articles", a);
+      }
+    });
+  }
+  async expandNext() {
+    const { db } = this;
+    const job = db.atomic(() => {
+      const row = db.one(
+        "SELECT body FROM library INDEXED BY queued_fulltext WHERE kind='articles' AND json_extract(body,'$.content')='queued' ORDER BY seq LIMIT 1",
+      );
+      if (!row) return;
+      const a: Article = JSON.parse(row.body);
+      a.content = "fetching";
+      db.put("articles", a);
+      return a;
+    });
+    if (!job) return false;
+    const allowed = () => {
+      const source = db.get("sources", job.sourceId);
+      return (
+        source &&
+        !source.single &&
+        !source.blocked &&
+        !source.url.includes("…") &&
+        source.status !== "停止"
+      );
+    };
+    let page: ReturnType<typeof articleText> | undefined;
+    try {
+      need(allowed() && job.saved);
+      const response = await this.fetch(publicPage(job.url));
+      const raw = gate(response);
+      need(html(raw));
+      const candidate = articleText(raw, publicPage(response.url));
+      if (candidate.paragraphs.join("").length > job.paragraphs.join("").length)
+        page = candidate;
+    } catch {
+      // Keep the RSS excerpt. Never surface URLs or private query parameters.
+    }
+    db.atomic(() => {
+      const a = db.get("articles", job.id);
+      if (
+        !a?.saved ||
+        a.content !== "fetching" ||
+        a.reading?.at !== job.reading?.at ||
+        a.revision !== job.revision
+      )
+        return;
+      a.content = "excerpt";
+      if (page && allowed()) {
+        const { id, title, url, author, attachments } = a;
+        const old = a.revision++;
+        a.paragraphs = page.paragraphs;
+        a.image = page.image || a.image;
+        a.content = "full";
+        const { paragraphs, image, revision } = a;
+        // Preserve the feed fingerprint. Polling the same excerpt must not undo expansion.
+        db.run(
+          "INSERT INTO revisions(id,version,digest,body,at) SELECT id,?,digest,?,? FROM revisions WHERE id=? AND version=?",
+          revision,
+          JSON.stringify({
+            id,
+            title,
+            url,
+            author,
+            attachments,
+            paragraphs,
+            image,
+            revision,
+          }),
+          db.now(),
+          id,
+          old,
+        );
+        const pos = a.position;
+        if (pos?.revision === old) {
+          const anchor = job.paragraphs[pos.paragraph]?.slice(0, 48);
+          const index = anchor
+            ? paragraphs.findIndex((p) => p.startsWith(anchor))
+            : -1;
+          if (index >= 0) a.position = { ...pos, paragraph: index, revision };
+        }
+        db.index(a);
+      }
+      a.version++;
+      db.put("articles", a);
+    });
+    return true;
+  }
   async later(input: unknown, device: string) {
     const url = publicPage(laterInput.parse(input).url);
     const { db } = this;
     function existing(href: string) {
       return db.one(
-        "SELECT id FROM headlines WHERE url=? ORDER BY published DESC,id LIMIT 1",
+        "SELECT h.id FROM headlines h JOIN library l ON l.id=h.id AND l.kind='articles' WHERE h.url=? ORDER BY json_extract(l.body,'$.duplicateOf') IS NOT NULL,h.published DESC,h.id LIMIT 1",
         href,
       )?.id as string | undefined;
     }

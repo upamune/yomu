@@ -8,10 +8,15 @@ struct ArticleView: View {
         VStack(spacing: 0) {
             if let article = reader.pinned, let current = reader.current {
                 if current.revision != article.revision {
-                    Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current) }.padding(Space.sm)
+                    Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current, exact: true) }.padding(Space.sm)
                 }
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
+                    .onChange(of: current.revision) {
+                        if current.content == "full", article.content != "full", article.revision + 1 == current.revision {
+                            reader.select(current, exact:true)
+                        }
+                    }
                 Divider()
                 Actions(article: article, current: current)
             } else {
@@ -72,7 +77,15 @@ private struct ReaderText: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     header
-                    if current.saved, article.revision == current.revision, let brief = current.reading?.brief {
+                    if current.content == "excerpt" && article.revision == current.revision { Text("抜粋のみ").foregroundStyle(Ink.dim) }
+                    if current.content == "queued" || current.content == "fetching" {
+                        Text("本文を取得中…").foregroundStyle(Ink.dim).task {
+                            while !Task.isCancelled {
+                                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                                await library.sync()
+                            }
+                        }
+                    } else if (current.saved && article.revision == current.revision) || current.reading?.revision == article.revision, let brief = current.reading?.brief {
                         BriefView(brief: brief)
                     }
                     Media("article", id: article.id, key: article.image, maximum: 1500) { image in
@@ -83,7 +96,7 @@ private struct ReaderText: View {
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
                             VStack(alignment: .leading, spacing: Space.sm) {
-                                Text(reader.translation.original(paragraph, at: i))
+                                Text(highlighted(reader.translation.original(paragraph, at: i), original: paragraph, highlights: current.highlights, revision: article.revision, index: i))
                                 if let translated = reader.translation.secondLine(i) {
                                     Text(translated).foregroundStyle(Ink.dim)
                                 }
@@ -98,6 +111,7 @@ private struct ReaderText: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
+                                    Button("ハイライトを追加　H") { reader.highlight(i) }
                                     Button("この段落に質問") { reader.askHere(i) }
                                     Button("この段落を翻訳") { reader.translate("T", at: i) }
                                     Button("この段落を Wiki に追加") {
@@ -248,6 +262,7 @@ private struct Actions: View {
             }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く")
         }
         Menu {
+            Button("ハイライトを追加　H") { reader.highlight() }
             if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button("タグを編集") { reader.panel = .tags(current) }
@@ -316,4 +331,18 @@ private struct OtherSources: View {
             }
         }
     }
+}
+
+private func highlighted(_ text: String, original: String, highlights: [Highlight]?, revision: Int, index: Int) -> AttributedString {
+    var body = AttributedString(text)
+    guard text == original, let highlights else { return body }
+    for h in highlights where h.revision == revision && h.paragraph == index {
+        let span = NSRange(location: h.start, length: h.quote.utf16.count)
+        if let range = Range(span, in: text), text[range] == h.quote,
+           let a = AttributedString.Index(range.lowerBound, within: body),
+           let b = AttributedString.Index(range.upperBound, within: body) {
+            body[a..<b].backgroundColor = Color.yellow.opacity(0.35)
+        }
+    }
+    return body
 }
