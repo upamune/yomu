@@ -1,4 +1,13 @@
-import { load } from "cheerio";
+import { parse } from "parse5";
+import { adapter } from "parse5-htmlparser2-tree-adapter";
+import { Text, isTag, type Element as Tag, type ParentNode } from "domhandler";
+import {
+  appendChild,
+  findAll,
+  findOne,
+  removeElement,
+  textContent,
+} from "domutils";
 import { SaxesParser } from "saxes";
 import { z } from "zod";
 import { engine } from "./engine.ts";
@@ -46,15 +55,95 @@ export function link(s: string | undefined, base: string) {
   }
 }
 const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+function first(root: ParentNode, name: string) {
+  return findOne((node) => node.name === name, root.children);
+}
+function ancestor(node: Tag, names: string[]) {
+  for (let p = node.parent; p && isTag(p); p = p.parent)
+    if (names.includes(p.name)) return p;
+}
+function pageTitle(root: ParentNode) {
+  return textContent(findAll((n) => n.name === "title", root.children));
+}
+function prune(root: ParentNode, names: string[], hidden = false) {
+  const remove = findAll(
+    (n) =>
+      names.includes(n.name) || (hidden && Object.hasOwn(n.attribs, "hidden")),
+    root.children,
+  );
+  for (const node of remove.reverse()) removeElement(node);
+}
 function content(raw: string, base: string) {
-  const $ = load(raw);
-  $("script,style,template,iframe,form,svg,noscript").remove();
-  $("br,p,div,li,blockquote,h1,h2,h3,pre").after("\n");
-  const paragraphs = $("body").text().split(/\n+/).map(clean).filter(Boolean);
+  const doc = parse(raw, { treeAdapter: adapter });
+  const body = first(doc, "body") ?? doc;
+  prune(body, [
+    "script",
+    "style",
+    "template",
+    "iframe",
+    "form",
+    "svg",
+    "noscript",
+  ]);
+  const blocks = [
+    "br",
+    "p",
+    "div",
+    "li",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "pre",
+  ];
+  for (const node of findAll((n) => blocks.includes(n.name), body.children))
+    appendChild(node, new Text("\n"));
   return {
-    paragraphs,
-    image: link($("img").first().attr("src"), base) || undefined,
+    paragraphs: textContent(body).split(/\n+/).map(clean).filter(Boolean),
+    image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
+}
+export function articleText(raw: string, url: string) {
+  const doc = parse(raw, { treeAdapter: adapter });
+  prune(
+    doc,
+    [
+      "script",
+      "style",
+      "nav",
+      "aside",
+      "footer",
+      "form",
+      "iframe",
+      "template",
+      "noscript",
+    ],
+    true,
+  );
+  const root =
+    first(doc, "article") ?? first(doc, "main") ?? first(doc, "body");
+  const meta = (property: string) =>
+    findOne(
+      (n) => n.name === "meta" && n.attribs.property === property,
+      doc.children,
+    )?.attribs.content;
+  const heading = root && first(root, "h1");
+  const title =
+    (heading && textContent(heading).trim()) ||
+    meta("og:title") ||
+    pageTitle(doc).trim();
+  const paragraphs: string[] = [];
+  const blocks = ["p", "h2", "h3", "pre", "li"];
+  for (const n of findAll(
+    (n) => blocks.includes(n.name),
+    root?.children ?? [],
+  )) {
+    if (ancestor(n, ["li", "pre"])) continue;
+    const value = textContent(n).trim();
+    if (value) paragraphs.push(value);
+    if (paragraphs.length === 500) break;
+  }
+  return { title, paragraphs, image: link(meta("og:image"), url) || undefined };
 }
 type Element = {
   name: string;
@@ -229,30 +318,40 @@ export function parseFeed(raw: string, base: string): Feed {
   };
 }
 export function inspect(raw: string, base: string) {
-  const $ = load(raw),
-    title = clean($("title").text()) || new URL(base).hostname;
-  const feeds = $('link[rel~="alternate"]')
-    .toArray()
-    .filter((n) => /rss|atom|json|rdf|xml/i.test($(n).attr("type") || ""))
-    .map((n) => ({
-      url: link($(n).attr("href"), base),
-      title: $(n).attr("title") || title,
+  const doc = parse(raw, { treeAdapter: adapter });
+  const title = clean(pageTitle(doc)) || new URL(base).hostname;
+  const feeds = findAll(
+    (n) =>
+      n.name === "link" &&
+      n.attribs.rel?.split(/\s+/).includes("alternate") &&
+      /rss|atom|json|rdf|xml/i.test(n.attribs.type || ""),
+    doc.children,
+  )
+    .map(({ attribs }) => ({
+      url: link(attribs.href, base),
+      title: attribs.title || title,
     }))
     .filter((x) => x.url);
+  const seen = new Set<string>();
   const links: Link[] = [];
   function add(l: Link) {
     if (
       l.title &&
       l.url &&
       l.url !== base &&
-      !links.some((x) => x.url === l.url) &&
+      !seen.has(l.url) &&
       links.length < 500
-    )
+    ) {
+      seen.add(l.url);
       links.push(l);
+    }
   }
-  $('script[type="application/ld+json"]').each((_, n) => {
+  for (const n of findAll(
+    (n) => n.name === "script" && n.attribs.type === "application/ld+json",
+    doc.children,
+  )) {
     try {
-      const ld = JSON.parse($(n).text());
+      const ld = JSON.parse(textContent(n));
       for (const item of ld.itemListElement || ld["@graph"] || []) {
         const a = item.item || item;
         if (
@@ -269,21 +368,30 @@ export function inspect(raw: string, base: string) {
     } catch {
       /* Ignore incomplete structured data. */
     }
-  });
-  $("a[href]").each((_, node) => {
-    const a = $(node),
-      path = [...a.parents().toArray().reverse(), node]
-        .slice(-7)
-        .map((n) => n.name + "." + ($(n).attr("class") || "").split(/\s+/)[0]);
-    const row = a.closest("article,li,tr,section");
+  }
+  for (const node of findAll(
+    (n) => n.name === "a" && Object.hasOwn(n.attribs, "href"),
+    doc.children,
+  )) {
+    if (links.length === 500) break;
+    const url = link(node.attribs.href, base);
+    if (!url || seen.has(url) || url === base) continue;
+    const path: string[] = [];
+    for (
+      let p: ParentNode | null = node;
+      p && isTag(p) && path.length < 7;
+      p = p.parent
+    )
+      path.unshift(p.name + "." + (p.attribs.class || "").split(/\s+/)[0]);
+    const row = ancestor(node, ["article", "li", "tr", "section"]);
     add({
-      url: link(a.attr("href"), base),
-      title: clean(a.text() || a.attr("title") || ""),
+      url,
+      title: clean(textContent(node) || node.attribs.title || ""),
       path,
-      published: date(row.find("time").first().attr("datetime") || ""),
-      image: link(row.find("img").first().attr("src"), base) || undefined,
+      published: date((row && first(row, "time")?.attribs.datetime) || ""),
+      image: link(row && first(row, "img")?.attribs.src, base) || undefined,
     });
-  });
+  }
   return { title, feeds, links };
 }
 export type Extract = {

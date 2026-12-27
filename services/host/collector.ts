@@ -1,4 +1,3 @@
-import { load } from "cheerio";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type Article, type Source } from "../../packages/contracts/api.ts";
@@ -6,6 +5,7 @@ import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
 import {
   type Extract,
   type Feed,
+  articleText,
   extract,
   infer,
   inspect,
@@ -29,34 +29,6 @@ function publicPage(raw: string) {
     );
   }
   return need(link(u.href, u.href));
-}
-function articleText(raw: string, url: string) {
-  const $ = load(raw);
-  $(
-    "script,style,nav,aside,footer,form,iframe,template,noscript,[hidden]",
-  ).remove();
-  const root = $("article").first().length
-    ? $("article").first()
-    : $("main").first().length
-      ? $("main").first()
-      : $("body");
-  const title =
-    root.find("h1").first().text().trim() ||
-    $('meta[property="og:title"]').attr("content") ||
-    $("title").text().trim();
-  const paragraphs = root
-    .find("p,h2,h3,pre,li")
-    .filter((_, n) => !$(n).parents("li,pre").length)
-    .toArray()
-    .map((n) => $(n).text().trim())
-    .filter(Boolean)
-    .slice(0, 500);
-  return {
-    title,
-    paragraphs,
-    image:
-      link($('meta[property="og:image"]').attr("content"), url) || undefined,
-  };
 }
 export const subscription = z.object({
   url: z.string().max(4096),

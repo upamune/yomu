@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
-import { parseFeed, opml, parseOPML } from "../services/host/parse.ts";
+import {
+  articleText,
+  inspect,
+  parseFeed,
+  opml,
+  parseOPML,
+} from "../services/host/parse.ts";
 import { apply } from "../services/host/library.ts";
 import { publicAddress, validateURL } from "../services/host/net.ts";
 import { render } from "../services/render/browser.ts";
@@ -45,6 +51,63 @@ test("RSS, RDF, Atom, JSON, OPML and malformed input", () => {
     assert.throws(() => parseFeed(xml, url));
   const s = { title: "A & B", folder: "私/旅", url };
   assert.deepEqual([...parseOPML(opml([s, s]))], [[url, [s.folder]]]);
+});
+test("feed HTML preserves paragraph breaks, entities and the first article image", () => {
+  const raw = JSON.stringify({
+    version: "https://jsonfeed.org/version/1.1",
+    title: "Ferries",
+    items: [
+      {
+        id: "1",
+        url: "/1",
+        title: "時刻表",
+        content_html:
+          '<div>A &amp; B<br>始発</div><form>案内<img src="discard.jpg"></form><p>次の便</p><img src="/pier.jpg">',
+      },
+    ],
+  });
+  const item = parseFeed(raw, url).items[0];
+  assert.deepEqual(item.paragraphs, ["A & B", "始発", "次の便"]);
+  assert.equal(item.image, "https://example.org/pier.jpg");
+});
+test("article text keeps the visible heading and does not duplicate nested list items", () => {
+  const result = articleText(
+    `<title>サイト</title><meta property="og:title" content="概要">
+    <meta property="og:image" content="/sea.jpg"><main><p>目次</p>
+    <article><nav><p>戻る</p></nav><h1>船の <em>旅</em></h1>
+    <section hidden><p>非表示</p></section><p>朝</p><ul><li><p>7:15</p></li></ul>
+    <footer><p>案内</p></footer></article></main>`,
+    url,
+  );
+  assert.deepEqual(result, {
+    title: "船の 旅",
+    paragraphs: ["朝", "7:15"],
+    image: "https://example.org/sea.jpg",
+  });
+});
+test("discovery keeps feed metadata, structured items and a stable path for a repeated link", () => {
+  const page = inspect(
+    `<title>船便</title><link rel="alternate" type="application/rss+xml" href="/rss">
+  <script type="application/ld+json">{"itemListElement":[{"url":"/north","name":"北"}]}</script>
+  <main><article class="row first"><time datetime="2026-10-01"></time><img src="port.jpg">
+  <a href="/north">再掲</a><a href="/south">南 <b>航路</b></a><a href="/south">再掲</a>
+  </article></main>`,
+    url,
+  );
+  assert.deepEqual(page.feeds, [
+    { title: "船便", url: "https://example.org/rss" },
+  ]);
+  assert.deepEqual(
+    page.links.map((item) => item.title),
+    ["北", "南 航路"],
+  );
+  assert.deepEqual(page.links[1], {
+    title: "南 航路",
+    url: "https://example.org/south",
+    image: "https://example.org/port.jpg",
+    published: Date.parse("2026-10-01"),
+    path: ["html.", "body.", "main.", "article.row", "a."],
+  });
 });
 test("conditional poll, retry, conflict, version pinning, offline replay and explicit unread", async () => {
   const db = new Store();

@@ -47,6 +47,8 @@
 
 ## サーバー
 
+2026 年 12 月 28 日、macOS arm64、Node.js 24、Bun 1.4.5 で HTML の読み取りを parse5 と domutils に移行した。固定 HTML と JSON Feed を使って段落、見出し、画像、購読候補、重複リンク、一覧の抽出規則を確認した。Quint 0.35.1 が要求する tar 7 系はルートの overrides で 8.2.2 に更新し、`verification/check.sh` を実行した。ルートと `apps/web` の `bun audit` で既知の依存関係の警告は 0 件。対象は両方の Bun ロックファイルに含まれるパッケージに限る。
+
 | 範囲 | 実装して確認したこと | 制約・残る確認 |
 | --- | --- | --- |
 | [基盤](../services/host) | Blood v0.0.23 の固定ビルド、隔離 IPC、SQLite、使い切りコード、失効、差分同期。Mac と Linux の同じ試料が同一 ID・第 2 版・72 点・強調になる | Blood は XML 走査と判断規則を担当。名前空間、日付、JSON Feed、DOM、候補集約、永続化は TypeScript。VPS 上の再生は未実施 |

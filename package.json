@@ -14,8 +14,11 @@
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",
     "@modelcontextprotocol/sdk": "1.32.3",
-    "cheerio": "1.2.0",
+    "domhandler": "6.0.1",
+    "domutils": "4.1.2",
     "ipaddr.js": "2.5.0",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter": "8.0.2",
     "playwright": "1.66.1",
     "robots-parser": "3.1.2",
     "saxes": "6.0.0",
@@ -28,5 +31,8 @@
     "prettier": "3.10.3",
     "ts-json-schema-generator": "3.0.0",
     "typescript": "7.1.2"
+  },
+  "overrides": {
+    "tar": "8.2.2"
   }
 }
