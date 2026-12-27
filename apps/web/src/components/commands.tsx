@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKey } from "react";
 
 import { op } from "../lib/library";
@@ -71,7 +71,8 @@ function useKeys(actions: Actions, blocked: boolean) {
     const timer = window.setTimeout(() => setPrefix(false), 1400);
     return () => window.clearTimeout(timer);
   }, [prefix]);
-  useEffect(() => {
+  // The first key after closing a dialog must see the new bindings immediately.
+  useLayoutEffect(() => {
     if (blocked) {
       return;
     }

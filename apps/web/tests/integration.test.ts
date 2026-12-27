@@ -247,11 +247,24 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await dialog
       .getByLabel("保存した記事の要点・話題・質問例")
       .selectOption("mock");
+    // Send the next shortcut as soon as the settings dialog leaves the DOM.
+    await dialog.evaluate((sheet) => {
+      const closed = new MutationObserver(() => {
+        if (!sheet.isConnected) {
+          closed.disconnect();
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "l", bubbles: true })
+          );
+        }
+      });
+      closed.observe(document.body, { childList: true, subtree: true });
+    });
     await dialog.getByText("設定を保存").click();
 
-    await expect(dialog).toHaveCount(0);
+    await expect(
+      dialog.getByRole("tab", { name: "あとで読む", selected: true })
+    ).toBeVisible();
 
-    await page.keyboard.press("l");
     await page.getByLabel("記事の URL").fill("https://example.org/essay");
     const feedTab = dialog.getByRole("tab", { name: "購読" });
     await feedTab.hover();

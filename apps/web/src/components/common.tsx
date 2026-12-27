@@ -8,7 +8,7 @@ import {
   Waves,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { safeUrl } from "../lib/library";
@@ -107,7 +107,7 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { open } = useReader();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) {
       return;
