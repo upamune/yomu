@@ -27,11 +27,20 @@ run = "./gradlew testDebugUnitTest assembleDebug"
 
 [tasks.apple]
 dir = "apps/apple"
-run = ["swift test", "xcodebuild -project Yomu.xcodeproj -scheme YomuMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build", "xcodebuild -project Yomu.xcodeproj -scheme Yomu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build"]
+run = '''
+set -e
+# Xcode needs its own Swift SDK, not the macOS SDK used by Nix for Blood.
+if [ -n "${YOMU_BLOOD_ROOT:-}" ]; then
+  unset SDKROOT DEVELOPER_DIR MACOSX_DEPLOYMENT_TARGET CC CXX LD AR
+fi
+swift test
+xcodebuild -project Yomu.xcodeproj -scheme YomuMac -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project Yomu.xcodeproj -scheme Yomu -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+'''
 
 [tasks.quality]
 dir = "apps/web"
-run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow", "mise x github:moznion/cccc@1.8.5 -- cccc ."]
+run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow", 'if [ -n "${YOMU_CCCC:-}" ]; then "$YOMU_CCCC" .; else mise x github:moznion/cccc@1.8.5 -- cccc .; fi']
 
 [tasks."android:release"]
 description = "Build and verify a signed Android APK, optionally publish to GitHub Releases"

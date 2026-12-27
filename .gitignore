@@ -9,6 +9,8 @@ node_modules/
 dist/
 coverage/
 .local/
+/result
+/result-*
 *.log
 *.pem
 *.key

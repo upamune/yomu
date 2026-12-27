@@ -5,6 +5,7 @@ import { unlinkSync } from "node:fs";
 export type Resource = (url: string) => Promise<{ type: string; body: Buffer }>;
 export async function render(url: string, html: string, resource: Resource) {
   const browser = await chromium.launch({
+    executablePath: process.env.YOMU_CHROMIUM,
     chromiumSandbox: true,
     timeout: 12000,
     args: ["--disable-background-networking", "--disable-extensions"],

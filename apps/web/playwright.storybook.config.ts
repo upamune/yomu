@@ -6,7 +6,12 @@ export default defineConfig({
   testMatch: "catalog.test.ts",
   timeout: 90_000,
   workers: 1,
-  use: { baseURL, locale: "ja-JP", screenshot: "only-on-failure" },
+  use: {
+    launchOptions: { executablePath: process.env.YOMU_CHROMIUM },
+    baseURL,
+    locale: "ja-JP",
+    screenshot: "only-on-failure",
+  },
   webServer: {
     command:
       "python3 -m http.server 6491 --bind 127.0.0.1 --directory .local/storybook",

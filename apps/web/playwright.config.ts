@@ -6,6 +6,7 @@ export default defineConfig({
   expect: { timeout: 12_000 },
   workers: 1,
   use: {
+    launchOptions: { executablePath: process.env.YOMU_CHROMIUM },
     baseURL: "http://127.0.0.1:3098",
     locale: "ja-JP",
     timezoneId: "Asia/Tokyo",

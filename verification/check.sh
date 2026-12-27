@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 mkdir -p .local
-if [ -x .local/lean-4.14.0-darwin_aarch64/bin/lean ]; then PATH="$PWD/.local/lean-4.14.0-darwin_aarch64/bin:$PATH"; fi
+if [ -z "${YOMU_BLOOD_ROOT:-}" ] && [ -x .local/lean-4.14.0-darwin_aarch64/bin/lean ]; then PATH="$PWD/.local/lean-4.14.0-darwin_aarch64/bin:$PATH"; fi
 YOMU_VECTORS=.local/marks.json lean --run spec/Interest.lean
 lean --run spec/Windows.lean
 q=node_modules/.bin/quint
