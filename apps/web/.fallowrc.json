@@ -8,9 +8,17 @@
     "tests/*.test.ts"
   ],
   "ignorePatterns": [
+    ".local/**",
     "**/*.gen.ts",
     "src/routeTree.gen.ts",
     ".output/**",
     ".tanstack/**"
+  ],
+  "supportEntry": [
+    ".storybook/*.{ts,tsx}",
+    "stories/**/*.stories.tsx",
+    "stories/preview-session.ts",
+    "playwright.storybook.config.ts",
+    "stories/*.test.ts"
   ]
 }

@@ -14,6 +14,9 @@
   },
   "include": [
     "src",
+    "stories",
+    ".storybook",
+    "playwright.storybook.config.ts",
     "tests",
     "vite.config.ts",
     "vitest.config.ts",

@@ -14,7 +14,10 @@
     "fallow": "fallow audit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "storybook": "storybook dev --port 6006 --host 127.0.0.1 --no-open --disable-telemetry",
+    "build-storybook": "storybook build --output-dir .local/storybook --disable-telemetry",
+    "test-storybook": "playwright test --config playwright.storybook.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
@@ -41,6 +44,9 @@
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@shadcn/lint": "0.2.5",
+    "@storybook/addon-a11y": "11.1.0",
+    "@storybook/addon-docs": "11.1.0",
+    "@storybook/react-vite": "11.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -52,6 +58,7 @@
     "nitro": "^3.0.26122300",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
+    "storybook": "11.1.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "ultracite": "8.4.2",

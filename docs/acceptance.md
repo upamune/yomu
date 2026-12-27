@@ -23,9 +23,17 @@
 
 [OpenAPI](../packages/contracts/openapi.json) から生成した TypeScript、Swift、Kotlin のクライアントで同期します。生成範囲は差分取得と操作送信です。残りの API 呼び出しやネイティブ向けデータ型は手書きです。
 
-- **[Web](../apps/web/README.md)**　Vitest 11 件と Chromium 22 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
+- **[Web](../apps/web/README.md)**　Vitest 12 件と Chromium 22 件。登録から収集、オフライン状態の保存、復帰、Wiki 承認、旧版への遷移までを検査。`break-ui` で 5 件修正し、320〜2,560 px、文字 200%、0・1・1,000 件などを再検査しました。Compose で初回 CSS の 404 も再現し、Tailwind の探索範囲を固定して配信結果を検査しています。
 - **[Apple](../apps/apple/README.md)**　Swift の 7 テスト、macOS ビルド、iPhone 17 Pro シミュレーターでの登録・保存・Wiki 承認・再起動を確認。読書位置と引用は段落単位です。実機の共有拡張、VoiceOver、署名付き Mac でのフォルダ操作は未確認です。
 - **[Android](../apps/android/README.md)**　JVM 8 件、実ホスト結合 1 件、Debug と署名済み Release のビルド。Lint はエラー 0 件、警告 17 件です。Pixel Fold エミュレーターで開閉、卓上、回転、プロセス再生成を検証しました。選択範囲は 1 段落内です。Galaxy Z Fold 実機、分割ウィンドウ、TalkBack、QR の実撮影は未確認です。
+
+### C2「薄紙」と読書位置
+
+[共通トークン](../packages/design/README.md)とロゴを Web、Apple、Android に反映しました。ライト・ダークそれぞれで文字と背景の 32 組を計算し、コントラスト比が 4.5 以上であることを確認します。アプリのアイコンと画面上のマークは 2 枚の栞のパスを照合します。
+
+- Web は Chromium、ビルド済み Nitro、固定フィード、メモリ内 SQLite と模擬 AI で検査しました。圏外で記事を保存して段落 21 までスクロールし、1,280 → 345 px、再読み込み、1,280 px へ戻す操作で段落と保存状態を保持します。再接続で未同期表示が消えることを確認しました。
+- Apple は macOS と iOS Simulator 向けのビルドを確認しました。iPhone 17 Pro シミュレーターで固定フィードを登録し、保存・Wiki 承認・再起動を検査しました。
+- [Android v0.1.2](https://github.com/upamune/yomu/releases/tag/v0.1.2) は Android 16（API 36、arm64）エミュレーターで署名済み 0.1.1 に上書きしました。公開 APK は再取得して署名とファイルを照合し、同じエミュレーターにインストールしました。幅を変えたダーク表示の検査には Debug 版と固定記事を使いました。今回の更新には adb を使い、Obtainium 内の更新操作は前回検査した範囲です。いずれも実機での確認は残っています。
 
 ### Android の配布と同期
 

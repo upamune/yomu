@@ -18,7 +18,7 @@ import { useReader, viewTitle } from "../lib/view";
 import { Blank, SafeImage, Stamp } from "./common";
 import { Action, IconButton } from "./ui/controls";
 
-function ArticleMeta({ article }: { article: Article }) {
+export function ArticleMeta({ article }: { article: Article }) {
   return (
     <span className="by">
       <Stamp id={article.sourceId} />
@@ -39,7 +39,7 @@ function ArticleMeta({ article }: { article: Article }) {
   );
 }
 
-function Entry({
+export function Entry({
   article,
   selected,
   onClick,
@@ -118,7 +118,8 @@ export function ArticleList({
           )}
         </small>
         <IconButton
-          label="記事を検索（/）"
+          label="記事を検索"
+          shortcut="search"
           onClick={() => open({ kind: "search" })}
         >
           <Search />

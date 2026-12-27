@@ -228,7 +228,7 @@ export function fixture(mode: string): Snapshot {
       source: labels[i],
       title: heading,
       url: `https://example.org/${index}`,
-      image: images[n] && new URL(images[n], location.origin).href,
+      image: images[n] && new URL(images[n], document.baseURI).href,
       published: d.getTime(),
       paragraphs: [lead, sub, body, more],
       revision: 1,

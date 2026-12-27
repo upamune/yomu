@@ -1,26 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
-  Bookmark,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
-  Circle,
   Ellipsis,
   ExternalLink,
   MessageCircle,
   PanelLeft,
   PanelLeftClose,
   SlidersHorizontal,
-  Star,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useRef } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
 import type { Article } from "../lib/library";
+import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
+import { BookmarkButton, UnreadButton, StarButton } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
 import { Action, IconButton } from "./ui/controls";
 
@@ -103,107 +102,6 @@ function selection(root: HTMLElement | null) {
   }
 }
 
-function restore(
-  scroller: HTMLElement,
-  paragraphs: HTMLElement[],
-  position: Article["position"],
-  revision: number,
-  p?: string
-) {
-  if (p !== undefined) {
-    paragraphs[Number(p)]?.scrollIntoView({ block: "start" });
-    return;
-  }
-  if (position?.revision !== revision) {
-    return;
-  }
-  const element = paragraphs[position.paragraph];
-  if (!element) {
-    return;
-  }
-  element.scrollIntoView({ block: "start" });
-  if (!position.offset || !element.firstChild) {
-    return;
-  }
-  const range = document.createRange();
-  range.setStart(
-    element.firstChild,
-    Math.min(position.offset, element.firstChild.textContent?.length ?? 0)
-  );
-  range.collapse(true);
-  scroller.scrollTop +=
-    range.getBoundingClientRect().top - element.getBoundingClientRect().top;
-}
-function characterOffset(node: HTMLElement, top: number) {
-  // Store a character offset rather than a pixel delta, so a change in column width is harmless.
-  let offset = 0;
-  if (!node.firstChild || node.getBoundingClientRect().top >= top) {
-    return offset;
-  }
-  const range = document.createRange();
-  let hi = node.firstChild.textContent?.length ?? 0;
-  while (offset < hi) {
-    const mid = Math.floor((hi + offset) / 2);
-    range.setStart(node.firstChild, mid);
-    range.collapse(true);
-    if (range.getBoundingClientRect().bottom < top) {
-      offset = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return offset;
-}
-function useReadingPosition(article: Article, p?: string) {
-  const ref = useRef<HTMLDivElement>(null);
-  const initial = useRef(article.position);
-  const { id, revision } = article;
-  const currentVersion = useEffectEvent(() => article.version);
-  useEffect(() => {
-    const scroller = ref.current;
-    if (!scroller) {
-      return;
-    }
-    const paragraphs = [
-      ...scroller.querySelectorAll<HTMLElement>("[data-paragraph]"),
-    ];
-    restore(scroller, paragraphs, initial.current, revision, p);
-    let timeout: number | undefined;
-    const save = () => {
-      timeout = undefined;
-      const { top } = scroller.getBoundingClientRect();
-      const index = paragraphs.findIndex(
-        (node) => node.getBoundingClientRect().bottom >= top
-      );
-      if (index === -1) {
-        return;
-      }
-      const node = paragraphs[index];
-      const offset = characterOffset(node, top);
-      void enqueue({
-        id: crypto.randomUUID(),
-        field: "position",
-        target: id,
-        base: currentVersion(),
-        value: { revision, paragraph: index, offset },
-      });
-    };
-    const onScroll = () => {
-      clearTimeout(timeout);
-      timeout = window.setTimeout(save, 800);
-    };
-    scroller.addEventListener("scroll", onScroll);
-    return () => {
-      scroller.removeEventListener("scroll", onScroll);
-      if (timeout) {
-        clearTimeout(timeout);
-        save();
-      }
-    };
-  }, [id, revision, p]);
-  return ref;
-}
-
 export function Story({
   article,
   latest,
@@ -255,14 +153,16 @@ export function Story({
   const move = (
     <>
       <IconButton
-        label="前の記事（K）"
+        shortcut="previous"
+        label="前の記事"
         disabled={!prev}
         onClick={() => step(-1)}
       >
         <ChevronUp />
       </IconButton>
       <IconButton
-        label="次の記事（J）"
+        shortcut="next"
+        label="次の記事"
         disabled={!next}
         onClick={() => step(1)}
       >
@@ -285,20 +185,14 @@ export function Story({
         </IconButton>
         <div className="wide moves">{move}</div>
         <span className="grow" />
-        <IconButton
-          label={article.read ? "未読に戻す（M）" : "既読にする（M）"}
-          aria-pressed={!article.read}
-          onClick={() => enqueue(op(article, "read", !article.read))}
-        >
-          {article.read ? <Circle /> : <Circle fill="currentColor" />}
-        </IconButton>
-        <IconButton
-          label={article.saved ? "保存を解除（S）" : "あとで読む（S）"}
-          aria-pressed={article.saved}
-          onClick={() => enqueue(op(article, "saved", !article.saved))}
-        >
-          <Bookmark fill={article.saved ? "currentColor" : "none"} />
-        </IconButton>
+        <UnreadButton
+          active={!article.read}
+          change={(unread) => enqueue(op(article, "read", !unread))}
+        />
+        <BookmarkButton
+          active={article.saved}
+          change={(saved) => enqueue(op(article, "saved", saved))}
+        />
         <IconButton label="Wiki に保存" onPointerDown={grab} onClick={write}>
           <BookOpen />
         </IconButton>
@@ -323,7 +217,7 @@ export function Story({
             </div>
           )}
           <Byline article={article} />
-          <Copy article={article} p={place.p} />
+          <ArticleCopy article={article} p={place.p} />
           <Tags tags={article.tags} />
 
           <footer>
@@ -365,23 +259,15 @@ function Byline({ article }: { article: Article }) {
       <time>{dateLabel(article.published)}</time>
       <span className="grow" />
       <span className="rating">
-        <IconButton
-          label={
-            article.level === "star"
-              ? "スターを外す（F）"
-              : "スターを付ける（F）"
+        <StarButton
+          active={article.level === "star"}
+          change={(starred) =>
+            enqueue(op(article, "manual", starred ? "star" : "off"))
           }
-          starred={article.level === "star"}
-          onClick={() =>
-            enqueue(
-              op(article, "manual", article.level === "star" ? "off" : "star")
-            )
-          }
-        >
-          <Star fill={article.level === "star" ? "currentColor" : "none"} />
-        </IconButton>
+        />
         <IconButton
-          label="関心を調整（R）"
+          shortcut="taste"
+          label="関心を調整"
           onClick={() => open({ kind: "taste", article })}
         >
           <SlidersHorizontal />
@@ -391,7 +277,7 @@ function Byline({ article }: { article: Article }) {
   );
 }
 
-function Tags({ tags }: { tags: string[] }) {
+export function Tags({ tags }: { tags: string[] }) {
   const { navigate } = useReader();
   return (
     <div className="tags">
@@ -408,7 +294,7 @@ function Tags({ tags }: { tags: string[] }) {
   );
 }
 
-function Copy({ article, p }: { article: Article; p?: string }) {
+export function ArticleCopy({ article, p }: { article: Article; p?: string }) {
   return (
     <>
       <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>

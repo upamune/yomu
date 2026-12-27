@@ -1,0 +1,97 @@
+import { labels } from "./view";
+
+const modifier = /Mac|iPhone|iPad/u.test(globalThis.navigator?.platform ?? "")
+  ? "⌘"
+  : "Ctrl";
+const jumps = {
+  all: "G A",
+  unread: "G U",
+  picks: "G P",
+  saved: "G S",
+  stars: "G F",
+  wiki: "G W",
+};
+export const shortcuts = {
+  palette: `${modifier} K`,
+  search: "/",
+  keys: "?",
+  next: "J",
+  previous: "K",
+  save: "S",
+  read: "M",
+  star: "F",
+  taste: "R",
+  back: "Esc",
+  ...jumps,
+};
+export type Shortcut = keyof typeof shortcuts;
+export const commands: Record<Shortcut, string> = {
+  palette: "コマンド",
+  search: "検索",
+  keys: "キーボード操作",
+  next: "次の記事",
+  previous: "前の記事",
+  back: "閉じる・一覧へ戻る",
+  save: "あとで読む",
+  read: "既読にする",
+  star: "スターを付ける",
+  taste: "関心を調整",
+  all: labels.all,
+  unread: labels.unread,
+  picks: labels.picks,
+  saved: labels.saved,
+  stars: labels.stars,
+  wiki: labels.wiki,
+};
+export const jumpNames = Object.keys(jumps) as (keyof typeof jumps)[];
+export const groups: [string, Shortcut[]][] = [
+  ["基本", ["palette", "search", "keys", "back"]],
+  ["記事", ["next", "previous", "save", "read", "star", "taste"]],
+  ["移動", jumpNames],
+];
+export function withKey(label: string, name?: Shortcut) {
+  return name ? `${label}（${shortcuts[name]}）` : label;
+}
+const byKey = new Map(
+  Object.entries(shortcuts).map(([name, key]) => [key, name as Shortcut])
+);
+function ignored(event: KeyboardEvent) {
+  return (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.isComposing ||
+    event.keyCode === 229 ||
+    (event.target instanceof HTMLElement &&
+      (event.target.isContentEditable ||
+        event.target.closest("input,textarea,select,[role=textbox]")))
+  );
+}
+function paletteKey(event: KeyboardEvent, key: string) {
+  return !event.shiftKey && event.metaKey !== event.ctrlKey && key === "K"
+    ? "palette"
+    : undefined;
+}
+function lookup(event: KeyboardEvent, prefix: boolean) {
+  const key = event.key.toUpperCase();
+  if (event.metaKey || event.ctrlKey) {
+    return paletteKey(event, key);
+  }
+  if (event.shiftKey && key !== "?") {
+    return;
+  }
+  if (!prefix && key === "G") {
+    return "prefix";
+  }
+  const combo = prefix ? `G ${key}` : key;
+  return byKey.get(combo === "ESCAPE" ? "Esc" : combo);
+}
+export function matchKey(event: KeyboardEvent, prefix: boolean) {
+  if (ignored(event)) {
+    return;
+  }
+  const name = lookup(event, prefix);
+  if (event.repeat && name !== "previous" && name !== "next") {
+    return;
+  }
+  return name;
+}

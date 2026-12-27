@@ -16,11 +16,16 @@ const { Collector } = await import("../../../services/host/collector.ts");
 const { code } = await import("../../../services/host/auth.ts");
 const db = new Store();
 let version = -1;
+const paragraphs = Array.from(
+  { length: 36 },
+  (_, i) =>
+    `<p>第${i}区間。港から街を歩く。小さな広場を北に折れると、青い屋根の待合室と朝のフェリー乗り場が見えてきます。</p>`
+).join("");
 const articles = () =>
   Array.from(
     { length: 3 },
     (_, i) =>
-      `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>]]></description><category>旅</category></item>`
+      `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>${paragraphs}]]></description><category>旅</category></item>`
   ).join("");
 const collector = new Collector(db, (url) => {
   const feed = String(url).endsWith("/feed");

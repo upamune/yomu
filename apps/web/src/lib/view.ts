@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react";
+import { createContext, useContext, useMemo } from "react";
 
 import { articleMatcher, folderNames } from "./library";
 import type {
@@ -40,6 +40,7 @@ export type Panel =
         | "devices"
         | "evaluation"
         | "keys"
+        | "palette"
         | "conflicts"
         | "menu"
         | "search"
@@ -50,6 +51,7 @@ export type Panel =
     };
 export interface Reader {
   library: Snapshot;
+  mediaUrl: (target: string, original: string) => string | undefined;
   sourcesById: Map<string, { source: Source; index: number }>;
   articlesById: Map<string, Article>;
   place: Place;
@@ -156,4 +158,19 @@ export function citationFor(article: Article, index = 0): Citation {
     paragraph: index,
     quote: article.paragraphs[index]?.slice(0, 240) ?? "",
   };
+}
+
+export function useLibraryIndex(library: Snapshot) {
+  const sourcesById = useMemo(
+    () =>
+      new Map(
+        library.sources.map((source, index) => [source.id, { source, index }])
+      ),
+    [library.sources]
+  );
+  const articlesById = useMemo(
+    () => new Map(library.articles.map((article) => [article.id, article])),
+    [library.articles]
+  );
+  return { sourcesById, articlesById };
 }

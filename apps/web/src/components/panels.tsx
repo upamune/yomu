@@ -9,18 +9,7 @@ import { Shelf } from "./shelf";
 import { Discover, SourceSettings } from "./subscriptions";
 import { Editor, Review } from "./wiki";
 
-const shortcuts = {
-  "J / K": "次の記事・前の記事",
-  S: "保存の切り替え",
-  M: "既読の切り替え",
-  F: "スターの切り替え",
-  R: "関心を調整",
-  "/": "検索",
-  "?": "キーボード操作",
-  Esc: "閉じる・一覧へ戻る",
-};
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
-  keys: Keys,
   review: Proposals,
   settings: Settings,
   delivery: Delivery,
@@ -93,18 +82,6 @@ function Proposals() {
         >
           {row.title}
         </button>
-      ))}
-    </Sheet>
-  );
-}
-function Keys() {
-  return (
-    <Sheet title="キーボード操作">
-      {Object.entries(shortcuts).map(([key, label]) => (
-        <div className="row" key={key}>
-          <span>{label}</span>
-          <kbd>{key}</kbd>
-        </div>
       ))}
     </Sheet>
   );

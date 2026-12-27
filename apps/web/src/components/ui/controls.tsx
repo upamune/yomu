@@ -1,5 +1,8 @@
 import type { ComponentProps } from "react";
 
+import { withKey } from "../../lib/shortcuts";
+import type { Shortcut } from "../../lib/shortcuts";
+import {KeyHint} from "./shortcut";
 import { Button } from "./button";
 
 export function Action({
@@ -21,23 +24,24 @@ export function Action({
 export function IconButton({
   label,
   children,
+  shortcut,
   visibility = "",
   starred = false,
   ...props
 }: Omit<ComponentProps<"button">, "className"> & {
-  label: string;
+  label:string; shortcut?:Shortcut;
   visibility?: "" | "single" | "wide" | "compact";
   starred?: boolean;
 }) {
   return (
     <button
       type="button"
-      aria-label={label}
-      title={label}
+      aria-label={withKey(label,shortcut)}
+      title={withKey(label,shortcut)}
       className={`ib ${visibility}${starred ? " gold" : ""}`.trim()}
       {...props}
     >
-      {children}
+      {children}{shortcut && <KeyHint name={shortcut}/>}
     </button>
   );
 }

@@ -116,6 +116,21 @@ describe("差分同期", () => {
     expect(latest.articles[0]).toMatchObject({ read: true, level: "off" });
   });
 
+  it("再起動時に最後の未送信の段落と文字位置を復元する", () => {
+    const position = { revision: article.revision, paragraph: 1, offset: 4 };
+    const pending = [
+      op(article, "position", { ...position, paragraph: 0 }),
+      op(article, "saved", true),
+      op(article, "position", position),
+    ];
+
+    expect(optimistic(snapshot, pending).articles[0]).toMatchObject({
+      saved: true,
+      position,
+    });
+    expect(snapshot.articles[0].position).toBeUndefined();
+  });
+
   it("同じ値の再送を競合と誤認しない。明示的な未読との競合は残す", () => {
     const same = op(article, "read", false);
     const conflict = op(article, "read", true);
