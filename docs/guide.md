@@ -33,9 +33,9 @@ nix develop -c mise run mac:install
 
 パスは絶対パス、無効化は空文字を指定します。Gemini の既定モデルは `gemini-4-neon-low` です。`agy models` で利用可能なモデルを確認し、必要なら `YOMU_GEMINI_MODEL` で変更します。CLI を更新した場合も、同じパスなら yomu は再インストール不要です。
 
-[OpenBot の接続先ごとの実装](https://github.com/openbot-hub/openbot/blob/ea6164c/src/backend/agent/provider-runtime.ts)を参考に、yomu は各 CLI を依頼ごとに起動します。選択した範囲や質問、引き継ぐ履歴が提供元に送られます。契約の利用上限と CLI 側の履歴・データ保持設定が適用されます。yomu はログイン情報を読み出したり、エラー時に別の接続先へ転送したりしません。利用できないときは同じ Mac ユーザーで該当の CLI のログインを確認してください。
+[OpenBot の接続先ごとの実装](https://github.com/openbot-hub/openbot/blob/ea6164cf1b11f0a09022cb6771ff7218be637b96/src/backend/agent/provider-runtime.ts)を参考に、yomu は各 CLI を依頼ごとに起動します。選択した範囲や質問、引き継ぐ履歴が提供元に送られます。契約の利用上限と CLI 側の履歴・データ保持設定が適用されます。yomu はログイン情報を読み出したり、エラー時に別の接続先へ転送したりしません。利用できないときは同じ Mac ユーザーで該当の CLI のログインを確認してください。
 
-手元で確認するには、上表の使いたい CLI の環境変数に絶対パスを設定して `nix develop -c node verification/local-subscriptions.mjs` を実行します。接続先ごとに架空の時刻表で 3 回の推論を行います。通常の CI は模擬接続です。
+手元で確認するには、表にある CLI のうち使いたいものの環境変数に絶対パスを設定して `nix develop -c node verification/local-subscriptions.mjs` を実行します。接続先ごとに架空の時刻表で 3 回の推論を行います。通常の CI は模擬接続です。
 
 ## まず画面を見る
 
@@ -91,6 +91,14 @@ Web、Apple、Android で `1` は原文、`2` は対訳、`3` は日本語訳で
 
 翻訳には更新済みのホストと [AI 接続先](../infra/README.md) が必要です。原文表示だけでは送信しません。対訳や翻訳を選ぶと、表示中の接続先に本文を送ります。クラウドでは料金が発生し得ます。1 回に最大 80 段落、合計 4,000 文字までをまとめます。長い記事では「続きを翻訳」を押して進めます。単独で上限を超える段落は分割せずエラーを表示します。同じ接続先・記事版・段落範囲の翻訳はホストのメモリに最大 128 件まで保持し、再利用する際も外部送信の許可を確認します。翻訳は質問履歴や同期データには書き込みません。
 
+## リリース
+
+[リリース PR](https://github.com/upamune/yomu/pulls?q=is%3Apr+is%3Aopen+label%3Atagpr) のマージで [tagpr](../.github/workflows/tagpr.yml) がバージョンタグと下書きを作る。[配布ワークフロー](../.github/workflows/release.yml) が署名済み APK、macOS Universal ZIP、iOS IPA、判定エンジン（Linux x86-64 / arm64、macOS arm64）と SHA256SUMS をそろえ、検査後に公開する。
+
+- [Android の更新](../apps/android/README.md#obtainium) には同じ署名鍵を使う。Obtainium が自動で選べるように APK は 1 つ。
+- macOS の配布用 ZIP はアドホック署名で未公証。iOS の IPA は未署名で、利用には App Group を含めた再署名が必要。どちらも別途ホストが必要。
+- 配布の予行には `gh workflow run release.yml --ref main` を使う。公開はしない。既存の下書きへの添付に失敗した場合は同じワークフローの手動実行で該当するタグを指定する。すでに公開済みの場合は照合だけを行う。
+
 ## 中身と検証
 
 - [Blood](../engine/runner) が XML の走査、改版・再巡回・既読競合・関心・発行区間の判定を担当します。[TypeScript ホスト](../services/host) が通信、記事への変換、SQLite と全文検索、認証、同期を担います。
@@ -107,6 +115,6 @@ Web、Apple、Android で `1` は原文、`2` は対訳、`3` は日本語訳で
 
 [検証スキル](../.agents/skills/verify-yomu/SKILL.md) に長時間のテストと検査の限界、[Web の検証記録](../apps/web/README.md) に `break-ui` の再現手順があります。
 
-[実装計画](../PLAN.md) · [設計書](../DESIGN.md) · [仕様](../spec) · [当初の試作](../prototype) · [配送ツール](../delivery/README.md) · [CI](https://github.com/upamune/yomu/actions)
+[他のリーダーとの機能比較](reader-comparison.md) · [実装計画](../PLAN.md) · [設計書](../DESIGN.md) · [仕様](../spec) · [当初の試作](../prototype) · [配送ツール](../delivery/README.md) · [CI](https://github.com/upamune/yomu/actions)
 
 写真は [Unsplash](https://unsplash.com/license) の [Stefano Gabryel](https://unsplash.com/photos/xVCT5-xIWO4)、[Jukka Aalho](https://unsplash.com/photos/OaPksPcVp50)、[Arya Winarto](https://unsplash.com/photos/El-NacnPai4)、[sofia neumann](https://unsplash.com/photos/u_uasbhg8xs)。Lucide のライセンスは prototype/index.html 内に収録。
