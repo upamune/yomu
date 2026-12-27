@@ -1,3 +1,5 @@
+import { nextBriefSQL } from "../services/ai/brief.ts";
+import { rankLater } from "../services/host/later.ts";
 import { Store } from "../services/host/store.ts";
 import { ingest, apply } from "../services/host/library.ts";
 import { claim, finish, rss } from "../services/delivery/jobs.ts";
@@ -12,6 +14,8 @@ const limits = {
   claim1k: 8,
   finish1k: 6,
   rss1k: 6,
+  rank500: 1,
+  idleBrief: 1,
 };
 const all = [];
 for (let i = 0; i < 4; i++) {
@@ -106,6 +110,53 @@ for (let i = 0; i < 4; i++) {
     time("rss1k", () => rss(db, "rss")),
     /example.org/,
   );
+  const plan = db
+    .rows("EXPLAIN QUERY PLAN " + nextBriefSQL)
+    .map((row) => row.detail)
+    .join(" ");
+  assert.match(plan, /USING INDEX queued_briefs/);
+  assert.doesNotMatch(plan, /TEMP B-TREE/);
+  assert.equal(
+    time("idleBrief", () => db.one(nextBriefSQL)),
+    undefined,
+  );
+
+  // The same 500 titles must reverse order when all 256 labels reverse.
+  for (let n = 0; n < 256; n++) {
+    const title = (n % 2 ? "旅行 鉄道" : "料理 レシピ") + " 連載 " + n;
+    db.run(
+      "INSERT INTO headlines VALUES(?,?,?,?,?,?)",
+      String(n),
+      base.id,
+      n,
+      title,
+      base.url,
+      null,
+    );
+    db.run(
+      "INSERT INTO signals VALUES(?,?,?,?,?,?)",
+      String(n),
+      "feedback",
+      n % 2 ? "more" : "less",
+      base.id,
+      "[]",
+      db.now() - n,
+    );
+  }
+  const candidates = feed.items.map((item, n) => ({
+    ...item,
+    score: 45,
+    title:
+      (n % 2 ? "山陰の鉄道で朝の駅弁を楽しむ" : "きょうの料理と新しいレシピ") +
+      n,
+  }));
+  const ranked = time("rank500", () => rankLater(db, candidates));
+  assert.equal(ranked.length, 500);
+  assert.match(ranked[0].article.title, /鉄道/);
+  db.run(
+    "UPDATE signals SET kind=CASE WHEN kind='more' THEN 'less' ELSE 'more' END",
+  );
+  assert.match(rankLater(db, candidates)[0].article.title, /料理/);
   db.db.close();
   if (i) all.push(data);
 }

@@ -48,11 +48,14 @@ export function recoverBriefs(db: Store) {
     }
   });
 }
+// Without an explicit index SQLite can sort every article on every idle poll.
+export const nextBriefSQL = `SELECT body FROM library INDEXED BY queued_briefs
+  WHERE kind='articles' AND json_extract(body,'$.reading.brief.status')='queued'
+  ORDER BY seq LIMIT 1`;
+
 export async function prepareNext(db: Store, call = invoke) {
   const job = db.atomic(() => {
-    const row = db.one(
-      "SELECT body FROM library WHERE kind='articles' AND json_extract(body,'$.reading.brief.status')='queued' ORDER BY seq LIMIT 1",
-    );
+    const row = db.one(nextBriefSQL);
     if (!row) return;
     const a: Article = JSON.parse(row.body);
     a.reading!.brief!.status = "running";

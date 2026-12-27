@@ -224,3 +224,29 @@ test("bridge checks unsave and provider revocation before handing over excerpts"
     delete process.env.YOMU_BRIDGE_PROVIDERS;
   }
 });
+
+test("a new feed revision never displays or requeues the previous brief", async () => {
+  const db = new Store();
+  db.put("sources", source);
+  const feed = (title: string) => ({
+    title: "旅",
+    items: [item("news", title)],
+  });
+  configure(db, { later: { minimum: 0, provider: "mock" } });
+  ingest(db, source, feed("初版"));
+  const [a] = db.all("articles");
+  change(db, a, true);
+  await prepareNext(db, async () => {
+    ingest(db, source, feed("次の版"));
+    return JSON.stringify({
+      summary: "古い要点",
+      topics: ["旅"],
+      questions: ["時刻は？"],
+    });
+  });
+  const current = db.article(a.id);
+  assert.equal(current.revision, 2);
+  assert.equal(current.saved, true);
+  assert.equal(current.reading?.brief, undefined);
+  assert.equal(await prepareNext(db), false);
+});
