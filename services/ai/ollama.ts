@@ -80,7 +80,14 @@ export async function localCompletion(
       num_predict: purpose === "TRANSLATE" ? 6144 : 1400,
     },
     messages: [
-      { role: "system", content: prompt.system },
+      {
+        role: "system",
+        content:
+          purpose === "BRIEF"
+            ? prompt.system +
+              "数字・単位・時刻は原文どおりに引用し、変換しないでください。時刻の午前・午後や時間帯も明記してください。"
+            : prompt.system,
+      },
       {
         role: "user",
         content:

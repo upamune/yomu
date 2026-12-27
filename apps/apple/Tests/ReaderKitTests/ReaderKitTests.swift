@@ -152,3 +152,30 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(!copy.articles[0].saved)
     #expect(copy.articles[0].paragraphs == article.paragraphs)
 }
+
+@Test @MainActor func coalesceMissingFeedIconsAndResetAtLogout() async {
+    actor Requests {
+        var count = 0
+        func load() async throws -> Data {
+            count += 1
+            try await Task.sleep(for: .milliseconds(10))
+            throw URLError(.fileDoesNotExist)
+        }
+    }
+    let requests = Requests()
+    let cache = ReaderImages()
+    await withTaskGroup(of: Void.self) { tasks in
+        for _ in 0..<50 {
+            tasks.addTask {
+                _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
+            }
+        }
+    }
+    _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
+    #expect(await requests.count == 1)
+    _ = await cache.thumbnail(key: "feed/updated", maximum: 64) { try await requests.load() }
+    #expect(await requests.count == 2)
+    cache.removeAllObjects()
+    _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
+    #expect(await requests.count == 3)
+}

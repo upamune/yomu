@@ -5,11 +5,7 @@ import Observation
 @Observable @MainActor
 final class Library {
     static let shared = Library()
-    let images: NSCache<NSString, CGImage> = {
-        let cache = NSCache<NSString, CGImage>()
-        cache.totalCostLimit = 32 * 1024 * 1024
-        return cache
-    }()
+    let images = ReaderImages()
     private var cache: Cache?
     private var committed = Snapshot()
     private(set) var state = Snapshot()

@@ -50,6 +50,19 @@ try {
   assert.equal(tr.paragraphs.length, 2);
   assert.match(tr.paragraphs[0], /[ぁ-ん]/u);
   assert.match(tr.paragraphs[1].normalize("NFKC"), /35\s*分/u);
+  const late = new Collector(db, async (url) => ({
+    url,
+    status: 200,
+    headers: {},
+    bytes: Buffer.from(
+      "<html><article><h1>The last ferry</h1><p>The last ferry leaves the port at 8:00 in the evening.</p><p>The crossing takes 30 minutes.</p></article></html>",
+    ),
+  }));
+  const b = await late.later({ url: "https://example.org/last" }, "test");
+  await prepareNext(db);
+  const last = db.article(b.id).reading.brief.summary.normalize("NFKC");
+  assert.match(last, /(?:夜|午後|夕方)\s*8(?:時|:00)|20(?:時|:00)/u);
+  assert.doesNotMatch(last, /18(?:時|:00)/u);
   console.log(
     "OK: local save, Japanese summary, questions, cited answer and paragraph translation",
   );
