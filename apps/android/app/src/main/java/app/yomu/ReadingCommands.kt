@@ -35,6 +35,7 @@ internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
 internal val readingModes = mapOf('1' to "原文", '2' to "対訳", '3' to "訳文", 't' to "段落訳")
 private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
+    "L" to "URL を追加", "E" to "読み終えて次へ",
     "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "印とタグを調整",
     "A" to "この段落について AI に質問"
 ) + readingModes.mapKeys { it.key.uppercase() } +

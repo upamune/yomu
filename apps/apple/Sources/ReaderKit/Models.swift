@@ -4,8 +4,24 @@ struct ReadingPosition: Codable, Hashable, Sendable {
     let revision, paragraph, offset: Int
 }
 
+struct ReadingBrief: Codable, Sendable {
+    let status: String
+    let summary: String?
+    let topics, questions: [String]?
+}
+struct SavedReading: Codable, Sendable {
+    let at: Int64
+    let score: Int?
+    let brief: ReadingBrief?
+}
+struct LaterOptions: Codable, Equatable, Sendable {
+    var minimum = 0
+    var provider = ""
+}
+
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
+    var reading: SavedReading? = nil
     var storyId: String? = nil
     var image: String?
     var author: String?
@@ -33,6 +49,7 @@ struct Article: Identifiable, Codable, Sendable {
 struct Source: Identifiable, Codable, Sendable {
     let id, title, url: String
     var folder: String
+    var single: Bool? = nil
     var extraFolders: [String]? = nil
     var folderNames: [String] { ([folder] + (extraFolders ?? [])).filter { !$0.isEmpty } }
     var muted, blocked: Bool
@@ -99,6 +116,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var zone = "Asia/Tokyo"
     var email = Route()
     var webhook = Route()
+    var later: LaterOptions? = nil
     var providers: [String] = []
 }
 

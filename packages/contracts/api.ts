@@ -8,6 +8,7 @@
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
+// POST /v1/later {url} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean} => Translation (paragraph numbers are zero-based)
 // POST /v1/chat {provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
@@ -40,6 +41,17 @@ export interface Article {
   tags: string[];
   read: boolean;
   saved: boolean;
+  reading?: {
+    at: number;
+    score?: number; // Only present for automatically saved articles.
+    brief?: {
+      provider: string;
+      status: "queued" | "running" | "ready" | "failed";
+      summary?: string;
+      questions?: string[];
+      topics?: string[];
+    };
+  };
   muted: boolean;
   level: Level;
   manual: Level | "inherit";
@@ -49,6 +61,7 @@ export interface Article {
   version: number;
 }
 export interface Source {
+  single?: boolean;
   id: string;
   title: string;
   url: string;
@@ -113,6 +126,7 @@ export interface Route {
   filter: "stars" | "picks" | "all";
 }
 export interface Settings {
+  later?: { minimum: 0 | 55 | 80; provider: string };
   days: number;
   enabled: boolean;
   searches: string[];

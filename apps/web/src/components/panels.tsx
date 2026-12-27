@@ -4,12 +4,15 @@ import { ArticleActions, Batch, Conflicts, Search, Taste } from "./actions";
 import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
+import { LaterSettings, SaveLink } from "./later";
 import { Devices, Evaluation, Settings } from "./settings";
 import { Shelf } from "./shelf";
 import { Discover, SourceSettings } from "./subscriptions";
 import { Editor, Review } from "./wiki";
 
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
+  later: SaveLink,
+  automation: LaterSettings,
   review: Proposals,
   settings: Settings,
   delivery: Delivery,

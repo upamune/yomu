@@ -16,6 +16,7 @@ import { dateLabel, title } from "../lib/library";
 import type { Article } from "../lib/library";
 import { useReader, viewTitle } from "../lib/view";
 import { Blank, SafeImage, Stamp } from "./common";
+import { LaterBar } from "./later";
 import { Action, IconButton } from "./ui/controls";
 
 export function ArticleMeta({ article }: { article: Article }) {
@@ -56,7 +57,9 @@ export function Entry({
   selected: boolean;
   onClick: () => void;
 }) {
-  const summary = excerpt(article.paragraphs[0]);
+  const summary = excerpt(
+    article.reading?.brief?.summary ?? article.paragraphs[0]
+  );
   return (
     <button
       type="button"
@@ -66,6 +69,11 @@ export function Entry({
       onClick={onClick}
     >
       <ArticleMeta article={article} />
+      {article.reading?.score !== undefined && (
+        <small className="later-label">
+          自動で追加 · {article.reading.score}点
+        </small>
+      )}
       <span className="extract">
         <SafeImage
           target={`article/${encodeURIComponent(article.id)}`}
@@ -147,6 +155,7 @@ export function ArticleList({
           </IconButton>
         )}
       </header>
+      {view === "saved" && <LaterBar />}
       {issue?.summary && (
         <details className="digest" open>
           <summary>{dateLabel(issue.at)}</summary>
@@ -213,7 +222,8 @@ function EmptyList() {
     place: { view },
   } = useReader();
   const wiki = view === "wiki";
-  const empty = view === "unread" ? "未読はありません" : "記事はありません";
+  const fallback = view === "unread" ? "未読はありません" : "記事はありません";
+  const empty = view === "saved" ? "あとで読むは空です" : fallback;
   return (
     <>
       {wiki && !library.pages.length && (

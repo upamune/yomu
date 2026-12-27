@@ -20,17 +20,23 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 }
 
 @Serializable data class Position(val revision: Int, val paragraph: Int, val offset: Int)
+@Serializable data class ReadingBrief(
+    val status: String, val provider: String, val summary: String? = null,
+    val questions: List<String> = emptyList(), val topics: List<String> = emptyList()
+)
+@Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null)
+@Serializable data class LaterOptions(val minimum: Int = 0, val provider: String = "")
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
     val tags: List<String>, val read: Boolean, val saved: Boolean, val muted: Boolean,
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
-    val position: Position? = null, val storyId: String? = null
+    val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null
 )
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
     val blocked: Boolean, val status: String, val render: Boolean, val icon: String? = null,
-    val extraFolders: List<String> = emptyList()
+    val extraFolders: List<String> = emptyList(), val single: Boolean = false
 ) {
     val folderNames get() = (listOf(folder) + extraFolders).filter { it.isNotBlank() }.distinct()
 }
@@ -56,7 +62,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class Settings(
     val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
     val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
-    val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList()
+    val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
+    val later: LaterOptions = LaterOptions()
 )
 @Serializable data class Deleted(val kind: String, val id: String)
 @Serializable data class Snapshot(
@@ -154,6 +161,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
         show && (query.isEmpty() || (listOf(a.title, a.source) + a.tags + a.paragraphs).any { query in normalize(it) })
     }
     return if (r.filter == "picks") matches.sortedWith(compareByDescending<Article> { it.score }.thenByDescending { it.published })
+    else if (r.filter == "later") matches.sortedByDescending { it.reading?.at ?: it.published }
     else matches.sortedByDescending { it.published }
 }
 

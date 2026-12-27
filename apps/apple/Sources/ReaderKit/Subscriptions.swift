@@ -29,6 +29,18 @@ struct SubscriptionView: View {
                         .textInputAutocapitalization(.never).keyboardType(.URL)
                     #endif
                     .onChange(of: url) { clear() }
+                if existing == nil {
+                    AsyncButton("このページをあとで読む", icon: "bookmark") {
+                        let saved: Article = try await library.api.post("later", ["url": url.trimmed])
+                        await library.sync()
+                        reader.filter(.saved)
+                        reader.select(saved)
+                    }.disabled(url.trimmed.link == nil)
+                    if let provider = library.state.settings.later?.provider, !provider.isEmpty {
+                        Text("本文の抜粋を \(provider) に送って要点を作ります。").font(.caption)
+                    }
+                    Divider()
+                }
                 TextField("フォルダ（任意）", text: $folder)
                 Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
                 AsyncButton("候補を探す", icon: "magnifyingglass") {
@@ -142,7 +154,7 @@ struct SourcesView: View {
         Form {
             Button("購読を追加", systemImage: "plus") { reader.panel = .subscribe("") }
             Section("購読元") {
-                ForEach(library.state.sources) { source in
+                ForEach(library.state.sources.filter { $0.single != true }) { source in
                     NavigationLink {
                         SourceForm(source: source)
                     } label: {

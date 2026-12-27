@@ -9,15 +9,39 @@ const source = [
   "The winter schedule took effect this week. The first ferry now leaves at 6:15 instead of 6:40. The crossing still takes 35 minutes.",
   "On the bus outside the terminal I spotted the passenger who’d sat across from me on the ferry. The new timetable lets us catch the seven o’clock bus.",
 ];
-export function previewLibrary(mode: string) {
+export function previewLibrary(mode: string, later = false) {
   const data = fixture(mode);
   data.settings.providers = [sample];
   if (mode === "english") {
     data.articles[0].paragraphs = source;
   }
+  if (later) {
+    data.settings.later = { minimum: 80, provider: sample };
+    for (const [index, row] of data.articles.entries()) {
+      row.saved = index < 3;
+    }
+    const [article] = data.articles;
+    article.reading = {
+      at: article.published,
+      score: 87,
+      brief: {
+        provider: sample,
+        status: "ready",
+        summary:
+          "冬の始発が25分早まり、フェリーで対岸に着いてから7時のバスに乗り継げるようになった。",
+        topics: ["ノルウェー", "交通"],
+        questions: [
+          "始発は何時になりましたか？",
+          "バスの発車まで何分ありますか？",
+        ],
+      },
+    };
+  }
   return data;
 }
 interface Input {
+  url?: string;
+  later?: Snapshot["settings"]["later"];
   articleId?: string;
   articleIds?: string[];
   start?: number;
@@ -38,6 +62,9 @@ export function sessionFor(
   update: (data: Snapshot) => void
 ) {
   return (path: string, body: Input) => {
+    if (["later", "settings"].includes(path)) {
+      return saveLater(path, body);
+    }
     const article = library.articles.find(
       (row) => row.id === (body.articleId ?? body.articleIds?.[0])
     );
@@ -56,6 +83,27 @@ export function sessionFor(
     }
     throw new Error("この操作はアプリで利用できます。");
   };
+  function saveLater(path: string, body: Input) {
+    if (path === "later") {
+      const saved = library.articles.find((row) => row.url === body.url);
+      if (!saved) {
+        throw new Error("デモでは一覧にある記事の URL を指定してください。");
+      }
+      update({
+        ...library,
+        articles: library.articles.map((row) =>
+          row.id === saved.id ? { ...row, saved: true } : row
+        ),
+      });
+      return saved;
+    }
+    if (path === "settings" && body.later) {
+      const settings = { ...library.settings, later: body.later };
+      update({ ...library, settings });
+      return settings;
+    }
+    throw new Error("設定を確認してください。");
+  }
   function respond(article: Snapshot["articles"][number], body: Input) {
     const at = Date.now();
     const ref = citationFor(article, body.paragraph ?? 0);

@@ -2,6 +2,7 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 private struct SettingsDelta: Encodable {
+    var later: LaterOptions?
     var days: Int?
     var enabled: Bool?
     var times: [String]?
@@ -11,6 +12,7 @@ private struct SettingsDelta: Encodable {
     var webhook: Route?
 
     init(_ initial: Preferences, _ next: Preferences) {
+        if initial.later != next.later { later = next.later }
         if initial.days != next.days { days = next.days }
         if initial.enabled != next.enabled { enabled = next.enabled }
         if initial.times != next.times { times = next.times }
@@ -37,6 +39,33 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("あとで読む") {
+                Picker("RSS の新着から自動で追加", selection: Binding(
+                    get: { settings.later?.minimum ?? 0 },
+                    set: { value in
+                        var options = settings.later ?? LaterOptions()
+                        options.minimum = value
+                        settings.later = options
+                    }
+                )) {
+                    Text("手動で追加する").tag(0)
+                    Text("厳選する（80 点以上）").tag(80)
+                    Text("幅広く拾う（55 点以上）").tag(55)
+                }
+                Text("関心の学習が有効なとき、1 回の取得につき上位 3 件まで追加します。").font(.caption)
+                Picker("要点・話題・質問例", selection: Binding(
+                    get: { settings.later?.provider ?? "" },
+                    set: { value in
+                        var options = settings.later ?? LaterOptions()
+                        options.provider = value
+                        settings.later = options
+                    }
+                )) {
+                    Text("作成しない").tag("")
+                    ForEach(settings.providers, id: \.self) { Text($0).tag($0) }
+                }
+                Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)
+            }
             Section("関心") {
                 Toggle("自動でスター・強調を付ける", isOn: $settings.enabled)
                 Picker("評価の半減期", selection: $settings.days) {

@@ -181,7 +181,14 @@ export async function invoke(
   prompt: Prompt,
   refs: Citation[],
   purpose: string,
+  savedAt?: number,
 ) {
+  if (provider === "mock" && purpose === "BRIEF")
+    return JSON.stringify({
+      summary: refs[0].quote.slice(0, 240),
+      topics: ["要点"],
+      questions: ["本文の根拠はどこですか？", "具体的に何が変わりますか？"],
+    });
   if (provider === "mock" && purpose === "TRANSLATE")
     return JSON.stringify(
       Object.fromEntries(refs.map((r) => [r.paragraph, "確認訳　" + r.quote])),
@@ -197,17 +204,17 @@ export async function invoke(
       "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
       id,
       provider,
-      db.seal(JSON.stringify({ prompt, refs })),
+      db.seal(JSON.stringify({ prompt, refs, savedAt })),
       db.now() + 55000,
     );
     try {
       for (let i = 0; i < 110; i++) {
         await sleep(500);
-        const result = db.one(
-          "SELECT response FROM ai_jobs WHERE id=?",
-          id,
-        )?.response;
-        if (result) return result;
+        const job = need(
+          db.one("SELECT response FROM ai_jobs WHERE id=?", id),
+          "資料の送信が取り消されました",
+        );
+        if (job.response) return job.response;
       }
       throw new Problem("Mac に接続できません。再試行してください", 503);
     } finally {
@@ -262,9 +269,21 @@ export function bridgeJob(db: Store, provider: string) {
       db.now(),
     );
     if (!row) return {};
-    const { prompt, refs } = JSON.parse(db.open(row.request));
+    const { prompt, refs, savedAt } = JSON.parse(db.open(row.request));
     if (!enabled().some((id) => id === provider)) return {};
     try {
+      // A saved page can leave the queue while waiting for a Mac to claim it.
+      if (savedAt !== undefined) {
+        const current = db.get("articles", refs[0].articleId);
+        need(
+          current?.saved &&
+            current.revision === refs[0].revision &&
+            current.reading?.at === savedAt &&
+            current.reading?.brief?.status === "running" &&
+            current.reading?.brief?.provider === provider &&
+            db.settings.later?.provider === provider,
+        );
+      }
       checkCitations(db, refs);
     } catch {
       closeJob(db, row.id, "資料の送信許可が取り消されました");

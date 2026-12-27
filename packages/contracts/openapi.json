@@ -407,6 +407,63 @@
         }
       }
     },
+    "/v1/later": {
+      "post": {
+        "operationId": "later",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/translate": {
       "post": {
         "operationId": "translate",
@@ -764,6 +821,43 @@
                     "type": "string",
                     "maxLength": 100
                   },
+                  "later": {
+                    "type": "object",
+                    "properties": {
+                      "minimum": {
+                        "anyOf": [
+                          {
+                            "type": "number",
+                            "const": 0
+                          },
+                          {
+                            "type": "number",
+                            "const": 55
+                          },
+                          {
+                            "type": "number",
+                            "const": 80
+                          }
+                        ]
+                      },
+                      "provider": {
+                        "type": "string",
+                        "enum": [
+                          "",
+                          "ollama",
+                          "ollama-cloud",
+                          "chatgpt",
+                          "fireworks",
+                          "mock"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "minimum",
+                      "provider"
+                    ],
+                    "additionalProperties": false
+                  },
                   "days": {
                     "anyOf": [
                       {
@@ -1056,6 +1150,56 @@
           "saved": {
             "type": "boolean"
           },
+          "reading": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "score": {
+                "type": "number"
+              },
+              "brief": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "ready",
+                      "failed"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "questions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "topics": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "provider",
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "at"
+            ]
+          },
           "muted": {
             "type": "boolean"
           },
@@ -1113,6 +1257,9 @@
       "Source": {
         "type": "object",
         "properties": {
+          "single": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -1404,6 +1551,26 @@
       "Settings": {
         "type": "object",
         "properties": {
+          "later": {
+            "type": "object",
+            "properties": {
+              "minimum": {
+                "type": "number",
+                "enum": [
+                  0,
+                  55,
+                  80
+                ]
+              },
+              "provider": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "minimum",
+              "provider"
+            ]
+          },
           "days": {
             "type": "number"
           },

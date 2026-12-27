@@ -105,7 +105,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
-            published = old.published, image = old.image, url = old.url)
+            published = old.published, image = old.image, url = old.url,
+            reading = current.reading.takeIf { old.revision == current.revision })
     }
 
     init {
@@ -208,6 +209,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 val next = if (key.lowercaseChar() == 'j') index + 1 else if (index < 0) rows.lastIndex else index - 1
                 rows.getOrNull(next)?.let { open(it) }
             }
+            'l' -> startSubscribe()
+            'e' -> if (a != null && reading.detail && reading.filter == "later" && a.saved) finishLater(a)
             's' -> if (a != null) change(a, "saved", JsonPrimitive(!a.saved))
             'm' -> if (a != null) change(a, "read", JsonPrimitive(!a.read))
             'f' -> if (a != null) change(a, "manual", JsonPrimitive(if (a.level == "star") "off" else "star"))
@@ -488,6 +491,29 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             wire.decodeFromJsonElement<List<Link>>(request("/preview", body).getValue("links"))
         }) { if (r.share == reading.share && r.render == reading.render) result(it) }
     }
+    fun saveUrl() {
+        val url = reading.share.trim()
+        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url))) }) {
+            discovery = null
+            update(reading.copy(share = "", repairId = null, articleId = null, revision = 0))
+            select("later")
+            notice = "あとで読むに追加しました"
+        }
+    }
+
+    fun finishLater(a: Article) {
+        val rows = data.filtered(reading)
+        val index = rows.indexOfFirst { it.id == a.id }
+        if (index < 0) return
+        val next = rows.getOrNull(index + 1) ?: rows.firstOrNull { it.id != a.id }
+        if (!a.read) change(a, "read", JsonPrimitive(true))
+        change(a, "saved", JsonPrimitive(false))
+        if (next != null) open(next) else {
+            update(reading.copy(articleId = null, revision = 0, detail = false))
+            notice = "あとで読むをすべて読み終えました"
+        }
+    }
+
     fun subscribe(url: String, examples: List<String>? = null) {
         val r = reading
         call(work = {

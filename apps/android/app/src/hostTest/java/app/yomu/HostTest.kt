@@ -28,6 +28,12 @@ class HostTest {
             assertTrue(update.articles.single().read)
             assertEquals(a.version + 1, update.articles.single().version)
 
+            val later = wire.decodeFromJsonElement<Article>(api.request("/later", json("url" to a.url)))
+            assertTrue(later.saved)
+            assertNotNull(later.reading)
+            assertEquals(a.id, later.id)
+            assertEquals(1, api.changes(0).sources.size)
+            assertEquals(a.id, api.changes(0).filtered(Reading(filter = "later")).single().id)
             val batch = wire.decodeFromJsonElement<Translation>(api.request("/translate", json(
                 "articleId" to a.id, "provider" to "mock", "revision" to a.revision
             )))

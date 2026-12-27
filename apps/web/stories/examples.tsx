@@ -10,6 +10,7 @@ import {
 import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
+import { SaveLink, LaterSettings } from "../src/components/later";
 import { ArticleList } from "../src/components/list";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
@@ -29,6 +30,16 @@ import { subscribe, install } from "./preview-session";
 export type Mode = "english" | "demo" | "worst" | "one" | "empty" | "huge";
 
 function PreviewPanel({ panel }: { panel: Panel }) {
+  if (panel.kind === "later") {
+    return <SaveLink />;
+  }
+  if (panel.kind === "automation") {
+    return <LaterSettings />;
+  }
+  return <PreviewMenu panel={panel} />;
+}
+
+function PreviewMenu({ panel }: { panel: Panel }) {
   const appearance = useContext(Appearance);
   switch (panel.kind) {
     case "palette":
@@ -67,7 +78,9 @@ function PreviewPanel({ panel }: { panel: Panel }) {
 }
 
 function usePreview(mode: Mode, initial: Place, workspace: boolean) {
-  const [library, setLibrary] = useState(() => previewLibrary(mode));
+  const [library, setLibrary] = useState(() =>
+    previewLibrary(mode, initial.view === "saved")
+  );
   useEffect(() => install(sessionFor(library, setLibrary)), [library]);
   const [place, setPlace] = useState(initial);
   const [panel, setPanel] = useState<Panel>();
@@ -113,6 +126,8 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
       if (
         next &&
         ![
+          "later",
+          "automation",
           "search",
           "batch",
           "menu",

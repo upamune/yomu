@@ -8,6 +8,7 @@ import {
   History,
   Inbox,
   Keyboard,
+  Link2,
   Mail,
   Send,
   MessageCircle,
@@ -104,7 +105,8 @@ function totals({
 }
 export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
   const { open, library } = useReader();
-  const { articles, sources, pages, issues, proposals, settings } = library;
+  const { articles, pages, issues, proposals, settings } = library;
+  const sources = library.sources.filter((s) => !s.single);
   const { unread, unreadCount, picks, saved } = totals(library);
   const tags = new Set(articles.flatMap((article) => article.tags));
   const folders = new Set(sources.flatMap(folderNames));
@@ -160,6 +162,12 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           icon={Bookmark}
           label={labels.saved}
           count={saved}
+        />
+        <Row
+          icon={Link2}
+          shortcut="link"
+          label="URL を追加"
+          onClick={() => open({ kind: "later" })}
         />
         <Row
           shortcut="wiki"

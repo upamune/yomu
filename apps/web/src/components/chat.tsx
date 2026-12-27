@@ -177,7 +177,7 @@ function useChat(panel: ChatPanel) {
   const previous = messages.at(-1)?.provider;
   const [provider, setProvider] = useState(previous ?? providers[0] ?? "");
   const [scope, setScope] = useState(0);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
   const switched = Boolean(previous && previous !== provider);
   const choices = documents(panel, messages, reader);

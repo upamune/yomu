@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type Source } from "../../packages/contracts/api.ts";
 import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
@@ -12,10 +13,51 @@ import {
   link,
 } from "./parse.ts";
 import { digest, need, Problem, Store } from "./store.ts";
-import { ingest } from "./library.ts";
+import { apply, ingest } from "./library.ts";
 import { rules } from "./engine.ts";
 import type { Captures } from "./retention.ts";
 import { rendered } from "./render.ts";
+export const laterInput = z.strictObject({ url: z.url().max(2048) });
+
+function publicPage(raw: string) {
+  const u = validateURL(raw);
+  u.hash = "";
+  for (const key of u.searchParams.keys()) {
+    need(
+      !/token|password|signature|secret|^key$|^auth|^x-amz-/i.test(key),
+      "認証情報のない公開記事の URL を指定してください",
+    );
+  }
+  return need(link(u.href, u.href));
+}
+function articleText(raw: string, url: string) {
+  const $ = load(raw);
+  $(
+    "script,style,nav,aside,footer,form,iframe,template,noscript,[hidden]",
+  ).remove();
+  const root = $("article").first().length
+    ? $("article").first()
+    : $("main").first().length
+      ? $("main").first()
+      : $("body");
+  const title =
+    root.find("h1").first().text().trim() ||
+    $('meta[property="og:title"]').attr("content") ||
+    $("title").text().trim();
+  const paragraphs = root
+    .find("p,h2,h3,pre,li")
+    .filter((_, n) => !$(n).parents("li,pre").length)
+    .toArray()
+    .map((n) => $(n).text().trim())
+    .filter(Boolean)
+    .slice(0, 500);
+  return {
+    title,
+    paragraphs,
+    image:
+      link($('meta[property="og:image"]').attr("content"), url) || undefined,
+  };
+}
 export const subscription = z.object({
   url: z.string().max(4096),
   folder: z.string().max(200).default(""),
@@ -67,6 +109,70 @@ export class Collector {
     this.db = db;
     this.fetch = fetch;
     this.render = render;
+  }
+  async later(input: unknown, device: string) {
+    const url = publicPage(laterInput.parse(input).url);
+    const { db } = this;
+    function existing(href: string) {
+      return db.one(
+        "SELECT id FROM headlines WHERE url=? ORDER BY published DESC,id LIMIT 1",
+        href,
+      )?.id as string | undefined;
+    }
+    function save(id: string) {
+      const a = db.article(id);
+      if (a.saved) return a;
+      apply(db, device, [
+        {
+          id: randomUUID(),
+          target: id,
+          field: "saved",
+          value: true,
+          base: a.version,
+        },
+      ]);
+      return db.article(id);
+    }
+    const known = existing(url);
+    if (known) return save(known);
+    const response = await this.fetch(url);
+    const final = publicPage(response.url);
+    const raw = gate(response);
+    need(html(raw), "記事ページの URL を指定してください", 422);
+    const item = articleText(raw, final);
+    need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
+    const site = new URL(final);
+    const sourceId = digest("later:" + site.origin);
+    return db.atomic(() => {
+      const prior = existing(final);
+      if (prior) return save(prior);
+      const source: Source = db.get("sources", sourceId) ?? {
+        id: sourceId,
+        url: site.origin,
+        title: site.hostname,
+        folder: "",
+        single: true,
+        status: "単体記事",
+        muted: false,
+        blocked: false,
+        render: false,
+      };
+      db.put("sources", source);
+      ingest(db, source, {
+        title: source.title,
+        items: [
+          {
+            ...item,
+            title: item.title || site.hostname,
+            guid: final,
+            url: final,
+            tags: [],
+            published: db.now(),
+          },
+        ],
+      });
+      return save(digest(sourceId + "\0" + final));
+    });
   }
   async preview(input: unknown) {
     const { url, render, examples } = subscription.parse(input);
@@ -243,16 +349,9 @@ export class Collector {
       if (remaining-- <= 0) continue;
       try {
         const response = await this.fetch(item.url);
-        const $ = load(gate(response));
-        $("script,style,nav,aside,form").remove();
-        item.paragraphs = $("article p,main p")
-          .toArray()
-          .map((n) => $(n).text().trim())
-          .filter(Boolean)
-          .slice(0, 500);
-        item.image ??=
-          link($('meta[property="og:image"]').attr("content"), response.url) ||
-          undefined;
+        const page = articleText(gate(response), response.url);
+        item.paragraphs = page.paragraphs;
+        item.image ??= page.image;
       } catch {
         /* Listing remains readable with a link to the original. */
       }

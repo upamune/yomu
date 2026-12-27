@@ -10,14 +10,15 @@ function Workspace({
 }: {
   mode: Mode;
   font: string;
-  article: "a0" | "a1" | "list";
+  article: "a0" | "a1" | "list" | "later";
 }) {
+  const initial = article === "list" ? {} : { item: article };
   return (
     <ExampleReader
       workspace
       key={mode + article}
       mode={mode}
-      initial={article === "list" ? {} : { item: article }}
+      initial={article === "later" ? { view: "saved", item: "a0" } : initial}
     >
       <LibraryExample font={font} />
     </ExampleReader>
@@ -29,7 +30,7 @@ const meta = {
   component: Workspace,
   args: { mode: "demo", font: "normal", article: "a0" },
   argTypes: {
-    article: { options: ["a0", "a1", "list"], control: "select" },
+    article: { options: ["a0", "a1", "list", "later"], control: "select" },
     mode: {
       options: ["demo", "english", "worst", "one", "empty", "huge"],
       control: "select",
@@ -47,6 +48,10 @@ export const Standard: Example = { name: "記事を読む" };
 export const Podcast: Example = {
   name: "ポッドキャスト・記事末尾の評価とクリップ",
   args: { mode: "english", article: "a1" },
+};
+export const Later: Example = {
+  name: "あとで読む・要点と質問",
+  args: { mode: "english", article: "later" },
 };
 export const Largest: Example = {
   name: "文字サイズ最大",

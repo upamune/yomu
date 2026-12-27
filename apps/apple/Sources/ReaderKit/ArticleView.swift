@@ -24,6 +24,33 @@ struct ArticleView: View {
     }
 }
 
+private struct BriefView: View {
+    @Environment(Reader.self) var reader
+    let brief: ReadingBrief
+
+    var body: some View {
+        if brief.status == "ready" {
+            DisclosureGroup("要点と質問") {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Text(brief.summary ?? "").textSelection(.enabled)
+                    Text((brief.topics ?? []).joined(separator: " ・ ")).foregroundStyle(Ink.dim).font(.caption)
+                    ForEach(brief.questions ?? [], id: \.self) { question in
+                        Button(question) {
+                            if reader.question.trimmed.isEmpty { reader.question = question }
+                            if let article = reader.pinned {
+                                reader.thread = nil
+                                reader.panel = .chat(Discussion(title: article.title, ids: [article.id], revision: article.revision))
+                            }
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            Text(brief.status == "failed" ? "要点を作成できませんでした" : "要点を準備中").foregroundStyle(Ink.dim)
+        }
+    }
+}
+
 private struct ReaderText: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
@@ -36,6 +63,9 @@ private struct ReaderText: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     header
+                    if current.saved, article.revision == current.revision, let brief = current.reading?.brief {
+                        BriefView(brief: brief)
+                    }
                     Media("article", id: article.id, key: article.image, maximum: 1500) { image in
                         if let image {
                             image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))
@@ -74,6 +104,11 @@ private struct ReaderText: View {
                     }.scrollTargetLayout()
                     ForEach(Array((article.attachments ?? []).enumerated()), id: \.offset) { i, attachment in
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
+                    }
+                    if reader.shelf == .saved && current.saved {
+                        Button(reader.rows.count > 1 ? "読み終えて次へ　E" : "読み終える　E") {
+                            reader.finishLater()
+                        }.buttonStyle(.borderedProminent)
                     }
                     OtherSources(article: article)
                 }.padding(.horizontal, Space.xl).padding(.vertical, Space.xxl)

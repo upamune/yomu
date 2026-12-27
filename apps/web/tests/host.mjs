@@ -28,6 +28,16 @@ const articles = () =>
       `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>${paragraphs}]]></description><category>旅</category></item>`
   ).join("");
 const collector = new Collector(db, (url) => {
+  if (String(url) === "https://example.org/essay") {
+    return Promise.resolve({
+      url,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from(
+        "<html><main><h1>船のデッキ</h1><p>夜の港から出発しました。</p></main></html>"
+      ),
+    });
+  }
   const feed = String(url).endsWith("/feed");
   const plain = String(url).endsWith("/news");
   if (feed) {
@@ -44,6 +54,10 @@ const collector = new Collector(db, (url) => {
     ),
   });
 });
+const { prepareNext } = await import("../../../services/ai/brief.ts");
+setInterval(() => {
+  void prepareNext(db);
+}, 150).unref();
 const host = api(db, collector);
 host.listen(0, "127.0.0.1", () => {
   const proxy = createServer((req, res) => {

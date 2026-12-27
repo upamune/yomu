@@ -245,3 +245,68 @@ test.describe("foldable reader", () => {
     await expect(page.locator(".translation")).toHaveCount(0);
   });
 });
+
+test("read later starts with questions, advances, and accepts a link", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 750, height: 720 });
+  await show(page, "screens-workspace--later");
+  const heading = page.locator(".story h1");
+
+  await expect(heading).toContainText("フィヨルド");
+
+  await page.getByText("要点と質問").click();
+  await page.getByText("始発は何時になりましたか？").click();
+
+  await expect(page.locator("textarea")).toHaveValue(
+    "始発は何時になりましたか？"
+  );
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("e");
+
+  await expect(heading).toContainText("ポッドキャスト");
+  await expect(page.locator(".entry")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "自動保存と AI の設定" }).click();
+
+  await expect(page.getByRole("dialog")).toContainText(
+    "デモでは外部に送信されません"
+  );
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("l");
+  await page
+    .getByRole("button", { name: "あとで読むに追加", exact: true })
+    .click();
+
+  await expect(heading).toContainText("フィヨルド");
+  await expect(page.locator(".entry")).toHaveCount(3);
+});
+
+test("a narrow queue keeps the finish action above the next headline", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await show(page, "screens-workspace--later");
+  const finish = page.locator(".finish-later");
+
+  await finish.scrollIntoViewIfNeeded();
+  const row = await finish.locator("span").first().boundingBox();
+  const next = await finish.locator("strong").boundingBox();
+
+  expect(row?.height).toBeLessThan(36);
+  expect(next?.y).toBeGreaterThan(row?.y ?? 0);
+
+  await finish.click();
+
+  await expect(page.locator(".story h1")).toContainText("ポッドキャスト");
+
+  await page.locator(".finish-later").click();
+
+  await expect(page.locator(".finish-later")).toContainText("読み終える");
+
+  await page.locator(".finish-later").click();
+
+  await expect(page.locator(".entry")).toHaveCount(0);
+});

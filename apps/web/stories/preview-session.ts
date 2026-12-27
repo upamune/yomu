@@ -47,3 +47,8 @@ export function errorText(error: unknown) {
     ? error.message
     : "操作を完了できませんでした。";
 }
+
+export async function persistEdits(ops: Op | Op[]) {
+  await enqueue(ops);
+  return true;
+}

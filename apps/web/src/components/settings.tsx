@@ -50,6 +50,13 @@ export function Settings() {
           </select>
         </label>
       </div>
+      <button
+        className="row"
+        type="button"
+        onClick={() => open({ kind: "automation" })}
+      >
+        あとで読むの自動保存と AI
+      </button>
       <h3>関心の学習</h3>
       <label className="check">
         <input

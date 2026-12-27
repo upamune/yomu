@@ -197,10 +197,13 @@ function schedule() {
   }, 150);
 }
 export async function enqueue(ops: Op | Op[], resolved?: string) {
+  await persistEdits(ops, resolved);
+}
+export async function persistEdits(ops: Op | Op[], resolved?: string) {
   const list = Array.isArray(ops) ? ops : [ops];
   if (demo && state.library) {
     update({ library: optimistic(state.library, list) });
-    return;
+    return true;
   }
   try {
     await mutate((local) => ({
@@ -211,10 +214,12 @@ export async function enqueue(ops: Op | Op[], resolved?: string) {
     if (list.length) {
       schedule();
     }
+    return true;
   } catch {
     update({
       error: "端末に変更を保存できませんでした。空き容量を確認してください。",
     });
+    return false;
   }
 }
 // An idle poll can skip the second database read, the full-library write

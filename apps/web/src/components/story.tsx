@@ -26,6 +26,7 @@ import {
   StarButton,
 } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
+import { Brief, FinishLater } from "./later";
 import {
   useTranslation,
   TranslationMenu,
@@ -66,6 +67,7 @@ export function useRevision(current: Article | undefined, target?: number) {
   return {
     article: {
       ...current,
+      reading: undefined,
       title: heading,
       url,
       paragraphs,
@@ -230,6 +232,9 @@ export function Story({
               Wiki にクリップ
             </button>
           </footer>
+          {place.view === "saved" && article.saved && (
+            <FinishLater article={article} />
+          )}
           <OtherSources article={article} />
         </article>
       </div>
@@ -337,6 +342,7 @@ export function ArticleCopy({
             </span>
           ))}
       </h1>
+      <Brief article={article} />
       <SafeImage
         target={`article/${encodeURIComponent(article.id)}`}
         className="hero"

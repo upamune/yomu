@@ -17,6 +17,8 @@ export const shortcuts = {
   keys: "?",
   next: "J",
   previous: "K",
+  link: "L",
+  finish: "E",
   save: "S",
   read: "M",
   star: "F",
@@ -37,6 +39,8 @@ export const commands: Record<Shortcut, string> = {
   next: "次の記事",
   previous: "前の記事",
   back: "閉じる・一覧へ戻る",
+  link: "URL をあとで読むに追加",
+  finish: "読み終えて次へ",
   save: "あとで読む",
   read: "既読にする",
   star: "スターを付ける",
@@ -56,7 +60,10 @@ export const commands: Record<Shortcut, string> = {
 export const jumpNames = Object.keys(jumps) as (keyof typeof jumps)[];
 export const groups: [string, Shortcut[]][] = [
   ["基本", ["palette", "search", "keys", "back"]],
-  ["記事", ["next", "previous", "save", "read", "star", "taste"]],
+  [
+    "記事",
+    ["next", "previous", "link", "finish", "save", "read", "star", "taste"],
+  ],
   ["読む", ["original", "bilingual", "translated", "translate", "ask"]],
   ["移動", jumpNames],
 ];

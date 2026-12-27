@@ -9,6 +9,7 @@ import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
 import { assignStories } from "./stories.ts";
+import { saveLater, selectLater } from "./later.ts";
 import { queue } from "../delivery/jobs.ts";
 
 const day = 86400000;
@@ -99,7 +100,10 @@ export function rescore(db: Store, articles = db.all("articles")) {
         a.reason !== reason ||
         a.feedback !== feedback
       )
-        db.put("articles", Object.assign(a, { score, level, reason, feedback }));
+        db.put(
+          "articles",
+          Object.assign(a, { score, level, reason, feedback }),
+        );
     });
   }
 }
@@ -180,6 +184,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         published: e.published || db.now(),
         ...old,
         ...data,
+        reading: old?.reading && { ...old.reading, brief: undefined },
         revision,
         version: (old?.version || 0) + 1,
       };
@@ -199,9 +204,10 @@ export function ingest(db: Store, source: Source, feed: Feed) {
       db.put("articles", a);
       db.index(a);
     }
-    if (!fresh.length) return 0;
+    if (!fresh.length || source.single) return fresh.length;
     rescore(db, fresh);
     const settings = db.settings;
+    selectLater(db, source, fresh, settings);
     const sources = new Map([[source.id, source]]);
     for (const a of fresh) {
       db.run(
@@ -258,6 +264,11 @@ export function apply(db: Store, device: string, ops: Op[]) {
     );
     const targets = parsed.filter((o) => !seen.has(o.id)).map((o) => o.target);
     const articles = db.many("articles", targets);
+    const saveSettings = parsed.some(
+      (o) => o.field === "saved" && o.value === true,
+    )
+      ? db.settings
+      : undefined;
     const sources = db.many("sources", targets);
     const olderPositions = parsed.flatMap(({ id, field, target, value }) =>
       field === "position" &&
@@ -407,15 +418,18 @@ export function apply(db: Store, device: string, ops: Op[]) {
           break;
         case "saved": {
           const yes = z.boolean().parse(value);
-          if (yes && !a.saved)
-            db.run(
-              "INSERT INTO events(id,kind,at) VALUES(?,'saved',?)",
-              a.id,
-              db.now(),
-            );
-          a.saved = yes;
-          signal(db, a, field, yes ? "saved" : undefined);
-          changed = true;
+          const automatic = a.reading?.score !== undefined;
+          if (yes) saveLater(db, a, need(saveSettings));
+          else {
+            a.saved = false;
+            a.reading = undefined;
+          }
+          // Automatic entries never created a signal. Finishing one should
+          // not cause a rescore of the entire library.
+          if (!automatic) {
+            signal(db, a, field, yes ? "saved" : undefined);
+            changed = true;
+          }
           break;
         }
         case "read":
@@ -455,6 +469,17 @@ const schedule = {
 export const settingsPatch = z
   .strictObject({
     ...schedule,
+    later: z.strictObject({
+      minimum: z.union([z.literal(0), z.literal(55), z.literal(80)]),
+      provider: z.enum([
+        "",
+        "ollama",
+        "ollama-cloud",
+        "chatgpt",
+        "fireworks",
+        "mock",
+      ]),
+    }),
     days: z.union([z.literal(7), z.literal(21), z.literal(60)]),
     enabled: z.boolean(),
     searches: z.array(z.string().max(300)).max(200),

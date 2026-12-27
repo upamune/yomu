@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { format } from "prettier";
 import { z } from "zod";
 import { settingsPatch, operation } from "../../services/host/library.ts";
-import { subscription } from "../../services/host/collector.ts";
+import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
 import { translationInput } from "../../services/ai/translate.ts";
 import { chatInput } from "../../services/ai/chat.ts";
@@ -77,6 +77,7 @@ endpoint("article", "get", "articles/{id}", null, ref("Article"), [
   { in: "query", name: "revision", schema: int },
 ]);
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
+endpoint("later", "post", "later", input(laterInput), ref("Article"));
 endpoint(
   "translate",
   "post",

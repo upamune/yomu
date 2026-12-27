@@ -6,11 +6,13 @@ import { egress } from "./render.ts";
 import { claim, finish, recover, drain } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
 import { ask, closeJob } from "../ai/chat.ts";
+import { prepareNext, recoverBriefs } from "../ai/brief.ts";
 import { Captures, expireBodies } from "./retention.ts";
 const db = openStore();
 const collector = new Collector(db);
 collector.captures = new Captures(db);
 recover(db);
+recoverBriefs(db);
 if (process.env.NODE_ENV === "production") {
   need(process.env.YOMU_ORIGIN?.startsWith("https://"));
   egress();
@@ -30,6 +32,9 @@ async function loop(name: string, period: number, job: () => Promise<void>) {
     await sleep(period);
   }
 }
+void loop("brief", 2500, async () => {
+  await prepareNext(db);
+});
 void loop("collect", 5000, async () => {
   const poll = db.one(
     "SELECT id FROM polls WHERE due<=? AND lease<=? ORDER BY due LIMIT 1",

@@ -66,7 +66,7 @@ enum Panel: Identifiable {
         case .palette: "コマンド"
         case .feedback: "印を調整"
         case .sidebar: "ライブラリ"
-        case .subscribe: "購読を追加"
+        case .subscribe: "URL を保存・購読"
         case .sources: "購読元の管理"
         case .preferences: "設定と配信"
         case .devices: "端末の管理"
@@ -135,6 +135,9 @@ final class Reader {
                 .precomposedStringWithCompatibilityMapping
             return keys.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }
+        if shelf == .saved {
+            return rows.sorted { ($0.reading?.at ?? $0.published) > ($1.reading?.at ?? $1.published) }
+        }
         return shelf == .picks ? rows.sorted { $0.score > $1.score } : rows
     }
 
@@ -187,8 +190,24 @@ final class Reader {
         if rows.indices.contains(next) { select(rows[next]) }
     }
 
+    func finishLater() {
+        guard shelf == .saved, let current, current.saved else { return }
+        let queue = rows
+        let index = queue.firstIndex { $0.id == current.id }
+        let following = index.flatMap { queue.dropFirst($0 + 1).first } ?? queue.first { $0.id != current.id }
+        var changes = [Change(target: current.id, field: "saved", value: .flag(false), base: current.version)]
+        if !current.read {
+            changes.insert(Change(target: current.id, field: "read", value: .flag(true), base: current.version), at: 0)
+        }
+        library.enqueue(changes)
+        guard self.current?.saved == false else { return }
+        if let following { select(following) } else { filter(.saved) }
+    }
+
     func perform(_ key: Character) {
         switch key {
+        case "l": panel = .subscribe("")
+        case "e": finishLater()
         case "j": navigate(1)
         case "k": navigate(-1)
         case "m": if let current { library.update(current, "read", .flag(!current.read)) }

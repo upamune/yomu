@@ -48,6 +48,7 @@ struct ReaderCommand: Identifiable {
         [
             .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
             .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "印を調整"),
+            .init("L", "URL を追加"), .init("E", "読み終えて次へ"),
             .init("A", "段落について AI に質問"),
         ] + modes + jumps
 }

@@ -21,8 +21,14 @@ internal fun Subscribe(m: ReaderModel) {
     val d = m.discovery
     var examples by remember(d) { mutableStateOf<List<String>>(emptyList()) }
     var preview by remember(d, examples) { mutableStateOf<List<Link>?>(null) }
-    Screen(if (r.repairId == null) "購読を追加" else "抽出規則を修正", m) {
+    Screen(if (r.repairId == null) "URL を追加" else "抽出規則を修正", m) {
         Field("サイトまたはフィードの URL", r.share, { m.editUrl(it, r.render) })
+        if (r.repairId == null) {
+            Button(m::saveUrl, enabled = m.busy == 0 && r.share.isNotBlank()) { Text("このページをあとで読む") }
+            Note("このページだけを保存します。ログインが必要なページは取得できません。")
+            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を $it に送ります。") }
+            Section("サイトを購読する")
+        }
         Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })
         Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
         Note("サーバーからページを取得します。ログインが必要なページは登録できません。")
@@ -78,7 +84,7 @@ internal fun Sources(m: ReaderModel) {
             TextButton({ open.launch(arrayOf("*/*")) }) { Text("OPML を取り込む") }
             TextButton({ save.launch("yomu.opml") }) { Text("OPML を保存") }
         }
-        m.data.sources.sortedBy { it.title }.forEach { s ->
+        m.data.sources.filterNot { it.single }.sortedBy { it.title }.forEach { s ->
             HorizontalDivider()
             LinkRow(Icons.Outlined.RssFeed, s.title, selected == s.id) { selected = if (selected == s.id) null else s.id }
             Note(listOf(s.folderNames.joinToString(" ・ "), if (s.render) "JS" else "フィード / HTML", s.status).filter { it.isNotBlank() }.joinToString(" ・ "))

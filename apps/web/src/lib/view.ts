@@ -33,9 +33,12 @@ export type Panel =
       selection?: string;
       paragraph?: number;
       thread?: string;
+      question?: string;
     }
   | {
       kind:
+        | "later"
+        | "automation"
         | "settings"
         | "delivery"
         | "devices"
@@ -156,7 +159,11 @@ export function articlesIn(
   const include = Object.hasOwn(filters, view) ? filters[view] : () => true;
   return library.articles
     .filter(include)
-    .toSorted((a, b) => b.published - a.published);
+    .toSorted((a, b) =>
+      view === "saved"
+        ? (b.reading?.at ?? b.published) - (a.reading?.at ?? a.published)
+        : b.published - a.published
+    );
 }
 export function citationFor(article: Article, index = 0): Citation {
   return {

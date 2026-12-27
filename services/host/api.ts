@@ -216,7 +216,9 @@ export function api(db: Store, collector = new Collector(db)) {
           opml(
             db
               .all("sources")
-              .filter((s) => !s.url.includes("…") && s.status !== "停止"),
+              .filter(
+                (s) => !s.single && !s.url.includes("…") && s.status !== "停止",
+              ),
           ),
           "text/xml;charset=utf-8",
         );
@@ -258,6 +260,8 @@ export function api(db: Store, collector = new Collector(db)) {
         return output(res, await collector.preview(body));
       case "POST /v1/subscribe":
         return output(res, await collector.subscribe(body));
+      case "POST /v1/later":
+        return output(res, await collector.later(body, user.id));
       case "POST /v1/refresh":
         return output(res, await collector.refresh(id.parse(body.id)));
       case "POST /v1/chat/cancel":

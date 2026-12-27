@@ -132,3 +132,23 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(text.secondLine(2) == "朝")
     #expect(Set(ReaderCommand.all.map(\.id)).count == ReaderCommand.all.count)
 }
+
+@Test func savedReadingSurvivesCacheAndFinishesOffline() throws {
+    var article = story("read")
+    article.saved = true
+    article.reading = SavedReading(
+        at: 2_000_000_000_000, score: 87,
+        brief: ReadingBrief(status: "ready", summary: "船の時刻表", topics: ["旅"], questions: ["何時ですか？"]))
+    var saved = Snapshot(articles: [article])
+    saved.settings.later = LaterOptions(minimum: 80, provider: "ollama")
+    var copy = try JSONDecoder().decode(Snapshot.self, from: JSONEncoder().encode(saved))
+    #expect(copy.settings.later == saved.settings.later)
+    #expect(copy.articles[0].reading?.brief?.questions == ["何時ですか？"])
+    copy.apply([
+        Change(target: article.id, field: "read", value: .flag(true), base: article.version),
+        Change(target: article.id, field: "saved", value: .flag(false), base: article.version)
+    ])
+    #expect(copy.articles[0].read)
+    #expect(!copy.articles[0].saved)
+    #expect(copy.articles[0].paragraphs == article.paragraphs)
+}

@@ -63,7 +63,7 @@ internal fun Menu(m: ReaderModel) {
     LinkRow(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
     LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
     LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
-    LinkRow(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
+    LinkRow(Icons.Outlined.Add, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
     LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
     LinkRow(Icons.Outlined.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
     LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
@@ -71,10 +71,10 @@ internal fun Menu(m: ReaderModel) {
         Section("保存した検索")
         data.settings.searches.forEach { q -> LinkRow(Icons.Outlined.Search, q, q == r.query) { m.select(query = q) } }
     }
-    if (data.sources.isNotEmpty()) {
+    if (data.sources.any { !it.single }) {
         Section("購読先")
         val grouped = remember(data.sources) {
-            data.sources.flatMap { s -> s.folderNames.ifEmpty { listOf("") }.map { it to s } }
+            data.sources.filterNot { it.single }.flatMap { s -> s.folderNames.ifEmpty { listOf("") }.map { it to s } }
                 .groupBy({ it.first }, { it.second }).toSortedMap()
         }
         grouped.forEach { (folder, feeds) ->
@@ -161,6 +161,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             if (showMenu) Action(Icons.Outlined.Menu, "ライブラリ") { m.navigate("menu") }
             Text(if (r.filter == "all") "すべて" else title(r.filter, m.data), Modifier.weight(1f).padding(start = if (showMenu) 0.dp else 12.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (r.filter == "later") Action(Icons.Outlined.Add, "URL を追加", shortcut = "L") { m.startSubscribe() }
             Action(Icons.Outlined.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
             Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe() }
             Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
@@ -351,6 +352,27 @@ private fun Body(m: ReaderModel, a: Article) {
                 Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
                 Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
+                a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
+                a.reading?.brief?.takeIf { a.saved }?.let { brief ->
+                    var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
+                    when (brief.status) {
+                        "ready" -> {
+                            TextButton({ expanded = !expanded }) { Text(if (expanded) "要点を閉じる" else "要点と質問") }
+                            if (expanded) {
+                                brief.summary?.let { Text(it) }
+                                Note(brief.topics.joinToString(" ・ "))
+                                brief.questions.forEach { q ->
+                                    TextButton({
+                                        if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
+                                        m.chat("article")
+                                    }) { Text(q) }
+                                }
+                            }
+                        }
+                        "failed" -> Note("要点を作成できませんでした")
+                        else -> Note("要点を準備中")
+                    }
+                }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
                 if (r.images && a.image != null) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
                 if (a.paragraphs.isEmpty()) Note("本文は配信元でご確認ください。")
@@ -376,6 +398,11 @@ private fun Body(m: ReaderModel, a: Article) {
                     color = colors.onSurfaceVariant, fontSize = ReaderType.reading, lineHeight = 33.sp)
             }
             DisposableEffect(index) { onDispose { layouts.remove(index) } }
+        }
+        if (r.filter == "later" && a.saved) item {
+            Button({ m.finishLater(a) }, Modifier.fillMaxWidth().padding(Space.xl)) {
+                Text(if (m.data.filtered(r).size > 1) "読み終えて次へ　E" else "読み終える　E")
+            }
         }
         if (a.storyId != null) item {
             val related = remember(a.storyId, m.data.articles, m.data.sources) {

@@ -242,6 +242,32 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(page.locator(".entry")).toHaveCount(5);
 
+    await button("設定").click();
+    await dialog.getByText("あとで読むの自動保存と AI").click();
+    await dialog
+      .getByLabel("保存した記事の要点・話題・質問例")
+      .selectOption("mock");
+    await dialog.getByText("設定を保存").click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await page.keyboard.press("l");
+    await page.getByLabel("記事の URL").fill("https://example.org/essay");
+    await dialog
+      .getByRole("button", { name: "あとで読むに追加", exact: true })
+      .click();
+
+    await expect(page.locator(".story h1")).toContainText("船のデッキ");
+    await expect(page).toHaveURL(/view=saved/u);
+
+    await page.getByText("要点と質問").click({ timeout: 10_000 });
+
+    await expect(page.locator(".later-brief")).toContainText("夜の港から出発");
+
+    await page.keyboard.press("e");
+
+    await expect(page.locator(".story h1")).not.toContainText("船のデッキ");
+
     await button("登録端末").click();
     await button("登録コードを発行").click();
 

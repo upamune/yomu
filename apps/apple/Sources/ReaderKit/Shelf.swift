@@ -54,7 +54,7 @@ struct Sidebar: View {
                         IconButton("購読元の管理", "slider.horizontal.3") { reader.panel = .sources }
                         IconButton("購読を追加", "plus") { reader.panel = .subscribe("") }
                     }
-                    ForEach(library.state.sources) { source in itemRow(.source(source.id), source: source) }
+                    ForEach(library.state.sources.filter { $0.single != true }) { source in itemRow(.source(source.id), source: source) }
                     if library.state.sources.isEmpty {
                         Button("URL から購読を追加") { reader.panel = .subscribe("") }.padding(Space.sm)
                     }
@@ -232,8 +232,12 @@ struct Headlines: View {
             Text(rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(Ink.dim)
                 .padding(.leading, Space.sm)
             Spacer(minLength: 0)
+            if reader.shelf == .saved {
+                IconButton("URL を追加", "link.badge.plus", key: "L") { reader.perform("l") }
+            }
             IconButton("検索", "magnifyingglass", key: "/") { reader.perform("/") }
             Menu {
+                Button("URL をあとで読む", systemImage: "bookmark") { reader.perform("l") }
                 Button("購読を追加", systemImage: "plus") { reader.panel = .subscribe("") }
                 Button("購読元の管理", systemImage: "slider.horizontal.3") { reader.panel = .sources }
                 Button("同期", systemImage: "arrow.clockwise") { Task { await library.sync() } }

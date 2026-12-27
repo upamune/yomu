@@ -14,6 +14,7 @@ import type { Shortcut } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import type { Reader } from "../lib/view";
 import { Sheet } from "./common";
+import { finishArticle } from "./later";
 import { KeyHint } from "./ui/shortcut";
 
 interface Navigation {
@@ -21,11 +22,10 @@ interface Navigation {
   back: () => void;
 }
 type Actions = Partial<Record<Shortcut, () => void>>;
-function bindings(
-  { active, open, navigate, tools }: Reader,
-  { move, back }: Navigation
-) {
+function bindings(reader: Reader, { move, back }: Navigation) {
+  const { active, open, navigate, tools } = reader;
   const result: Actions = {
+    link: () => open({ kind: "later" }),
     palette: () => open({ kind: "palette" }),
     keys: () => open({ kind: "keys" }),
     search: () => open({ kind: "search" }),
@@ -36,18 +36,21 @@ function bindings(
   for (const view of jumpNames) {
     result[view] = () => navigate({ view });
   }
-  if (active) {
-    if (tools) {
-      for (const key of [
-        "original",
-        "bilingual",
-        "translated",
-        "translate",
-        "ask",
-      ] as const) {
-        result[key] = () => tools.current?.[key]();
-      }
+  if (reader.place.view === "saved" && active?.saved) {
+    result.finish = () => finishArticle(reader, active);
+  }
+  if (active && tools) {
+    for (const key of [
+      "original",
+      "bilingual",
+      "translated",
+      "translate",
+      "ask",
+    ] as const) {
+      result[key] = () => tools.current?.[key]();
     }
+  }
+  if (active) {
     result.save = () => enqueue(op(active, "saved", !active.saved));
     result.read = () => enqueue(op(active, "read", !active.read));
     result.star = () =>
