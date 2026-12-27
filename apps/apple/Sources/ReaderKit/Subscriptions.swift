@@ -22,8 +22,10 @@ struct SubscriptionView: View {
 
     var body: some View {
         Form {
-            Section(existing == nil ? "サイトまたはフィードの URL" : "抽出規則を再設定") {
-                TextField("https://", text: $url, axis: .vertical)
+            Section(existing == nil ? "記事・サイト・フィードの URL" : "抽出規則を再設定") {
+                TextField("URL", text: $url, prompt: Text("URL を貼り付ける"), axis: .vertical)
+                    .labelsHidden()
+                    .lineLimit(1...4)
                     .autocorrectionDisabled()
                     #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.URL)
@@ -39,8 +41,9 @@ struct SubscriptionView: View {
                     if let provider = library.state.settings.later?.provider, !provider.isEmpty {
                         Text("保存すると、\(library.providerLabel(provider)) で要点と質問例を作ります。").font(.caption)
                     }
-                    Divider()
                 }
+            }
+            Section("サイトを購読") {
                 TextField("フォルダ（任意）", text: $folder)
                 if !library.isLocalMac {
                     Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }

@@ -13,7 +13,16 @@ origin=http://127.0.0.1:43189
 fail() { echo "$*" >&2; exit 1; }
 running() { /bin/launchctl print "$domain/$label" >/dev/null 2>&1; }
 unload() {
-  if running; then /bin/launchctl bootout "$domain/$label"; fi
+  if ! running; then return 0; fi
+  /bin/launchctl bootout "$domain/$label"
+  # bootout can return while the old job is still registered. Do not let
+  # start() mistake a terminating instance for the replacement job.
+  local attempt
+  for ((attempt=0; attempt<200; attempt++)); do
+    if ! running; then return 0; fi
+    sleep .1
+  done
+  fail "以前のサービスの終了を確認できません。"
 }
 healthy() {
   local pid
