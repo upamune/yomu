@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-import { folderNames, matches } from "./library";
+import { articleMatcher, folderNames } from "./library";
 import type {
   Article,
   Citation,
@@ -50,6 +50,8 @@ export type Panel =
     };
 export interface Reader {
   library: Snapshot;
+  sourcesById: Map<string, { source: Source; index: number }>;
+  articlesById: Map<string, Article>;
   place: Place;
   panel?: Panel;
   results: Article[];
@@ -130,7 +132,7 @@ export function articlesIn(
   const muted = (row: Article) =>
     row.muted || bySource.get(row.sourceId)?.muted === true;
   const filters: Record<string, (row: Article) => boolean> = {
-    search: (row) => matches(row, q ?? ""),
+    search: articleMatcher(q ?? ""),
     source: (row) => row.sourceId === filter,
     folder: (row) =>
       folderNames(bySource.get(row.sourceId)).includes(filter ?? ""),

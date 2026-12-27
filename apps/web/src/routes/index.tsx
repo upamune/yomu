@@ -434,9 +434,22 @@ function Workspace({
     const timeout = window.setTimeout(() => notify(""), 3000);
     return () => window.clearTimeout(timeout);
   }, [toast, notify]);
+  const sourcesById = useMemo(
+    () =>
+      new Map(
+        library.sources.map((source, index) => [source.id, { source, index }])
+      ),
+    [library.sources]
+  );
+  const articlesById = useMemo(
+    () => new Map(library.articles.map((article) => [article.id, article])),
+    [library.articles]
+  );
   const reader = useMemo<Reader>(
     () => ({
       library,
+      sourcesById,
+      articlesById,
       place,
       results,
       active,
@@ -456,6 +469,8 @@ function Workspace({
     }),
     [
       library,
+      sourcesById,
+      articlesById,
       place,
       results,
       active,

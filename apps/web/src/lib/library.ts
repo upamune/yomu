@@ -13,6 +13,16 @@ export interface LocalCopy {
   conflicts: Op[];
 }
 
+// Settings are supplied separately from the library sequence. A settings-only
+// change still needs to be committed even if the cursor stays the same.
+export function unchanged(current: Snapshot | undefined, delta: Snapshot) {
+  return (
+    !delta.reset &&
+    current?.cursor === delta.cursor &&
+    JSON.stringify(current.settings) === JSON.stringify(delta.settings)
+  );
+}
+
 export function merge(
   current: Snapshot | undefined,
   delta: Snapshot
@@ -25,6 +35,9 @@ export function merge(
     prev: T[],
     next: T[]
   ) {
+    if (!next.length && !delta.deleted.some((row) => row.kind === kind)) {
+      return prev;
+    }
     const map = new Map(prev.map((row) => [row.id, row]));
     for (const row of next) {
       map.set(row.id, row);
@@ -157,22 +170,37 @@ export function safeUrl(url?: string) {
 export function normalize(text: string) {
   return text.normalize("NFKC").toLocaleLowerCase("ja-JP").trim();
 }
-export function matches(article: Article, search: string) {
-  const fields = normalize(
-    [
-      article.source,
-      article.title,
-      ...article.tags,
-      ...article.paragraphs,
-    ].join(" ")
-  );
-  return normalize(search)
-    .split(/\s+/u)
-    .every((term) => fields.includes(term));
+export function articleMatcher(search: string) {
+  const terms = normalize(search).split(/\s+/u);
+  return (article: Article) => {
+    const fields = normalize(
+      [
+        article.source,
+        article.title,
+        ...article.tags,
+        ...article.paragraphs,
+      ].join(" ")
+    );
+    return terms.every((term) => fields.includes(term));
+  };
+}
+export function suggestions(articles: Article[], term: string) {
+  const matches = articleMatcher(term);
+  const found: Article[] = [];
+  for (const article of articles) {
+    if (matches(article)) {
+      found.push(article);
+      if (found.length === 8) {
+        break;
+      }
+    }
+  }
+  return found;
 }
 export function title(value: string) {
   return value.trim() || "無題";
 }
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
 export function dateLabel(ms: number, short = false) {
   if (!ms || !Number.isFinite(new Date(ms).getTime())) {
     return "日時不明";
@@ -192,7 +220,13 @@ export function dateLabel(ms: number, short = false) {
     opts.hour = "2-digit";
     opts.minute = "2-digit";
   }
-  return new Intl.DateTimeFormat("ja-JP", opts).format(date);
+  const key = JSON.stringify(opts);
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat("ja-JP", opts);
+    dateFormats.set(key, format);
+  }
+  return format.format(date);
 }
 
 // An interrupted response can replay an edit that the server already applied.

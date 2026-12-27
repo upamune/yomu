@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { matches, normalize, op, title } from "../lib/library";
+import { normalize, op, suggestions, title } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
@@ -20,14 +20,13 @@ export function Search() {
   const { library, navigate, place, open } = useReader();
   const [query, setQuery] = useState(place.q ?? "");
   const term = query.trim();
+  const normalized = normalize(term);
   const pages = term
     ? library.pages.filter((page) =>
-        normalize(`${page.title} ${page.markdown}`).includes(normalize(term))
+        normalize(`${page.title} ${page.markdown}`).includes(normalized)
       )
     : [];
-  const articles = term
-    ? library.articles.filter((article) => matches(article, term)).slice(0, 8)
-    : [];
+  const articles = term ? suggestions(library.articles, term) : [];
   return (
     <Sheet title="ライブラリを検索">
       <form
@@ -335,14 +334,12 @@ export function Taste({ article }: { article: Article }) {
   );
 }
 export function Conflicts() {
-  const { library, conflicts, open } = useReader();
+  const { articlesById, conflicts, open } = useReader();
   return (
     <Sheet title="同期時の競合">
       <p>ほかの端末で同じ項目が変更されました。残す内容を選んでください。</p>
       {conflicts.map((row) => {
-        const article = library.articles.find(
-          (entry) => entry.id === row.target
-        );
+        const article = articlesById.get(row.target);
         const server = article && Reflect.get(article, row.field);
         return (
           <div className="row stacked" key={row.id}>

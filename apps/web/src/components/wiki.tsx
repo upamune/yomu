@@ -18,16 +18,14 @@ import { useReader } from "../lib/view";
 import { Action, download, IconButton, Sheet, useAction } from "./common";
 
 export function Citations({ items }: { items: Citation[] }) {
-  const { library, visit } = useReader();
+  const { articlesById, visit } = useReader();
   if (!items.length) {
     return null;
   }
   return (
     <div className="references">
       {items.map((entry, index) => {
-        const article = library.articles.find(
-          (row) => row.id === entry.articleId
-        );
+        const article = articlesById.get(entry.articleId);
         return (
           <button
             type="button"

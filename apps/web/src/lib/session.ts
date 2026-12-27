@@ -5,7 +5,7 @@ import type { DBSchema } from "idb";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { syncClient } from "../../../../packages/clients/sync";
-import { merge, optimistic, unresolved } from "./library";
+import { merge, optimistic, unchanged, unresolved } from "./library";
 import type { LocalCopy, Snapshot, Op } from "./library";
 
 interface Storage extends DBSchema {
@@ -215,6 +215,19 @@ export async function enqueue(ops: Op | Op[], resolved?: string) {
     });
   }
 }
+// An idle poll can skip the second database read, the full-library write
+// and the broadcast. Uploads, resets and tab races still use a transaction.
+function isIdlePoll(local: LocalCopy, delta: Snapshot) {
+  return (
+    !local.pending.length &&
+    !state.pending &&
+    !state.conflicts.length &&
+    !local.conflicts.length &&
+    local.deviceId === state.deviceId &&
+    unchanged(local.snapshot, delta) &&
+    unchanged(state.library, delta)
+  );
+}
 async function flush() {
   const local = await localCopy();
   if (!local || state.status !== "paired") {
@@ -227,6 +240,12 @@ async function flush() {
     ? await client.upload(batch)
     : { conflicts: [] };
   const delta = await client.changes(local.snapshot?.cursor ?? 0);
+  if (isIdlePoll(local, delta)) {
+    if (state.offline || state.error) {
+      update({ error: "", offline: false });
+    }
+    return;
+  }
   await mutate((current) => {
     const pending = current.pending.filter((row) => !sent.has(row.id));
     if (pending.length) {

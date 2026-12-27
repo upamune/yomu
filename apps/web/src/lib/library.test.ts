@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import type { Article, Snapshot } from "./library";
 import {
   dateLabel,
-  matches,
+  articleMatcher,
+  suggestions,
+  unchanged,
   merge,
   op,
   optimistic,
@@ -59,6 +61,25 @@ const snapshot: Snapshot = {
 };
 
 describe("差分同期", () => {
+  it("差分なしの同期と、同じカーソルの設定更新・リセットを区別する", () => {
+    const empty = { ...snapshot, articles: [] };
+
+    expect(unchanged(snapshot, empty)).toBeTruthy();
+    expect(unchanged(undefined, empty)).toBeFalsy();
+    expect(unchanged(snapshot, { ...empty, reset: true })).toBeFalsy();
+    expect(unchanged(snapshot, { ...empty, cursor: 5 })).toBeFalsy();
+  });
+
+  it("設定だけの差分では記事一覧を作り直さない", () => {
+    const empty = { ...snapshot, articles: [] };
+    const settings = { ...empty.settings, enabled: false };
+
+    expect(unchanged(snapshot, { ...empty, settings })).toBeFalsy();
+    expect(merge(snapshot, { ...empty, settings }).articles).toBe(
+      snapshot.articles
+    );
+  });
+
   it("削除は同じ種類と ID にだけ効く", () => {
     const source = {
       id: "a",
@@ -132,6 +153,21 @@ describe("差分同期", () => {
 });
 
 describe("記事の読み方", () => {
+  it("検索候補は先頭の 8 件で本文の走査を終える", () => {
+    const first = Array.from({ length: 8 }, (_, index) => ({
+      ...article,
+      id: String(index),
+    }));
+    const last = {
+      ...article,
+      get paragraphs(): string[] {
+        throw new Error("unexpected scan");
+      },
+    };
+
+    expect(suggestions([...first, last], "出航")).toStrictEqual(first);
+  });
+
   it("ミュートしてもすべての記事には残す", () => {
     const state = { ...snapshot, articles: [{ ...article, muted: true }] };
 
@@ -140,8 +176,8 @@ describe("記事の読み方", () => {
   });
 
   it("全角英数を正規化し、配信元・タグ・本文も検索する", () => {
-    expect(matches(article, "aBc 航路 出航 日記")).toBeTruthy();
-    expect(matches(article, "ＡＢＣ 雨")).toBeFalsy();
+    expect(articleMatcher("aBc 航路 出航 日記")(article)).toBeTruthy();
+    expect(articleMatcher("ＡＢＣ 雨")(article)).toBeFalsy();
   });
 
   it("引用は段落と版を固定する", () => {
