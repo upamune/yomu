@@ -1856,6 +1856,9 @@
           "cursor": {
             "type": "number"
           },
+          "more": {
+            "type": "boolean"
+          },
           "reset": {
             "type": "boolean"
           },

@@ -1,3 +1,4 @@
+import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
 import { z } from "zod";
 import type {
@@ -110,6 +111,8 @@ export function rescore(db: Store, articles = db.all("articles")) {
 }
 export function ingest(db: Store, source: Source, feed: Feed) {
   return db.atomic(() => {
+    checkBatch(feed.items.length);
+    let batchBytes = 0;
     const seen = new Map<string, string>();
     const rows = feed.items.flatMap((e) => {
       const key = e.guid || e.url || [e.published, e.author, e.title].join("|");
@@ -118,12 +121,19 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         id,
         title: e.title.slice(0, 500) || "無題",
         url: e.url,
-        paragraphs: e.paragraphs,
+        paragraphs: checkedText(e.paragraphs),
         image: e.image,
         attachments: e.attachments,
         author: e.author,
       };
-      const hash = digest(JSON.stringify(data));
+      const encoded = JSON.stringify(data);
+      batchBytes += Buffer.byteLength(encoded);
+      need(
+        batchBytes <= intake.batchBytes,
+        "一度に取得する記事の容量が大きすぎます",
+        413,
+      );
+      const hash = digest(encoded);
       if (seen.has(id)) {
         need(seen.get(id) === hash, "記事 ID が衝突しました", 409);
         return [];
@@ -161,6 +171,13 @@ export function ingest(db: Store, source: Source, feed: Feed) {
     );
     const changed: Article[] = [];
     const fresh: Article[] = [];
+    const versions: {
+      id: string;
+      revision: number;
+      hash: string;
+      body: string;
+    }[] = [];
+    let bytes = 0;
     rows.forEach(({ id, data, e, hash }, i) => {
       const decision = actions[i];
       if (decision === "same") return;
@@ -207,16 +224,21 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         version: (old?.version || 0) + 1,
       };
       changed.push(a);
-      db.run(
-        "INSERT INTO revisions VALUES(?,?,?,?,?)",
-        id,
-        revision,
-        hash,
-        JSON.stringify({ ...data, revision }),
-        db.now(),
-      );
+      const body = JSON.stringify({ ...data, revision });
+      bytes += Buffer.byteLength(body);
+      versions.push({ id, revision, hash, body });
       if (!old) fresh.push(a);
     });
+    checkIntake(db, source.id, fresh.length, versions.length, bytes);
+    for (const v of versions)
+      db.run(
+        "INSERT INTO revisions VALUES(?,?,?,?,?)",
+        v.id,
+        v.revision,
+        v.hash,
+        v.body,
+        db.now(),
+      );
     assignStories(db, changed);
     for (const a of changed) {
       db.put("articles", a);

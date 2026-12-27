@@ -317,3 +317,28 @@ function updateReading(article: Article, { field, value }: Op): Article {
     }
   }
 }
+
+export function commitPage(
+  current: LocalCopy,
+  delta: Snapshot,
+  sent: Set<string>,
+  conflicts: Op[]
+): LocalCopy {
+  const fresh = (current.snapshot?.cursor ?? 0) <= delta.cursor || delta.reset;
+  const snapshot = fresh ? merge(current.snapshot, delta) : current.snapshot;
+  // Keep the original operation IDs until the final page is committed.
+  if (delta.more) {
+    return { ...current, snapshot };
+  }
+  const pending = current.pending.filter((row) => !sent.has(row.id));
+  const combined = new Map(current.conflicts.map((row) => [row.id, row]));
+  for (const row of conflicts) {
+    combined.set(row.id, row);
+  }
+  return {
+    ...current,
+    snapshot,
+    pending,
+    conflicts: unresolved(snapshot, [...combined.values()]),
+  };
+}

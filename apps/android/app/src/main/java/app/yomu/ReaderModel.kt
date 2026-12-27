@@ -347,10 +347,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         audit = null
         offline = false
         withContext(disk) {
-            db.clear()
-            vault.clear()
-            icons.evictAll()
-            images.memoryCache?.clear()
+            clearSession(vault::clear) {
+                db.clear()
+                icons.evictAll()
+                images.memoryCache?.clear()
+            }
         }
     }
 
@@ -393,16 +394,16 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                         dirty = false
                         val batch = withContext(disk) { db.operations(limit = BATCH_LIMIT) }
                         val cursor = data.cursor
-                        val (delta, rejected) = withContext(Dispatchers.IO) {
-                            val rejected = if (batch.isEmpty()) emptyList() else api.upload(batch)
-                            api.changes(cursor) to rejected
+                        val rejected = if (batch.isEmpty()) emptyList() else withContext(Dispatchers.IO) { api.upload(batch) }
+                        api.changePages(cursor) { delta ->
+                            if (login != session) throw CancellationException()
+                            if (batch.isNotEmpty() || delta.reset || delta.cursor != data.cursor || delta.settings != data.settings) {
+                                // Keep optimistic edits until all server changes are durable.
+                                withContext(disk) { db.apply(delta, if (delta.more) emptyList() else batch, rejected) }
+                                load()
+                            }
                         }
-                        if (login != session) return@withLock
                         offline = false
-                        if (batch.isNotEmpty() || delta.reset || delta.cursor != cursor || delta.settings != data.settings) {
-                            withContext(disk) { db.apply(delta, batch, rejected) }
-                            load()
-                        }
                     } while (dirty || pending > 0)
                 }
             } finally {
@@ -670,13 +671,13 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun export(uri: Uri, wiki: Boolean) = call(false, {
         val resolver = getApplication<Application>().contentResolver
+        val files = if (wiki) request("/export").getValue("files").jsonObject else null
+        require(files == null || files.keys.all(::safeWikiPath)) { "Wiki のファイル名が不正です" }
         val output = resolver.openOutputStream(uri, "wt") ?: error("保存先を開けません")
         output.use { stream ->
-            if (wiki) {
-                val files = request("/export").getValue("files").jsonObject
+            if (files != null) {
                 ZipOutputStream(stream).use { zip ->
                     files.forEach { (path, value) ->
-                        require(!path.startsWith("/") && !path.contains('\\') && ".." !in path.split('/'))
                         zip.putNextEntry(ZipEntry(path))
                         zip.write(value.jsonPrimitive.content.encodeToByteArray())
                         zip.closeEntry()
@@ -685,4 +686,17 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             } else stream.write(raw("/opml").encodeToByteArray())
         }
     }) { notice = "書き出しました" }
+}
+
+internal fun safeWikiPath(path: String): Boolean =
+    path.endsWith(".md") && path.split('/').all { part ->
+        part.isNotEmpty() && part != "." && part != ".." && part.none { it == ':' || it == '\\' || it == '\u0000' }
+    }
+
+internal fun clearSession(credentials: () -> Unit, cache: () -> Unit) {
+    try {
+        credentials()
+    } finally {
+        cache()
+    }
 }

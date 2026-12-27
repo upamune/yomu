@@ -241,7 +241,7 @@ export class Store {
   remove(kind: Kind, id: string) {
     this.run("REPLACE INTO library(kind,id,body) VALUES(?,?,NULL)", kind, id);
   }
-  changes(after: number): Snapshot {
+  changes(after: number, pageBytes = 4 * 1024 * 1024): Snapshot {
     const cursor = this.one("SELECT coalesce(max(seq),0) n FROM library").n;
     const reset = !after || after > cursor;
     const result: Snapshot = {
@@ -257,14 +257,29 @@ export class Store {
       proposals: [],
       deliveries: [],
     };
-    for (const row of this.rows(
-      "SELECT * FROM library WHERE seq>? ORDER BY seq DESC",
-      reset ? 0 : after,
-    )) {
+    // Advance only past records included in this response. Keep a whole
+    // record together, even if a single record exceeds the page target.
+    const rows = this.db.prepare(
+      "SELECT seq,kind,id,body FROM library WHERE seq>? ORDER BY seq",
+    );
+    let bytes = 0;
+    let last = 0;
+    for (const row of rows.iterate(reset ? 0 : after)) {
       const kind = row.kind as Kind;
-      if (row.body) result[kind].push(JSON.parse(row.body));
-      else if (!reset) result.deleted.push({ kind, id: row.id });
+      const id = row.id as string;
+      const body = row.body as string | null;
+      bytes += Buffer.byteLength(body ?? id) + 64;
+      if (last && bytes > pageBytes) {
+        result.cursor = last;
+        result.more = true;
+        break;
+      }
+      last = Number(row.seq);
+      if (body) result[kind].push(JSON.parse(body));
+      else if (!reset) result.deleted.push({ kind, id });
     }
+    for (const kind of kinds) result[kind].reverse();
+    result.deleted.reverse();
     return result;
   }
   article(id: string, revision?: number): Article {
@@ -299,37 +314,64 @@ export class Store {
   find(
     q: string,
     folder?: string,
-    include?: (article: Article, source: Source) => boolean,
+    options: {
+      allowSource?: (source: Source) => boolean;
+      include?: (article: Article, source: Source) => boolean;
+      limit?: number;
+    } = {},
   ) {
     const text = normalize(q);
-    const where =
-      text.length >= 3 && Array.from(text).length >= 3
-        ? "search MATCH ?"
-        : "instr(search.body,?)>0";
-    const args = where.startsWith("search")
-      ? ['"' + text.replaceAll('"', '""') + '"']
-      : [text];
+    const fts = Array.from(text).length >= 3;
     const allowed = new Map(
       this.all("sources")
         .filter(
           (s) =>
-            folder === undefined ||
-            s.folder === folder ||
-            s.extraFolders?.includes(folder),
+            (folder === undefined ||
+              s.folder === folder ||
+              s.extraFolders?.includes(folder)) &&
+            (!options.allowSource || options.allowSource(s)),
         )
         .map((s) => [s.id, s]),
     );
-    return this.rows(
-      "SELECT library.body FROM search JOIN library ON library.kind='articles' AND library.id=search.id WHERE " +
-        where,
+    if (!allowed.size) return [];
+    // Scope and order IDs before reading article bodies. A blank query can
+    // walk the date index directly without visiting the full-text index.
+    const match = !text
+      ? ""
+      : fts
+        ? "AND search MATCH ?"
+        : "AND instr(search.body,?)>0";
+    const args: SQLInputValue[] = [JSON.stringify([...allowed.keys()])];
+    if (text) args.push(fts ? '"' + text.replaceAll('"', '""') + '"' : text);
+    const limit = options.limit ?? -1;
+    // RSS checks article-level delivery policy. Page the bodies for that
+    // case so excluded entries cannot consume its result limit.
+    const matches = this.rows<{ id: string }>(
+      `SELECT h.id FROM headlines h
+        ${text ? "JOIN search ON search.id=h.id" : "INDEXED BY by_date"}
+        WHERE h.source IN (SELECT value FROM json_each(?)) ${match}
+        ORDER BY h.published DESC,h.id LIMIT ?`,
       ...args,
-    )
-      .map((r) => JSON.parse(r.body) as Article)
-      .filter((a) => {
-        const s = allowed.get(a.sourceId);
-        return s && (!include || include(a, s));
-      })
-      .sort((a, b) => b.published - a.published);
+      options.include ? -1 : limit,
+    );
+    const result: Article[] = [];
+    const pageSize = 200;
+    for (let start = 0; start < matches.length; start += pageSize) {
+      const page = matches.slice(start, start + pageSize);
+      const articles = this.many(
+        "articles",
+        page.map((hit) => hit.id),
+      );
+      for (const { id } of page) {
+        const article = articles.get(id);
+        if (!article) continue;
+        const source = allowed.get(article.sourceId);
+        if (source && (!options.include || options.include(article, source)))
+          result.push(article);
+        if (result.length === limit) return result;
+      }
+    }
+    return result;
   }
 }
 export function openStore() {

@@ -14,7 +14,13 @@ const { api } = await import("../../../services/host/api.ts");
 const { Store } = await import("../../../services/host/store.ts");
 const { Collector } = await import("../../../services/host/collector.ts");
 const { code } = await import("../../../services/host/auth.ts");
-const db = new Store();
+// Exercise continuation and offline replay with small deterministic fixtures.
+class FixtureStore extends Store {
+  changes(after) {
+    return super.changes(after, 8192);
+  }
+}
+const db = new FixtureStore();
 let version = -1;
 const paragraphs = Array.from(
   { length: 36 },

@@ -437,8 +437,7 @@ export function rss(db: Store, hash: string) {
   const entries = row.issues
     ? issueEntries(db)
     : db
-        .find(row.query, undefined, permitted)
-        .slice(0, 200)
+        .find(row.query, undefined, { include: permitted, limit: 200 })
         .map((a) => ({
           id: a.id,
           title: a.title,

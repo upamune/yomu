@@ -76,7 +76,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val cursor: Long = 0, val reset: Boolean = false, val deleted: List<Deleted> = emptyList(),
     val settings: Settings = Settings(), val articles: List<Article> = emptyList(), val sources: List<Source> = emptyList(),
     val pages: List<Page> = emptyList(), val proposals: List<Proposal> = emptyList(), val messages: List<Message> = emptyList(),
-    val issues: List<Issue> = emptyList(), val deliveries: List<Delivery> = emptyList()
+    val issues: List<Issue> = emptyList(), val deliveries: List<Delivery> = emptyList(),
+    val more: Boolean = false
 )
 
 @Serializable data class Op(

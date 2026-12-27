@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		301520ECA90393D0545DD3DF /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E4BDFDA5871203C96B56C42D /* AppIcon.icon */; };
+		5CA56D240EC83DA020BEE781 /* BoundedInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 910D1D02ED2A8FD9A6B2C918 /* BoundedInput.swift */; };
 		6D7E75B7E1C5B11A4186FBA0 /* ShareController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50527740CCF5640CD288F901 /* ShareController.swift */; };
 		85F338DC72631775BF75E355 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = E4BDFDA5871203C96B56C42D /* AppIcon.icon */; };
 		88AD67DEE7658BA18AF71BB4 /* ReaderKit in Frameworks */ = {isa = PBXBuildFile; productRef = 349F864E92969BCCF70C39D0 /* ReaderKit */; };
@@ -57,6 +58,7 @@
 		391DD3D221A99DEDD08FEB75 /* YomuMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = YomuMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		50527740CCF5640CD288F901 /* ShareController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareController.swift; sourceTree = "<group>"; };
 		6421C47D4C2B00331948CBF6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		910D1D02ED2A8FD9A6B2C918 /* BoundedInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoundedInput.swift; sourceTree = "<group>"; };
 		A275A8E874D943FC95BC851D /* Shared.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shared.entitlements; sourceTree = "<group>"; };
 		D78E53E7B354B90D9F25E2B9 /* apple */ = {isa = PBXFileReference; lastKnownFileType = folder; name = apple; path = .; sourceTree = SOURCE_ROOT; };
 		E4BDFDA5871203C96B56C42D /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -84,6 +86,14 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		051C9405E6C57A4751930572 /* ReaderKit */ = {
+			isa = PBXGroup;
+			children = (
+				910D1D02ED2A8FD9A6B2C918 /* BoundedInput.swift */,
+			);
+			path = ReaderKit;
+			sourceTree = "<group>";
+		};
 		4CBE1333AAA19049865C4D19 /* App */ = {
 			isa = PBXGroup;
 			children = (
@@ -109,6 +119,7 @@
 				4CBE1333AAA19049865C4D19 /* App */,
 				60C5D98B734ABFBF89EDFC1F /* Packages */,
 				F8D42450614B145436A12A56 /* Share */,
+				EE3BF0FA78F3D61CB1130050 /* Sources */,
 				65199B7550B8ED85AF115E50 /* UITests */,
 				FD90728D1960EB8A82DF7543 /* Products */,
 			);
@@ -120,6 +131,14 @@
 				F9FCED015E7CFDCDAF5DFB02 /* ReadingTests.swift */,
 			);
 			path = UITests;
+			sourceTree = "<group>";
+		};
+		EE3BF0FA78F3D61CB1130050 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				051C9405E6C57A4751930572 /* ReaderKit */,
+			);
+			path = Sources;
 			sourceTree = "<group>";
 		};
 		F8D42450614B145436A12A56 /* Share */ = {
@@ -311,6 +330,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5CA56D240EC83DA020BEE781 /* BoundedInput.swift in Sources */,
 				6D7E75B7E1C5B11A4186FBA0 /* ShareController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

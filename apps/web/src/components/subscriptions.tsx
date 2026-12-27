@@ -5,6 +5,7 @@ import { folderNames, op, safeUrl } from "../lib/library";
 import type { Source } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
+import { wikiArchive } from "../lib/wiki-archive";
 import { download, Sheet, useAction } from "./common";
 import { Action } from "./ui/controls";
 
@@ -439,19 +440,7 @@ export function Archive() {
               const { files } = await request<{
                 files: Record<string, string>;
               }>("export");
-              const { strToU8, zipSync } = await import("fflate");
-              const values = Object.entries(files)
-                .filter(
-                  ([name]) => !/^[/\\]|(?:^|[/\\])\.\.(?:[/\\]|$)/u.test(name)
-                )
-                .map(([name, content]) => [name, strToU8(content)]);
-              download(
-                "yomu-wiki.zip",
-                new Blob(
-                  [Uint8Array.from(zipSync(Object.fromEntries(values)))],
-                  { type: "application/zip" }
-                )
-              );
+              download("yomu-wiki.zip", await wikiArchive(files));
             })
           }
         >

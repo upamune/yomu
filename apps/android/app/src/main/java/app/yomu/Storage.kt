@@ -46,8 +46,11 @@ internal class Vault(context: Context) {
     }
 
     fun clear() {
-        prefs.edit().clear().commit()
-        store().deleteEntry(alias)
+        try {
+            check(prefs.edit().clear().commit()) { "端末登録を消去できませんでした" }
+        } finally {
+            store().deleteEntry(alias)
+        }
     }
 }
 

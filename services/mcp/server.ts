@@ -63,9 +63,10 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
     };
   }
   function search(q: string) {
-    return db
-      .find(q, user.folder ?? undefined, (_, s) => inScope(s))
-      .slice(0, 100);
+    return db.find(q, user.folder ?? undefined, {
+      allowSource: inScope,
+      limit: 100,
+    });
   }
   function wiki() {
     need(
@@ -109,7 +110,7 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
                 return {
                   ...issue,
                   items,
-                  title: user.folder ? "定時便" : issue.title,
+                  title: user.folder === null ? issue.title : "定時便",
                   summary:
                     items.length === issue.items.length && user.folder === null
                       ? issue.summary

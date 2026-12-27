@@ -1,3 +1,4 @@
+import { intake } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
 import { monitor } from "./retention.ts";
 import {
@@ -254,9 +255,14 @@ export function api(
       case "POST /v1/opml": {
         const entries = parseOPML(z.string().parse(body.xml));
         let count = 0;
+        const budget = { remaining: intake.importItems };
         for (const [url, folders] of entries) {
+          if (!budget.remaining) break;
           try {
-            const src = await collector.subscribe({ url, folder: folders[0] });
+            const src = await collector.subscribe(
+              { url, folder: folders[0] },
+              budget,
+            );
             const merged = [
               ...new Set([src.folder, ...(src.extraFolders ?? []), ...folders]),
             ].filter(Boolean);

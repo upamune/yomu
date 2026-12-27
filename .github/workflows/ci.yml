@@ -38,8 +38,13 @@ jobs:
       - run: bun run generate && git diff --exit-code
       - run: bun run check
       - run: |
-          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst | tar -x --zstd -C .local
-          export PATH="$PWD/.local/lean-4.14.0-linux/bin:$PATH"
+          tools=$(mktemp -d)
+          archive="$tools/lean.tar.zst"
+          curl -fsSL --retry 3 -o "$archive" https://github.com/leanprover/lean4/releases/download/v4.14.0/lean-4.14.0-linux.tar.zst
+          expected=$(jq -er .leanHash nix/ci-hashes.json)
+          test "sha256-$(openssl dgst -sha256 -binary "$archive" | openssl base64 -A)" = "$expected"
+          tar --zstd -xf "$archive" --no-same-owner --no-same-permissions -C "$tools" lean-4.14.0-linux
+          export PATH="$tools/lean-4.14.0-linux/bin:$PATH"
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then export QUINT_RUNS=10000 PBT_RUNS=500; fi
           ./verification/check.sh
           ./verification/mutation.sh
@@ -75,7 +80,11 @@ jobs:
           bun run lint
           bun run knip
           bun run fallow
-          mise x github:moznion/cccc@1.8.5 -- cccc .
+          tools=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$tools/cccc.tar.gz" https://github.com/moznion/cccc/releases/download/v1.8.5/cccc-v1.8.5-x86_64-unknown-linux-musl.tar.gz
+          echo "$(jq -er .ccccHash ../../nix/ci-hashes.json)  $tools/cccc.tar.gz" | sha256sum --check -
+          tar -xzf "$tools/cccc.tar.gz" --no-same-owner --no-same-permissions -C "$tools" cccc
+          "$tools/cccc" .
           bun run typecheck
           bun run test
           bun run build

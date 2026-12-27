@@ -1,3 +1,4 @@
+import { checkIntake } from "./intake.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type Article, type Source } from "../../packages/contracts/api.ts";
@@ -141,25 +142,34 @@ export class Collector {
       a.content = "excerpt";
       if (page && allowed()) {
         const { id, title, url, author, attachments } = a;
+        const body = JSON.stringify({
+          id,
+          title,
+          url,
+          author,
+          attachments,
+          paragraphs: page.paragraphs,
+          image: page.image || a.image,
+          revision: a.revision + 1,
+        });
+        try {
+          checkIntake(db, a.sourceId, 0, 1, Buffer.byteLength(body));
+        } catch (error) {
+          if (!(error instanceof Problem) || error.status !== 413) throw error;
+          a.version++;
+          db.put("articles", a);
+          return;
+        }
         const old = a.revision++;
         a.paragraphs = page.paragraphs;
         a.image = page.image || a.image;
         a.content = "full";
-        const { paragraphs, image, revision } = a;
+        const { paragraphs, revision } = a;
         // Preserve the feed fingerprint. Polling the same excerpt must not undo expansion.
         db.run(
           "INSERT INTO revisions(id,version,digest,body,at) SELECT id,?,digest,?,? FROM revisions WHERE id=? AND version=?",
           revision,
-          JSON.stringify({
-            id,
-            title,
-            url,
-            author,
-            attachments,
-            paragraphs,
-            image,
-            revision,
-          }),
+          body,
           db.now(),
           id,
           old,
@@ -300,7 +310,7 @@ export class Collector {
       links: page.links.map(({ url, title }) => ({ url, title })),
     };
   }
-  async subscribe(input: unknown) {
+  async subscribe(input: unknown, budget?: { remaining: number }) {
     const config = subscription.parse(input),
       u = validateURL(config.url);
     u.hash = "";
@@ -341,6 +351,12 @@ export class Collector {
       undefined,
       config.examples,
     );
+    if (budget)
+      need(
+        feed.items.length <= budget.remaining,
+        "OPML の記事数が上限に達しました",
+        413,
+      );
     const registered = this.db.atomic(() => {
       const current = this.db.get("sources", id);
       if (current && !config.sourceId && current.status !== "停止")
@@ -371,7 +387,10 @@ export class Collector {
       ingest(this.db, source, feed);
       return source;
     });
-    if (registered === source) this.capture(registered, res);
+    if (registered === source) {
+      if (budget) budget.remaining -= feed.items.length;
+      this.capture(registered, res);
+    }
     return registered;
   }
   async parse(
@@ -511,7 +530,7 @@ export class Collector {
       db.atomic(() => {
         if (!valid()) return;
         const hold =
-          error instanceof Problem && [403, 409].includes(error.status);
+          error instanceof Problem && [403, 409, 413].includes(error.status);
         db.run(
           "UPDATE polls SET lease=0,failures=failures+1,due=? WHERE id=?",
           hold

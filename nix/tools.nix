@@ -1,6 +1,7 @@
 { pkgs }:
 let
   inherit (pkgs) lib fetchurl;
+  ci = builtins.fromJSON (builtins.readFile ./ci-hashes.json);
   platform =
     {
       aarch64-darwin = {
@@ -23,9 +24,9 @@ let
         blood = "linux-x86_64";
         bloodHash = "sha256-Irx7SJZgffwNadq5HbVEFrlDZ7gWRud9EgVPaChm7Jo=";
         lean = "linux";
-        leanHash = "sha256-Mg8Y59WCcdlfztdAUitaXtQbhbKvW/Doq5qNvDgORQo=";
+        leanHash = ci.leanHash;
         cccc = "x86_64-unknown-linux-musl";
-        ccccHash = "7419ea8d8828c3d405694be400da1b21cdb854e9af1c10110d5d970bc1700094";
+        ccccHash = ci.ccccHash;
       };
     }
     .${pkgs.stdenv.hostPlatform.system};

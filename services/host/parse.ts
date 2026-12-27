@@ -1,3 +1,4 @@
+import { intake, checkedText, checkBatch } from "./intake.ts";
 import { parse } from "parse5";
 import { adapter } from "parse5-htmlparser2-tree-adapter";
 import { Text, isTag, type Element as Tag, type ParentNode } from "domhandler";
@@ -73,6 +74,15 @@ function prune(root: ParentNode, names: string[], hidden = false) {
   );
   for (const node of remove.reverse()) removeElement(node);
 }
+function lines(raw: string, html = false) {
+  const paragraphs: string[] = [];
+  for (const [line] of raw.matchAll(/[^\n]+/gu)) {
+    const value = html ? clean(line) : line;
+    if (value) paragraphs.push(value);
+    need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
+  }
+  return checkedText(paragraphs);
+}
 function content(raw: string, base: string) {
   const doc = parse(raw, { treeAdapter: adapter });
   const body = first(doc, "body") ?? doc;
@@ -99,7 +109,7 @@ function content(raw: string, base: string) {
   for (const node of findAll((n) => blocks.includes(n.name), body.children))
     appendChild(node, new Text("\n"));
   return {
-    paragraphs: textContent(body).split(/\n+/).map(clean).filter(Boolean),
+    paragraphs: lines(textContent(body), true),
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
 }
@@ -141,9 +151,13 @@ export function articleText(raw: string, url: string) {
     if (ancestor(n, ["li", "pre"])) continue;
     const value = textContent(n).trim();
     if (value) paragraphs.push(value);
-    if (paragraphs.length === 500) break;
+    need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
   }
-  return { title, paragraphs, image: link(meta("og:image"), url) || undefined };
+  return {
+    title,
+    paragraphs: checkedText(paragraphs),
+    image: link(meta("og:image"), url) || undefined,
+  };
 }
 type Element = {
   name: string;
@@ -152,7 +166,7 @@ type Element = {
   children: Element[];
   text: string;
 };
-function tree(raw: string, base: string) {
+function tree(raw: string, base: string, maxDepth = 128) {
   need(!/<!DOCTYPE|<!ENTITY/i.test(raw), "DTD は使えません");
   const tokens = engine(
     "xml",
@@ -180,6 +194,7 @@ function tree(raw: string, base: string) {
       need(stack.at(-1)).text += current.text;
     } else if (!t.name) parent.text += t.text;
     else {
+      need(stack.length <= maxDepth, "XML の階層が深すぎます", 413);
       const attrs = Object.fromEntries(t.attrs);
       const el = {
         name: t.name.split(":").at(-1)!.toLowerCase(),
@@ -201,39 +216,40 @@ const field = (el: Element, ...keys: string[]) =>
 const date = (s: string) => Date.parse(s) || 0;
 export function parseFeed(raw: string, base: string): Feed {
   if (raw.trimStart().startsWith("{")) {
+    const input = JSON.parse(raw);
+    if (Array.isArray(input?.items)) checkBatch(input.items.length);
     const f = z
       .object({
         version: z.string().startsWith("https://jsonfeed.org/version/"),
         title: z.string(),
         icon: z.string().optional(),
-        items: z
-          .array(
-            z.object({
-              id: z.string(),
-              url: z.string().optional(),
-              external_url: z.string().optional(),
-              title: z.string().optional(),
-              content_html: z.string().optional(),
-              content_text: z.string().optional(),
-              summary: z.string().optional(),
-              date_published: z.string().optional(),
-              tags: z.array(z.string()).optional(),
-              image: z.string().optional(),
-              attachments: z.array(z.object({ url: z.string() })).optional(),
-            }),
-          )
-          .max(2000),
+        items: z.array(
+          z.object({
+            id: z.string(),
+            url: z.string().optional(),
+            external_url: z.string().optional(),
+            title: z.string().optional(),
+            content_html: z.string().optional(),
+            content_text: z.string().optional(),
+            summary: z.string().optional(),
+            date_published: z.string().optional(),
+            tags: z.array(z.string()).optional(),
+            image: z.string().optional(),
+            attachments: z.array(z.object({ url: z.string() })).optional(),
+          }),
+        ),
       })
-      .parse(JSON.parse(raw));
+      .parse(input);
     return {
       title: f.title,
       icon: link(f.icon, base) || undefined,
       items: f.items.map((a) => {
         const url = link(a.url || a.external_url, base);
-        const c = content(a.content_html ?? "", url || base);
-        const paragraphs = a.content_html
-          ? c.paragraphs
-          : (a.content_text || a.summary || "").split("\n").filter(Boolean);
+        const c = a.content_html
+          ? content(a.content_html, url || base)
+          : undefined;
+        const paragraphs =
+          c?.paragraphs ?? lines(a.content_text || a.summary || "");
         return {
           guid: a.id,
           partial: !a.content_html && !a.content_text,
@@ -242,7 +258,7 @@ export function parseFeed(raw: string, base: string): Feed {
           paragraphs,
           published: date(a.date_published || ""),
           tags: a.tags || [],
-          image: link(a.image, base) || c.image,
+          image: link(a.image, base) || c?.image,
           attachments: a.attachments
             ?.map((x) => link(x.url, base))
             .filter(Boolean),
@@ -259,7 +275,7 @@ export function parseFeed(raw: string, base: string): Feed {
   const entries = (root.name === "rdf" ? root : channel).children.filter((x) =>
     ["item", "entry"].includes(x.name),
   );
-  need(entries.length <= 2000);
+  checkBatch(entries.length);
   return {
     title: clean(field(channel, "title")) || new URL(base).hostname,
     icon:
@@ -450,11 +466,15 @@ export function extract(links: Link[], rule: Extract) {
   }));
 }
 export function parseOPML(xml: string) {
-  const root = tree(xml, "https://invalid.invalid");
+  need(Buffer.byteLength(xml) <= intake.opmlBytes, "OPML は2 MiBまでです", 413);
+  const root = tree(xml, "https://invalid.invalid", intake.opmlDepth + 3);
   need(root.name === "opml");
   const out = new Map<string, string[]>();
-  function walk(node: Element, path: string[]) {
+  let outlines = 0;
+  const path: string[] = [];
+  function walk(node: Element) {
     for (const c of node.children.filter((x) => x.name === "outline")) {
+      need(++outlines <= intake.outlines, "OPML の項目が多すぎます", 413);
       const url = c.attrs.xmlUrl;
       if (url && /^https?:\/\//.test(url)) {
         const names = out.get(url) || [];
@@ -463,11 +483,25 @@ export function parseOPML(xml: string) {
         if (folder && !names.includes(folder)) names.push(folder);
         need(names.length <= 50);
         out.set(url, names);
-      } else walk(c, [...path, c.attrs.text || c.attrs.title || "未分類"]);
+        need(
+          out.size <= intake.feeds,
+          "一度に登録できる配信元は50件までです",
+          413,
+        );
+      } else {
+        need(
+          path.length < intake.opmlDepth,
+          "OPML のフォルダが深すぎます",
+          413,
+        );
+        path.push(c.attrs.text || c.attrs.title || "未分類");
+        need(path.join("/").length <= 200, "フォルダ名が長すぎます", 413);
+        walk(c);
+        path.pop();
+      }
     }
   }
-  walk(need(child(root, "body")), []);
-  need(out.size <= 500);
+  walk(need(child(root, "body")));
   return out;
 }
 export function escapeXML(s: string) {

@@ -146,6 +146,7 @@ struct Preferences: Codable, Equatable, Sendable {
 struct Snapshot: Codable, Sendable {
     struct Removed: Codable, Sendable { let kind, id: String }
     var cursor = 0
+    var more: Bool?
     var reset = false
     var deleted: [Removed] = []
     var settings = Preferences()

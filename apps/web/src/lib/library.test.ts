@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Article, Snapshot } from "./library";
 import {
+  commitPage,
   dateLabel,
   articleMatcher,
   suggestions,
@@ -61,6 +62,36 @@ const snapshot: Snapshot = {
 };
 
 describe("差分同期", () => {
+  it("最後のページまで操作を残し、同期中に追加された操作は送信済みにしない", () => {
+    const saved = op(article, "saved", true);
+    const next = op(article, "read", true);
+    const sent = new Set([saved.id]);
+    const copy = {
+      deviceId: "a",
+      snapshot,
+      pending: [saved, next],
+      conflicts: [],
+    };
+    const first = commitPage(
+      copy,
+      { ...snapshot, cursor: 5, more: true, articles: [] },
+      sent,
+      []
+    );
+
+    expect(first.pending).toStrictEqual([saved, next]);
+
+    const last = commitPage(
+      first,
+      { ...snapshot, cursor: 6, articles: [{ ...article, saved: true }] },
+      sent,
+      []
+    );
+
+    expect(last.pending).toStrictEqual([next]);
+    expect(last.snapshot?.articles[0]?.saved).toBeTruthy();
+  });
+
   it("差分なしの同期と、同じカーソルの設定更新・リセットを区別する", () => {
     const empty = { ...snapshot, articles: [] };
 

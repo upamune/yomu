@@ -184,11 +184,9 @@ struct SourcesView: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
             do {
                 let file = try result.get()
-                let active = file.startAccessingSecurityScopedResource()
-                defer { if active { file.stopAccessingSecurityScopedResource() } }
-                let xml = try String(contentsOf: file, encoding: .utf8)
                 Task {
                     do {
+                        let xml = try await BoundedInput.opml(file)
                         struct Result: Decodable { let count, failed: Int }
                         let result: Result = try await library.api.post("opml", ["xml": xml])
                         await library.sync()

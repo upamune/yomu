@@ -32,3 +32,5 @@ CREATE INDEX IF NOT EXISTS library_by_kind ON library(kind,seq DESC) WHERE body 
 CREATE INDEX IF NOT EXISTS polls_due ON polls(due);
 CREATE INDEX IF NOT EXISTS pending_slot ON slots(series) WHERE state='pending';
 CREATE INDEX IF NOT EXISTS by_thread ON library(json_extract(body,'$.thread'),seq DESC) WHERE kind='messages' AND body IS NOT NULL;
+CREATE INDEX IF NOT EXISTS headlines_source ON headlines(source);
+CREATE INDEX IF NOT EXISTS revision_size ON revisions(length(CAST(body AS BLOB)));

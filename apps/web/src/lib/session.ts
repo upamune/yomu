@@ -5,7 +5,7 @@ import type { DBSchema } from "idb";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { syncClient } from "../../../../packages/clients/sync";
-import { merge, optimistic, unchanged, unresolved } from "./library";
+import { commitPage, optimistic, unchanged } from "./library";
 import type { LocalCopy, Snapshot, Op } from "./library";
 
 interface Storage extends DBSchema {
@@ -235,6 +235,12 @@ function isIdlePoll(local: LocalCopy, delta: Snapshot) {
     unchanged(state.library, delta)
   );
 }
+function checkPage(delta: Snapshot, cursor: number, page: number) {
+  const previous = page === 0 && delta.reset ? 0 : cursor;
+  if (delta.more && (delta.cursor <= previous || page >= 63)) {
+    throw new Error("同期の続きが取得できません");
+  }
+}
 async function flush() {
   const local = await localCopy();
   if (!local || state.status !== "paired") {
@@ -246,33 +252,32 @@ async function flush() {
   const { conflicts } = batch.length
     ? await client.upload(batch)
     : { conflicts: [] };
-  const delta = await client.changes(local.snapshot?.cursor ?? 0);
-  if (isIdlePoll(local, delta)) {
-    if (state.offline || state.error) {
-      update({ error: "", offline: false });
+  const pull = async (cursor: number, page: number): Promise<void> => {
+    const delta = await client.changes(cursor);
+    if (state.deviceId !== local.deviceId) {
+      return;
     }
-    return;
-  }
-  await mutate((current) => {
-    const pending = current.pending.filter((row) => !sent.has(row.id));
-    if (pending.length) {
-      repeat = true;
+    checkPage(delta, cursor, page);
+    if (page === 0 && isIdlePoll(local, delta)) {
+      if (state.offline || state.error) {
+        update({ error: "", offline: false });
+      }
+      return;
     }
-    const fresh =
-      (current.snapshot?.cursor ?? 0) <= delta.cursor || delta.reset;
-    const combined = new Map(current.conflicts.map((row) => [row.id, row]));
-    for (const row of conflicts) {
-      combined.set(row.id, row);
+    await mutate((current) => {
+      const next = commitPage(current, delta, sent, conflicts);
+      if (!delta.more && next.pending.length) {
+        repeat = true;
+      }
+      return next;
+    }, local.deviceId);
+    if (delta.more) {
+      await pull(delta.cursor, page + 1);
+      return;
     }
-    const snapshot = fresh ? merge(current.snapshot, delta) : current.snapshot;
-    return {
-      ...current,
-      snapshot,
-      pending,
-      conflicts: unresolved(snapshot, [...combined.values()]),
-    };
-  }, local.deviceId);
-  update({ error: "", offline: false });
+    update({ error: "", offline: false });
+  };
+  await pull(local.snapshot?.cursor ?? 0, 0);
 }
 async function synchronizeTabs() {
   await (navigator.locks

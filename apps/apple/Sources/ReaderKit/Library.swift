@@ -234,12 +234,22 @@ final class Library {
                     sent = Array(sent.prefix(sent.count / 2))
                 }
             }
-            let delta: Snapshot = try await connection.changes(after: committed.cursor)
-            guard owner == session?.deviceId else { return }
-            let changed = delta.reset || delta.cursor != committed.cursor || delta.settings != committed.settings
+            var confirmed = committed
+            var changed = false
+            var pages = 0
+            while true {
+                let delta = try await connection.changes(after: confirmed.cursor)
+                guard owner == session?.deviceId else { return }
+                let previous = pages == 0 && delta.reset ? 0 : confirmed.cursor
+                if delta.reset || delta.cursor != confirmed.cursor || delta.settings != confirmed.settings {
+                    confirmed.merge(delta)
+                    changed = true
+                }
+                guard delta.more == true else { break }
+                pages += 1
+                guard delta.cursor > previous, pages < 64 else { throw Problem("同期の続きが取得できません") }
+            }
             if changed || !sent.isEmpty {
-                var confirmed = committed
-                if changed { confirmed.merge(delta) }
                 let next = Array(pending.dropFirst(sent.count))
                 let unresolved = conflicts + rejected
                 try cache.commit(state: changed ? confirmed : nil, pending: next, conflicts: unresolved)

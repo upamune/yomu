@@ -350,3 +350,108 @@ test("translation batches paragraphs, coalesces requests and rechecks permission
   await assert.rejects(translate(db, input, invoke), /送信/);
   assert.equal(calls, 1);
 });
+
+test("OPML validates distinct feeds before fetching and stops at the aggregate article budget", async (t) => {
+  const db = new Store();
+  let requests = 0;
+  const collector = new Collector(db, async (url) => {
+    requests++;
+    return {
+      url,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from(
+        JSON.stringify({
+          version: "https://jsonfeed.org/version/1.1",
+          title: "news",
+          items: Array.from({ length: 500 }, (_, i) => ({
+            id: String(i),
+            title: "news " + i,
+            content_text: "text",
+          })),
+        }),
+      ),
+    };
+  });
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const { token } = issue(db, "phone", "device");
+  const post = (n: number) =>
+    fetch(
+      "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/v1/opml",
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          xml:
+            "<opml><body>" +
+            Array.from(
+              { length: n },
+              (_, i) =>
+                '<outline xmlUrl="https://example.org/feed/' + i + '"/>',
+            ).join("") +
+            "</body></opml>",
+        }),
+      },
+    );
+  assert.equal((await post(51)).status, 413);
+  assert.equal(requests, 0);
+  assert.deepEqual(await (await post(3)).json(), { count: 2, failed: 1 });
+  assert.equal(requests, 2);
+  assert.equal(db.one("SELECT count(*) n FROM headlines").n, 1000);
+});
+
+test("an unfiled-only MCP token sees the item but not the private issue title or summary", async (t) => {
+  const { db, collector } = fixture();
+  await collector.subscribe({ folder: "", url: "https://example.org/unfiled" });
+  const [a] = db.all("articles");
+  db.put("issues", {
+    id: "edition",
+    at: db.now(),
+    title: "private heading",
+    summary: "private summary",
+    items: [{ articleId: a.id, revision: a.revision, title: a.title }],
+  });
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const url = new URL(
+    "http://127.0.0.1:" + (server.address() as AddressInfo).port + "/mcp",
+  );
+  for (const folder of ["", undefined]) {
+    const { token } = issue(db, "reader", "mcp", ["articles"], folder);
+    const client = new Client({ name: "test", version: "1" });
+    await client.connect(
+      new StreamableHTTPClientTransport(url, {
+        requestInit: { headers: { Authorization: "Bearer " + token } },
+      }),
+    );
+    try {
+      const result = await client.callTool({
+        name: "get_issue",
+        arguments: { id: "edition" },
+      });
+      const text = JSON.stringify(result.content);
+      assert.match(text, /unfiled/);
+      if (folder === "") {
+        assert.match(text, /定時便/);
+        assert.doesNotMatch(text, /private/);
+      } else {
+        assert.match(text, /private heading/);
+        assert.match(text, /private summary/);
+      }
+    } finally {
+      await client.close();
+    }
+  }
+});

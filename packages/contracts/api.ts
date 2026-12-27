@@ -4,6 +4,7 @@
 // gets HttpOnly cookie, must send X-Yomu: 1 and same-origin Origin on writes. Errors {error:string}.
 // GET /v1/changes?after=0 => Snapshot. Positive cursor returns same arrays containing only updates
 // (settings always full), deleted=[{kind:'articles'|...,id}]. Merge by id. reset:true replaces.
+// When more is true, request the next page using this cursor before acknowledging local edits.
 // POST /v1/operations {operations:Op[]} => {conflicts:Op[]}. GET changes after sending.
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
@@ -155,6 +156,7 @@ export interface Settings {
 }
 export interface Snapshot {
   cursor: number;
+  more?: boolean;
   reset: boolean;
   deleted: { kind: string; id: string }[];
   settings: Settings;

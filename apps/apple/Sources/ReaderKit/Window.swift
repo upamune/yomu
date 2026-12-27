@@ -194,9 +194,9 @@ struct Workspace: View {
     private func checkShares() {
         #if os(iOS)
             guard phase == .active, reader.panel == nil,
-                let file = Library.sharedLinks.first, let link = try? String(contentsOf: file, encoding: .utf8)
+                let file = Library.sharedLinks.first, let link = try? BoundedInput.sharedURL(file)
             else { return }
-            reader.panel = .subscribe(link)
+            reader.panel = .subscribe(link.absoluteString)
             try? FileManager.default.removeItem(at: file)
         #endif
     }

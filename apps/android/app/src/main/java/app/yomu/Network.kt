@@ -1,10 +1,13 @@
 package app.yomu
 
 import kotlinx.serialization.json.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -18,6 +21,44 @@ internal fun origin(input: String, debug: Boolean = BuildConfig.DEBUG): String {
 }
 
 internal class RemoteError(val code: Int, message: String) : IOException(message)
+
+internal suspend fun Api.changePages(after: Long, receive: suspend (Snapshot) -> Unit) {
+    var cursor = after
+    repeat(64) { index ->
+        val page = withContext(Dispatchers.IO) { changes(cursor) }
+        val previous = if (index == 0 && page.reset) 0L else cursor
+        if (page.more && page.cursor <= previous) {
+            throw IOException("同期の続きが取得できません")
+        }
+        receive(page)
+        if (!page.more) return
+        cursor = page.cursor
+    }
+    throw IOException("同期のページ数が上限を超えました")
+}
+
+// OkHttp exposes the decoded stream here, including chunked and gzip replies.
+internal fun ResponseBody.boundedText(limit: Long, json: Boolean): String {
+    if (contentLength() > limit) throw IOException("応答のサイズが上限を超えました")
+    val input = source()
+    if (input.request(limit + 1)) throw IOException("応答のサイズが上限を超えました")
+    val text = input.readUtf8().removePrefix("\uFEFF")
+    if (!json) return text
+    var depth = 0
+    var quoted = false
+    var escaped = false
+    for (c in text) {
+        when {
+            escaped -> escaped = false
+            quoted && c == '\\' -> escaped = true
+            c == '"' -> quoted = !quoted
+            quoted -> continue
+            c == '{' || c == '[' -> if (++depth > 64) throw IOException("JSON の階層が深すぎます")
+            c == '}' || c == ']' -> if (--depth < 0) throw IOException("JSON の形式が不正です")
+        }
+    }
+    return text
+}
 
 internal class Api(private val base: String, private val token: String? = null) {
     companion object {
@@ -36,12 +77,14 @@ internal class Api(private val base: String, private val token: String? = null) 
         if (token != null) builder.header("Authorization", "Bearer $token")
         val body = data?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         http.newCall(builder.method(method, body).build()).execute().use { response ->
-            val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                val msg = runCatching { wire.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content }.getOrNull()
+                val msg = runCatching {
+                    val text = response.body?.boundedText(64 * 1024L, json = true).orEmpty()
+                    wire.parseToJsonElement(text).jsonObject["error"]?.jsonPrimitive?.content
+                }.getOrNull()
                 throw RemoteError(response.code, msg?.take(200) ?: "通信エラー (${response.code})")
             }
-            return text
+            return response.body?.boundedText(16 * 1024 * 1024L, json = path != "/opml" || method != "GET").orEmpty()
         }
     }
 

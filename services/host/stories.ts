@@ -73,77 +73,111 @@ function headline(title: string) {
 
 // Only group for display. A matched headline never merges the article,
 // read state, permissions or revision history of two different publishers.
-// One sorted window per feed. Only compare the nearest 500 eligible
-// headlines, just as for a single article. Compute each peer's grams once.
+// Page the date index across the batch. Exact copies can be older than
+// the first 500 fuzzy candidates, so retain their IDs, not earlier pages.
+type Peer = {
+  id: string;
+  duplicateOf?: string;
+  title: string;
+  url: string;
+  story: string;
+  published: number;
+  grams?: Set<string>;
+};
+const pageSize = 500;
 export function assignStories(db: Store, articles: Article[]) {
   if (!articles.length) return;
-  const span = week;
+  const work = articles.map((a) => ({
+    a,
+    identity: keys(a),
+    copies: new Map<string, string>(),
+    left: headline(a.title),
+    remaining: 500,
+    best: 0,
+    group: digest("story:" + a.id),
+  }));
   const dates = articles.map((a) => a.published);
-  const peers = db.rows<{
-    id: string;
-    duplicateOf?: string;
-    title: string;
-    url: string;
-    story: string;
-    published: number;
-    grams?: Set<string>;
-  }>(
-    "SELECT h.id,h.title,h.url,h.story,h.published,json_extract(l.body,'$.duplicateOf') duplicateOf FROM headlines h JOIN library l ON l.id=h.id AND l.kind='articles' WHERE h.published BETWEEN ? AND ? AND h.source<>? ORDER BY h.published DESC,h.id",
-    Math.min(...dates) - span,
-    Math.max(...dates) + span,
-    articles[0].sourceId,
-  );
-  const byIdentity = new Map<string, typeof peers>();
-  for (const p of peers) {
-    if (p.duplicateOf) continue;
-    for (const key of keys(p)) {
-      const group = byIdentity.get(key) ?? [];
-      group.push(p);
-      byIdentity.set(key, group);
-    }
-  }
-  let start = 0;
-  for (const article of articles.toSorted(
-    (a, b) => b.published - a.published,
-  )) {
-    while (
-      start < peers.length &&
-      peers[start].published > article.published + span
-    )
-      start++;
-    article.duplicateOf = keys(article)
-      .flatMap((k) => byIdentity.get(k) ?? [])
-      .find((p) => Math.abs(p.published - article.published) <= span)?.id;
-    const left = headline(article.title);
-    let group = digest("story:" + article.id),
-      best = 0;
-    for (let i = start; i < Math.min(peers.length, start + 500); i++) {
-      const peer = peers[i];
-      if (peer.published < article.published - span) break;
-      if (article.url && peer.url === article.url) {
-        group = peer.story;
-        break;
+  const low = Math.min(...dates) - week;
+  let high = Math.max(...dates) + week;
+  let after = "";
+  for (;;) {
+    const peers = db.rows<Peer>(
+      `SELECT h.id,h.title,h.url,h.story,h.published,json_extract(l.body,'$.duplicateOf') duplicateOf
+       FROM headlines h JOIN library l ON l.id=h.id AND l.kind='articles'
+       WHERE h.published BETWEEN ? AND ? AND h.source<>? AND (h.published<? OR h.id>?)
+       ORDER BY h.published DESC,h.id LIMIT ?`,
+      low,
+      high,
+      articles[0].sourceId,
+      high,
+      after,
+      pageSize,
+    );
+    if (!peers.length) break;
+    const byIdentity = new Map<string, Peer[]>();
+    for (const p of peers) {
+      if (p.duplicateOf) continue;
+      for (const key of keys(p)) {
+        const group = byIdentity.get(key) ?? [];
+        group.push(p);
+        byIdentity.set(key, group);
       }
-      if (left.size < 7) continue;
-      const right = (peer.grams ??= headline(peer.title));
-      if (2 * Math.min(left.size, right.size) < 0.8 * (left.size + right.size))
+    }
+    const last = peers.at(-1)!;
+    for (const item of work) {
+      const { a, identity, copies, left } = item;
+      if (
+        a.published + week < last.published ||
+        a.published - week > peers[0].published
+      )
         continue;
-      let matches = 0;
-      for (const gram of left) if (right.has(gram)) matches++;
-      const score = (2 * matches) / (left.size + right.size);
-      if (score >= 0.8 && score > best) {
-        group = peer.story;
-        best = score;
+      for (const key of identity) {
+        if (copies.has(key)) continue;
+        const match = byIdentity
+          .get(key)
+          ?.find((p) => Math.abs(p.published - a.published) <= week);
+        if (match) copies.set(key, match.id);
+      }
+      if (!item.remaining) continue;
+      for (const peer of peers) {
+        if (peer.published > a.published + week) continue;
+        if (peer.published < a.published - week || !item.remaining) break;
+        item.remaining--;
+        if (a.url && peer.url === a.url) {
+          item.group = peer.story;
+          item.remaining = 0;
+          break;
+        }
+        if (left.size < 7) continue;
+        const right = (peer.grams ??= headline(peer.title));
+        if (
+          2 * Math.min(left.size, right.size) <
+          0.8 * (left.size + right.size)
+        )
+          continue;
+        let matches = 0;
+        for (const gram of left) if (right.has(gram)) matches++;
+        const score = (2 * matches) / (left.size + right.size);
+        if (score >= 0.8 && score > item.best) {
+          item.group = peer.story;
+          item.best = score;
+        }
       }
     }
-    article.storyId = group;
+    if (peers.length < pageSize) break;
+    high = last.published;
+    after = last.id;
+  }
+  for (const { a, identity, copies, group } of work) {
+    a.duplicateOf = identity.map((key) => copies.get(key)).find(Boolean);
+    a.storyId = group;
     db.run(
       "REPLACE INTO headlines VALUES(?,?,?,?,?,?)",
-      article.id,
-      article.sourceId,
-      article.published,
-      article.title,
-      article.url,
+      a.id,
+      a.sourceId,
+      a.published,
+      a.title,
+      a.url,
       group,
     );
   }

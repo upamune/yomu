@@ -19,6 +19,13 @@ nix develop -c mise run mac:install
 
 ローカル版は RSS と公開 HTML を取得します。JavaScript の隔離実行、メールと Webhook の配信は含みません。スリープ中やログアウト中は巡回が止まります。
 
+### 取り込みの上限
+
+- OPML は 2 MiB、フォルダは 16 階層、項目は 1,000 個、配信元は 50 件までです。超える場合はファイルを分けてください。1 回の移行で合計 1,000 記事まで取り込みます。残りの枠に収まらない配信元は登録せず、失敗件数に含めます。
+- 1 回の巡回では 500 記事、記事データの合計は 4 MiB までです。本文は 1 記事 256 KiB、500 段落までで、各段落は UTF-16 で 16,384 単位までです。
+- 保存できる記事は配信元ごとに 2,500 件、ライブラリ全体で 10,000 件までです。改訂前の内容を含む記事の版は合計 50,000 件、96 MiB までです。データベース全体の容量はこれより大きくなります。
+- 巡回時に上限を超えると、その回の変更を取り消し、配信元を「要確認」にして自動巡回を止めます。既存の記事やハイライトは削除しません。取り込み量が減ったら配信元を再設定します。保存上限に達した場合、購読の停止だけでは空きは増えません。
+
 ### 契約中の AI を使う
 
 [Codex](https://developers.openai.com/codex/auth/) は ChatGPT で、[Claude Code](https://code.claude.com/docs/en/authentication) は Claude の契約アカウントで、[Antigravity](https://antigravity.google/docs/cli/headless/) は Google アカウントでログインします。Google の個人向け接続には [Gemini CLI からの移行先](https://developers.google.com/gemini-code-assist/docs/deprecations/code-assist-individuals)の `agy` を使います。
