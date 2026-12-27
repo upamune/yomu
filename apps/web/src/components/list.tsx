@@ -2,7 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Bookmark,
   BookOpen,
-  Ellipsis,
+  ListChecks,
   Highlighter,
   PanelLeft,
   Plus,
@@ -22,7 +22,7 @@ export function ArticleMeta({ article }: { article: Article }) {
   return (
     <span className="by">
       <Stamp id={article.sourceId} />
-      <span dir="auto" className="one-line" title={article.source}>
+      <span dir="auto" className="feed-title" title={article.source}>
         {title(article.source)}
       </span>
       {article.level === "star" && (
@@ -39,6 +39,14 @@ export function ArticleMeta({ article }: { article: Article }) {
   );
 }
 
+// Keep one complete sentence. A long unbroken paragraph is a poor list preview.
+const sentences = new Intl.Segmenter("ja", { granularity: "sentence" });
+function excerpt(text = "") {
+  const lead = text.trimStart().slice(0, 161);
+  const first = sentences.segment(lead).containing(0)?.segment.trim();
+  return first && first.length <= 160 ? first : undefined;
+}
+
 export function Entry({
   article,
   selected,
@@ -48,6 +56,7 @@ export function Entry({
   selected: boolean;
   onClick: () => void;
 }) {
+  const summary = excerpt(article.paragraphs[0]);
   return (
     <button
       type="button"
@@ -58,16 +67,16 @@ export function Entry({
     >
       <ArticleMeta article={article} />
       <span className="extract">
-        <span>
-          <strong dir="auto">{title(article.title)}</strong>
-          <span dir="auto" className="summary">
-            {article.paragraphs[0]}
-          </span>
-        </span>
         <SafeImage
           target={`article/${encodeURIComponent(article.id)}`}
           url={article.image}
         />
+        <strong dir="auto">{title(article.title)}</strong>
+        {summary && (
+          <span dir="auto" className="summary">
+            {summary}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -109,9 +118,7 @@ export function ArticleList({
         >
           <PanelLeft />
         </IconButton>
-        <h2 className="one-line" title={name}>
-          {title(name)}
-        </h2>
+        <h2 title={name}>{title(name)}</h2>
         <small>
           {(wiki ? library.pages.length : results.length).toLocaleString(
             "ja-JP"
@@ -136,7 +143,7 @@ export function ArticleList({
             label="一覧の操作"
             onClick={() => open({ kind: "batch" })}
           >
-            <Ellipsis />
+            <ListChecks />
           </IconButton>
         )}
       </header>
@@ -163,7 +170,7 @@ export function ArticleList({
               <span className="extract">
                 <span>
                   <strong>{title(page.title)}</strong>
-                  <span className="summary">{page.markdown}</span>
+                  <span className="summary">{excerpt(page.markdown)}</span>
                 </span>
               </span>
             </button>

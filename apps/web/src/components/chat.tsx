@@ -230,28 +230,35 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
     choices,
     source,
   } = chat;
+  const { preview } = useReader();
   return (
     <>
-      <label>
-        送信先
-        <select
-          value={provider}
-          disabled={busy}
-          onChange={(event) => {
-            setProvider(event.target.value);
-            setHistory([]);
-          }}
-        >
-          {providers.map((value) => (
-            <option key={value}>{value}</option>
-          ))}
-          {!providers.includes(provider) && (
-            <option disabled value={provider}>
-              {provider || "未設定"}
-            </option>
-          )}
-        </select>
-      </label>
+      {preview ? (
+        <p className="hint">
+          デモでは回答例を表示します。質問や本文は外部に送信されません。
+        </p>
+      ) : (
+        <label>
+          送信先
+          <select
+            value={provider}
+            disabled={busy}
+            onChange={(event) => {
+              setProvider(event.target.value);
+              setHistory([]);
+            }}
+          >
+            {providers.map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+            {!providers.includes(provider) && (
+              <option disabled value={provider}>
+                {provider || "未設定"}
+              </option>
+            )}
+          </select>
+        </label>
+      )}
       {!providers.length && (
         <p className="hint">
           AI 接続先がありません。サーバーで利用する接続先を有効にしてください。

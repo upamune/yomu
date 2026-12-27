@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { Popover } from "@base-ui/react/popover";
+import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
+import { useState, useRef } from "react";
 
 import type { Article, Translation } from "../lib/library";
 import { request } from "../lib/session";
-import { commands } from "../lib/shortcuts";
+import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { useAction } from "./common";
 import { KeyHint } from "./ui/shortcut";
@@ -34,6 +36,13 @@ export function useTranslation(article: Article) {
         start,
         single: only,
       });
+      if (
+        result.paragraphs.every(
+          (line, i) => line === article.paragraphs[result.start + i]
+        )
+      ) {
+        notify("訳文は原文と同じです");
+      }
       setLines((prev) => {
         const combined = { ...prev };
         for (const [i, text] of result.paragraphs.entries()) {
@@ -47,17 +56,23 @@ export function useTranslation(article: Article) {
     });
   }
   function change(value: Mode) {
+    if (value !== "original" && busy) {
+      return;
+    }
     if (!provider && value !== "original") {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
     setMode(value);
     setSingle(undefined);
-    if (value !== "original" && next === 0 && !busy) {
+    if (value !== "original" && next === 0) {
       load(0, false);
     }
   }
   function toggle(index: number) {
+    if (busy) {
+      return;
+    }
     if (!provider) {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
@@ -68,7 +83,7 @@ export function useTranslation(article: Article) {
       return;
     }
     setSingle(index);
-    if (!lines[index] && !busy) {
+    if (!lines[index]) {
       load(index, true);
     }
   }
@@ -96,50 +111,128 @@ export function useTranslation(article: Article) {
 }
 type Reading = ReturnType<typeof useTranslation>;
 
-export function TranslationBar({
+function Destination({ reading }: { reading: Reading }) {
+  const { preview } = useReader();
+  const { providers, busy, provider, changeProvider } = reading;
+  if (preview) {
+    return <p>デモ用の訳文です。本文は外部に送信されません。</p>;
+  }
+  if (!provider) {
+    return <p>翻訳にはサーバーで AI 接続先を設定してください。</p>;
+  }
+  if (providers.length === 1) {
+    return <p>翻訳時に本文を {provider} に送信します。</p>;
+  }
+  return (
+    <label>
+      翻訳時の送信先
+      <select
+        disabled={busy}
+        value={provider}
+        onChange={(event) => changeProvider(event.target.value)}
+      >
+        {providers.map((value) => (
+          <option key={value}>{value}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+export function TranslationMenu({
   reading,
-  translate,
+  current,
 }: {
   reading: Reading;
-  translate: () => void;
+  current: () => number;
 }) {
-  const { mode, change, providers, provider, busy, error, next, single } =
-    reading;
+  const { mode, single, change, toggle, busy, provider } = reading;
+  const [open, setOpen] = useState(false);
+  const paragraph = useRef(0);
+  const translated = mode !== "original" || single !== undefined;
+  const select = (name: Mode | "translate") => {
+    setOpen(false);
+    if (name === "translate") {
+      toggle(single ?? paragraph.current);
+    } else {
+      change(name);
+    }
+  };
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        className="ib translate-trigger"
+        aria-label="翻訳と本文の表示"
+        title="翻訳と本文の表示"
+        data-active={translated}
+        onPointerDown={() => {
+          paragraph.current = current();
+        }}
+        onKeyDown={() => {
+          paragraph.current = current();
+        }}
+      >
+        <Languages />
+        <span>{mode === "bilingual" ? "対訳" : "翻訳"}</span>
+        <ChevronDown />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="translation-position"
+        >
+          <Popover.Popup
+            onKeyDown={(event) => {
+              const key = matchKey(event.nativeEvent, false);
+              if (
+                key === "original" ||
+                key === "bilingual" ||
+                key === "translated" ||
+                key === "translate"
+              ) {
+                event.preventDefault();
+                select(key);
+              }
+            }}
+            className="translation-menu"
+            aria-label="翻訳と本文の表示"
+          >
+            {modes.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={mode === name && single === undefined}
+                disabled={name !== "original" && (!provider || busy)}
+                onClick={() => select(name)}
+              >
+                <Check />
+                {commands[name]}
+                <KeyHint name={name} />
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={single !== undefined}
+              disabled={busy || !provider}
+              onClick={() => select("translate")}
+            >
+              <Pilcrow />
+              {single === undefined ? commands.translate : "段落の訳を隠す"}
+              <KeyHint name="translate" />
+            </button>
+            <Destination reading={reading} />
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+export function TranslationStatus({ reading }: { reading: Reading }) {
+  const { mode, busy, error, next } = reading;
   return (
     <>
-      <fieldset className="translation-bar" aria-label="本文の表示">
-        {modes.map((name) => (
-          <button
-            type="button"
-            key={name}
-            aria-pressed={mode === name}
-            onClick={() => change(name)}
-          >
-            {commands[name]}
-            <KeyHint name={name} />
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={translate}
-          aria-pressed={single !== undefined}
-        >
-          段落訳
-          <KeyHint name="translate" />
-        </button>
-        {providers.length > 0 && (
-          <select
-            disabled={busy}
-            aria-label="翻訳の送信先"
-            value={provider}
-            onChange={(event) => reading.changeProvider(event.target.value)}
-          >
-            {providers.map((value) => (
-              <option key={value}>{value}</option>
-            ))}
-          </select>
-        )}
-      </fieldset>
       {busy && <output className="translation-status">日本語に翻訳中…</output>}
       {!busy && error && (
         <div className="translation-status danger" role="alert">
@@ -185,7 +278,7 @@ export function Paragraph({
       >
         {translated || text}
       </p>
-      {both && line && (
+      {both && line && line !== text && (
         <p lang="ja" className="translation">
           {line}
         </p>

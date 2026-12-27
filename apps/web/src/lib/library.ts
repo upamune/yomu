@@ -86,6 +86,14 @@ function mergeSource(source: Source, { field, value }: Op) {
     }
   }
 }
+function setFeedback(article: Article, value: Op["value"]): Article {
+  if (value === "clear") {
+    return { ...article, feedback: undefined };
+  }
+  return value === "more" || value === "less"
+    ? { ...article, feedback: value }
+    : article;
+}
 function setManual(article: Article, value: Op["value"]): Article {
   if (value === "inherit") {
     return { ...article, manual: value };
@@ -95,7 +103,12 @@ function setManual(article: Article, value: Op["value"]): Article {
   }
   return article;
 }
-function mergeArticle(article: Article, { field, value }: Op) {
+function isPosition(
+  value: Op["value"]
+): value is NonNullable<Article["position"]> {
+  return typeof value === "object" && !Array.isArray(value);
+}
+function mergeArticle(article: Article, { field, value }: Op): Article {
   switch (field) {
     case "read":
     case "saved":
@@ -103,12 +116,13 @@ function mergeArticle(article: Article, { field, value }: Op) {
       return { ...article, [field]: Boolean(value) };
     }
     case "position": {
-      return typeof value === "object" && !Array.isArray(value)
-        ? { ...article, position: value }
-        : article;
+      return isPosition(value) ? { ...article, position: value } : article;
     }
     case "tags": {
       return Array.isArray(value) ? { ...article, tags: value } : article;
+    }
+    case "feedback": {
+      return setFeedback(article, value);
     }
     case "manual": {
       return setManual(article, value);
@@ -243,8 +257,11 @@ export function unresolved(snapshot: Snapshot | undefined, conflicts: Op[]) {
   const articles = new Map(snapshot.articles.map((item) => [item.id, item]));
   return conflicts.filter((row) => {
     const article = articles.get(row.target);
-    if (!article || row.field === "feedback") {
+    if (!article) {
       return true;
+    }
+    if (row.field === "feedback") {
+      return (article.feedback ?? "clear") !== row.value;
     }
     const current = Reflect.get(article, row.field);
     return JSON.stringify(current) !== JSON.stringify(row.value);

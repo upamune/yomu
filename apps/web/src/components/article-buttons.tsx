@@ -1,4 +1,4 @@
-import { Bookmark, Circle, Star, ExternalLink } from "lucide-react";
+import { Bookmark, Mail, MailOpen, Star, ExternalLink } from "lucide-react";
 
 import { IconButton } from "./ui/controls";
 
@@ -15,7 +15,13 @@ export function UnreadButton({ active, change }: ToggleProps) {
       aria-pressed={active}
       onClick={() => change(!active)}
     >
-      <Circle fill={active ? "currentColor" : "none"} />
+      {active ? (
+        <span className="unread-mark">
+          <Mail />
+        </span>
+      ) : (
+        <MailOpen />
+      )}
     </IconButton>
   );
 }

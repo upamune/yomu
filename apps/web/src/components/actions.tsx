@@ -4,6 +4,7 @@ import {
   Highlighter,
   MessageCircle,
   Settings2,
+  SlidersHorizontal,
   Star,
   VolumeX,
 } from "lucide-react";
@@ -16,6 +17,7 @@ import { useReader, viewTitle } from "../lib/view";
 import { Sheet, useAction } from "./common";
 import { PersonalRss } from "./delivery";
 import { Action } from "./ui/controls";
+import { KeyHint } from "./ui/shortcut";
 
 export function Search() {
   const { library, navigate, place, open } = useReader();
@@ -198,6 +200,13 @@ export function ArticleActions({ article }: { article: Article }) {
     article.revision;
   return (
     <Sheet title="記事の操作">
+      <button
+        type="button"
+        className="row"
+        onClick={() => open({ kind: "taste", article })}
+      >
+        <SlidersHorizontal /> 関心を調整 <KeyHint name="taste" />
+      </button>
       {source && (
         <button
           type="button"

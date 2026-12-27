@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  BookOpen,
-  Check,
+  BookPlus,
+  ThumbsUp,
+  ThumbsDown,
   ChevronDown,
   ChevronLeft,
   ChevronUp,
@@ -9,7 +10,6 @@ import {
   MessageCircle,
   PanelLeft,
   PanelLeftClose,
-  SlidersHorizontal,
 } from "lucide-react";
 import { useImperativeHandle, useRef } from "react";
 
@@ -26,8 +26,13 @@ import {
   StarButton,
 } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
-import { useTranslation, TranslationBar, Paragraph } from "./translation";
-import { Action, IconButton } from "./ui/controls";
+import {
+  useTranslation,
+  TranslationMenu,
+  TranslationStatus,
+  Paragraph,
+} from "./translation";
+import { IconButton } from "./ui/controls";
 
 export function useRevision(current: Article | undefined, target?: number) {
   const historical = Boolean(current && target && target !== current.revision);
@@ -180,9 +185,14 @@ export function Story({
           active={article.saved}
           change={(saved) => enqueue(op(article, "saved", saved))}
         />
-        <IconButton label="Wiki に保存" onPointerDown={grab} onClick={write}>
-          <BookOpen />
+        <IconButton
+          label="Wiki にクリップ"
+          onPointerDown={grab}
+          onClick={write}
+        >
+          <BookPlus />
         </IconButton>
+        <TranslationMenu reading={reading} current={current} />
         <IconButton
           label="AI に質問"
           shortcut="ask"
@@ -192,14 +202,8 @@ export function Story({
           <MessageCircle />
         </IconButton>
         {url && <OriginalLink href={url} />}
-        <IconButton
-          label="記事の操作"
-          onClick={() => open({ kind: "article", article })}
-        >
-          <Ellipsis />
-        </IconButton>
       </div>
-      <TranslationBar reading={reading} translate={translate} />
+      <TranslationStatus reading={reading} />
       <div className="paper" ref={ref}>
         <article className="story">
           {article.revision !== latest && (
@@ -215,20 +219,51 @@ export function Story({
           <Tags tags={article.tags} />
 
           <footer>
-            <Action onClick={() => open({ kind: "taste", article })}>
-              <Check />
-              関心を調整
-            </Action>
-            <Action onPointerDown={grab} onClick={write}>
-              <BookOpen />
-              Wiki に保存
-            </Action>
+            <Feedback article={article} />
+            <button
+              className="clip-link"
+              type="button"
+              onPointerDown={grab}
+              onClick={write}
+            >
+              <BookPlus />
+              Wiki にクリップ
+            </button>
           </footer>
           <OtherSources article={article} />
         </article>
       </div>
       <div className="bottom-nav single">{move}</div>
     </>
+  );
+}
+
+function Feedback({ article }: { article: Article }) {
+  const { notify } = useReader();
+  const vote = article.feedback;
+  const respond = async (value: "more" | "less") => {
+    const next = vote === value ? undefined : value;
+    await enqueue(op(article, "feedback", next ?? "clear"));
+    notify(next ? "似た記事の評価を更新しました" : "評価を取り消しました");
+  };
+  return (
+    <div className="feedback">
+      <span>似た記事</span>
+      <IconButton
+        label="似た記事をもっと読みたい"
+        aria-pressed={vote === "more"}
+        onClick={() => respond("more")}
+      >
+        <ThumbsUp /> <span className="vote-label">増やす</span>
+      </IconButton>
+      <IconButton
+        label="似た記事を減らしたい"
+        aria-pressed={vote === "less"}
+        onClick={() => respond("less")}
+      >
+        <ThumbsDown /> <span className="vote-label">減らす</span>
+      </IconButton>
+    </div>
   );
 }
 
@@ -239,7 +274,7 @@ function Byline({ article }: { article: Article }) {
       <Stamp id={article.sourceId} />
       <button
         type="button"
-        className="source-name one-line"
+        className="source-name"
         title={article.source}
         onClick={() => navigate({ view: "source", filter: article.sourceId })}
       >
@@ -255,11 +290,10 @@ function Byline({ article }: { article: Article }) {
           }
         />
         <IconButton
-          shortcut="taste"
-          label="関心を調整"
-          onClick={() => open({ kind: "taste", article })}
+          label="記事の操作"
+          onClick={() => open({ kind: "article", article })}
         >
-          <SlidersHorizontal />
+          <Ellipsis />
         </IconButton>
       </span>
     </div>

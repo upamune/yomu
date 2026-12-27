@@ -1073,6 +1073,13 @@
               }
             ]
           },
+          "feedback": {
+            "type": "string",
+            "enum": [
+              "more",
+              "less"
+            ]
+          },
           "score": {
             "type": "number"
           },

@@ -1,7 +1,12 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { Search, ArticleActions, Taste } from "../src/components/actions";
+import {
+  Search,
+  ArticleActions,
+  Taste,
+  Batch,
+} from "../src/components/actions";
 import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
@@ -25,32 +30,40 @@ export type Mode = "english" | "demo" | "worst" | "one" | "empty" | "huge";
 
 function PreviewPanel({ panel }: { panel: Panel }) {
   const appearance = useContext(Appearance);
-  if (panel.kind === "palette" || panel.kind === "keys") {
-    return null;
+  switch (panel.kind) {
+    case "palette":
+    case "keys": {
+      return null;
+    }
+    case "chat": {
+      return <Chat panel={panel} />;
+    }
+    case "wiki": {
+      return <Editor {...panel} />;
+    }
+    case "proposal": {
+      return <Review proposal={panel.proposal} />;
+    }
+    case "batch": {
+      return <Batch />;
+    }
+    case "search": {
+      return <Search />;
+    }
+    case "taste": {
+      return <Taste article={panel.article} />;
+    }
+    case "article": {
+      return <ArticleActions article={panel.article} />;
+    }
+    default: {
+      return (
+        <Sheet title="メニュー" side>
+          <Shelf {...appearance} />
+        </Sheet>
+      );
+    }
   }
-  if (panel.kind === "chat") {
-    return <Chat panel={panel} />;
-  }
-  if (panel.kind === "wiki") {
-    return <Editor {...panel} />;
-  }
-  if (panel.kind === "proposal") {
-    return <Review proposal={panel.proposal} />;
-  }
-  if (panel.kind === "search") {
-    return <Search />;
-  }
-  if (panel.kind === "taste") {
-    return <Taste article={panel.article} />;
-  }
-  if (panel.kind === "article") {
-    return <ArticleActions article={panel.article} />;
-  }
-  return (
-    <Sheet title="メニュー" side>
-      <Shelf {...appearance} />
-    </Sheet>
-  );
 }
 
 function usePreview(mode: Mode, initial: Place, workspace: boolean) {
@@ -101,6 +114,7 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
         next &&
         ![
           "search",
+          "batch",
           "menu",
           "article",
           "taste",
@@ -118,6 +132,7 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
     },
     visit: (citation) =>
       navigate({ item: citation.articleId, p: String(citation.paragraph) }),
+    preview: true,
     deviceId: "preview",
     conflicts: [],
   };

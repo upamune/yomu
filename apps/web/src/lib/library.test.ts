@@ -138,6 +138,21 @@ describe("差分同期", () => {
     expect(unresolved(snapshot, [same, conflict])).toStrictEqual([conflict]);
   });
 
+  it("圏外での評価と取り消しを再現し、反映済みの評価だけ競合から外す", () => {
+    const more = op(article, "feedback", "more");
+    const less = op(article, "feedback", "less");
+    const clear = op(article, "feedback", "clear");
+    const rated = optimistic(snapshot, [more, less]);
+
+    expect(rated.articles[0].feedback).toBe("less");
+    expect(unresolved(rated, [more, less])).toStrictEqual([more]);
+
+    const cleared = optimistic(rated, [clear]);
+
+    expect(cleared.articles[0].feedback).toBeUndefined();
+    expect(unresolved(cleared, [clear])).toStrictEqual([]);
+  });
+
   it("重複した差分と再送は結果を変えない", () => {
     fc.assert(
       fc.property(

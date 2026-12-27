@@ -130,3 +130,118 @@ test("translate, ask about the original paragraph and save with citations", asyn
   await expect(page.locator(".reader")).toContainText("乗り継ぐ");
   await expect(page.locator(".reference").first()).toBeVisible();
 });
+
+test.describe("foldable reader", () => {
+  test.use({ hasTouch: true, viewport: { width: 750, height: 720 } });
+
+  test("shows the whole headline and a sentence beside the thumbnail", async ({
+    page,
+  }) => {
+    await show(page, "screens-workspace--podcast");
+    const story = page.locator(".entry").nth(1);
+
+    await expect(story.locator(".summary")).toHaveText(
+      "3人で収録した15分の会話から、沈黙の長さだけが違う2つの音源を作った。"
+    );
+    await expect(page.locator(".library-list h2")).toHaveText("すべての記事");
+    await expect(page.locator(".tools")).not.toContainText("サンプル");
+    await expect(page.locator(".tools .unread-mark")).toBeVisible();
+
+    const timestamp = story.locator("time");
+    const point = await timestamp.boundingBox();
+    await page.getByRole("button", { name: "既読にする（M）" }).click();
+
+    await expect(
+      page.getByRole("button", { name: "未読に戻す（M）" })
+    ).toBeVisible();
+    expect(await timestamp.boundingBox()).toStrictEqual(point);
+
+    const clipped = await page
+      .locator(".library-list h2, .entry strong, .entry .summary, .tools")
+      .evaluateAll((elements) =>
+        elements
+          .filter(
+            (el) =>
+              el.scrollWidth > el.clientWidth + 1 ||
+              el.scrollHeight > el.clientHeight + 1
+          )
+          .map((el) => el.className)
+      );
+
+    expect(clipped).toStrictEqual([]);
+
+    const gutters = await page.locator(".paper").evaluate((el) => {
+      const { right } = el.getBoundingClientRect();
+      return [".story", ".hero"].map(
+        (selector) =>
+          right -
+          (el.querySelector(selector)?.getBoundingClientRect().right ?? right)
+      );
+    });
+
+    expect(gutters[0]).toBeGreaterThanOrEqual(24);
+    expect(gutters[1]).toBeGreaterThanOrEqual(16);
+
+    const more = page.getByRole("button", { name: "似た記事をもっと読みたい" });
+    await more.click();
+    await page.locator(".entry").first().click();
+    await story.click();
+
+    await expect(more).toHaveAttribute("aria-pressed", "true");
+
+    await more.click();
+
+    await expect(more).toHaveAttribute("aria-pressed", "false");
+
+    await page.locator("footer .clip-link").click();
+
+    await expect(page.getByLabel("ページ名")).toHaveValue(
+      "ポッドキャストの無音をどこまで詰めるか"
+    );
+  });
+
+  test("chooses translation from the toolbar without moving it", async ({
+    page,
+  }) => {
+    await show(page, "screens-workspace--bilingual");
+    const translation = page.getByRole("button", { name: "翻訳と本文の表示" });
+    const start = await translation.boundingBox();
+    await translation.click();
+    await page.keyboard.press("Escape");
+
+    await expect(page.locator(".translation-menu")).toHaveCount(0);
+    await expect(translation).toBeVisible();
+
+    await translation.click();
+    const menu = page.locator(".translation-menu");
+
+    await expect(menu).toContainText("外部に送信されません");
+
+    await menu.getByText("原文と日本語を並べる").click();
+
+    await expect(page.locator(".translation").first()).toContainText(
+      "ノルウェー"
+    );
+    await expect(menu).toHaveCount(0);
+    expect(await translation.boundingBox()).toStrictEqual(start);
+
+    await translation.click();
+    await menu.getByText("日本語だけで読む").click();
+
+    await expect(page.locator("[data-paragraph]").first()).toContainText(
+      "ノルウェー"
+    );
+
+    await translation.click();
+    await menu.getByText("この段落だけ翻訳").click();
+
+    await expect(page.locator(".translation")).toHaveCount(1);
+
+    await translation.click();
+    await menu.getByText("原文で読む").focus();
+    await page.keyboard.press("1");
+
+    await expect(menu).toHaveCount(0);
+    await expect(page.locator(".translation")).toHaveCount(0);
+  });
+});

@@ -55,6 +55,7 @@ export type ReadingTools = Record<
   () => void
 >;
 export interface Reader {
+  preview?: boolean;
   tools?: React.RefObject<ReadingTools | null>;
   library: Snapshot;
   mediaUrl: (target: string, original: string) => string | undefined;

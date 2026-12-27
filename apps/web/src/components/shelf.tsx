@@ -2,7 +2,6 @@ import {
   BookOpen,
   Bookmark,
   CheckCheck,
-  Circle,
   Clock3,
   Command,
   Folder,
@@ -10,6 +9,7 @@ import {
   Inbox,
   Keyboard,
   Mail,
+  Send,
   MessageCircle,
   Moon,
   Plus,
@@ -143,7 +143,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
         <Row
           shortcut="unread"
           to={{ view: "unread" }}
-          icon={Circle}
+          icon={Mail}
           label={labels.unread}
           count={unreadCount}
         />
@@ -203,7 +203,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
             />
           ))}
         <Row
-          icon={Mail}
+          icon={Send}
           label="メール・Webhook"
           onClick={() => open({ kind: "delivery" })}
         />

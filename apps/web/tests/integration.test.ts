@@ -89,6 +89,11 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(button("保存を解除（S）")).toBeVisible();
 
+    const less = button("似た記事を減らしたい");
+    await less.click();
+
+    await expect(less).toHaveAttribute("aria-pressed", "true");
+
     await page
       .locator('[data-paragraph="21"]')
       .evaluate((el) => el.scrollIntoView({ block: "start" }));
@@ -109,6 +114,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect.poll(() => firstVisibleParagraph(page)).toBe("21");
 
     await expect(button("保存を解除（S）")).toBeVisible();
+    await expect(less).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByRole("status")).toContainText("未同期");
 
     await context.setOffline(false);
@@ -119,10 +125,17 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(button("保存を解除（S）")).toBeVisible();
 
+    await expect(less).toHaveAttribute("aria-pressed", "true");
+
     await page.keyboard.press("r");
     await dialog.getByRole("button", { name: "読みたい" }).click();
 
     await expect(dialog).toHaveCount(0);
+    await expect(less).toHaveAttribute("aria-pressed", "false");
+    await expect(button("似た記事をもっと読みたい")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
 
     await page
       .locator('[data-paragraph="12"]')

@@ -47,6 +47,11 @@ export function rescore(db: Store, articles = db.all("articles")) {
       topics: JSON.parse(e.topics) as string[],
       age: Math.max(0, (now - e.at) / day),
     }));
+  // Project the same retained signals into sync, including expiry and history clears.
+  const votes = new Map<string, Article["feedback"]>();
+  for (const { id, kind } of signals) {
+    if (kind === "more" || kind === "less") votes.set(id, kind);
+  }
   for (let start = 0; start < articles.length; start += 1000) {
     const batch = articles.slice(start, start + 1000);
     const output = engine(
@@ -87,8 +92,14 @@ export function rescore(db: Store, articles = db.all("articles")) {
                 labels[s.kind] +
                 "」"
               : "評価履歴なし";
-      if (a.score !== score || a.level !== level || a.reason !== reason)
-        db.put("articles", Object.assign(a, { score, level, reason }));
+      const feedback = votes.get(a.id);
+      if (
+        a.score !== score ||
+        a.level !== level ||
+        a.reason !== reason ||
+        a.feedback !== feedback
+      )
+        db.put("articles", Object.assign(a, { score, level, reason, feedback }));
     });
   }
 }

@@ -43,6 +43,7 @@ export interface Article {
   muted: boolean;
   level: Level;
   manual: Level | "inherit";
+  feedback?: "more" | "less";
   score: number;
   reason: string;
   version: number;

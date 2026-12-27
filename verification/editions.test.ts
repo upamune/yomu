@@ -156,15 +156,21 @@ test("preference inversion, decay, manual persistence, no retroactive notificati
   }
   edit(0, "more");
   edit(1, "more");
+  assert.equal(db.article(a[0].id).feedback, "more");
+  assert.equal(db.article(a[4].id).feedback, undefined);
   assert.equal(db.article(a[4].id).level, "star");
   edit(3, "star");
   tick(21 * 86400000);
   edit(0, "less");
   edit(1, "less");
+  assert.equal(db.article(a[1].id).feedback, "less");
   assert.equal(db.article(a[4].id).level, "off");
+  edit(0, "clear");
+  assert.equal(db.article(a[0].id).feedback, undefined);
   tick(181 * 86400000);
   rescore(db);
   assert.equal(db.article(a[3].id).level, "star");
+  assert.equal(db.article(a[1].id).feedback, undefined);
   assert.equal(db.article(a[4].id).score, 30);
   assert.equal(db.all("deliveries").length, 0);
 });

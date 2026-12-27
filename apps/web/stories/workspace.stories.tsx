@@ -6,18 +6,18 @@ import type { Mode } from "./examples";
 function Workspace({
   mode,
   font,
-  open,
+  article,
 }: {
   mode: Mode;
   font: string;
-  open: boolean;
+  article: "a0" | "a1" | "list";
 }) {
   return (
     <ExampleReader
       workspace
-      key={mode + String(open)}
+      key={mode + article}
       mode={mode}
-      initial={open ? { item: "a0" } : {}}
+      initial={article === "list" ? {} : { item: article }}
     >
       <LibraryExample font={font} />
     </ExampleReader>
@@ -27,8 +27,9 @@ function Workspace({
 const meta = {
   title: "Screens/Workspace",
   component: Workspace,
-  args: { mode: "demo", font: "normal", open: true },
+  args: { mode: "demo", font: "normal", article: "a0" },
   argTypes: {
+    article: { options: ["a0", "a1", "list"], control: "select" },
     mode: {
       options: ["demo", "english", "worst", "one", "empty", "huge"],
       control: "select",
@@ -43,6 +44,10 @@ export default meta;
 type Example = StoryObj<typeof meta>;
 
 export const Standard: Example = { name: "記事を読む" };
+export const Podcast: Example = {
+  name: "ポッドキャスト・記事末尾の評価とクリップ",
+  args: { mode: "english", article: "a1" },
+};
 export const Largest: Example = {
   name: "文字サイズ最大",
   args: { font: "largest" },
@@ -51,14 +56,17 @@ export const Worst: Example = {
   name: "長文・絵文字・画像欠損",
   args: { mode: "worst" },
 };
-export const One: Example = { name: "1件", args: { mode: "one", open: false } };
+export const One: Example = {
+  name: "1件",
+  args: { mode: "one", article: "list" },
+};
 export const Empty: Example = {
   name: "記事なし",
-  args: { mode: "empty", open: false },
+  args: { mode: "empty", article: "list" },
 };
 export const LargeList: Example = {
   name: "1,000件",
-  args: { mode: "huge", open: false },
+  args: { mode: "huge", article: "list" },
 };
 export const Bilingual: Example = {
   name: "英語の記事・対訳と質問",

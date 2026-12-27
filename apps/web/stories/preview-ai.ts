@@ -2,7 +2,7 @@ import type { Citation, Message, Proposal, Snapshot } from "../src/lib/library";
 import { citationFor } from "../src/lib/view";
 import { fixture } from "../src/testing/fixture";
 
-const sample = "サンプル AI";
+const sample = "回答例";
 const source = [
   "On Norway’s west coast, some people commute by ferry. Driving around the mountains takes an hour and a half. By boat, there’s just enough time for a coffee and a few emails.",
   "The first sailing now leaves 25 minutes earlier",
