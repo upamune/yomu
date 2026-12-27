@@ -69,7 +69,8 @@ jobs:
           bunx playwright install --with-deps chromium --only-shell
           bun run test:ui
   apple:
-    runs-on: macos-latest
+    # Avoid hosted Arm runner capacity timeouts before the build starts.
+    runs-on: macos-26-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
