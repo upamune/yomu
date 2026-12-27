@@ -19,3 +19,4 @@ __pycache__/
 *.age
 *.jks
 *.keystore
+*.p12

@@ -6,6 +6,8 @@
 
 ソースコードは公開しています。自分のライブラリは VPN 内の HTTPS で運用してください。購読 URL、登録コード、AI の鍵、バックアップは非公開です。現時点での検証範囲は開発機、エミュレーター、シミュレーター、CI です。
 
+Android は [Obtainium で追加](apps/android/README.md#obtainium) できます。アプリの追加画面に `https://github.com/upamune/yomu` を貼り付けると、[GitHub Releases](https://github.com/upamune/yomu/releases/latest) の署名済み APK を追跡します。
+
 ## まず画面を見る
 
 Apple Silicon の macOS、または Linux の x86-64 / arm64 で、mise、Git、curl、shasum、Clang、Python 3.11 以上を用意します。Mac では Xcode のコマンドラインツールを使えます。

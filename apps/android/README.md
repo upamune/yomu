@@ -2,6 +2,16 @@
 
 Android 9 以降に対応した Kotlin / Jetpack Compose アプリ。登録済みの端末は VPN 内の HTTPS サーバーから記事を同期します。
 
+## Obtainium
+
+1. [Obtainium](https://github.com/ImranR98/Obtainium) の「アプリを追加」で `https://github.com/upamune/yomu` を入力します。下の QR コードを Android で開いても追加できます。
+2. 配信元が GitHub、対象が yomu であることを確認し、追加してインストールします。初回は Android が求めた場合に Obtainium からのインストールを許可します。
+3. 次回以降は Obtainium で更新を確認できます。公開リポジトリなので個人用トークンや APK の絞り込みは不要です。
+
+![Obtainium で yomu を追加](obtainium.png)
+
+[最新の安定版](https://github.com/upamune/yomu/releases/latest) には署名済み APK が 1 個あります。配布用のパッケージ名は `app.yomu`、署名証明書の SHA-256 は `f18d0a3eb702026d72559f1cb14a2838e9f7d3aceb0f48948bdc945ba928f614` です。Debug 版は別アプリで、登録情報や未送信の操作は引き継ぎません。サーバーへの登録には別途使い切りコードが必要です。
+
 ## ビルドとテスト
 
 JDK 21 と Android SDK 36 を用意し、`ANDROID_HOME` を SDK ディレクトリに設定します。リポジトリ直下から実行します。
@@ -14,8 +24,25 @@ cd apps/android
 ```
 
 - `-PwithHost` を付けると、[HostTest](app/src/hostTest/java/app/yomu/HostTest.kt) が Node の API と Blood を起動します。一時 SQLite を使い、ネットワーク取得は固定データ、AI は mock に差し替えています。登録コードの再利用拒否、同期、既読の重送、引用、Wiki 提案の承認と削除差分、端末失効を検査します。
-- Android 単独の開発には `./gradlew :app:testDebugUnitTest :app:assembleDebug` が使えます。JVM テストは 7 件です。
-- Debug は `app.yomu.debug`、Release は `app.yomu` で別のデータを使います。Release APK は未署名です。アプリの署名鍵はリポジトリに置きません。
+- Android 単独の開発には `./gradlew :app:testDebugUnitTest :app:assembleDebug` が使えます。JVM テストは 8 件です。
+- Debug は `app.yomu.debug`、Release は `app.yomu` で別のデータを使います。Gradle の出力は未署名で、配布時に専用の署名機で署名します。
+
+### 安定版を公開する
+
+配布担当者は `app/build.gradle.kts` の `versionCode` と `versionName`（例 `0.1.2`）を両方上げ、main に push します。署名機では JDK 21、Android SDK Build Tools 36.0.0、認証済みの GitHub CLI を使います。以下はリポジトリ直下で実行します。
+
+```sh
+mise run setup
+mise run android:release
+mise exec -- node apps/android/release.mjs --publish
+mise exec -- node apps/android/release.mjs --verify
+```
+
+- 引数なしでは結合試験と Lint を実行し、署名と検証を済ませた APK を `.local/releases/` に作成します。
+- `--publish` は再ビルドし、作業ツリーがクリーンで GitHub の main と一致し、バージョンが進んでいる場合に新しいタグと安定版を公開します。main への push だけでは配布しません。
+- `--verify` は公開された最新の APK を取り直し、GitHub の SHA-256、パッケージ名、バージョン、署名証明書とアラインメントを検査します。署名鍵は不要です。
+
+署名鍵は `~/.android/yomu/release.p12`（権限 600、別名 `yomu`）、パスワードは macOS キーチェーンのサービス `app.yomu.release`、アカウント `yomu` に保管します。別の署名機では `YOMU_ANDROID_KEYSTORE` と `YOMU_ANDROID_PASSWORD_FILE` に同じ鍵とパスワードの非公開ファイルのパスを指定できます。更新には同じ鍵が必要です。両方を安全にバックアップし、Git や CI ログに含めないでください。
 
 ## 使い始める
 
@@ -60,4 +87,4 @@ Pixel Fold の API 36 Google APIs イメージで以下を確認しました。
 | 1,000 件、1 件、空、画像取得失敗、見出しなし | 件数と空の案内、画像なしでの表示、「無題」を確認 |
 | URL を共有 | 登録画面に URL を転記。候補を探す前に自動取得しない |
 
-実機の Galaxy Z Fold、分割ウィンドウ、TalkBack、QR の実撮影、実プロバイダー、署名と実配布は未検証です。エミュレーター試験後に加えたキーボード操作と見出しの折り返し調整はビルドのみ確認しています。テキスト選択は 1 段落内、一覧から AI に送る対象は上位 50 件までです。
+実機の Galaxy Z Fold、分割ウィンドウ、TalkBack、QR の実撮影、実プロバイダーは未検証です。エミュレーター試験後に加えたキーボード操作と見出しの折り返し調整はビルドのみ確認しています。テキスト選択は 1 段落内、一覧から AI に送る対象は上位 50 件までです。

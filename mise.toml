@@ -32,3 +32,7 @@ run = ["swift test", "xcodebuild -project Yomu.xcodeproj -scheme YomuMac -destin
 [tasks.quality]
 dir = "apps/web"
 run = ["bun run format:check", "bun run lint", "bun run knip", "bun run fallow", "mise x github:moznion/cccc@1.8.5 -- cccc ."]
+
+[tasks."android:release"]
+description = "Build and verify a signed Android APK, optionally publish to GitHub Releases"
+run = "node apps/android/release.mjs"
