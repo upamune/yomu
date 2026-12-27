@@ -74,9 +74,16 @@ in
         };
       }
       ''
-        tar xzf "$compiler"
+        tar xzf "$compiler" ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux "--exclude=std-store"}
         tar xzf "$source" --strip-components=1 --wildcards '*/pkg/xml/*'
         ${patchLoader "blood"}
+        ${lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+          # A Blood sysroot is sealed to its compiler image. Patching the
+          # ELF interpreter changes that image, so seal a matching sysroot.
+          mkdir "$TMPDIR/src"
+          tar xzf "$source" -C "$TMPDIR/src" --strip-components=1
+          (cd "$TMPDIR/src" && HOME="$TMPDIR" "$out/blood" build --std-store "$out/std-store")
+        ''}
         mkdir -p bin
         ln -s ../blood bin/blood
       '';
