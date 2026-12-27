@@ -37,7 +37,7 @@ internal fun Preferences(m: ReaderModel) {
         LinkRow(Icons.Outlined.Sync, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
         Section("AI プロバイダー")
         if (s.providers.isEmpty()) {
-            Note("このサーバーに接続先がありません。Mac で公式 CLI にログインし、サーバーとの連携を有効にしてから同期してください。")
+            Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
         } else {
             Note("この端末で新しい質問、翻訳、Wiki の作成に使う AI を選びます。")
             if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")

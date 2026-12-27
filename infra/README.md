@@ -62,6 +62,28 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 - 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
 - 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`claude`、`gemini`、`ollama` です。要約が間に合わないときは目次で発行します。
 
+### Linux サーバーで AI を動かす
+
+Compose と同じ Linux マシンで、公式 CLI と Ollama を接続先ごとにユーザーサービスとして起動できます。Mac の電源が切れていても質問、翻訳、Wiki 作成、保存時の要約を処理できます。Android や iOS に API キーを入力する必要はありません。
+
+1. Docker を使える一般ユーザーで Node.js 24、Bun、Python 3、systemd のユーザーサービスを用意します。このユーザーで使う CLI にログインしてください。ChatGPT は `codex login`、Claude は `claude auth login`、Gemini は `agy login` です。Ollama は同じホストで起動し、`ollama pull qwen2.5:1.5b` でローカルモデルを用意します。
+2. ホストの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,claude,gemini,ollama` を設定します。使わない接続先はこの設定と下のインストールコマンドの両方から外してください。
+3. リポジトリ直下で次を実行します。ログアウト後も動かす場合は `loginctl enable-linger "$USER"` でこのユーザーの常駐を有効にします。
+
+```sh
+docker compose up -d --wait
+bun install --production --frozen-lockfile --ignore-scripts
+python3 infra/linux/install-ai.py chatgpt claude gemini ollama
+systemctl --user status 'yomu-ai@*.service'
+```
+
+インストーラーは Compose のループバックポートを読み取り、`~/.config/yomu-ai/` に接続先ごとの設定とその接続先専用の認証ファイルを保存します。CLI のログイン情報は Linux 上のユーザーに残り、コンテナにマウントされません。アプリで同期し、「設定」→「AI プロバイダー」で選びます。保存時の自動要約は「あとで読む」で別に選びます。
+
+- リポジトリや CLI の場所、ポート、モデルの変更後は同じコマンドを再実行します。認証ファイルは再利用します。モデルは `--model` で選べます。Ollama のクラウドモデルは対象外です。
+- 起動時の接続結果は `journalctl --user -u yomu-ai@chatgpt -n 10` などで確認します。接続先の追加だけでは CLI のログイン状態や契約の利用枠は確認できません。
+- 停止するには `systemctl --user disable --now yomu-ai@chatgpt` のように指定します。不要な接続先はホストの設定からも外して反映します。認証情報は「登録端末」で対応する `linux-chatgpt` などを失効させ、再登録する場合は対応する JSON ファイルを退避してから再実行します。
+- 別のマシンから移行するときは、処理中の依頼がないことを確認し、旧サービスを停止してください。同じ接続先を複数のマシンで起動すると、そのうち先に依頼を受け取ったマシンが処理します。
+
 ### Mac のログインを使う
 
 Mac 単体で使う場合は[公式 CLI の設定](../docs/guide.md#契約中の-ai-を使う)だけで利用できます。
@@ -76,10 +98,10 @@ docker compose exec -T host node services/host/admin.ts bridge my-mac chatgpt,cl
 Mac の `nix develop` 内で `YOMU_ORIGIN` と発行した `YOMU_BRIDGE_TOKEN` を環境変数に設定します。接続先ごとに別のプロセスで起動します。CLI のパスは Mac 側だけで指定します。
 
 ```sh
-YOMU_CODEX_CLI="$(command -v codex)" node services/ai/mac.ts chatgpt
-YOMU_CLAUDE_CLI="$(command -v claude)" node services/ai/mac.ts claude
-YOMU_AGY_CLI="$(command -v agy)" node services/ai/mac.ts gemini
-node services/ai/mac.ts ollama qwen2.5:1.5b
+YOMU_CODEX_CLI="$(command -v codex)" node services/ai/bridge.ts chatgpt
+YOMU_CLAUDE_CLI="$(command -v claude)" node services/ai/bridge.ts claude
+YOMU_AGY_CLI="$(command -v agy)" node services/ai/bridge.ts gemini
+node services/ai/bridge.ts ollama qwen2.5:1.5b
 ```
 
 Mac の停止中もホストは収集を続けます。対話の保留期限は 24 時間です。

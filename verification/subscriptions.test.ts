@@ -7,6 +7,11 @@ import {
   existsSync,
   readFileSync,
 } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { api } from "../services/host/api.ts";
+import { issue } from "../services/host/auth.ts";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../services/host/store.ts";
@@ -88,7 +93,7 @@ if(id==="chatgpt"){
       headers: {},
       bytes: Buffer.from("<article><p>The ferry</p></article>"),
     })).later({ url: "https://example.org/ferry" }, "test");
-  return { db, marker, article };
+  return { db, dir, marker, article };
 }
 for (const provider of subscriptions) {
   test(
@@ -194,3 +199,51 @@ test("bridge uses the requested provider and preserves paragraph indexes", async
     /接続先/,
   );
 });
+
+for (const auth of ["systemd", "environment"]) {
+  test(`AI worker processes a queued request with ${auth} credentials`, async (t) => {
+    const { db, dir, article, marker } = fixture(t);
+    const a = await article();
+    const cli = process.env.YOMU_CLAUDE_CLI!;
+    delete process.env.YOMU_CLAUDE_CLI;
+    process.env.YOMU_BRIDGE_PROVIDERS = "claude";
+    const identity = issue(db, "test", "bridge", ["claude"]);
+    const server = api(db).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => {
+      server.close();
+      server.closeAllConnections();
+    });
+    const env: NodeJS.ProcessEnv = {
+      YOMU_ORIGIN: "http://127.0.0.1:" + (server.address() as AddressInfo).port,
+      YOMU_CLAUDE_CLI: cli,
+    };
+    if (auth === "systemd") {
+      env.CREDENTIALS_DIRECTORY = dir;
+      writeFileSync(
+        join(env.CREDENTIALS_DIRECTORY, "bridge.json"),
+        JSON.stringify(identity),
+        { mode: 0o600 },
+      );
+    } else {
+      env.YOMU_BRIDGE_TOKEN = identity.token;
+    }
+    const waiting = ask(db, {
+      provider: "claude",
+      question: "質問",
+      articleIds: [a.id],
+    });
+    const child = spawn(process.execPath, ["services/ai/bridge.ts", "claude"], {
+      env,
+      stdio: "ignore",
+    });
+    t.after(() => {
+      child.kill();
+    });
+    const answer = await waiting;
+    assert.equal(answer.text, "回答");
+    assert.equal(answer.citations[0].articleId, a.id);
+    assert.equal(db.rows("SELECT * FROM ai_jobs").length, 0);
+    assert.equal(readFileSync(marker, "utf8").trim().split("\n").length, 1);
+  });
+}

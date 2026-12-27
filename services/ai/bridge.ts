@@ -1,4 +1,6 @@
-/** Only the Mac chooses the executable and model. The server supplies data. */
+/** The worker chooses the executable and model. The server supplies data. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { need } from "../host/store.ts";
@@ -16,7 +18,14 @@ else need(executable(provider), "公式 CLI の絶対パスを設定してくだ
 async function bridge() {
   const origin = new URL(need(process.env.YOMU_ORIGIN));
   need(origin.protocol === "https:" || origin.hostname === "127.0.0.1");
-  const secret = need(process.env.YOMU_BRIDGE_TOKEN);
+  const credentials = process.env.CREDENTIALS_DIRECTORY;
+  const secret = credentials
+    ? z
+        .object({ token: z.string().min(1) })
+        .parse(
+          JSON.parse(readFileSync(join(credentials, "bridge.json"), "utf8")),
+        ).token
+    : need(process.env.YOMU_BRIDGE_TOKEN);
   async function send(action: string, body: object) {
     const r = await fetch(new URL("/v1/bridge/" + action, origin), {
       method: "POST",
@@ -31,6 +40,7 @@ async function bridge() {
     need(r.ok);
     return r.json();
   }
+  let connected = false;
   while (true) {
     try {
       const job = z
@@ -42,6 +52,8 @@ async function bridge() {
         })
         .partial()
         .parse(await send("claim", {}));
+      if (!connected) console.info("Yomu AI connected:", provider);
+      connected = true;
       if (job.prompt && job.id && job.purpose && job.paragraphs)
         await send("finish", {
           id: job.id,

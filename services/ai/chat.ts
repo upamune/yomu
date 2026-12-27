@@ -219,7 +219,7 @@ function checkRequest(
   refs: Citation[],
   savedAt?: number,
 ) {
-  // A saved page can leave the queue while waiting for a Mac to claim it.
+  // A saved page can leave the queue while waiting for a worker to claim it.
   if (savedAt !== undefined) {
     const current = db.get("articles", refs[0].articleId);
     need(
@@ -294,7 +294,10 @@ export async function invoke(
         );
         if (job.response) return job.response;
       }
-      throw new Problem("Mac に接続できません。再試行してください", 503);
+      throw new Problem(
+        "AI の応答がありません。接続先を確認して再試行してください",
+        503,
+      );
     } finally {
       db.run("DELETE FROM ai_jobs WHERE id=?", id);
     }
@@ -401,7 +404,7 @@ export async function ask(
       at: db.now(),
       role: "assistant",
       provider: req.provider,
-      text: "Mac からの応答を待っています。24 時間後に期限が切れます。",
+      text: "AI の応答を待っています。24 時間後に期限が切れます。",
       citations: [],
       pending: true,
     };
@@ -415,7 +418,7 @@ export async function ask(
       );
       db.put("messages", pending);
     });
-    // Longer jobs survive a client disconnect, host restart or sleeping Mac.
+    // Longer jobs survive a client disconnect, host restart or offline worker.
     for (let i = 0; i < 8; i++) {
       await sleep(500);
       const message = need(db.get("messages", id));

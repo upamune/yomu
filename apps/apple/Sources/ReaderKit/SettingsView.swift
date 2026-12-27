@@ -41,7 +41,7 @@ struct SettingsView: View {
         Form {
             Section("AI プロバイダー") {
                 if library.state.settings.providers.isEmpty {
-                    Text("接続先がありません。Mac で公式 CLI にログインし、サーバーとの連携を有効にしてから同期してください。")
+                    Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
                 } else {
                     Picker("この端末で使う AI", selection: Binding(
                         get: { library.preferredProvider },

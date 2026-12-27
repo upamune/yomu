@@ -10,7 +10,7 @@ async function post(path: "show" | "chat", body: unknown) {
     signal: AbortSignal.timeout(path === "show" ? 5000 : 48000),
     body: JSON.stringify(body),
   });
-  need(res.ok, "この Mac の Ollama とモデルを確認してください", 503);
+  need(res.ok, "Ollama とモデルを確認してください", 503);
   return res.json();
 }
 
@@ -27,7 +27,7 @@ export async function verifyLocalModel(model: string) {
       !info.remote_model &&
       info.details?.format === "gguf" &&
       info.capabilities?.includes("completion"),
-    "この Mac にダウンロードした文章生成モデルを選んでください",
+    "ローカルにダウンロードした文章生成モデルを選んでください",
   );
 }
 

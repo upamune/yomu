@@ -1,0 +1,15 @@
+[Unit]
+Description=Yomu AI (%i)
+
+[Service]
+Type=exec
+EnvironmentFile=%h/.config/yomu-ai/%i.env
+LoadCredential=bridge.json:%h/.config/yomu-ai/%i.json
+ExecStart=/usr/bin/env ${YOMU_NODE} ${YOMU_BRIDGE} %i $YOMU_MODEL
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

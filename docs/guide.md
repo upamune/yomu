@@ -70,7 +70,7 @@ Nix を使わない場合は mise、Git、curl、shasum、Clang、Python 3.11 �
 3. 「購読を追加」でサイトやフィードの URL を入力します。RSS がない一覧では記事を 2 件選んでプレビューできます。JavaScript を実行するサイトには [Compose の隔離ブラウザー](../infra/README.md) が必要です。
 4. `J` / `K` で記事を移動し、`S` で保存、`M` で既読を切り替えます。`R` で関心を伝え、`?` でショートカット一覧を開けます。購読元を複数のフォルダに入れるときは管理画面に 1 行ずつ入力します。
 
-API は `127.0.0.1:4318` で動き、`.local/yomu.sqlite` と `.local/yomu.sqlite.key` を使います。初期状態で外部配信と AI は無効です。開発時だけ `YOMU_MOCK=1 mise run host` で引用の動作を試せます。端末の登録、MCP、Mac の AI 接続、定時バックアップと復元は [運用手順](../infra/README.md) にまとめました。
+API は `127.0.0.1:4318` で動き、`.local/yomu.sqlite` と `.local/yomu.sqlite.key` を使います。初期状態で外部配信と AI は無効です。開発時だけ `YOMU_MOCK=1 mise run host` で引用の動作を試せます。端末の登録、MCP、[Linux](../infra/README.md#linux-サーバーで-ai-を動かす) や Mac の AI 接続、定時バックアップと復元は [運用手順](../infra/README.md) にまとめました。
 
 ## あとで読む
 

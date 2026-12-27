@@ -243,7 +243,7 @@ test("no provider fallback or uncontrolled outbound context, invalid citation re
   assert.equal(calls, 0);
 });
 
-test("sleeping Mac holds a prompt, one bridge claims it and citations are pinned", async () => {
+test("offline worker holds a prompt, one bridge claims it and citations are pinned", async () => {
   const { db, collector } = fixture();
   await collector.subscribe({ url: "https://example.org/one" });
   process.env.YOMU_BRIDGE_PROVIDERS = "chatgpt,ollama";
@@ -256,6 +256,7 @@ test("sleeping Mac holds a prompt, one bridge claims it and citations are pinned
     assert.deepEqual(bridgeJob(db, "ollama"), {});
     const pending = db.all("messages").find((m) => m.pending)!;
     assert.ok(pending);
+    assert.match(pending.text, /AI の応答/);
     const job = bridgeJob(db, "chatgpt");
     assert.equal(job.id, pending.id);
     assert.deepEqual(bridgeJob(db, "chatgpt"), {});
