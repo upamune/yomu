@@ -1,6 +1,6 @@
 # 1 台で運用する
 
-Mac だけで使う場合は [Mac ローカル版](../README.md#mac-で使う) の手順を使います。以下は VPN と Compose を使う場合の手順です。
+Mac だけで使う場合は [Mac ローカル版](../docs/guide.md#mac-で使う) の手順を使います。以下は VPN と Compose を使う場合の手順です。
 
 このリポジトリは公開です。VPN 内の本人用サーバーに Docker と Compose を用意し、作業はリポジトリ直下で行います。以下の手順は新しいインストール用です。既存の `.env` やボリュームは使い回す前に確認してください。
 
@@ -60,26 +60,29 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 
 - Ollama Cloud は `OLLAMA_API_KEY` と `OLLAMA_MODEL`、Fireworks は `FIREWORKS_API_KEY` と `FIREWORKS_MODEL` を設定します。用途ごとのモデルは各プレフィックスの `_CHAT_MODEL`、`_EDITION_MODEL`、`_WIKI_MODEL` で上書きできます。
 - 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
-- 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`ollama` です。要約が間に合わないときは目次で発行します。
+- 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`claude`、`gemini`、`ollama` です。要約が間に合わないときは目次で発行します。
 
-### 別のサーバーから Mac の AI を呼び出す
+### Mac のログインを使う
 
-サーバーの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,ollama` を設定します。使わない接続先は外してください。ホストを再作成し、ブリッジ専用の鍵を発行します。
+Mac 単体で使う場合は[公式 CLI の設定](../docs/guide.md#契約中の-ai-を使う)だけで利用できます。
+
+別のサーバーから呼ぶときは、ホストの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,claude,gemini,ollama` を設定し、次の例と合わせて不要な接続先を外してください。ブリッジは信頼するホストからの依頼を契約アカウントで処理します。
 
 ```sh
 docker compose up -d --wait
-docker compose exec -T host node services/host/admin.ts bridge my-mac chatgpt,ollama
+docker compose exec -T host node services/host/admin.ts bridge my-mac chatgpt,claude,gemini,ollama
 ```
 
-Mac では `mise run setup` の後、プロセスの環境に `YOMU_ORIGIN` と発行した `YOMU_BRIDGE_TOKEN` を設定します。認証時は自分のブラウザーを使い、モデルは表示されたものから選びます。
+Mac の `nix develop` 内で `YOMU_ORIGIN` と発行した `YOMU_BRIDGE_TOKEN` を環境変数に設定します。接続先ごとに別のプロセスで起動します。CLI のパスは Mac 側だけで指定します。
 
 ```sh
-node services/ai/mac.ts login
-node services/ai/mac.ts models
-node services/ai/mac.ts chatgpt MODEL
+YOMU_CODEX_CLI="$(command -v codex)" node services/ai/mac.ts chatgpt
+YOMU_CLAUDE_CLI="$(command -v claude)" node services/ai/mac.ts claude
+YOMU_AGY_CLI="$(command -v agy)" node services/ai/mac.ts gemini
+node services/ai/mac.ts ollama qwen2.5:1.5b
 ```
 
-ChatGPT の認証は Mac 上で行い、`~/.config/yomu/agent.json` にモード 0600 で保存します。ファイル自体は平文です。[登録とサインイン](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) と [モデルと推論](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) を参照してください。ローカル Ollama は `127.0.0.1:11434` を起動した Mac で `node services/ai/mac.ts ollama MODEL` を使います。両方を動かすときは 2 プロセスに分けます。対話の保留期限は 24 時間です。端末の停止中もホスト側で収集を継続します。
+Mac の停止中もホストは収集を続けます。対話の保留期限は 24 時間です。
 
 ## 日常の監視と保全
 

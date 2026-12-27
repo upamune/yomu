@@ -4,9 +4,9 @@ React と TanStack Start で動く日本語フィードリーダー。起動時�
 
 ## 起動
 
-リポジトリのルートで `nix develop` に入ると、Node、Bun、Blood、Chromium とテスト用ツールが揃う。Nix を使わない場合は[ルートの手順](../../README.md#開発環境)に従う。ホスト・Web は別々のターミナルで起動する。
+リポジトリのルートで `nix develop` に入ると、Node、Bun、Blood、Chromium とテスト用ツールが揃う。Nix を使わない場合は[開発環境の手順](../../docs/guide.md#開発環境)に従う。ホスト・Web は別々のターミナルで起動する。
 
-1. `mise run host` で API を起動する。永続化や認証の設定は[ルートの手順](../../README.md)に従う。
+1. `mise run host` で API を起動する。永続化や認証の設定は[開発用ホストの手順](../../docs/guide.md#自分の記事を読む)に従う。
 2. `mise run dev` で Web を起動し、[開発画面](http://127.0.0.1:3000/)を開く。Vite が `/v1` をループバックの 4318 番へ中継する。
 3. 同じデータベースを参照する `mise run pair` で初回コードを発行する。画面で端末名とコードを入力する。次回からは「登録端末」からも発行できる。
 

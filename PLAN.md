@@ -58,4 +58,4 @@ Fold の外画面からサイトを共有する。RSS があれば登録し、�
 
 常設の国内 VPS 1 台、4 GB、SQLite を想定。月額は VPS 1,760 円、軽い従量 AI 込み約 1,855 円の試算。既存の SMTP と Webhook 受信先を追加費用なしで使える前提。契約料、外部サービス、実際の推論量による差額は別計上する。
 
-詳細は [設計書](DESIGN.md)、[配送ツール](delivery/README.md)、[検証手順](README.md) を参照。
+詳細は [設計書](DESIGN.md)、[配送ツール](delivery/README.md)、[検証手順](docs/guide.md#中身と検証) を参照。

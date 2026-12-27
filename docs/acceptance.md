@@ -6,7 +6,7 @@
 
 ## Mac ローカル版
 
-[インストール手順](../README.md#mac-で使う) · [インストーラー](../infra/macos/local.sh) · [接続先の検査](../verification/mac-local.test.ts) · [実モデルの確認](../verification/local-ollama.mjs)
+[インストール手順](guide.md#mac-で使う) · [インストーラー](../infra/macos/local.sh) · [接続先の検査](../verification/mac-local.test.ts) · [実モデルの確認](../verification/local-ollama.mjs)
 
 - 2026 年 12 月 27 日、Apple Silicon の macOS 27.2 で Nix 開発環境から Apple Development 署名付きの Release 版をインストールしました。初回コードを消費して端末を登録し、アプリの再起動と更新後にも同じ登録で開けました。API と Web は IPv4 のループバックだけで待ち受け、異なる Host と Origin を拒否しました。
 - LaunchAgent の停止直後に更新すると終了中の旧ジョブを再利用しようとして失敗しました。旧版への復帰を確認し、登録解除を待つように修正しました。修正後は停止・再開の連続 4 回と再インストールに成功しました。OS の再起動とスリープ復帰は未検証です。
@@ -40,7 +40,7 @@
 
 ### あとで読む
 
-[実装と使い方](../README.md#あとで読む) · [ホストの試験](../verification/later.test.ts) · [統合試験](../apps/web/tests/integration.test.ts)
+[実装と使い方](guide.md#あとで読む) · [ホストの試験](../verification/later.test.ts) · [統合試験](../apps/web/tests/integration.test.ts)
 
 - 固定 HTML を URL から直接保存し、同じ URL の同時登録、購読記事との照合、単独ページを巡回しないことを確認しました。データはメモリ内 SQLite に置き、HTTP 取得と AI の応答は模擬しています。任意の Web サイトの抽出品質、実際の推薦の適合率と見逃し率は未評価です。
 - 自動追加の上限、ミュート、新着の再取得、手動の取り消し、学習への混入を検査しました。生成中の保存解除・改版と、Mac が取得する前の送信許可撤回も試験しました。結果不明の生成は再起動時に失敗として残し、再課金につながる自動再送は行いません。
