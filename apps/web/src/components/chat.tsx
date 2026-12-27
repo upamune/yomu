@@ -6,7 +6,8 @@ import type { Message } from "../lib/library";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
-import { Action, Blank, Sheet, useAction } from "./common";
+import { Blank, Sheet, useAction } from "./common";
+import { Action } from "./ui/controls";
 import { Citations } from "./wiki";
 
 export function Threads() {

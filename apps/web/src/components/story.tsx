@@ -21,7 +21,8 @@ import { dateLabel, op, safeUrl, title } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
-import { Action, Blank, IconButton, SafeImage, Stamp } from "./common";
+import { Blank, SafeImage, Stamp } from "./common";
+import { Action, IconButton } from "./ui/controls";
 
 export function useRevision(current: Article | undefined, target?: number) {
   const historical = Boolean(current && target && target !== current.revision);
@@ -272,11 +273,11 @@ export function Story({
   return (
     <>
       <div className="tools">
-        <IconButton className="single" label="一覧に戻る" onClick={back}>
+        <IconButton visibility="single" label="一覧に戻る" onClick={back}>
           <ChevronLeft />
         </IconButton>
         <IconButton
-          className="wide"
+          visibility="wide"
           label={focus ? "一覧を表示" : "本文だけを表示"}
           onClick={toggleFocus}
         >
@@ -370,7 +371,7 @@ function Byline({ article }: { article: Article }) {
               ? "スターを外す（F）"
               : "スターを付ける（F）"
           }
-          className={article.level === "star" ? "gold" : ""}
+          starred={article.level === "star"}
           onClick={() =>
             enqueue(
               op(article, "manual", article.level === "star" ? "off" : "star")

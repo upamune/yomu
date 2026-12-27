@@ -13,8 +13,9 @@ import { normalize, op, suggestions, title } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
-import { Action, Sheet, useAction } from "./common";
+import { Sheet, useAction } from "./common";
 import { PersonalRss } from "./delivery";
+import { Action } from "./ui/controls";
 
 export function Search() {
   const { library, navigate, place, open } = useReader();

@@ -1,5 +1,5 @@
 <resources>
     <style name="Theme.Yomu" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#ECEEF0</item>
+        <item name="android:windowBackground">@color/reader_rail</item>
     </style>
 </resources>

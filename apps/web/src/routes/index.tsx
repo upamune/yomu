@@ -4,17 +4,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRight, CloudOff, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 
-import {
-  Action,
-  Blank,
-  Brand,
-  IconButton,
-  useAction,
-} from "../components/common";
+import { Blank, useAction } from "../components/common";
 import { ArticleList } from "../components/list";
 import { Panels } from "../components/panels";
 import { Shelf } from "../components/shelf";
 import { Story, useRevision } from "../components/story";
+import { Brand } from "../components/ui/brand";
+import { Action, IconButton } from "../components/ui/controls";
 import { WikiPage } from "../components/wiki";
 import { op } from "../lib/library";
 import type { Article, Snapshot } from "../lib/library";

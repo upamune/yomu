@@ -26,9 +26,12 @@ import type { ReactNode } from "react";
 import { dateLabel, folderNames, title } from "../lib/library";
 import { labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
-import { Brand, IconButton, Stamp } from "./common";
+import { Stamp } from "./common";
+import { Brand } from "./ui/brand";
+import { IconButton } from "./ui/controls";
 
 function Row({
+  search = false,
   to,
   icon,
   label,
@@ -36,6 +39,7 @@ function Row({
   children,
   onClick,
 }: {
+  search?: boolean;
   to?: Place;
   icon?: LucideIcon;
   label: string;
@@ -54,6 +58,7 @@ function Row({
     <button
       type="button"
       className="shelf-row"
+      data-search={search}
       title={label}
       aria-current={selected ? "page" : undefined}
       onClick={() => (to ? navigate(to) : onClick?.())}
@@ -110,6 +115,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
       </div>
       <div className="scroll">
         <Row
+          search
           icon={Search}
           label="検索"
           count="/"

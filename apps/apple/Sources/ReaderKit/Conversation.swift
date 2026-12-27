@@ -43,7 +43,7 @@ struct Conversation: View {
             if !messages.isEmpty {
                 Section("会話履歴") {
                     ForEach(messages) { item in
-                        VStack(alignment: .leading, spacing: 9) {
+                        VStack(alignment: .leading, spacing: Space.sm) {
                             HStack {
                                 Text(item.role == "user" ? "自分" : item.provider).font(.caption).foregroundStyle(
                                     .secondary)
@@ -105,7 +105,7 @@ struct Conversation: View {
                 Text("引用する範囲").font(.caption)
                 TextField("本文の一部", text: $excerpt, axis: .vertical).lineLimit(1...8)
                 if !selection.contains(excerpt) || excerpt.isEmpty || excerpt.utf16.count > 8000 {
-                    Text("本文と一致する連続した範囲を 8,000 字以内で指定してください。").foregroundStyle(.orange)
+                    Text("本文と一致する連続した範囲を 8,000 字以内で指定してください。").foregroundStyle(Ink.danger)
                 }
             }
         }
@@ -149,7 +149,7 @@ struct Citations: View {
             Button {
                 Task { await reader.open(citation.articleId, revision: citation.revision, at: citation.paragraph) }
             } label: {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text("[\(offset + 1)] \(article?.title ?? "出典")").font(.subheadline.weight(.medium))
                     Text("第 \(citation.revision) 版・段落 \(citation.paragraph + 1)　\(citation.quote)")
                         .lineLimit(3).font(.caption).foregroundStyle(.secondary)
@@ -166,7 +166,7 @@ struct IssueList: View {
             NavigationLink {
                 IssueDetail(issue: issue)
             } label: {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.tight) {
                     Text(issue.title).font(.headline)
                     Text(
                         "\(Date(timeIntervalSince1970:Double(issue.at)/1000).formatted())  ・  \(issue.items.count) 件"

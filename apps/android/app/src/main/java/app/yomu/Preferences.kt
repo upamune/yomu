@@ -74,7 +74,7 @@ internal fun DeliveryOptions(m: ReaderModel) {
     }
     Screen("配信設定", m) {
         Section("アプリ内の定時便")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
             listOf("日", "月", "火", "水", "木", "金", "土").forEachIndexed { i, label ->
                 FilterChip(i in weekdays, { weekdays = if (i in weekdays) weekdays - i else weekdays + i }, { Text(label) })
             }
@@ -163,7 +163,7 @@ internal fun Rating(m: ReaderModel) {
         m.sample?.let { sample ->
             Section(sample.title)
             Note(sample.source)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Button({ m.rate(sample.id, true) }, enabled = m.busy == 0) { Text("読みたい") }
                 OutlinedButton({ m.rate(sample.id, false) }, enabled = m.busy == 0) { Text("今は違う") }
             }

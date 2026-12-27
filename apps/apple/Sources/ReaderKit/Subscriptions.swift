@@ -119,7 +119,7 @@ struct SubscriptionView: View {
         Button(action: tap) {
             HStack {
                 Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(active ? Color.accentColor : .secondary)
+                    .foregroundStyle(active ? Ink.link : .secondary)
                 VStack(alignment: .leading) {
                     Text(item.title).multilineTextAlignment(.leading)
                     ForEach(Array((item.headlines ?? []).enumerated()), id: \.offset) { _, title in
@@ -228,7 +228,7 @@ private struct SourceForm: View {
                     "外部送信を禁止",
                     isOn: Binding(get: { current.blocked }, set: { library.update(current, "blocked", .flag($0)) }))
                 if library.pending.contains(where: { $0.field == "blocked" && $0.target == source.id }) {
-                    Text("同期が終わるまで、サーバーには以前の設定が適用されます。").foregroundStyle(.orange)
+                    Text("同期が終わるまで、サーバーには以前の設定が適用されます。").foregroundStyle(Ink.danger)
                 }
             }
             Section(current.status) {
