@@ -8,7 +8,11 @@ export default defineConfig({
   plugins: [
     tailwindcss(),
     tanstackStart(),
-    nitro({ preset: "node-server" }),
+    nitro({
+      preset:
+        process.env.YOMU_LOCAL_WEB === "1" ? "node-middleware" : "node-server",
+      serveStatic: process.env.YOMU_LOCAL_WEB === "1" ? true : undefined,
+    }),
     react(),
   ],
   resolve: { tsconfigPaths: true },

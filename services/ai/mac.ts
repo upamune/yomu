@@ -1,4 +1,5 @@
 /** Local-only bridge. No OAuth credential is sent to the yomu host. */
+import { localCompletion } from "./ollama.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { createHash, randomUUID, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
@@ -178,25 +179,7 @@ async function auth() {
 }
 type Prompt = { system: string; user: string };
 async function infer(provider: string, model: string, prompt: Prompt) {
-  if (provider === "ollama") {
-    const r = await fetch("http://127.0.0.1:11434/api/chat", {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(48000),
-      body: JSON.stringify({
-        model,
-        stream: false,
-        format: "json",
-        messages: [
-          { role: "system", content: prompt.system },
-          { role: "user", content: prompt.user },
-        ],
-      }),
-    });
-    return z
-      .object({ message: z.object({ content: z.string() }) })
-      .parse(await r.json()).message.content;
-  }
+  if (provider === "ollama") return localCompletion(model, prompt);
   const res = await fetch(resource + "/responses", {
     method: "POST",
     headers: await auth(),

@@ -6,6 +6,7 @@ import type {
   Article,
 } from "../../packages/contracts/api.ts";
 import { Store, need, Problem } from "../host/store.ts";
+import { localCompletion } from "./ollama.ts";
 import { verify } from "./wiki.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 const providers = [
@@ -16,15 +17,24 @@ const providers = [
   "mock",
 ] as const;
 export function enabled() {
-  return providers.filter((p) =>
-    p === "mock"
-      ? process.env.YOMU_MOCK === "1" && process.env.NODE_ENV !== "production"
-      : p === "ollama" || p === "chatgpt"
-        ? process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(p)
-        : p === "fireworks"
-          ? process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL
-          : process.env.OLLAMA_API_KEY && process.env.OLLAMA_MODEL,
-  );
+  return providers.filter((provider) => {
+    switch (provider) {
+      case "mock":
+        return (
+          process.env.YOMU_MOCK === "1" && process.env.NODE_ENV !== "production"
+        );
+      case "ollama":
+      case "chatgpt":
+        return (
+          (provider === "ollama" && !!process.env.YOMU_LOCAL_OLLAMA_MODEL) ||
+          process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider)
+        );
+      case "fireworks":
+        return process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL;
+      case "ollama-cloud":
+        return process.env.OLLAMA_API_KEY && process.env.OLLAMA_MODEL;
+    }
+  });
 }
 export const chatInput = z.object({
   provider: z.enum(providers),
@@ -198,6 +208,14 @@ export async function invoke(
       text: "確認用　" + (refs[0]?.quote || "Wiki"),
       citations: refs.length ? [1] : [],
     });
+  if (provider === "ollama" && process.env.YOMU_LOCAL_OLLAMA_MODEL) {
+    return localCompletion(
+      process.env.YOMU_LOCAL_OLLAMA_MODEL,
+      prompt,
+      purpose,
+      refs,
+    );
+  }
   if (provider === "ollama" || provider === "chatgpt") {
     const id = randomUUID();
     db.run(
@@ -320,7 +338,8 @@ export async function ask(
   if (
     purpose === "CHAT" &&
     call === invoke &&
-    (req.provider === "chatgpt" || req.provider === "ollama")
+    (req.provider === "chatgpt" ||
+      (req.provider === "ollama" && !process.env.YOMU_LOCAL_OLLAMA_MODEL))
   ) {
     const id = randomUUID();
     const pending: Message = {

@@ -55,3 +55,18 @@ run = "bun run storybook"
 description = "Build and exercise the static component library"
 dir = "apps/web"
 run = ["bun run build-storybook", "bun run test-storybook"]
+
+[tasks."mac:install"]
+run = "./infra/macos/local.sh install"
+
+[tasks."mac:start"]
+run = "./infra/macos/local.sh start"
+
+[tasks."mac:stop"]
+run = "./infra/macos/local.sh stop"
+
+[tasks."mac:pair"]
+run = "./infra/macos/local.sh pair"
+
+[tasks."mac:status"]
+run = "./infra/macos/local.sh status"

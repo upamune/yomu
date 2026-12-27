@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { api } from "./api.ts";
 import { openStore, need } from "./store.ts";
@@ -8,7 +10,29 @@ import { rescore } from "./library.ts";
 import { ask, closeJob } from "../ai/chat.ts";
 import { prepareNext, recoverBriefs } from "../ai/brief.ts";
 import { Captures, expireBodies } from "./retention.ts";
+const local = process.env.YOMU_LOCAL_WEB === "1";
+if (local) {
+  need(
+    process.env.NODE_ENV === "local" &&
+      process.env.YOMU_BIND === "127.0.0.1" &&
+      process.env.PORT === "43189" &&
+      process.env.YOMU_ORIGIN === "http://127.0.0.1:43189",
+  );
+}
+const web = local
+  ? (await import(pathToFileURL(resolve("web/server/index.mjs")).href))
+      .middleware
+  : undefined;
 const db = openStore();
+if (local && !db.one("SELECT 1 FROM config WHERE key='settings'")) {
+  db.settings = {
+    ...db.settings,
+    later: {
+      minimum: 80,
+      provider: process.env.YOMU_LOCAL_OLLAMA_MODEL ? "ollama" : "",
+    },
+  };
+}
 const collector = new Collector(db);
 collector.captures = new Captures(db);
 recover(db);
@@ -17,7 +41,7 @@ if (process.env.NODE_ENV === "production") {
   need(process.env.YOMU_ORIGIN?.startsWith("https://"));
   egress();
 }
-const server = api(db, collector);
+const server = api(db, collector, web);
 server.listen(
   Number(process.env.PORT || 4318),
   process.env.YOMU_BIND || "127.0.0.1",

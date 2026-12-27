@@ -20,12 +20,16 @@ struct Session: Codable, Sendable {
 
 enum Credentials {
     private static var key: [String: Any] {
-        [
+        var attributes: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "app.upamune.yomu",
             kSecAttrAccount as String: "reader",
-            kSecUseDataProtectionKeychain as String: true,
         ]
+        // A locally signed Mac build has no provisioned keychain access group.
+        #if !os(macOS)
+            attributes[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return attributes
     }
 
     static func load() throws -> Session? {
@@ -40,7 +44,9 @@ enum Credentials {
 
     static func save(_ session: Session) throws {
         var query = key
-        query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #if !os(macOS)
+            query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        #endif
         query[kSecValueData as String] = try JSONEncoder().encode(session)
         guard SecItemAdd(query as CFDictionary, nil) == errSecSuccess else { throw Problem("端末の鍵を保存できませんでした。") }
     }

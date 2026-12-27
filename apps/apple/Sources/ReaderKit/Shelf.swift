@@ -55,9 +55,6 @@ struct Sidebar: View {
                         IconButton("購読を追加", "plus") { reader.panel = .subscribe("") }
                     }
                     ForEach(library.state.sources.filter { $0.single != true }) { source in itemRow(.source(source.id), source: source) }
-                    if library.state.sources.isEmpty {
-                        Button("URL から購読を追加") { reader.panel = .subscribe("") }.padding(Space.sm)
-                    }
                 }.padding(.horizontal, Space.md).padding(.bottom, Space.lg)
             }
             Divider()
@@ -187,18 +184,7 @@ struct Headlines: View {
                 Button("同期の競合を確認（\(library.conflicts.count)）") { reader.panel = .conflicts }.padding(Space.sm)
             }
             if rows.isEmpty {
-                ContentUnavailableView {
-                    Label("記事がありません", systemImage: "tray")
-                } description: {
-                    Text(library.state.sources.isEmpty ? "購読したサイトの新着がここに届きます。" : "条件に一致する記事がありません。")
-                } actions: {
-                    if library.state.sources.isEmpty {
-                        Button("購読を追加") { reader.panel = .subscribe("") }
-                            .buttonStyle(.borderedProminent)
-                    } else {
-                        Button("すべての記事") { reader.filter(.all) }
-                    }
-                }
+                emptyShelf.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -223,6 +209,43 @@ struct Headlines: View {
             ) {
                 Button("既読にする") { library.enqueue(markAll) }
             }
+    }
+
+    @ViewBuilder private var emptyShelf: some View {
+        if library.state.sources.isEmpty && library.state.articles.isEmpty && !reader.isSearching {
+            ContentUnavailableView {
+                Label("最初の記事を追加", systemImage: "bookmark")
+            } description: {
+                Text("記事の URL で「あとで読む」に保存できます。\nサイトの URL を入れると、購読できる RSS を探します。")
+            } actions: {
+                VStack(spacing: Space.lg) {
+                    Button { reader.perform("l") } label: {
+                        HStack(spacing: Space.md) {
+                            Text("URL を追加")
+                            Text("L").font(.caption.monospaced()).opacity(0.85)
+                        }
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                    Button("購読を移行する（OPML）") { reader.panel = .sources }
+                        .buttonStyle(.borderless)
+                }
+            }
+        } else if reader.shelf == .saved && !reader.isSearching {
+            ContentUnavailableView {
+                Label("あとで読む記事はありません", systemImage: "bookmark")
+            } description: {
+                Text("記事を開いて S で保存するか、URL を直接追加できます。")
+            } actions: {
+                Button("URL を追加　L") { reader.perform("l") }.buttonStyle(.borderedProminent)
+            }
+        } else {
+            ContentUnavailableView {
+                Label("記事がありません", systemImage: "tray")
+            } description: {
+                Text("条件に一致する記事がありません。")
+            } actions: {
+                Button("すべての記事") { reader.filter(.all) }
+            }
+        }
     }
 
     private func header(_ rows: [Article]) -> some View {

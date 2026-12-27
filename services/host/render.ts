@@ -28,6 +28,11 @@ export function egress() {
   }).listen(path);
 }
 export async function rendered(url: string, html: string): Promise<string> {
+  need(
+    process.env.YOMU_LOCAL_WEB !== "1",
+    "この Mac では JavaScript による描画をオフにしてください",
+    422,
+  );
   const u = new URL(url);
   need(!u.search, "秘密 URL はレンダリングできません");
   const id = token();

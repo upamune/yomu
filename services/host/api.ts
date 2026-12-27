@@ -2,6 +2,7 @@ import { monitor } from "./retention.ts";
 import {
   createServer,
   type IncomingMessage,
+  type RequestListener,
   type ServerResponse,
 } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -29,7 +30,7 @@ const integer = z.coerce.number().int().nonnegative();
 const text = z.string().max(500);
 const secure = process.env.NODE_ENV === "production";
 const origins = () =>
-  secure
+  secure || process.env.YOMU_LOCAL_WEB === "1"
     ? [need(process.env.YOMU_ORIGIN)]
     : [
         "http://127.0.0.1:3000",
@@ -81,7 +82,11 @@ function browser(req: IncomingMessage) {
     403,
   );
 }
-export function api(db: Store, collector = new Collector(db)) {
+export function api(
+  db: Store,
+  collector = new Collector(db),
+  web?: RequestListener,
+) {
   async function route(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -95,13 +100,33 @@ export function api(db: Store, collector = new Collector(db)) {
       q = url.searchParams;
     const method = req.method!,
       key = method + " " + path;
-    if (key === "GET /health") return output(res, { ok: !!db.one("SELECT 1") });
+    if (web) {
+      need(
+        req.headers.host === new URL(need(process.env.YOMU_ORIGIN)).host,
+        "この Mac のアドレスから開いてください",
+        403,
+      );
+    }
     if (req.headers.origin)
       need(
         origins().includes(req.headers.origin),
         "送信元を確認できません",
         403,
       );
+    if (key === "GET /health") return output(res, { ok: !!db.one("SELECT 1") });
+    if (
+      web &&
+      (method === "GET" || method === "HEAD") &&
+      (path === "/" || path === "/offline.js" || path.startsWith("/assets/"))
+    ) {
+      res.setHeader("X-Frame-Options", "DENY");
+      res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+      );
+      await web(req, res);
+      return;
+    }
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
     if (path === "/mcp") {
       const user = authorize(db, bearer || "", "mcp");

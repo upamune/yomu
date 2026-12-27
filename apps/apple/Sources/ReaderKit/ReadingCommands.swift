@@ -160,7 +160,7 @@ struct TranslationMenu: View {
                     set: { reader.translation = ReadingText(provider: $0) }
                 )) {
                     ForEach(providers, id: \.self) { provider in
-                        Text(provider == "mock" ? "テスト用の翻訳" : provider).tag(provider)
+                        Text(provider == "mock" ? "テスト用の翻訳" : library.providerLabel(provider)).tag(provider)
                     }
                 }
             }

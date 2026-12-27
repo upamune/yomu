@@ -21,6 +21,25 @@ final class Library {
     private(set) var syncError: String?
     var notice: String?
 
+    static let macAddress = "http://127.0.0.1:43189"
+    var isLocalMac: Bool {
+        #if os(macOS)
+            session?.origin.absoluteString == Self.macAddress
+        #else
+            false
+        #endif
+    }
+    func providerLabel(_ provider: String) -> String {
+        switch provider {
+        case "ollama": isLocalMac ? "この Mac の Ollama" : "Ollama"
+        case "ollama-cloud": "Ollama Cloud"
+        case "chatgpt": "ChatGPT"
+        case "fireworks": "Fireworks"
+        case "mock": "動作確認用"
+        default: provider
+        }
+    }
+
     var api: API {
         get throws {
             guard let session else { throw Problem("端末を登録してください。") }
@@ -48,6 +67,28 @@ final class Library {
             rebuild()
         } catch { notice = error.localizedDescription }
     }
+
+    #if os(macOS)
+        private var attemptedLocalPairing = false
+
+        func connectLocalIfRequested() async {
+            guard !attemptedLocalPairing, session == nil, notice == nil,
+                CommandLine.arguments.contains("--connect-local")
+            else { return }
+            attemptedLocalPairing = true
+            do {
+                // LaunchServices passes a private file descriptor, never the code in argv or a URL.
+                let data = try await Task.detached {
+                    try FileHandle.standardInput.read(upToCount: 128) ?? Data()
+                }.value
+                let code = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard code.count == 16, code.allSatisfy({ $0.isHexDigit }) else {
+                    throw Problem("この Mac の登録コードを読み取れませんでした。")
+                }
+                try await pair(Self.macAddress, code: code, name: "この Mac")
+            } catch { notice = error.localizedDescription }
+        }
+    #endif
 
     func pair(_ host: String, code: String, name: String) async throws {
         struct Pairing: Decodable { let token, deviceId: String }

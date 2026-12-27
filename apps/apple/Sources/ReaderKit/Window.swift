@@ -23,6 +23,9 @@ public struct ReaderWindow: View {
         } message: {
             Text(library.notice ?? "")
         }
+        #if os(macOS)
+            .task { await library.connectLocalIfRequested() }
+        #endif
         .task(id: phase) {
             while phase == .active && !Task.isCancelled {
                 await library.sync()
@@ -121,10 +124,14 @@ struct Workspace: View {
                         Sidebar().frame(width: min(260, size.size.width * 0.19))
                         Divider()
                     }
-                    Headlines(sidebarButton: !wide).frame(
-                        width: min(415, max(295, size.size.width * (wide ? 0.275 : 0.36))))
-                    Divider()
-                    ArticleView()
+                    if reader.library.state.articles.isEmpty && reader.library.state.sources.isEmpty {
+                        Headlines(sidebarButton: !wide)
+                    } else {
+                        Headlines(sidebarButton: !wide).frame(
+                            width: min(415, max(295, size.size.width * (wide ? 0.275 : 0.36))))
+                        Divider()
+                        ArticleView()
+                    }
                 }
             }
         }

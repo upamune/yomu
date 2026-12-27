@@ -37,12 +37,14 @@ struct SubscriptionView: View {
                         reader.select(saved)
                     }.disabled(url.trimmed.link == nil)
                     if let provider = library.state.settings.later?.provider, !provider.isEmpty {
-                        Text("本文の抜粋を \(provider) に送って要点を作ります。").font(.caption)
+                        Text("保存すると、\(library.providerLabel(provider)) で要点と質問例を作ります。").font(.caption)
                     }
                     Divider()
                 }
                 TextField("フォルダ（任意）", text: $folder)
-                Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
+                if !library.isLocalMac {
+                    Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
+                }
                 AsyncButton("候補を探す", icon: "magnifyingglass") {
                     struct Request: Encodable {
                         let url: String

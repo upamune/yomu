@@ -34,7 +34,7 @@ struct Conversation: View {
                 if !historyOnly {
                     Picker("接続先", selection: $reader.provider) {
                         Text("選択してください").tag("")
-                        ForEach(providers, id: \.self) { Text($0).tag($0) }
+                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }.onChange(of: reader.provider) { carried.removeAll() }
                     if providers.isEmpty { Text("サーバーに AI 接続先が設定されていません。").foregroundStyle(.secondary) }
                 }
@@ -45,7 +45,7 @@ struct Conversation: View {
                     ForEach(messages) { item in
                         VStack(alignment: .leading, spacing: Space.sm) {
                             HStack {
-                                Text(item.role == "user" ? "自分" : item.provider).font(.caption).foregroundStyle(
+                                Text(item.role == "user" ? "自分" : library.providerLabel(item.provider)).font(.caption).foregroundStyle(
                                     .secondary)
                                 Spacer()
                                 if !historyOnly {
@@ -70,10 +70,12 @@ struct Conversation: View {
             } else {
                 Section("質問") {
                     TextField("資料について質問する", text: $reader.question, axis: .vertical).lineLimit(2...8)
-                    Text("選んだ資料と履歴 \(carried.count) 件を指定先へ送ります。従量料金がかかる場合があります。")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(library.isLocalMac
+                        ? "選んだ資料と履歴 \(carried.count) 件をこの Mac で処理します。"
+                        : "選んだ資料と履歴 \(carried.count) 件を指定先へ送ります。従量料金がかかる場合があります。"
+                    ).font(.caption).foregroundStyle(.secondary)
                     AsyncButton(
-                        reader.provider.isEmpty ? "接続先を選択してください" : "\(reader.provider) に送信",
+                        reader.provider.isEmpty ? "接続先を選択してください" : "\(library.providerLabel(reader.provider)) に質問",
                         icon: "arrow.up.circle.fill"
                     ) {
                         try await ask()
@@ -81,6 +83,9 @@ struct Conversation: View {
                 }
             }
         }.disabled(sending)
+            .onAppear {
+                if library.isLocalMac && providers == ["ollama"] { reader.provider = "ollama" }
+            }
     }
 
     private var canSend: Bool {

@@ -62,9 +62,13 @@ struct SettingsView: View {
                     }
                 )) {
                     Text("作成しない").tag("")
-                    ForEach(settings.providers, id: \.self) { Text($0).tag($0) }
+                    ForEach(settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                 }
-                Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)
+                if library.isLocalMac {
+                    Text("保存した記事の冒頭 8,000 文字までをこの Mac で処理します。").font(.caption)
+                } else {
+                    Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)
+                }
             }
             Section("関心") {
                 Toggle("自動でスター・強調を付ける", isOn: $settings.enabled)
@@ -80,8 +84,10 @@ struct SettingsView: View {
                 DaysPicker(weekdays: $settings.weekdays)
                 Text("時刻や曜日を空にすると定時便を休止します。").font(.caption).foregroundStyle(.secondary)
             }
-            route("メール", binding: $settings.email)
-            route("Webhook", binding: $settings.webhook)
+            if !library.isLocalMac {
+                route("メール", binding: $settings.email)
+                route("Webhook", binding: $settings.webhook)
+            }
             Section {
                 AsyncButton("設定を保存", icon: "checkmark") {
                     settings.times = try parseTimes(times, zone: settings.zone)
