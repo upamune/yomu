@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Store } from "../services/host/store.ts";
 import { configure, ingest } from "../services/host/library.ts";
@@ -61,6 +62,24 @@ async function fixture(t: TestContext) {
   }
   return { db, worker, dir };
 }
+
+test("the workflow server starts with fresh history and preserves the previous database", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "yomu-tempo-"));
+  const path = join(dir, "reader.sqlite");
+  const previous = path + ".tempo";
+  const old = new DatabaseSync(previous);
+  old.exec("PRAGMA user_version = 13"); // chibitempo v0.1.1
+  old.close();
+  const original = readFileSync(previous);
+  const server = await tempo(path);
+  t.after(() => {
+    server.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const { runs } = await server.client.stats();
+  assert.ok(Object.values(runs).every((count) => count === 0));
+  assert.deepEqual(readFileSync(previous), original);
+});
 
 test(
   "chibitempo resumes the next translation batch after replacing the worker; no article text in history",

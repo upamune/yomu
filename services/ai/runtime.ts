@@ -12,7 +12,11 @@ import { aiWorkflows } from "./workflows.ts";
 // Its history is disposable. The durable intent, fences and encrypted results
 // live in the same backed-up database as the reader's current permissions.
 export async function tempo(path: string) {
-  const filename = join(realpathSync(dirname(path)), basename(path) + ".tempo");
+  // Scope history to the storage schema. bsqlite cannot open pre-1002 files.
+  const filename = join(
+    realpathSync(dirname(path)),
+    basename(path) + ".tempo-1002",
+  );
   const socket = createServer();
   const port = await new Promise<number>((accept, reject) => {
     socket.once("error", reject);
