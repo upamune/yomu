@@ -11,7 +11,7 @@
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
 // POST /v1/later {url} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
-// POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean} => Translation (paragraph numbers are zero-based)
+// POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
 // POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
 // POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
 // POST /v1/wiki {title,markdown,base:number,citations:Citation[],pageId?:string} => Proposal

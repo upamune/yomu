@@ -62,7 +62,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 @Serializable data class Message(
     val id: String, val thread: String, val provider: String, val role: String, val text: String,
-    val citations: List<Citation>, val at: Long
+    val citations: List<Citation>, val at: Long, val pending: Boolean = false
 )
 @Serializable data class IssueItem(val articleId: String, val revision: Int, val title: String)
 @Serializable data class Issue(
@@ -88,8 +88,9 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
         val assigned = forUse("translation") ?: return rss
         return rss?.takeIf { it.provider == assigned.provider && it.model == assigned.model }
     }
-    fun label(use: String, id: String) = forUse(use)?.takeIf { it.provider == id }?.description ?: providerLabel(id)
 }
+internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.provider in providers }
+
 @Serializable data class Settings(
     val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
     val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
@@ -136,19 +137,15 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class Reading(
     val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
-    val defaultProvider: String? = null,
+    val listHidden: Boolean = false,
     val page: String = "library", val filter: String = "all", val query: String = "",
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
-    val detail: Boolean = false, val thread: String? = null, val provider: String? = null, val draft: String = "",
+    val detail: Boolean = false, val thread: String? = null, val draft: String = "",
     val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
     val share: String = "", val addFeed: Boolean = false, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
-
-// Never silently reroute a request when a configured provider disappears.
-internal fun Reading.preferredProvider(available: List<String>): String? =
-    (defaultProvider ?: available.firstOrNull())?.takeIf { it in available }
 
 // Only confirmed server state is merged here. Queued edits are overlaid afterwards.
 internal fun Snapshot.merged(delta: Snapshot): Snapshot {

@@ -449,6 +449,11 @@
                   "single": {
                     "default": false,
                     "type": "boolean"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 80
                   }
                 },
                 "required": [

@@ -20,6 +20,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -129,9 +135,10 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                 }
             }
             else -> {
+                val hidden = r.listHidden && r.detail && a != null
                 val sidebar = !verticalFold && maxWidth >= 1080.dp * scale
                 Row(Modifier.fillMaxSize()) {
-                    if (sidebar) {
+                    if (sidebar && !hidden) {
                         Column(Modifier.width(224.dp * scale).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = Space.md)) {
                             YomuBrand(Modifier.heightIn(min = 56.dp).padding(horizontal = Space.md))
                             Menu(m)
@@ -139,10 +146,15 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                         VerticalDivider()
                     }
                     val width = if (verticalFold) start else (this@BoxWithConstraints.maxWidth * .38f).coerceIn(312.dp * scale, 372.dp * scale)
-                    Box(Modifier.width(width).fillMaxHeight()) { Headlines(m, list, !sidebar) }
-                    if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
+                    if (!hidden) {
+                        Box(Modifier.width(width).fillMaxHeight()) { Headlines(m, list, !sidebar) }
+                        if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
+                    } else if (verticalFold && end > start) {
+                        // Never lay out text across an occluding hinge.
+                        Spacer(Modifier.width(end))
+                    }
                     Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface), contentAlignment = Alignment.Center) {
-                        if (a != null) ReadingPane(m, a, list, false)
+                        if (a != null) ReadingPane(m, a, list, false, listHidden = hidden)
                         else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
                         else TextButton({ m.startSubscribe(feed = true) }) { Text("サイトを購読") }
                     }
@@ -172,7 +184,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             if (r.filter == "later") Action(Icons.Outlined.Add, "URL を追加", shortcut = "L") { m.startSubscribe() }
             Action(Icons.Outlined.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
             if (r.filter != "later") Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe(feed = true) }
-            Action(Icons.Outlined.Sync, "同期", enabled = m.busy == 0, onClick = m::sync)
+            SyncAction(m)
         }
         if (search || r.query.isNotEmpty() || m.searchRequested) {
             LaunchedEffect(m.searchRequested) {
@@ -195,11 +207,6 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                         m.settings(json("searches" to wire.encodeToJsonElement(searches)))
                     }
                 })
-        }
-        if (m.offline || m.pending > 0 || m.conflicts.isNotEmpty()) {
-            Text(if (m.conflicts.isNotEmpty()) "競合 ${m.conflicts.size}件を確認" else if (m.offline) "オフライン ・ 未送信 ${m.pending}件" else "未送信 ${m.pending}件",
-                Modifier.fillMaxWidth().clickable { if (m.conflicts.isNotEmpty()) m.navigate("conflicts") else m.sync() }
-                    .padding(Space.md), color = colors.primary, fontSize = ReaderType.meta)
         }
         HorizontalDivider()
         if (list.isEmpty()) {
@@ -240,9 +247,53 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
 }
 
 @Composable
+private fun ListToggle(hidden: Boolean, toggle: () -> Unit) {
+    val label = if (hidden) "記事一覧を表示" else "記事一覧を畳む"
+    val tint = colors.onSurfaceVariant
+    IconButton(onClick = toggle, modifier = Modifier.size(ReaderSize.androidTouch)) {
+        Canvas(Modifier.size(22.dp).semantics { contentDescription = label }) {
+            val line = 1.6.dp.toPx()
+            drawRoundRect(tint, Offset(1.dp.toPx(), 3.dp.toPx()), Size(20.dp.toPx(), 16.dp.toPx()),
+                CornerRadius(2.dp.toPx()), style = Stroke(line))
+            drawLine(tint, Offset(7.dp.toPx(), 3.dp.toPx()), Offset(7.dp.toPx(), 19.dp.toPx()), line)
+            val point = Offset((if (hidden) 16 else 12).dp.toPx(), 11.dp.toPx())
+            val base = (if (hidden) 12 else 16).dp.toPx()
+            drawLine(tint, Offset(base, 7.5.dp.toPx()), point, line)
+            drawLine(tint, Offset(base, 14.5.dp.toPx()), point, line)
+        }
+    }
+}
+
+@Composable
+private fun SyncAction(m: ReaderModel) {
+    val conflicts = m.conflicts.size
+    val label = when {
+        conflicts > 0 -> "競合 ${conflicts}件を確認"
+        m.offline -> "オフライン ・ 未送信 ${m.pending}件を同期"
+        m.pending > 0 -> "未送信 ${m.pending}件を同期"
+        else -> "同期"
+    }
+    Box {
+        Action(when {
+            conflicts > 0 -> Icons.Outlined.SyncProblem
+            m.offline -> Icons.Outlined.CloudOff
+            else -> Icons.Outlined.Sync
+        }, label, if (conflicts > 0 || m.offline) colors.primary else colors.onSurfaceVariant) {
+            if (conflicts > 0) m.navigate("conflicts") else m.sync()
+        }
+        if ((m.offline && m.pending > 0) || conflicts > 0) {
+            Badge(Modifier.align(Alignment.TopEnd)) {
+                val n = if (conflicts > 0) conflicts else m.pending
+                Text(if (n > 99) "99+" else n.toString())
+            }
+        }
+    }
+}
+
+@Composable
 private fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
     var failed by remember(path) { mutableStateOf(false) }
-    if (!failed) {
+    if (failed) Spacer(modifier) else {
         val request = remember(path, m.deviceId) { m.image(path) }
         AsyncImage(request, null, imageLoader = m.images, modifier = modifier,
             contentScale = ContentScale.Crop, onError = { failed = true })
@@ -293,8 +344,10 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
                     }
                     Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
-                    remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }?.let {
-                        Text(it, fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurfaceVariant)
+                    val excerpt = remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }
+                    if (excerpt != null || a.paragraphs.isNotEmpty()) {
+                        Text(excerpt ?: a.paragraphs.first().take(161), fontSize = ReaderType.summary, lineHeight = 21.sp,
+                            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                     }
                 }
                 if (images && a.image != null) Photo(m, "article/${a.id}", Modifier.size(68.dp).clip(RoundedCornerShape(Radius.control)))
@@ -306,11 +359,15 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true) {
+private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true, listHidden: Boolean? = null) {
     val latest = m.data.articles.find { it.id == a.id }
     val context = LocalContext.current
     Column(Modifier.fillMaxSize().background(colors.surface)) {
-        Header(a.source, if (back) m::back else null) {
+        Header(a.source, if (back) m::back else null, leading = if (listHidden == null) null else ({
+            ListToggle(listHidden) {
+                m.update(m.reading.copy(detail = true, listHidden = !listHidden))
+            }
+        })) {
             Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
                 if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
             val star = a.level == "star"
@@ -339,7 +396,12 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
             TextButton({ m.open(latest,exact = true) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            key(a.id, a.revision, maxWidth, LocalDensity.current.fontScale) { Body(m, a) }
+            val scale = LocalDensity.current.fontScale
+            val parallel = m.translation.mode == '2' && maxWidth >= 640.dp * scale.coerceAtLeast(1f)
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (m.translation.visible) TranslationStatus(m, a.paragraphs.size, parallel)
+                key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel) { Body(m, a, parallel) }
+            }
         }
         if (controls) ArticleBar(m, a, list)
     }
@@ -347,7 +409,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
 }
 
 @Composable
-private fun Body(m: ReaderModel, a: Article) {
+private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     val r = m.reading
     val anchor = remember { r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
     val offset = remember { r.offset }
@@ -361,15 +423,15 @@ private fun Body(m: ReaderModel, a: Article) {
         }
         // Reflow can move the first character within a line. Only actual reading
         // gestures should publish a new position, never the restore itself.
-        snapshotFlow { scroll.isScrollInProgress }.first { it }
         snapshotFlow {
+            if (!scroll.isScrollInProgress) return@snapshotFlow null
             val p = scroll.firstVisibleItemIndex - 1
             val layout = layouts[p]
             val char = layout?.getLineStart(layout.getLineForVerticalPosition(scroll.firstVisibleItemScrollOffset.toFloat())) ?: 0
             p.coerceAtMost(a.paragraphs.lastIndex) to char
-        }.distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3') 0 else char) }
+        }.filterNotNull().distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3') 0 else char) }
     }
-    LazyColumn(Modifier.widthIn(max = 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(Modifier.widthIn(max = if (parallel) 1080.dp else 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.xl, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
                 Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
@@ -418,19 +480,17 @@ private fun Body(m: ReaderModel, a: Article) {
                         addStyle(androidx.compose.ui.text.SpanStyle(background = androidx.compose.ui.graphics.Color(0x55F7C144)), mark.start,mark.start+mark.quote.length)
                 }
             }, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
-            BasicTextField(value = value, onValueChange = {
-                val s = it.selection
-                // Focus loss on a fold emits a collapsed cursor. Keep the reference
-                // until the explicit clear action, even if this field leaves the tree.
-                if (!s.collapsed) {
-                    m.update(m.reading.copy(selection = if (only) Passage(index, 0, paragraph.length) else Passage(index, s.start, s.end)))
-                }
-            }, modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg),
-                textStyle = TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
-                readOnly = true, onTextLayout = { layouts[index] = it })
-            if (translated != null && (m.translation.mode == '2' || m.translation.single == index)) {
-                Text(translated, Modifier.padding(horizontal = Space.xl).padding(bottom = Space.xl),
-                    color = colors.onSurfaceVariant, fontSize = ReaderType.reading, lineHeight = 33.sp)
+            TranslationPair(index, m.translation, parallel) {
+                BasicTextField(value = value, onValueChange = {
+                    val s = it.selection
+                    // Focus loss on a fold emits a collapsed cursor. Keep the reference
+                    // until the explicit clear action, even if this field leaves the tree.
+                    if (!s.collapsed) {
+                        m.update(m.reading.copy(selection = if (only) Passage(index, 0, paragraph.length) else Passage(index, s.start, s.end)))
+                    }
+                }, modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
+                    readOnly = true, onTextLayout = { layouts[index] = it })
             }
             DisposableEffect(index) { onDispose { layouts.remove(index) } }
         }

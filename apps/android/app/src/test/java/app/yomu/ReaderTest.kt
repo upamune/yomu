@@ -32,13 +32,11 @@ class ReaderTest {
         assertTrue(wire.encodeToJsonElement(AiConfig()).jsonObject.containsKey("revision"))
     }
 
-    @Test fun preparedRssUsesSyncedParagraphsWithoutChangingAnExplicitProvider() {
+    @Test fun preparedRssUsesSyncedParagraphs() {
         val rss = ReadingBrief("ready", "mock", translation = listOf("一", "二"))
         val prepared = TranslatedText().prepared(rss)
-        assertEquals("mock", prepared.provider)
         assertEquals(mapOf(0 to "一", 1 to "二"), prepared.lines)
-        assertNull(prepared.next)
-        assertTrue(TranslatedText("other").prepared(rss).lines.isEmpty())
+        assertNull(prepared.next(2))
         assertTrue(TranslatedText().prepared(rss.copy(status = "failed")).lines.isEmpty())
     }
 
@@ -51,14 +49,28 @@ class ReaderTest {
         assertFalse(keyboardAvailable(Configuration.KEYBOARD_12KEY, visible))
     }
 
-    @Test fun selectedProviderSurvivesRestartAndNeverFallsBackSilently() {
-        val selected = Reading(defaultProvider = "claude", paragraph = 7, draft = "質問")
-        val restored = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), selected))
-        assertEquals(selected, restored)
-        assertEquals("claude", restored.preferredProvider(listOf("ollama", "claude")))
-        assertNull(restored.preferredProvider(listOf("ollama")))
-        assertNull(Reading().preferredProvider(emptyList()))
-        assertEquals("ollama", Reading().preferredProvider(listOf("ollama", "chatgpt")))
+    @Test fun foldStateSurvivesRestartAndUnavailableAssignmentsNeverReroute() {
+        val selected = Reading(listHidden = true, paragraph = 7, firstId = "a", firstOffset = 25, draft = "質問")
+        assertEquals(selected, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), selected)))
+        val profile = AiProfile("p", "精読", "claude", "sonnet")
+        val settings = Settings(providers = listOf("mock"), ai = AiConfig(profiles = listOf(profile)).assign("default", "p"))
+        assertNull(settings.profileFor("article"))
+        assertEquals(profile, settings.copy(providers = listOf("claude")).profileFor("wiki"))
+        assertNull(Settings(providers = listOf("mock")).profileFor("article"))
+    }
+
+    @Test fun translationProgressOnlyCountsDeliveredParagraphsAndRejectsNonAdvancingBatches() {
+        assertEquals(3, TranslatedText().batchLimit(0))
+        assertEquals(12, TranslatedText().batchLimit(3))
+        assertEquals(2, TranslatedText(lines = mapOf(5 to "六")).batchLimit(3))
+        val page = Translation(0, listOf("一", "二"), next = 2)
+        val text = TranslatedText(mode = '2').append(page, 0, 3)
+        assertEquals(2, text.next(3))
+        assertEquals(2, text.copy(mode = '3', phase = TranslationPhase.Paused).next(3))
+        assertNull(text.append(Translation(2, listOf("三")), 2, 3).next(3))
+        assertTrue(runCatching { text.append(page, 2, 3) }.isFailure)
+        assertTrue(runCatching { text.append(Translation(2, emptyList(), 2), 2, 3) }.isFailure)
+        assertNull(text.copy(single = 1).next(3))
     }
 
     private val item = Article(

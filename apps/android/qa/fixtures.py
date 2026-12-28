@@ -1,5 +1,6 @@
 """Local Android UI fixtures. Only binds loopback. Use an isolated emulator and adb reverse."""
 import json
+import os
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -7,6 +8,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 NOW = int(time.time() * 1000)
+DELAY = float(os.environ.get("YOMU_QA_DELAY", 0))
 ART = Path(__file__).resolve().parents[3] / "prototype" / "images"
 SETS = {"demo": 9, "worst": 9, "one": 1, "empty": 0, "huge": 1000}
 TITLES = [
@@ -23,7 +25,9 @@ PARAGRAPHS = [
 ] * 4
 SETTINGS = dict(days=21, enabled=True, zone="Asia/Tokyo", times=["07:30", "12:15", "18:30"], weekdays=[1,2,3,4,5],
                 email=dict(enabled=False, mode="edition", filter="picks"), webhook=dict(enabled=False, mode="instant", filter="stars"),
-                searches=["冬ダイヤ"], providers=["mock"], models={"mock": ["mock-fast", "mock-long"]})
+                searches=["冬ダイヤ"], providers=["mock"], models={"mock": ["mock-fast", "mock-long"]},
+                ai=dict(revision=1, profiles=[dict(id="p", name="精読", provider="mock", model="mock-long")],
+                        assignments=dict(default="p")))
 
 
 def fixture(name):
@@ -83,6 +87,7 @@ class Handler(BaseHTTPRequestHandler):
             if not (self.server.worst and n == 0):
                 return self.reply((ART / (TITLES[n % 4][3] + ".jpg")).read_bytes(), kind="image/jpeg")
         if path == "/v1/operations":
+            time.sleep(DELAY)
             for op in data["operations"]:
                 if op["id"] in self.server.ops:
                     continue
@@ -98,8 +103,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/settings":
             lib["settings"].update(data)
             return self.reply(lib["settings"])
+        if path == "/v1/translate":
+            article = next(a for a in lib["articles"] if a["id"] == data["articleId"])
+            paragraphs = article["paragraphs"]
+            start = data["start"]
+            end = min(len(paragraphs), start + (1 if data.get("single") else data.get("limit", 80)))
+            time.sleep(DELAY)
+            return self.reply(dict(start=start, paragraphs=paragraphs[start:end],
+                                   next=end if end < len(paragraphs) and not data.get("single") else None))
         if path == "/v1/chat":
-            article = lib["articles"][0]
+            ids = data.get("articleIds", [])
+            article = next((a for a in lib["articles"] if a["id"] in ids), lib["articles"][0])
             quote = data.get("selection", article["paragraphs"][0])
             thread = data.get("thread", str(uuid4()))
             for role in ["user", "assistant"]:

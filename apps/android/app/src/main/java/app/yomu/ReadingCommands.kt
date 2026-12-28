@@ -22,20 +22,42 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class Translation(val start: Int, val paragraphs: List<String>, val next: Int? = null)
+internal enum class TranslationPhase { Idle, Loading, Paused, Failed }
+
 internal data class TranslatedText(
-    val provider: String = "", val mode: Char = '1', val single: Int? = null,
-    val lines: Map<Int, String> = emptyMap(), val next: Int? = 0
+    val mode: Char = '1', val single: Int? = null,
+    val lines: Map<Int, String> = emptyMap(),
+    val phase: TranslationPhase = TranslationPhase.Idle
 ) {
+    val visible get() = mode != '1' || single != null
+    val loading get() = phase == TranslationPhase.Loading
+
     fun prepared(rss: ReadingBrief?): TranslatedText {
         val text = rss?.translation ?: return this
-        if (rss.status != "ready" || (provider.isNotBlank() && provider != rss.provider) ||
-            (provider == rss.provider && next == null)) return this
-        return copy(provider = rss.provider, next = null, lines = text.indices.associateWith { text[it] })
+        if (rss.status != "ready" || lines.size == text.size) return this
+        return copy(lines = text.indices.associateWith { text[it] }, phase = TranslationPhase.Idle)
     }
-    fun append(batch: Translation, one: Boolean) = copy(
-        lines = lines + batch.paragraphs.mapIndexed { i, text -> i + batch.start to text },
-        next = if (one) next else batch.next
-    )
+
+    fun next(total: Int): Int? {
+        if (single != null) return single.takeUnless(lines::containsKey)
+        return (0 until total).firstOrNull { it !in lines }
+    }
+
+    // Show the opening quickly. Stop before a paragraph already translated on its own.
+    fun batchLimit(start: Int): Int {
+        if (single != null) return 1
+        val size = if (start == 0) 3 else 12
+        return (1 until size).firstOrNull { start + it in lines } ?: size
+    }
+
+    fun append(batch: Translation, start: Int, total: Int): TranslatedText {
+        val end = start + batch.paragraphs.size
+        require(batch.start == start && batch.paragraphs.isNotEmpty() && end <= total &&
+            (if (single != null) end == start + 1 else batch.next == end.takeIf { it < total })) {
+            "訳文と原文の段落が一致しません"
+        }
+        return copy(lines = lines + batch.paragraphs.mapIndexed { i, text -> i + start to text })
+    }
 }
 
 internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
@@ -67,9 +89,8 @@ internal fun KeyHint(key: String?) {
 @Composable
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
-    val providers = m.data.settings.providers
-    val cached = m.data.settings.ai.cached(m.article?.rss)
-    val selectedProvider = state.provider.ifBlank { cached?.takeIf { it.translation != null }?.provider ?: m.preferred("translation").orEmpty() }
+    val profile = m.data.settings.ai.forUse("translation")
+    val cached = m.data.settings.ai.cached(m.article?.rss)?.translation != null
     var menu by remember { mutableStateOf(false) }
     Box {
         Action(Icons.Outlined.Translate, "翻訳と本文の表示",
@@ -84,27 +105,12 @@ internal fun ReadingModes(m: ReaderModel) {
                     onClick = { menu = false; m.translate(key) }
                 )
             }
-            if (state.next != null && state.next > 0 && state.mode != '1') {
-                DropdownMenuItem(text = { Text("続きを翻訳") }, onClick = {
-                    menu = false
-                    m.translate(state.mode, more = true)
-                })
-            }
             HorizontalDivider()
-            if (cached?.translation != null && selectedProvider == cached.provider) {
-                Text("翻訳済み · " + providerLabel(selectedProvider), Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
-            }
-            if (providers.isEmpty() && cached?.translation == null) {
-                Text("「設定」の「AI の設定」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
-            } else if (providers.isNotEmpty()) {
-                Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
-                providers.forEach { provider ->
-                    val selected = provider == selectedProvider
-                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else m.data.settings.ai.label("translation", provider),
-                        color = if (selected) colors.primary else colors.onSurface) }, onClick = {
-                        if (!selected) m.translation = TranslatedText(provider)
-                    })
-                }
+            if (cached) {
+                Text("保存済みの訳文を使用", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
+            } else {
+                DropdownMenuItem(text = { Text(profile?.let { "翻訳 · " + it.name } ?: "翻訳プロファイルを設定") },
+                    onClick = { menu = false; m.navigate("aiSettings") })
             }
         }
     }

@@ -70,7 +70,6 @@ internal fun AiSettings(m: ReaderModel) {
             snapshot = wire.encodeToString(m.data.settings.ai)
             editor = null
             usage = null
-            m.translation = TranslatedText()
         }
     }
     val title = when {
@@ -101,7 +100,7 @@ internal fun AiSettings(m: ReaderModel) {
                             "edition" -> "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
                             "rssSummary", "rssTranslation" -> "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
                             "laterSummary" -> "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
-                            else -> "この操作で最初に使うプロファイルを選びます。"
+                            else -> "この操作に使うプロファイルを選びます。"
                         })
                         if (task.id == "default") ai.forUse(task.id)?.let { profile ->
                             LinkRow(Icons.Outlined.Edit, "標準プロファイルを編集") { begin(profile) }
@@ -156,9 +155,7 @@ private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
     if (s.providers.isEmpty()) {
         Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
     } else if ("default" !in s.ai.assignments) {
-        Note("この端末の標準")
-        if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
-        Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
+        Note("標準プロファイルを選ぶと、翻訳・質問・Wiki に使えます。")
     }
     Section("読む・調べる")
     TaskRows(manualTasks, s, select)

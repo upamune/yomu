@@ -84,7 +84,9 @@ private fun App(m: ReaderModel) {
     val owner = LocalLifecycleOwner.current
     val waiting = remember(m) {
         derivedStateOf {
-            m.reading.page == "library" && m.reading.detail &&
+            (m.reading.page == "chat" || m.reading.page == "ask") &&
+                m.data.messages.any { it.thread == m.reading.thread && it.pending } ||
+                m.reading.page == "library" && m.reading.detail &&
                 (m.article?.rss?.status in setOf("queued", "running") || m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
         }
     }
@@ -128,8 +130,10 @@ private fun App(m: ReaderModel) {
                             }
                             val useVertical = fold != null && !horizontal && start > 0.dp && end < maxWidth
                             val useHorizontal = fold != null && horizontal && start > 0.dp && end < maxHeight
-                            if (r.page == "library") {
+                            val articleChat = if (r.page == "ask" && !useVertical && !useHorizontal && !tabletop) m.article else null
+                            if (r.page == "library" || articleChat != null) {
                                 Library(m, start, end, useVertical, useHorizontal || tabletop)
+                                if (articleChat != null) ArticleChat(m, articleChat)
                             } else {
                                 val safe = when {
                                     useVertical && start > maxWidth - end -> Modifier.padding(end = maxWidth - start)
@@ -147,7 +151,7 @@ private fun App(m: ReaderModel) {
                                             "notes" -> Notebook(m)
                                             "annotation" -> AnnotationEditor(m)
                                             "research" -> Research(m)
-                                            "chat" -> Chat(m)
+                                            "chat", "ask" -> Chat(m)
                                             "wiki" -> Wiki(m)
                                             "edit" -> WikiEditor(m)
                                             "aiSettings" -> AiSettings(m)
@@ -169,7 +173,7 @@ private fun App(m: ReaderModel) {
                 if (keyboard && m.jumping) Surface(Modifier.align(Alignment.BottomCenter).padding(Space.xl), color = colors.inverseSurface) {
                     Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki", Modifier.padding(Space.md))
                 }
-                if (m.busy > 0) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+                if (m.busy > 0 && r.page != "ask") LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                 SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.page == "library" && m.deviceId != null) 56.dp else 0.dp))
             }
         }

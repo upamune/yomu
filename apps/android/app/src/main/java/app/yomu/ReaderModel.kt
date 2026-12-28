@@ -59,18 +59,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(0)
         private set
     var translation by mutableStateOf(TranslatedText())
-    val preferredProvider get() = reading.preferredProvider(data.settings.providers)
-
-    fun preferred(use: String): String? {
-        val assigned = data.settings.ai.forUse(use) ?: return preferredProvider
-        return assigned.provider.takeIf { it in data.settings.providers }
-    }
+        private set
+    private var translationJob: Job? = null
+    fun preferred(use: String) = data.settings.profileFor(use)?.provider
     fun chatProvider(context: String) = preferred(if (context == "article") "article" else "library")
-    fun chooseProvider(provider: String) {
-        if (provider !in data.settings.providers || provider == reading.defaultProvider) return
-        translation = TranslatedText()
-        update(reading.copy(defaultProvider = provider, provider = if (reading.thread == null) null else reading.provider))
-    }
+
     var showCommands by mutableStateOf(false)
     var jumping by mutableStateOf(false)
     private var jumpTimeout: Job? = null
@@ -148,37 +141,76 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             Triple(db.snapshot().overlay(queue), queue.size, db.operations(true))
         }
         if (login != session) return
+        if (data.settings.ai.forUse("translation") != result.first.settings.ai.forUse("translation")) {
+            resetTranslation()
+        }
         data = result.first
         pending = result.second
         conflicts = result.third
     }
 
-    fun translate(mode: Char, more: Boolean = false) {
+    private fun resetTranslation() {
+        translationJob?.cancel()
+        translation = TranslatedText()
+    }
+
+    fun pauseTranslation() {
+        translationJob?.cancel()
+        translation = translation.copy(phase = TranslationPhase.Paused)
+    }
+
+    fun translate(mode: Char, resume: Boolean = false) {
         val a = article ?: return
-        val state = translation.prepared(data.settings.ai.cached(a.rss))
-        if (mode == '1') {
-            translation = state.copy(mode = mode, single = null)
-            return
-        }
-        val provider = state.provider.ifBlank { preferred("translation").orEmpty() }
-        if (state.next != null && provider !in data.settings.providers) { notice = "「設定」の「AI の設定」で接続先を選んでください"; return }
-        val single = mode == 't'
-        val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
-        if (single && state.single == index && index in state.lines) {
-            translation = state.copy(single = null)
-            return
-        }
-        val start = if (single) index else state.next
-        translation = state.copy(provider = provider, mode = if (single) '1' else mode, single = if (single) index else null)
-        if (start == null || (single && index in state.lines) || (!single && start > 0 && !more)) return
         val session = login ?: return
-        val body = json("provider" to provider, "articleId" to a.id, "revision" to a.revision, "start" to start, "single" to single)
-        runTask {
-            val batch = withContext(Dispatchers.IO) {
-                wire.decodeFromJsonElement<Translation>(Api(session.origin, session.token).request("/translate", body))
-            }
-            if (login == session && a.id == reading.articleId && a.revision == reading.revision && provider == translation.provider) {
-                translation = translation.append(batch, single)
+        val total = a.paragraphs.size
+        val state = translation.prepared(data.settings.ai.cached(a.rss))
+        val single = if (mode != 't') null else if (resume) state.single
+            else reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
+        if (mode == '1' || (single != null && state.single == single && !resume)) {
+            translationJob?.cancel()
+            translation = state.copy(mode = '1', single = null, phase = TranslationPhase.Idle)
+            return
+        }
+        if (total == 0) { notice = "翻訳する本文がありません"; return }
+        val shown = state.copy(mode = if (single == null) mode else '1', single = single)
+        if (translation.loading && translation.single == single && shown.loading) {
+            translation = shown
+            return
+        }
+        translationJob?.cancel()
+        if (shown.next(total) == null) {
+            translation = shown.copy(phase = TranslationPhase.Idle)
+            return
+        }
+        val provider = preferred("translation")
+        if (provider == null) {
+            translation = state.copy(phase = TranslationPhase.Idle)
+            notice = "「AI の設定」で翻訳に使うプロファイルを設定してください"
+            navigate("aiSettings")
+            return
+        }
+        translation = shown.copy(phase = TranslationPhase.Loading)
+        translationJob = viewModelScope.launch {
+            val api = Api(session.origin, session.token)
+            try {
+                while (true) {
+                    if (session != login || reading.articleId != a.id || reading.revision != a.revision) return@launch
+                    val start = translation.next(total) ?: break
+                    val body = json("provider" to provider, "articleId" to a.id, "revision" to a.revision,
+                        "start" to start, "single" to (single != null), "limit" to translation.batchLimit(start))
+                    val batch = withContext(Dispatchers.IO) {
+                        wire.decodeFromJsonElement<Translation>(api.request("/translate", body))
+                    }
+                    ensureActive()
+                    translation = translation.append(batch, start, total)
+                }
+                translation = translation.copy(phase = TranslationPhase.Idle)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ensureActive()
+                translation = translation.copy(phase = TranslationPhase.Failed)
+                notice = (e as? RemoteError)?.message ?: "翻訳を中断しました。続きから再開できます"
             }
         }
     }
@@ -186,9 +218,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun askHere() {
         val a = article ?: return
         val index = reading.paragraph.coerceAtLeast(0)
-        val text = a.paragraphs.getOrNull(index) ?: return
-        val source = reading.selection?.takeIf { it.quote(a) != null } ?: Passage(index, 0, text.length)
-        update(reading.copy(selection = source, thread = null, provider = preferred("article")))
+        val selected = reading.selection?.takeIf { it.quote(a) != null }
+        val text = a.paragraphs.getOrNull(index)
+        val source = selected ?: if (reading.paragraph >= 0 && text != null) Passage(index, 0, text.length) else null
+        update(reading.copy(selection = source, thread = reading.thread.takeIf { source == reading.selection }))
         chat("article")
     }
 
@@ -243,6 +276,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun update(r: Reading) {
+        if (r.articleId != reading.articleId || r.revision != reading.revision) resetTranslation()
         reading = r
         if (login == null) return
         autoSave?.cancel()
@@ -290,9 +324,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         update(reading.copy(page = "subscribe", share = url, addFeed = false, repairId = null, render = false, folder = ""))
     }
 
-    private fun runTask(block: suspend () -> Unit) {
+    private fun runTask(foreground: Boolean = true, block: suspend () -> Unit) {
         viewModelScope.launch {
-            busy++
+            if (foreground) busy++
             try {
                 block()
             } catch (e: CancellationException) {
@@ -311,7 +345,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                         ?: "入力とサーバーの応答を確認してください"
                 else "処理できませんでした。設定を確認してください。"
             } finally {
-                busy--
+                if (foreground) busy--
             }
         }
     }
@@ -332,7 +366,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun forget() {
         login = null
-        translation = TranslatedText()
+        resetTranslation()
         showCommands = false
         jumping = false
         showKeys = false
@@ -393,7 +427,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val session = login ?: return
         if (syncing) { dirty = true; return }
         syncing = true
-        runTask {
+        runTask(foreground = false) {
             try {
                 remote.withLock {
                     val api = Api(session.origin, session.token)
@@ -424,7 +458,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val session = login ?: return
         data = data.overlay(listOf(op))
         pending++
-        runTask {
+        runTask(foreground = false) {
             withContext(disk) { db.enqueue(op) }
             if (session == login) sync()
         }
@@ -464,7 +498,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = data.articles.find { it.id == a.id } ?: return
         val previous = a.position?.takeIf { it.revision == a.revision }
         val same = reading.articleId == a.id && reading.revision == a.revision && paragraph == null
-        if (a.id != reading.articleId || a.revision != reading.revision) translation = TranslatedText()
         pinned = a
         viewModelScope.launch(disk) { db.pin(a) }
         update(reading.copy(page = "library", articleId = a.id, revision = a.revision, detail = true,
@@ -472,6 +505,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             paragraph = if (same) reading.paragraph else paragraph ?: previous?.paragraph ?: -1,
             offset = if (same) reading.offset else if (paragraph == null) previous?.offset ?: 0 else 0,
             selection = if (same) reading.selection else null,
+            thread = if (same || reading.context != "article") reading.thread else null,
             compareId = if (same || citation) reading.compareId else reading.articleId?.takeIf { it != a.id }))
         if (!current.read) change(current, "read", JsonPrimitive(true))
     }
@@ -560,6 +594,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val settings = wire.decodeFromJsonElement<Settings>(it)
         // A settings-only update need not advance the article cursor.
         withContext(disk) { db.saveSettings(settings) }
+        if (data.settings.ai.forUse("translation") != settings.ai.forUse("translation")) resetTranslation()
         data = data.copy(settings = settings)
         notice = "設定を保存しました"
         onSaved()
@@ -567,8 +602,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun chat(context: String) {
         val r = reading
         val goBack = if (r.page == "chat") r.returnTo else r.page
-        update(r.copy(page = "chat", context = context, returnTo = goBack,
-            provider = r.provider?.takeIf { r.context == context || r.thread != null } ?: chatProvider(context)))
+        update(r.copy(page = if (goBack == "library" && context == "article") "ask" else "chat", context = context, returnTo = goBack,
+            thread = r.thread.takeIf { r.context == context }))
     }
     fun highlight() {
         val a = article ?: return
@@ -607,7 +642,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val r = reading
         val a = article
         val question = r.draft.trim()
-        val provider = r.provider ?: return
+        val provider = chatProvider(r.context) ?: return
         if (question.isEmpty()) return
         val fields = json(
             "provider" to provider, "question" to question, "thread" to r.thread,
@@ -620,14 +655,14 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "issueId" to if (r.context == "issue") r.issueId else null
         )
         call(work = { wire.decodeFromJsonElement<Message>(request("/chat", fields)) }) {
-            if (reading.thread == r.thread && reading.provider == r.provider)
+            if (reading.thread == r.thread && reading.context == r.context && reading.articleId == r.articleId)
                 update(reading.copy(thread = it.thread, draft = if (reading.draft == r.draft) "" else reading.draft))
         }
     }
     fun edit(page: Page? = null, text: String = "", citations: List<Citation> = emptyList()) {
         val e = if (page == null) Editor(markdown = text, citations = citations)
             else Editor(page.title, page.markdown, page.citations, page.id, page.version)
-        update(reading.copy(editor = e, page = "edit", returnTo = if (reading.page == "library") "library" else "wiki"))
+        update(reading.copy(editor = e, page = "edit", returnTo = if (reading.page == "library" || reading.page == "ask") "library" else "wiki"))
     }
     fun propose(editor: Editor) = call(work = { request("/wiki", wire.encodeToJsonElement(editor).jsonObject) }) {
         if (editor == reading.editor) update(reading.copy(editor = null, page = "wiki"))

@@ -30,10 +30,11 @@ internal fun Action(icon: ImageVector, label: String, tint: Color = colors.onSur
 }
 
 @Composable
-internal fun Header(title: String, back: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Header(title: String, back: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        leading?.invoke()
         if (back != null) Action(Icons.AutoMirrored.Outlined.ArrowBack, "戻る", onClick = back)
-        Text(title, Modifier.weight(1f).padding(start = if (back == null) 12.dp else 0.dp),
+        Text(title, Modifier.weight(1f).padding(start = if (back == null && leading == null) 12.dp else 0.dp),
             fontSize = ReaderType.reading, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
@@ -42,7 +43,7 @@ internal fun Header(title: String, back: (() -> Unit)? = null, actions: @Composa
 @Composable
 internal fun Screen(title: String, m: ReaderModel, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().background(colors.surface)) {
-        Header(title, m::back, actions)
+        Header(title, m::back, actions = actions)
         HorizontalDivider()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Space.lg, vertical = Space.lg),
             verticalArrangement = Arrangement.spacedBy(Space.md), content = content)

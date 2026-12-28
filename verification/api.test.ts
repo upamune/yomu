@@ -409,6 +409,12 @@ test("translation batches paragraphs, coalesces requests and rechecks permission
   assert.deepEqual(a, b);
   assert.equal(calls, 1);
   assert.equal(db.all("messages").length, 0);
+  const page = await translate(db, { ...input, limit: 2 }, async () =>
+    JSON.stringify({ 0: "一", 1: "二" }),
+  );
+  assert.deepEqual(page, { start: 0, paragraphs: ["一", "二"], next: 2 });
+  await assert.rejects(translate(db, { ...input, limit: 0 }, invoke));
+  await assert.rejects(translate(db, { ...input, limit: 81 }, invoke));
   const single = { ...input, start: 1, single: true };
   await assert.rejects(
     translate(db, single, async () => '{"0":"誤り"}'),

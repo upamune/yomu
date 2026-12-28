@@ -41,7 +41,7 @@ internal fun Issues(m: ReaderModel) {
 }
 
 @Composable
-private fun References(m: ReaderModel, refs: List<Citation>) {
+internal fun References(m: ReaderModel, refs: List<Citation>) {
     refs.forEachIndexed { i, c ->
         val source = m.data.articles.find { it.id == c.articleId }
         Column(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph) }
@@ -59,7 +59,7 @@ internal fun Chat(m: ReaderModel) {
     var history by rememberSaveable { mutableStateOf(false) }
     Screen("対話", m, {
         Action(Icons.Outlined.History, "対話履歴") { history = !history }
-        Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null, provider = m.chatProvider(r.context))); history = false }
+        Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null)); history = false }
     }) {
         if (history) {
             Section("これまでの対話")
@@ -68,7 +68,7 @@ internal fun Chat(m: ReaderModel) {
                 val first = messages.first()
                 LinkRow(Icons.AutoMirrored.Outlined.Chat, first.text, first.thread == r.thread) {
                     history = false
-                    m.update(r.copy(thread = first.thread, provider = first.provider))
+                    m.update(r.copy(thread = first.thread))
                 }
                 Note("${providerLabel(first.provider)} ・ ${stamp(messages.last().at)}")
             }
@@ -89,7 +89,7 @@ internal fun Chat(m: ReaderModel) {
 internal fun Composer(m: ReaderModel, context: String) {
     val r = m.reading
     val a = m.article
-    val selectedProvider = r.provider ?: m.chatProvider(context)
+    val selectedProvider = m.chatProvider(context)
     val providers = m.data.settings.providers
     if (providers.isEmpty()) {
         Note("「設定」の「AI の設定」で接続先を確認してください。")
@@ -111,7 +111,7 @@ internal fun Composer(m: ReaderModel, context: String) {
         else -> emptyList()
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it, provider = if (r.thread != null) r.provider else m.chatProvider(it))) }
+        if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it, thread = r.thread.takeIf { context == it })) }
         when (scope) {
             "article" -> a?.let { Note(r.selection?.quote(it) ?: it.title) }
             "compare" -> Note("${a?.title} / ${compare?.title}")
@@ -120,11 +120,7 @@ internal fun Composer(m: ReaderModel, context: String) {
             "page" -> Note(r.editor?.title.orEmpty())
         }
         TextButton({ m.navigate("research") }) { Text("ライブラリ全体から探す"); KeyHint("Q") }
-        Section("接続先")
-        Choices(providers.map { it to m.data.settings.ai.label(if (scope == "article") "article" else "library", it) }, selectedProvider) {
-            if (it != selectedProvider) m.update(r.copy(provider = it, thread = null))
-        }
-        Note("質問と対象の資料を選択した接続先に送ります。切り替えると新しい対話を開始します。")
+        ProfileNote(m, if (scope == "article") "article" else "library")
         Field("質問", r.draft, { m.update(r.copy(draft = it)) }, 2)
         Button({
             if (m.reading.page == "library") m.chat("article")
@@ -222,8 +218,8 @@ internal fun WikiEditor(m: ReaderModel) {
         if (ids.isNotEmpty() && m.data.settings.providers.isNotEmpty()) {
             Section("AI で統合する")
             Note("出典の最新の本文と既存ページを送信します。編集中の下書きは残ります。")
-            var provider by rememberSaveable(m.preferred("wiki")) { mutableStateOf(m.preferred("wiki")) }
-            Choices(m.data.settings.providers.map { it to m.data.settings.ai.label("wiki", it) }, provider) { provider = it }
+            val provider = m.preferred("wiki")
+            ProfileNote(m, "wiki")
             OutlinedButton({ provider?.let { m.generate(e, it, ids) } },
                 enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider in m.data.settings.providers) {
                 Text("提案を作成（${ids.size} 記事）")
@@ -288,7 +284,7 @@ internal fun AnnotationEditor(m: ReaderModel) {
 internal fun Research(m: ReaderModel) {
     val r = m.reading
     val refs = r.evidence
-    var provider by rememberSaveable(m.preferred("library")) { mutableStateOf(m.preferred("library")) }
+    val provider = m.preferred("library")
     val providers = m.data.settings.providers
     var selected by rememberSaveable(refs) { mutableStateOf(refs.orEmpty().map { it.articleId }) }
     Screen("ライブラリに質問",m) {
@@ -312,7 +308,7 @@ internal fun Research(m: ReaderModel) {
                     }
                 }
                 if (providers.isEmpty()) Note("「設定」の「AI の設定」を確認してください。")
-                Choices(providers.map { it to providerLabel(it) }, provider) { provider = it }
+                ProfileNote(m, "library")
                 Button({ provider?.let { m.askLibrary(refs.filter { it.articleId in selected }, it) } },
                     enabled = selected.isNotEmpty() && provider in providers && m.busy == 0) { Text("選んだ資料で質問") }
             }

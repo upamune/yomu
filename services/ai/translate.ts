@@ -15,9 +15,10 @@ export const translationInput = z.object({
   revision: z.int().positive(),
   start: z.int().nonnegative().default(0),
   single: z.boolean().default(false),
+  limit: z.int().min(1).max(80).optional(),
 });
 
-// Manual requests for longer articles advance on an explicit "continue".
+// The caller advances with next. A smaller first page lets reading start sooner.
 const maxCharacters = 4000;
 function batch(db: Store, input: z.infer<typeof translationInput>) {
   const { articleId, revision, start, single } = input;
@@ -30,7 +31,7 @@ function batch(db: Store, input: z.infer<typeof translationInput>) {
     paragraph++
   ) {
     const quote = article.paragraphs[paragraph];
-    if (quote.length > remaining || refs.length === 80) break;
+    if (quote.length > remaining || refs.length === (input.limit ?? 80)) break;
     refs.push({ articleId, revision, paragraph, quote });
     remaining -= quote.length;
     if (single) break;
@@ -108,12 +109,13 @@ export async function translate(
         quote: text,
       },
     ]);
+    const end = input.single
+      ? start + 1
+      : start + (input.limit ?? prepared.translation.length);
     return {
       start,
-      paragraphs: prepared.translation.slice(
-        start,
-        input.single ? start + 1 : undefined,
-      ),
+      paragraphs: prepared.translation.slice(start, end),
+      next: !input.single && end < prepared.translation.length ? end : undefined,
     };
   }
   const { refs, next } = batch(db, input);
