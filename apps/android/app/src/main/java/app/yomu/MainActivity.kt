@@ -86,7 +86,7 @@ private fun App(m: ReaderModel) {
         derivedStateOf {
             (m.reading.page == "chat" || m.reading.page == "ask") &&
                 m.data.messages.any { it.thread == m.reading.thread && it.pending } ||
-                m.reading.page == "library" && m.reading.detail &&
+                (m.reading.page == "library" || m.reading.page == "ask") && m.reading.detail &&
                 (m.article?.rss?.status in setOf("queued", "running") || m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
         }
     }
@@ -130,10 +130,13 @@ private fun App(m: ReaderModel) {
                             }
                             val useVertical = fold != null && !horizontal && start > 0.dp && end < maxWidth
                             val useHorizontal = fold != null && horizontal && start > 0.dp && end < maxHeight
-                            val articleChat = if (r.page == "ask" && !useVertical && !useHorizontal && !tabletop) m.article else null
-                            if (r.page == "library" || articleChat != null) {
-                                Library(m, start, end, useVertical, useHorizontal || tabletop)
-                                if (articleChat != null) ArticleChat(m, articleChat)
+                            val asking = if (r.page == "ask" && !useHorizontal && !tabletop) m.article else null
+                            val chatWidth = asking?.let {
+                                questionSidebarWidth(maxWidth, density.fontScale, start.takeIf { useVertical }, end)
+                            }
+                            if (r.page == "library" || (asking != null && (!useVertical || chatWidth != null))) {
+                                Library(m, start, end, useVertical, useHorizontal || tabletop, chatWidth)
+                                if (asking != null && chatWidth == null) ArticleQuestionSheet(m, asking)
                             } else {
                                 val safe = when {
                                     useVertical && start > maxWidth - end -> Modifier.padding(end = maxWidth - start)

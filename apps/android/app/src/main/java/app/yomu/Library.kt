@@ -103,7 +103,7 @@ internal fun Menu(m: ReaderModel) {
 }
 
 @Composable
-internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean) {
+internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean, chatWidth: Dp?) {
     val r = m.reading
     val list = remember(m.data.articles, m.data.sources, r.query, r.filter) { m.data.filtered(r) }
     val a = m.article
@@ -111,6 +111,14 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val canSplit = if (verticalFold) start >= 268.dp * scale && maxWidth - end >= 300.dp * scale else maxWidth >= 680.dp * scale
         when {
+            chatWidth != null && a != null -> {
+                // Replace the list temporarily without changing the saved list preference.
+                Row(Modifier.fillMaxSize().background(colors.surface)) {
+                    Box(Modifier.weight(1f)) { ReadingPane(m, a, list, back = false) }
+                    if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
+                    ArticleChat(m, a, Modifier.width(chatWidth).fillMaxHeight(), docked = true)
+                }
+            }
             tabletop && a != null && r.detail -> {
                 val top = if (start > 0.dp) start else maxHeight / 2
                 Column(Modifier.fillMaxSize().background(colors.surface)) {
@@ -416,6 +424,12 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     val scroll = remember { LazyListState(anchor + 1) }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
     LaunchedEffect(scroll) {
+        m.citationJumps.collect { paragraph ->
+            scroll.scrollToItem(paragraph + 1)
+            m.progress(a, paragraph, 0)
+        }
+    }
+    LaunchedEffect(scroll) {
         if (anchor >= 0 && offset > 0) {
             val layout = snapshotFlow { layouts[anchor] }.filterNotNull().first()
             val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
@@ -536,7 +550,11 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
             if (a.saved) colors.primary else colors.onSurfaceVariant, shortcut = "S") { m.change(a, "saved", JsonPrimitive(!a.saved)) }
         if (quote == null) Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
         ReadingModes(m)
-        Action(Icons.AutoMirrored.Outlined.Chat, "段落を質問", shortcut = "A") { m.askHere() }
+        val asking = r.page == "ask"
+        Action(Icons.AutoMirrored.Outlined.Chat, if (asking) "対話を閉じる" else "段落を質問",
+            tint = if (asking) colors.primary else colors.onSurfaceVariant, shortcut = "A") {
+            if (asking) m.back() else m.askHere()
+        }
         Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {
             val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
             val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)

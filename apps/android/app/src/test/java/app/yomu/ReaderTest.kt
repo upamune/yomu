@@ -1,6 +1,7 @@
 package app.yomu
 
 import android.content.res.Configuration
+import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -8,6 +9,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun conversationFitsTheAvailableSpaceAndNeverSpansAHinge() {
+        assertNull(questionSidebarWidth(390.dp, 1f))
+        assertNull(questionSidebarWidth(679.dp, 1f))
+        assertEquals(320.dp, questionSidebarWidth(680.dp, 1f))
+        assertEquals(320.dp, questionSidebarWidth(768.dp, 1f))
+        assertNull(questionSidebarWidth(768.dp, 1.25f))
+        assertEquals(420.dp, questionSidebarWidth(1440.dp, 1f))
+        assertEquals(368.dp, questionSidebarWidth(768.dp, 1f, 384.dp, 400.dp))
+        assertNull(questionSidebarWidth(768.dp, 1f, 301.dp, 321.dp))
+        assertNull(questionSidebarWidth(768.dp, 1f, 455.dp, 475.dp))
+    }
+
     @Test fun sharedDefaultOnlyAppliesToUnassignedTextUses() {
         val data = wire.decodeFromString<Settings>("""{"models":{"mock":["first","other"]}}""")
         assertEquals(listOf("first", "other"), data.models["mock"])

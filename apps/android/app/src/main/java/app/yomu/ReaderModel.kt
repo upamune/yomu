@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
@@ -217,6 +218,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun askHere() {
         val a = article ?: return
+        // Looking up a citation must not replace the current conversation with a new quote.
+        if (reading.context == "article" && (reading.thread != null || reading.draft.isNotBlank())) {
+            chat("article")
+            return
+        }
         val index = reading.paragraph.coerceAtLeast(0)
         val selected = reading.selection?.takeIf { it.quote(a) != null }
         val text = a.paragraphs.getOrNull(index)
@@ -510,7 +516,16 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (!current.read) change(current, "read", JsonPrimitive(true))
     }
 
-    fun cite(id: String, revision: Int, paragraph: Int = 0) {
+    val citationJumps = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+
+    fun cite(id: String, revision: Int, paragraph: Int = 0, keepChat: Boolean = false) {
+        val current = article
+        if (reading.page == "ask" && current != null && current.id == id && current.revision == revision &&
+            paragraph in current.paragraphs.indices) {
+            if (!keepChat) back()
+            citationJumps.tryEmit(paragraph)
+            return
+        }
         val cached = listOfNotNull(article, data.articles.find { it.id == id })
             .find { it.id == id && it.revision == revision }
         if (cached != null) open(cached, paragraph, true)
@@ -601,7 +616,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
     fun chat(context: String) {
         val r = reading
-        val goBack = if (r.page == "chat") r.returnTo else r.page
+        val goBack = if (r.page == "chat" || r.page == "ask") r.returnTo else r.page
         update(r.copy(page = if (goBack == "library" && context == "article") "ask" else "chat", context = context, returnTo = goBack,
             thread = r.thread.takeIf { r.context == context }))
     }

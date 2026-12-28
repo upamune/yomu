@@ -41,10 +41,10 @@ internal fun Issues(m: ReaderModel) {
 }
 
 @Composable
-internal fun References(m: ReaderModel, refs: List<Citation>) {
+internal fun References(m: ReaderModel, refs: List<Citation>, keepChat: Boolean = false) {
     refs.forEachIndexed { i, c ->
         val source = m.data.articles.find { it.id == c.articleId }
-        Column(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph) }
+        Column(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph, keepChat) }
             .heightIn(min = ReaderSize.androidTouch).padding(vertical = Space.sm)) {
             Text("［${i + 1}］${source?.title ?: "出典"} ・ 第${c.revision}版 §${c.paragraph + 1}", color = colors.primary, fontSize = ReaderType.summary)
             Note(c.quote)
