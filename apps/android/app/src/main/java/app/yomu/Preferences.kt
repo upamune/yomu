@@ -35,11 +35,12 @@ internal fun Preferences(m: ReaderModel) {
     Screen("設定", m) {
         Note(m.origin.orEmpty())
         LinkRow(Icons.Outlined.Sync, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
+        LinkRow(Icons.Outlined.Tune, "AI の設定") { m.navigate("profiles") }
         Section("AI プロバイダー")
         if (s.providers.isEmpty()) {
             Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
         } else {
-            Note("この端末で新しい質問、翻訳、Wiki の作成に使う AI を選びます。")
+            Note("「AI の設定」で標準にした質問・翻訳・Wiki に、この端末で使う接続先です。")
             if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
             Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
         }
@@ -49,7 +50,7 @@ internal fun Preferences(m: ReaderModel) {
         LinkRow(Icons.Outlined.Devices, "端末の登録・失効") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
-        LinkRow(Icons.Outlined.Translate, "RSS の要約と翻訳", count = if (s.rss.provider.isBlank()) "オフ" else providerLabel(s.rss.provider)) {
+        LinkRow(Icons.Outlined.Translate, "RSS の要約と翻訳", count = if (s.rss.provider.isBlank()) "オフ" else "オン") {
             m.navigate("rssAI")
         }
         HorizontalDivider()
@@ -62,7 +63,10 @@ internal fun Preferences(m: ReaderModel) {
         }
         if (s.providers.isNotEmpty() || later.provider.isNotEmpty()) {
             Note("要点・話題・質問例を作るため、今後手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ AI に送ります。利用料が発生する場合があります。")
-            Choices(listOf("" to "送信しない") + s.providers.map { it to providerLabel(it) }, later.provider) {
+            val assigned = s.ai.forUse("laterSummary")
+            val choices = assigned?.let { listOf(later.provider.ifEmpty { it.provider } to it.description) }
+                ?: s.providers.map { it to providerLabel(it) }
+            Choices(listOf("" to "送信しない") + choices, later.provider) {
                 setLater(later.copy(provider = it))
             }
         }
@@ -257,10 +261,20 @@ internal fun RssPreferences(m: ReaderModel) {
         }) { Text("保存") }
     }) {
         Note("あとで読むに追加しなくても、新着記事の日本語要約と訳文を用意します。")
-        Choices(listOf("" to "オフ") + settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
+        val summaryProfile = settings.ai.forUse("rssSummary")
+        val translationProfile = settings.ai.forUse("rssTranslation")
+        if (summaryProfile != null && translationProfile != null) {
+            Toggle("自動生成", active) { provider = if (it) summaryProfile.provider else "" }
+        } else {
+            if (summaryProfile != null || translationProfile != null) Note("標準の AI 接続先")
+            Choices(listOf("" to "オフ") + settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
+        }
         if (settings.providers.isEmpty()) Note("サーバーで AI の接続先を有効にしてください。")
         if (active) {
-            Note("選んだ配信元の本文を ${providerLabel(provider)} に送ります。利用料が発生する場合があります。")
+            val summary = summaryProfile?.description ?: providerLabel(provider)
+            val translation = translationProfile?.description ?: providerLabel(provider)
+            Note("要約　$summary\n翻訳　$translation")
+            Note("選んだ配信元の本文を送信します。利用料が発生する場合があります。")
             Toggle("今ある未読記事も対象にする", unread) { unread = it }
             HorizontalDivider()
             Section("対象の配信元　${available.size} 件")

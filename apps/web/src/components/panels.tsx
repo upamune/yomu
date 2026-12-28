@@ -1,6 +1,7 @@
 import { useReader } from "../lib/view";
 import type { Panel } from "../lib/view";
 import { ArticleActions, Batch, Conflicts, Search, Taste } from "./actions";
+import { AISettings } from "./ai-settings";
 import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
@@ -16,6 +17,7 @@ const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
   notes: Notes,
   research: Research,
   automation: LaterSettings,
+  aiSettings: AISettings,
   rssAI: RssSettings,
   review: Proposals,
   settings: Settings,

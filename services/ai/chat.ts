@@ -14,11 +14,15 @@ import {
   executable,
   isSubscription,
   subscriptionCompletion,
-  subscriptions,
 } from "./subscription.ts";
 import type { Prompt } from "./schema.ts";
 
-const providers = ["ollama", ...subscriptions, "fireworks", "mock"] as const;
+import {
+  matchingSaved,
+  modelFor,
+  providers,
+  editionRoute,
+} from "./profiles.ts";
 function usesBridge(provider: string) {
   return (
     process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider) &&
@@ -50,6 +54,7 @@ export function enabled() {
 }
 export const chatInput = z.object({
   provider: z.enum(providers),
+  usage: z.enum(["article", "library"]).optional(),
   question: z.string().trim().min(1).max(6000),
   thread: z.string().max(150).optional(),
   articleIds: z.array(z.string()).max(50).default([]),
@@ -211,16 +216,21 @@ function reserve(db: Store) {
     );
   });
 }
-export type AutomaticJob = { savedAt: number } | { rssJob: string };
+export type AutomaticJob =
+  { savedAt: number } | { rssJob: string } | { edition: true };
 function checkRequest(
   db: Store,
   provider: string,
   refs: Citation[],
   work?: AutomaticJob,
+  model?: string,
 ) {
   // A saved page can leave the queue while waiting for a worker to claim it.
   if (work && "rssJob" in work) {
     checkRss(db, refs[0].articleId, refs[0].revision, provider, work.rssJob);
+  } else if (work && "edition" in work) {
+    const active = editionRoute(db.settings);
+    need(active.provider === provider && active.model === model);
   } else if (work) {
     const current = db.get("articles", refs[0].articleId);
     need(
@@ -229,7 +239,8 @@ function checkRequest(
         current.reading?.at === work.savedAt &&
         current.reading?.brief?.status === "running" &&
         current.reading?.brief?.provider === provider &&
-        db.settings.later?.provider === provider,
+        current.reading.brief.model === model &&
+        matchingSaved(db.settings, provider, model),
     );
   }
   checkCitations(db, refs);
@@ -242,7 +253,9 @@ export async function invoke(
   refs: Citation[],
   purpose: string,
   work?: AutomaticJob,
+  modelId?: string,
 ) {
+  if (work) checkRequest(db, provider, refs, work, modelId);
   if (provider === "mock" && purpose === "BRIEF")
     return JSON.stringify({
       summary: refs[0].quote.slice(0, 240),
@@ -260,7 +273,7 @@ export async function invoke(
     });
   if (provider === "ollama" && process.env.YOMU_LOCAL_OLLAMA_MODEL) {
     return localCompletion(
-      process.env.YOMU_LOCAL_OLLAMA_MODEL,
+      modelId || process.env.YOMU_LOCAL_OLLAMA_MODEL,
       prompt,
       purpose,
       refs.map((r) => r.paragraph),
@@ -272,7 +285,8 @@ export async function invoke(
       prompt,
       purpose,
       refs.map((r) => r.paragraph),
-      () => checkRequest(db, provider, refs, work),
+      () => checkRequest(db, provider, refs, work, modelId),
+      modelId,
     );
     checkCitations(db, refs);
     return raw;
@@ -283,7 +297,7 @@ export async function invoke(
       "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
       id,
       provider,
-      db.seal(JSON.stringify({ prompt, refs, purpose, work })),
+      db.seal(JSON.stringify({ prompt, refs, purpose, work, model: modelId })),
       db.now() + 55000,
     );
     try {
@@ -313,7 +327,8 @@ export async function invoke(
   const prefix = fireworks ? "FIREWORKS" : "OLLAMA";
   const key = need(process.env[prefix + "_API_KEY"]);
   const model = need(
-    process.env[prefix + "_" + purpose + "_MODEL"] ||
+    modelId ||
+      process.env[prefix + "_" + purpose + "_MODEL"] ||
       process.env[prefix + "_MODEL"],
   );
   reserve(db);
@@ -356,10 +371,12 @@ export function bridgeJob(db: Store, provider: string) {
       db.now(),
     );
     if (!row) return {};
-    const { prompt, refs, purpose, work } = JSON.parse(db.open(row.request));
+    const { prompt, refs, purpose, work, model } = JSON.parse(
+      db.open(row.request),
+    );
     if (!usesBridge(provider)) return {};
     try {
-      checkRequest(db, provider, refs, work);
+      checkRequest(db, provider, refs, work, model);
     } catch {
       closeJob(db, row.id, "資料の送信許可が取り消されました");
       return {};
@@ -367,6 +384,7 @@ export function bridgeJob(db: Store, provider: string) {
     db.run("UPDATE ai_jobs SET response='' WHERE id=?", row.id);
     return {
       id: row.id,
+      model,
       prompt,
       purpose,
       paragraphs: refs.map((r: Citation) => r.paragraph),
@@ -386,12 +404,27 @@ export async function ask(
     403,
   );
   const { prompt, refs } = prepare(db, req);
+  const usage =
+    purpose === "EDITION"
+      ? "edition"
+      : purpose === "WIKI"
+        ? "wiki"
+        : (req.usage ??
+          (req.evidence ||
+          req.pageId ||
+          req.issueId ||
+          req.articleIds.length !== 1
+            ? "library"
+            : "article"));
+  const model = modelFor(db.settings, usage, req.provider);
+  const work = purpose === "EDITION" ? { edition: true as const } : undefined;
   const thread = req.thread || randomUUID();
   if (purpose === "CHAT")
     db.put("messages", {
       id: randomUUID(),
       thread,
       provider: req.provider,
+      model,
       role: "user",
       text: req.question,
       at: db.now(),
@@ -403,6 +436,7 @@ export async function ask(
       id,
       thread,
       at: db.now(),
+      model,
       role: "assistant",
       provider: req.provider,
       text: "AI の応答を待っています。24 時間後に期限が切れます。",
@@ -414,7 +448,7 @@ export async function ask(
         "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
         id,
         req.provider,
-        db.seal(JSON.stringify({ prompt, refs, purpose, thread })),
+        db.seal(JSON.stringify({ prompt, refs, purpose, thread, model })),
         db.now() + 86400000,
       );
       db.put("messages", pending);
@@ -427,7 +461,9 @@ export async function ask(
     }
     return pending;
   }
-  const raw = await call(db, req.provider, prompt, refs, purpose);
+  const raw = await call(db, req.provider, prompt, refs, purpose, work, model);
+  if (work && call === invoke)
+    checkRequest(db, req.provider, refs, work, model);
   const result = answerMessage(
     db,
     raw,
@@ -435,6 +471,7 @@ export async function ask(
     thread,
     req.provider,
     randomUUID(),
+    model,
   );
   if (purpose === "CHAT") db.put("messages", result);
   return result;
@@ -446,6 +483,7 @@ function answerMessage(
   thread: string,
   provider: string,
   id: string,
+  model?: string,
 ) {
   const answer = z
     .object({
@@ -467,6 +505,7 @@ function answerMessage(
     at: db.now(),
     thread,
     provider,
+    model,
     text: answer.text,
     citations,
   };
@@ -495,9 +534,9 @@ export function completeJob(
         db.now(),
       ),
     );
-    const { refs, thread } = JSON.parse(db.open(job.request));
+    const { refs, thread, model } = JSON.parse(db.open(job.request));
     if (thread) {
-      const message = answerMessage(db, raw, refs, thread, provider, id);
+      const message = answerMessage(db, raw, refs, thread, provider, id, model);
       db.put("messages", message);
       db.run("DELETE FROM ai_jobs WHERE id=?", id);
     } else db.run("UPDATE ai_jobs SET response=? WHERE id=?", raw, id);

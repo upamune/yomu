@@ -53,6 +53,13 @@ export function Settings() {
       <button
         className="row"
         type="button"
+        onClick={() => open({ kind: "aiSettings" })}
+      >
+        AI の設定
+      </button>
+      <button
+        className="row"
+        type="button"
         onClick={() => open({ kind: "automation" })}
       >
         あとで読むの自動保存と AI

@@ -92,6 +92,7 @@ if (args.includes("status")) {
 fs.appendFileSync(${JSON.stringify(marker)},process.cwd()+"\\n");
 const data=fs.readFileSync(0,"utf8");
 if(!data.includes("ferry")) process.exit(2);
+if(mode==="profiles" && id!=="ollama-cloud" && args[args.indexOf("--model")+1]!=="test-model") process.exit(9);
 if(mode==="error") { console.error(data);process.exit(1); }
 const answer=data.includes("翻訳してください")?{"0":"フェリー"}:
  data.includes("summary")?{summary:"要点",topics:["話題"],questions:["なぜ？","いつ？"]}:
@@ -125,6 +126,28 @@ if(id==="chatgpt"){
   return { db, dir, marker, article };
 }
 for (const provider of subscriptions) {
+  test(provider + " passes the chosen model to its CLI", async (t) => {
+    const { db, article } = fixture(t, "profiles");
+    if (provider === "ollama-cloud") {
+      mockTags(t);
+      process.env.YOMU_OLLAMA_CLOUD_MODEL = "default:cloud";
+    }
+    const model = provider === "ollama-cloud" ? cloudTag.name : "test-model";
+    configure(db, {
+      ai: {
+        revision: 0,
+        profiles: [{ id: "qa", name: "質問", provider, model }],
+        assignments: { article: "qa" },
+      },
+    });
+    const a = await article();
+    const response = await ask(db, {
+      provider,
+      articleIds: [a.id],
+      question: "質問",
+    });
+    assert.equal(response.model, model);
+  });
   test(
     provider +
       " uses private stdin for cited answers, translation and one brief per save",
@@ -303,6 +326,15 @@ test("bridge uses the requested provider and preserves paragraph indexes", async
   delete process.env.YOMU_AGY_CLI;
   process.env.YOMU_BRIDGE_PROVIDERS = "gemini";
   const a = await article();
+  configure(db, {
+    ai: {
+      revision: 0,
+      profiles: [
+        { id: "tr", name: "訳", provider: "gemini", model: "gemini-test" },
+      ],
+      assignments: { translation: "tr" },
+    },
+  });
   const pending = translate(db, {
     provider: "gemini",
     articleId: a.id,
@@ -310,6 +342,7 @@ test("bridge uses the requested provider and preserves paragraph indexes", async
   });
   assert.deepEqual(bridgeJob(db, "claude"), {});
   const job = bridgeJob(db, "gemini");
+  assert.equal(job.model, "gemini-test");
   assert.equal(job.purpose, "TRANSLATE");
   assert.deepEqual(job.paragraphs, [0]);
   completeJob(db, "gemini", job.id!, JSON.stringify({ "0": "フェリー" }));

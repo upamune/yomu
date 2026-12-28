@@ -102,6 +102,7 @@ export async function subscriptionCompletion(
   purpose: string,
   paragraphs: number[],
   beforeSend?: () => void,
+  modelId?: string,
 ): Promise<string> {
   const file = executable(provider);
   const name = clients[provider][1];
@@ -110,7 +111,7 @@ export async function subscriptionCompletion(
   try {
     if (!(await signedIn(provider, file, cwd)))
       throw new Problem(name + " に契約アカウントでログインしてください", 503);
-    const cloudModel = process.env.YOMU_OLLAMA_CLOUD_MODEL ?? "";
+    const cloudModel = modelId || process.env.YOMU_OLLAMA_CLOUD_MODEL || "";
     if (provider === "ollama-cloud") await verifyCloudModel(cloudModel);
     const schema = JSON.stringify(responseSchema(purpose, paragraphs));
     const input =
@@ -132,6 +133,7 @@ export async function subscriptionCompletion(
           cwd,
           [
             "exec",
+            ...(modelId ? ["--model", modelId] : []),
             "--ignore-user-config",
             "--ignore-rules",
             "--skip-git-repo-check",
@@ -167,6 +169,7 @@ export async function subscriptionCompletion(
           cwd,
           [
             "--print",
+            ...(modelId ? ["--model", modelId] : []),
             "--no-session-persistence",
             "--disable-slash-commands",
             "--strict-mcp-config",
@@ -213,7 +216,7 @@ export async function subscriptionCompletion(
             "--output-format",
             "stream-json",
             "--model",
-            process.env.YOMU_GEMINI_MODEL || "gemini-4-neon-low",
+            modelId || process.env.YOMU_GEMINI_MODEL || "gemini-4-neon-low",
             "--disable-slash-commands",
             "--sandbox",
             "--no-server",

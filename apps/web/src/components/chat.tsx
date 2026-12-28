@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { dateLabel } from "../lib/library";
 import type { Message } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { preferred, providerLabel, providerTitle } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
@@ -142,7 +142,11 @@ function Transcript({ messages }: { messages: Message[] }) {
           key={row.id}
         >
           <small>
-            {row.role === "user" ? "自分" : providerLabel(row.provider)}
+            {row.role === "user"
+              ? "自分"
+              : [providerLabel(row.provider), row.model]
+                  .filter(Boolean)
+                  .join(" · ")}
           </small>
           <p>{row.text}</p>
           {row.citations.length > 0 && (
@@ -178,7 +182,10 @@ function useChat(panel: ChatPanel) {
     .filter((row) => row.thread === thread)
     .toSorted((a, b) => a.at - b.at);
   const previous = messages.at(-1)?.provider;
-  const [provider, setProvider] = useState(previous ?? providers[0] ?? "");
+  const usage = panel.article ? ("article" as const) : ("library" as const);
+  const [provider, setProvider] = useState(
+    previous ?? preferred(reader.library.settings, usage)
+  );
   const [scope, setScope] = useState(0);
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
@@ -192,6 +199,7 @@ function useChat(panel: ChatPanel) {
       }
       const answer = await request<Message>("chat", {
         provider,
+        usage,
         question: question.trim(),
         thread: switched && !history.length ? undefined : thread,
         history: switched ? history : undefined,
@@ -204,6 +212,7 @@ function useChat(panel: ChatPanel) {
     });
   return {
     providers,
+    usage,
     busy,
     notice,
     messages,
@@ -233,7 +242,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
     choices,
     source,
   } = chat;
-  const { preview, open } = useReader();
+  const { preview, open, library } = useReader();
   return (
     <>
       {preview ? (
@@ -253,7 +262,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
           >
             {providers.map((value) => (
               <option key={value} value={value}>
-                {providerLabel(value)}
+                {providerTitle(library.settings, chat.usage, value)}
               </option>
             ))}
             {!providers.includes(provider) && (

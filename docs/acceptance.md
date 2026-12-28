@@ -4,6 +4,15 @@
 
 **Mac 単体で利用できます。** 複数端末での運用、実際の配信先、携帯端末の実機を通す最終試験は残っています。
 
+## 用途ごとの AI プロファイル
+
+2026 年 12 月 28 日に Apple Silicon Mac で、固定データとメモリ内 SQLite、模擬 AI を使って確認した。
+
+- [割り当ての試験](../verification/auto-read.test.ts) で、8 用途の振り分け、異なるプロバイダーへの RSS 要約と翻訳、モデル別の翻訳キャッシュ、同時編集の拒否と送信許可の取り消しを検査した。[CLI の試験](../verification/subscriptions.test.ts) では偽の実行ファイルと模擬ブリッジでモデル ID の受け渡しを確認した。
+- [Web の結合試験](../apps/web/tests/integration.test.ts) で新規作成、共有、複製、再読込を確認。幅 390 px と 1440 px の Chromium で用途の一覧と編集画面を表示した。
+- Android 16（API 36、arm64）のテスト専用エミュレーターで 3 用途を設定し、通信を切ってアプリを強制終了後、再起動しても割り当てが残ることを確認した。接続を戻して記事への質問だけ複製先に変更した。
+- Apple 版は Swift の単体試験と macOS・iOS Simulator 向けのビルドまで。今回の確認には実際の AI 接続、携帯端末の実機、Apple 版の画面操作を含まない。
+
 ## RSS の自動生成と URL の追加
 
 2026 年 12 月 28 日、Apple Silicon Mac 上で固定の RSS・HTML、メモリ内 SQLite、模擬 AI を使用した。

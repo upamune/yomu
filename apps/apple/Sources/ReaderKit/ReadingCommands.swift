@@ -70,8 +70,8 @@ extension Reader {
             translation.single = nil
             return
         }
-        if let current, current.revision == a.revision { translation.usePrepared(current.rss) }
-        if translation.provider.isEmpty { translation.provider = library.preferredProvider }
+        if let current, current.revision == a.revision { translation.usePrepared(library.state.settings.cached(current.rss)) }
+        if translation.provider.isEmpty { translation.provider = library.preferred("translation") }
         guard translation.next == nil || library.state.settings.providers.contains(translation.provider) else {
             library.notice = "翻訳には AI 接続先を設定してください。"
             return
@@ -155,7 +155,7 @@ struct TranslationMenu: View {
     var body: some View {
         let state = reader.translation
         let prepared = reader.current.flatMap { article in
-            article.revision == reader.pinned?.revision && article.rss?.translation != nil ? article.rss?.provider : nil
+            article.revision == reader.pinned?.revision && library.state.settings.cached(article.rss)?.translation != nil ? article.rss?.provider : nil
         }
         let providers = library.state.settings.providers
         Menu {
@@ -173,15 +173,15 @@ struct TranslationMenu: View {
             }
             if !providers.isEmpty {
                 Picker("翻訳に使う接続先", selection: Binding(
-                    get: { state.provider.isEmpty ? (prepared ?? library.preferredProvider) : state.provider },
+                    get: { state.provider.isEmpty ? (prepared ?? library.preferred("translation")) : state.provider },
                     set: { reader.translation = ReadingText(provider: $0) }
                 )) {
-                    if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
+                    if library.preferred("translation").isEmpty { Text("選んでください").tag("") }
                     if let prepared, !providers.contains(prepared) {
                         Text("翻訳済み · " + library.providerLabel(prepared)).tag(prepared)
                     }
                     ForEach(providers, id: \.self) { provider in
-                        Text(provider == "mock" ? "テスト用の翻訳" : library.providerLabel(provider)).tag(provider)
+                        Text(provider == "mock" ? "テスト用の翻訳" : library.providerTitle(provider, for: "translation")).tag(provider)
                     }
                 }
             }

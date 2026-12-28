@@ -59,7 +59,7 @@ internal fun Chat(m: ReaderModel) {
     var history by rememberSaveable { mutableStateOf(false) }
     Screen("対話", m, {
         Action(Icons.Outlined.History, "対話履歴") { history = !history }
-        Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null, provider = m.preferredProvider)); history = false }
+        Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null, provider = m.chatProvider(r.context))); history = false }
     }) {
         if (history) {
             Section("これまでの対話")
@@ -89,7 +89,7 @@ internal fun Chat(m: ReaderModel) {
 internal fun Composer(m: ReaderModel, context: String) {
     val r = m.reading
     val a = m.article
-    val selectedProvider = r.provider ?: m.preferredProvider
+    val selectedProvider = r.provider ?: m.chatProvider(context)
     val providers = m.data.settings.providers
     if (providers.isEmpty()) {
         Note("「設定」の「AI プロバイダー」で接続先を確認してください。")
@@ -111,7 +111,7 @@ internal fun Composer(m: ReaderModel, context: String) {
         else -> emptyList()
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it)) }
+        if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it, provider = if (r.thread != null) r.provider else m.chatProvider(it))) }
         when (scope) {
             "article" -> a?.let { Note(r.selection?.quote(it) ?: it.title) }
             "compare" -> Note("${a?.title} / ${compare?.title}")
@@ -121,7 +121,7 @@ internal fun Composer(m: ReaderModel, context: String) {
         }
         TextButton({ m.navigate("research") }) { Text("ライブラリ全体から探す"); KeyHint("Q") }
         Section("接続先")
-        Choices(providers.map { it to providerLabel(it) }, selectedProvider) {
+        Choices(providers.map { it to m.data.settings.ai.label(if (scope == "article") "article" else "library", it) }, selectedProvider) {
             if (it != selectedProvider) m.update(r.copy(provider = it, thread = null))
         }
         Note("質問と対象の資料を選択した接続先に送ります。切り替えると新しい対話を開始します。")
@@ -222,8 +222,8 @@ internal fun WikiEditor(m: ReaderModel) {
         if (ids.isNotEmpty() && m.data.settings.providers.isNotEmpty()) {
             Section("AI で統合する")
             Note("出典の最新の本文と既存ページを送信します。編集中の下書きは残ります。")
-            var provider by rememberSaveable(m.preferredProvider) { mutableStateOf(m.preferredProvider) }
-            Choices(m.data.settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
+            var provider by rememberSaveable(m.preferred("wiki")) { mutableStateOf(m.preferred("wiki")) }
+            Choices(m.data.settings.providers.map { it to m.data.settings.ai.label("wiki", it) }, provider) { provider = it }
             OutlinedButton({ provider?.let { m.generate(e, it, ids) } },
                 enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider in m.data.settings.providers) {
                 Text("提案を作成（${ids.size} 記事）")
@@ -288,7 +288,7 @@ internal fun AnnotationEditor(m: ReaderModel) {
 internal fun Research(m: ReaderModel) {
     val r = m.reading
     val refs = r.evidence
-    var provider by rememberSaveable(m.preferredProvider) { mutableStateOf(m.preferredProvider) }
+    var provider by rememberSaveable(m.preferred("library")) { mutableStateOf(m.preferred("library")) }
     val providers = m.data.settings.providers
     var selected by rememberSaveable(refs) { mutableStateOf(refs.orEmpty().map { it.articleId }) }
     Screen("ライブラリに質問",m) {

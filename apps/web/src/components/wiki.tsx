@@ -13,7 +13,7 @@ import Markdown from "react-markdown";
 
 import { safeUrl, title } from "../lib/library";
 import type { Citation, Page, Proposal } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { preferred, providerTitle } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { download, Sheet, useAction } from "./common";
@@ -300,7 +300,7 @@ function Generate({
   base?: Page;
 }) {
   const { library, open } = useReader();
-  const [provider, setProvider] = useState(library.settings.providers[0]);
+  const [provider, setProvider] = useState(preferred(library.settings, "wiki"));
   const { run, busy, notice } = useAction();
   const articleIds = [...new Set(citations.map((row) => row.articleId))];
   const generate = () =>
@@ -327,9 +327,14 @@ function Generate({
           value={provider}
           onChange={(event) => setProvider(event.target.value)}
         >
+          {!provider && (
+            <option disabled value="">
+              接続先を選択
+            </option>
+          )}
           {library.settings.providers.map((item) => (
             <option key={item} value={item}>
-              {providerLabel(item)}
+              {providerTitle(library.settings, "wiki", item)}
             </option>
           ))}
         </select>
@@ -340,7 +345,9 @@ function Generate({
         </p>
       )}
       <Action
-        disabled={busy || !heading.trim() || articleIds.length > 50}
+        disabled={
+          busy || !provider || !heading.trim() || articleIds.length > 50
+        }
         onClick={generate}
       >
         案を作成して比較

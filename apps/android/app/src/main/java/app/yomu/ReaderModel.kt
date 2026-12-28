@@ -61,10 +61,15 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var translation by mutableStateOf(TranslatedText())
     val preferredProvider get() = reading.preferredProvider(data.settings.providers)
 
+    fun preferred(use: String): String? {
+        val assigned = data.settings.ai.forUse(use) ?: return preferredProvider
+        return assigned.provider.takeIf { it in data.settings.providers }
+    }
+    fun chatProvider(context: String) = preferred(if (context == "article") "article" else "library")
     fun chooseProvider(provider: String) {
         if (provider !in data.settings.providers || provider == reading.defaultProvider) return
         translation = TranslatedText()
-        update(reading.copy(defaultProvider = provider, provider = if (reading.thread == null) provider else reading.provider))
+        update(reading.copy(defaultProvider = provider, provider = if (reading.thread == null) null else reading.provider))
     }
     var showCommands by mutableStateOf(false)
     var jumping by mutableStateOf(false)
@@ -150,12 +155,12 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun translate(mode: Char, more: Boolean = false) {
         val a = article ?: return
-        val state = translation.prepared(a.rss)
+        val state = translation.prepared(data.settings.ai.cached(a.rss))
         if (mode == '1') {
             translation = state.copy(mode = mode, single = null)
             return
         }
-        val provider = state.provider.ifBlank { preferredProvider.orEmpty() }
+        val provider = state.provider.ifBlank { preferred("translation").orEmpty() }
         if (state.next != null && provider !in data.settings.providers) { notice = "設定で AI プロバイダーを選んでください"; return }
         val single = mode == 't'
         val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
@@ -183,7 +188,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val index = reading.paragraph.coerceAtLeast(0)
         val text = a.paragraphs.getOrNull(index) ?: return
         val source = reading.selection?.takeIf { it.quote(a) != null } ?: Passage(index, 0, text.length)
-        update(reading.copy(selection = source, thread = null, provider = preferredProvider))
+        update(reading.copy(selection = source, thread = null, provider = preferred("article")))
         chat("article")
     }
 
@@ -266,7 +271,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "library" -> if (r.detail) update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library")) else select("all")
             "chat" -> navigate(r.returnTo)
             "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
-            "devices", "sample", "delivery", "conflicts", "rssAI" -> navigate("settings")
+            "devices", "sample", "delivery", "conflicts", "profiles", "rssAI" -> navigate("settings")
             else -> navigate("library")
         }
     }
@@ -369,12 +374,13 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun <T> call(refresh: Boolean = true, work: Api.() -> T, then: (T) -> Unit = {}) {
+    private fun <T> call(refresh: Boolean = true, work: Api.() -> T, then: suspend (T) -> Unit = {}) {
         val session = login ?: return
         runTask {
             remote.withLock {
                 if (session != login) return@withLock
                 val result = withContext(Dispatchers.IO) { Api(session.origin, session.token).work() }
+                if (session != login) return@withLock
                 offline = false
                 then(result)
                 if (refresh) sync()
@@ -550,7 +556,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         call(work = { request(path, fields) }) { notice = success }
 
     fun settings(fields: JsonObject, onSaved: () -> Unit = {}) = call(work = { request("/settings", fields, "PUT") }) {
-        data = data.copy(settings = wire.decodeFromJsonElement(it))
+        val settings = wire.decodeFromJsonElement<Settings>(it)
+        // A settings-only update need not advance the article cursor.
+        withContext(disk) { db.saveSettings(settings) }
+        data = data.copy(settings = settings)
         notice = "設定を保存しました"
         onSaved()
     }
@@ -558,7 +567,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val r = reading
         val goBack = if (r.page == "chat") r.returnTo else r.page
         update(r.copy(page = "chat", context = context, returnTo = goBack,
-            provider = r.provider ?: preferredProvider))
+            provider = r.provider?.takeIf { r.context == context || r.thread != null } ?: chatProvider(context)))
     }
     fun highlight() {
         val a = article ?: return
@@ -601,6 +610,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (question.isEmpty()) return
         val fields = json(
             "provider" to provider, "question" to question, "thread" to r.thread,
+            "usage" to if (r.context == "article") "article" else "library",
             "articleIds" to wire.encodeToJsonElement(ids),
             "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
             "selection" to if (r.context == "article" && a != null) r.selection?.quote(a) else null,

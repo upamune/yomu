@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Settings } from "../lib/library";
 import { folderNames, title } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { profileFor, providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet, useAction } from "./common";
@@ -166,27 +166,7 @@ export function RssSettings() {
         <p>
           あとで読むに追加しなくても、新着記事の日本語要約と訳文を用意します。
         </p>
-        <label>
-          AI 接続先
-          <select
-            value={provider}
-            onChange={(e) =>
-              setOptions({ ...options, provider: e.target.value })
-            }
-          >
-            <option value="">オフ</option>
-            {enabled && !providers.includes(provider) && (
-              <option value={provider} disabled>
-                {providerLabel(provider)}（利用不可）
-              </option>
-            )}
-            {providers.map((id) => (
-              <option key={id} value={id}>
-                {providerLabel(id)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <RssDestination options={options} setOptions={setOptions} />
         {providers.length === 0 && (
           <p>サーバーで AI の接続先を有効にしてください。</p>
         )}
@@ -215,5 +195,89 @@ export function RssSettings() {
         </Action>
       </div>
     </Sheet>
+  );
+}
+
+function RssDestination({
+  options,
+  setOptions,
+}: {
+  options: Options;
+  setOptions: (value: Options) => void;
+}) {
+  const { library } = useReader();
+  const { provider } = options;
+  const summary = profileFor(library.settings, "rssSummary");
+  const translation = profileFor(library.settings, "rssTranslation");
+  return (
+    <>
+      {summary && translation ? (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={Boolean(provider)}
+            onChange={(e) =>
+              setOptions({
+                ...options,
+                provider: e.target.checked ? summary.provider : "",
+              })
+            }
+          />
+          自動生成
+        </label>
+      ) : (
+        <DefaultProvider
+          options={options}
+          setOptions={setOptions}
+          assigned={Boolean(summary || translation)}
+        />
+      )}
+      {summary && (
+        <p>
+          要約　{summary.name} · {providerLabel(summary.provider)}
+        </p>
+      )}
+      {translation && (
+        <p>
+          翻訳　{translation.name} · {providerLabel(translation.provider)}
+        </p>
+      )}
+    </>
+  );
+}
+
+function DefaultProvider({
+  options,
+  setOptions,
+  assigned,
+}: {
+  options: Options;
+  setOptions: (value: Options) => void;
+  assigned: boolean;
+}) {
+  const { library } = useReader();
+  const { providers } = library.settings;
+  const { provider } = options;
+  const enabled = Boolean(provider);
+  return (
+    <label>
+      {assigned ? "標準の AI 接続先" : "AI 接続先"}
+      <select
+        value={provider}
+        onChange={(e) => setOptions({ ...options, provider: e.target.value })}
+      >
+        <option value="">オフ</option>
+        {enabled && !providers.includes(provider) && (
+          <option value={provider} disabled>
+            {providerLabel(provider)}（利用不可）
+          </option>
+        )}
+        {providers.map((id) => (
+          <option key={id} value={id}>
+            {providerLabel(id)}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

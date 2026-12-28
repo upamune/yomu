@@ -10,6 +10,7 @@ struct ReadingBrief: Codable, Sendable {
     let topics, questions: [String]?
     var provider: String? = nil
     var translation: [String]? = nil
+    var model: String? = nil
 }
 struct Highlight: Identifiable, Codable, Sendable {
     let id: String
@@ -151,6 +152,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var rss: RssOptions? = nil
     var later: LaterOptions? = nil
     var providers: [String] = []
+    var ai: AIConfig? = nil
 }
 
 struct Snapshot: Codable, Sendable {
@@ -304,6 +306,7 @@ struct Subscription: Encodable, Sendable {
     let sourceId: String?
 }
 struct Question: Encodable, Sendable {
+    var usage: String? = nil
     let provider, question: String
     let thread: String?
     let articleIds: [String]

@@ -1,3 +1,4 @@
+import { route } from "../ai/profiles.ts";
 import type {
   Article,
   Settings,
@@ -5,7 +6,8 @@ import type {
 } from "../../packages/contracts/api.ts";
 import { need, type Store } from "./store.ts";
 
-export function rssProvider(rule: Settings["rss"], source?: Source) {
+export function rssProvider(settings: Settings, source?: Source) {
+  const rule = settings.rss;
   if (
     !rule?.provider ||
     !source ||
@@ -20,19 +22,40 @@ export function rssProvider(rule: Settings["rss"], source?: Source) {
     [source.folder, ...(source.extraFolders ?? [])].some(
       (folder) => folder && rule.folders.includes(folder),
     )
-  )
-    return rule.provider;
+  ) {
+    const summary = route(settings, "rssSummary", rule.provider);
+    const translation = route(settings, "rssTranslation", rule.provider);
+    return {
+      ...translation,
+      model: translation.model,
+      summaryProvider: summary.provider,
+      summaryModel: summary.model,
+    };
+  }
 }
 
-export function queueRss(a: Article, provider: string) {
+type RssRoute = NonNullable<ReturnType<typeof rssProvider>>;
+export function matchesRss(a: Article, target: RssRoute | undefined) {
+  const rss = a.rss;
+  return (
+    !!rss &&
+    !!target &&
+    rss.provider === target.provider &&
+    rss.model === target.model &&
+    (rss.summaryProvider ?? rss.provider) === target.summaryProvider &&
+    rss.summaryModel === target.summaryModel
+  );
+}
+export function queueRss(a: Article, target: RssRoute) {
   if (!a.paragraphs.length && (!a.content || a.content === "full")) return;
   if (a.content === "partial" || a.content === "excerpt") a.content = "queued";
   const saved = a.reading?.brief;
   const reusable =
     saved?.status === "ready" &&
-    saved.provider === provider &&
+    saved.provider === target.summaryProvider &&
+    saved.model === target.summaryModel &&
     (a.saved || a.reading?.revision === a.revision);
-  a.rss = { ...(reusable ? saved : {}), provider, status: "queued" };
+  a.rss = { ...(reusable ? saved : {}), ...target, status: "queued" };
   if (saved?.status === "queued") delete a.reading!.brief;
 }
 
@@ -49,10 +72,7 @@ export function reconcileRss(
   changed?: Source[],
 ) {
   const bySource = new Map(
-    (changed ?? db.all("sources")).map((s) => [
-      s.id,
-      rssProvider(settings.rss, s),
-    ]),
+    (changed ?? db.all("sources")).map((s) => [s.id, rssProvider(settings, s)]),
   );
   const active = [...bySource].filter(([, p]) => p).map(([id]) => id);
   const ids = db.rows<{ id: string }>(
@@ -76,7 +96,7 @@ export function reconcileRss(
     for (const a of articles.values()) {
       const provider = bySource.get(a.sourceId);
       if (pendingRss(a)) {
-        if (a.rss?.provider === provider) continue;
+        if (matchesRss(a, provider)) continue;
         delete a.rss;
         if (!a.saved && (a.content === "queued" || a.content === "fetching"))
           a.content = "partial";
@@ -99,8 +119,8 @@ export function checkRss(
     a.revision === revision &&
       a.rss?.status === "running" &&
       a.rss.job === job &&
-      a.rss.provider === provider &&
-      rssProvider(db.settings.rss, db.get("sources", a.sourceId)) === provider,
+      (a.rss.provider === provider || a.rss.summaryProvider === provider) &&
+      matchesRss(a, rssProvider(db.settings, db.get("sources", a.sourceId))),
     "RSS の自動生成が取り消されました",
     403,
   );

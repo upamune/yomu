@@ -21,6 +21,7 @@
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
 export interface ReadingBrief {
+  model?: string;
   provider: string;
   status: "queued" | "running" | "ready" | "failed";
   summary?: string;
@@ -70,7 +71,13 @@ export interface Article {
     score?: number; // Only present for automatically saved articles.
     brief?: ReadingBrief;
   };
-  rss?: ReadingBrief & { translation?: string[]; job?: string };
+  rss?: ReadingBrief & {
+    // The main route produced the cached translation. A separate route may have summarized the article.
+    summaryProvider?: string;
+    summaryModel?: string;
+    translation?: string[];
+    job?: string;
+  };
   muted: boolean;
   level: Level;
   manual: Level | "inherit";
@@ -116,6 +123,7 @@ export interface Proposal {
   citations: Citation[];
 }
 export interface Message {
+  model?: string;
   pending?: boolean;
   id: string;
   thread: string;
@@ -144,7 +152,28 @@ export interface Route {
   mode: "instant" | "edition";
   filter: "stars" | "picks" | "all";
 }
+export type AIUse =
+  | "rssSummary"
+  | "rssTranslation"
+  | "laterSummary"
+  | "edition"
+  | "translation"
+  | "article"
+  | "library"
+  | "wiki";
+export interface AIProfile {
+  id: string;
+  name: string;
+  provider: string;
+  model: string;
+}
+export interface AIConfig {
+  revision: number;
+  profiles: AIProfile[];
+  assignments: Partial<Record<AIUse, string>>;
+}
 export interface Settings {
+  ai?: AIConfig;
   rss?: { provider: string; feeds: string[]; folders: string[] };
   later?: { minimum: 0 | 55 | 80; provider: string };
   days: number;

@@ -8,6 +8,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun sharedProfilesAreIndependentOfDefaultsAndCacheKeysIncludeTheModel() {
+        val fast = AiProfile("fast", "速さ", "mock", "small")
+        val config = AiConfig(1, listOf(fast)).assign("article", fast.id).assign("translation", fast.id)
+        val saved = wire.decodeFromString<AiConfig>(wire.encodeToJsonElement(config).toString())
+        assertEquals(fast, saved.forUse("article"))
+        assertNull(saved.assign("translation", null).forUse("translation"))
+        assertNull(saved.cached(ReadingBrief("ready", "mock", model = "large")))
+        assertNotNull(saved.cached(ReadingBrief("ready", "mock", model = "small")))
+        assertTrue(wire.encodeToJsonElement(AiConfig()).jsonObject.containsKey("revision"))
+    }
+
     @Test fun preparedRssUsesSyncedParagraphsWithoutChangingAnExplicitProvider() {
         val rss = ReadingBrief("ready", "mock", translation = listOf("一", "二"))
         val prepared = TranslatedText().prepared(rss)

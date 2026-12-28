@@ -21,6 +21,7 @@ struct Conversation: View {
         var seen = Set<String>()
         return library.state.messages.filter { $0.role == "user" && seen.insert($0.thread).inserted }.reversed()
     }
+    private var usage: String { scope.revision == nil ? "library" : "article" }
     private var providers: [String] { library.state.settings.providers }
     private var historyOnly: Bool { scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
 
@@ -35,7 +36,7 @@ struct Conversation: View {
                 if !historyOnly {
                     Picker("接続先", selection: $reader.provider) {
                         Text("選択してください").tag("")
-                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                        ForEach(providers, id: \.self) { Text(library.providerTitle($0, for: usage)).tag($0) }
                     }.onChange(of: reader.provider) { carried.removeAll() }
                     if providers.isEmpty { Text("サーバーに AI 接続先が設定されていません。").foregroundStyle(.secondary) }
                 }
@@ -86,7 +87,7 @@ struct Conversation: View {
             }
         }.disabled(sending)
             .onAppear {
-                if reader.provider.isEmpty { reader.provider = library.preferredProvider }
+                if reader.thread == nil || reader.provider.isEmpty { reader.provider = library.preferred(usage) }
             }
     }
 
@@ -131,6 +132,7 @@ struct Conversation: View {
         sending = true
         defer { sending = false }
         let request = Question(
+            usage: usage,
             provider: reader.provider, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
             revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: Array(carried),

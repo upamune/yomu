@@ -1,4 +1,5 @@
-/** The worker chooses the executable and model. The server supplies data. */
+/** Workers own the executable, credentials and default model. */
+import { validateModel } from "./profiles.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -47,6 +48,7 @@ async function bridge() {
         .object({
           id: z.string(),
           purpose: z.string(),
+          model: z.string().optional(),
           paragraphs: z.array(z.int().nonnegative()).max(2000),
           prompt: z.object({ system: z.string(), user: z.string() }),
         })
@@ -54,13 +56,14 @@ async function bridge() {
         .parse(await send("claim", {}));
       if (!connected) console.info("Yomu AI connected:", provider);
       connected = true;
+      if (job.model !== undefined) validateModel(provider, job.model);
       if (job.prompt && job.id && job.purpose && job.paragraphs)
         await send("finish", {
           id: job.id,
           response:
             provider === "ollama"
               ? await localCompletion(
-                  model,
+                  job.model || model,
                   job.prompt,
                   job.purpose,
                   job.paragraphs,
@@ -70,6 +73,8 @@ async function bridge() {
                   job.prompt,
                   job.purpose,
                   job.paragraphs,
+                  undefined,
+                  job.model,
                 ),
         });
     } catch {

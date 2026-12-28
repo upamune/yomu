@@ -42,6 +42,7 @@ export type Panel =
         | "notes"
         | "research"
         | "automation"
+        | "aiSettings"
         | "rssAI"
         | "settings"
         | "delivery"

@@ -2,8 +2,13 @@ import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
 import { useState, useRef } from "react";
 
-import type { Article, Translation } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import type { Article, Settings, Translation } from "../lib/library";
+import {
+  preferred,
+  profileFor,
+  providerLabel,
+  providerTitle,
+} from "../lib/provider";
 import { request } from "../lib/session";
 import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
@@ -14,17 +19,33 @@ import { KeyHint } from "./ui/shortcut";
 const modes = ["original", "bilingual", "translated"] as const;
 type Mode = (typeof modes)[number];
 
-export function useTranslation(article: Article) {
-  const { library, notify } = useReader();
-  const prepared = article.rss?.status === "ready" ? article.rss : undefined;
+function useDestination(settings: Settings, article: Article) {
+  const assigned = profileFor(settings, "translation");
+  const { rss } = article;
+  const prepared =
+    rss?.status === "ready" &&
+    (!assigned ||
+      (assigned.provider === rss.provider && assigned.model === rss.model))
+      ? rss
+      : undefined;
   const providers = [
     ...new Set([
       ...(prepared ? [prepared.provider] : []),
-      ...library.settings.providers,
+      ...settings.providers,
     ]),
   ];
   const [choice, setChoice] = useState("");
-  const provider = providers.includes(choice) ? choice : providers[0];
+  const provider = providers.includes(choice)
+    ? choice
+    : (prepared?.provider ?? preferred(settings, "translation"));
+  return { provider, providers, prepared, setChoice };
+}
+export function useTranslation(article: Article) {
+  const { library, notify } = useReader();
+  const { provider, providers, prepared, setChoice } = useDestination(
+    library.settings,
+    article
+  );
   const [mode, setMode] = useState<Mode>("original");
   const [manual, setManual] = useState<Record<number, string>>({});
   const [cursor, setCursor] = useState<number | undefined>(0);
@@ -125,19 +146,25 @@ export function useTranslation(article: Article) {
 type Reading = ReturnType<typeof useTranslation>;
 
 function Destination({ reading }: { reading: Reading }) {
-  const { preview } = useReader();
+  const { preview, library } = useReader();
   const { providers, busy, provider, changeProvider } = reading;
   if (preview) {
     return <p>デモ用の訳文です。本文は外部に送信されません。</p>;
   }
-  if (!provider) {
+  if (!providers.length) {
     return <p>翻訳にはサーバーで AI 接続先を設定してください。</p>;
   }
   if (reading.prepared && providers.length === 1) {
     return <p>翻訳済み · {providerLabel(provider)}</p>;
   }
-  if (providers.length === 1) {
-    return <p>翻訳時に本文を {providerLabel(provider)} に送信します。</p>;
+  if (provider && providers.length === 1) {
+    return (
+      <p>
+        翻訳時に本文を{" "}
+        {providerTitle(library.settings, "translation", provider)}{" "}
+        に送信します。
+      </p>
+    );
   }
   return (
     <label>
@@ -147,9 +174,14 @@ function Destination({ reading }: { reading: Reading }) {
         value={provider}
         onChange={(event) => changeProvider(event.target.value)}
       >
+        {!provider && (
+          <option disabled value="">
+            接続先を選択
+          </option>
+        )}
         {providers.map((value) => (
           <option key={value} value={value}>
-            {providerLabel(value)}
+            {providerTitle(library.settings, "translation", value)}
           </option>
         ))}
       </select>

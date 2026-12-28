@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Article, Highlight, Citation, Message } from "../lib/library";
 import { op } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { preferred, providerTitle } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet, useAction, Blank } from "./common";
@@ -234,7 +234,9 @@ export function Research() {
   const [question, setQuestion] = useState("");
   const [refs, setRefs] = useState<Citation[]>();
   const [answer, setAnswer] = useState<Message>();
-  const [provider, setProvider] = useState(library.settings.providers[0] ?? "");
+  const [provider, setProvider] = useState(
+    preferred(library.settings, "library")
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const { run, notice, busy } = useAction();
   const find = () =>
@@ -366,9 +368,14 @@ function ReviewEvidence({
         disabled={busy}
         onChange={(e) => setProvider(e.target.value)}
       >
+        {!provider && (
+          <option disabled value="">
+            接続先を選択
+          </option>
+        )}
         {library.settings.providers.map((id) => (
           <option key={id} value={id}>
-            {providerLabel(id)}
+            {providerTitle(library.settings, "library", id)}
           </option>
         ))}
       </select>

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { op, title } from "../lib/library";
 import type { Article, Settings } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { profileFor, providerLabel } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import type { Reader } from "../lib/view";
@@ -41,6 +41,7 @@ export function LaterBar() {
 export function LaterSettings() {
   const { library, open, notify, preview } = useReader();
   const { providers, later, enabled } = library.settings;
+  const assigned = profileFor(library.settings, "laterSummary");
   const providerHelp = providers.length
     ? "有効にすると、これから手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。"
     : "ホストに AI の接続先を設定すると利用できます。";
@@ -78,11 +79,17 @@ export function LaterSettings() {
             onChange={(e) => setProvider(e.target.value)}
           >
             <option value="">作成しない</option>
-            {providers.map((id) => (
-              <option key={id} value={id}>
-                {preview ? "デモ用の回答例" : providerLabel(id)}
+            {assigned ? (
+              <option value={provider || assigned.provider}>
+                {assigned.name} · {providerLabel(assigned.provider)}
               </option>
-            ))}
+            ) : (
+              providers.map((id) => (
+                <option key={id} value={id}>
+                  {preview ? "デモ用の回答例" : providerLabel(id)}
+                </option>
+              ))
+            )}
           </select>
         </label>
         <p>{preview ? "デモでは外部に送信されません。" : providerHelp}</p>

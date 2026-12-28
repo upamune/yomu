@@ -110,7 +110,7 @@ struct SubscriptionView: View {
                 }
                 urlField
                 if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
-                    Text("保存すると、\(library.providerLabel(provider)) で要点と質問例を作ります。").font(.caption)
+                    Text("保存すると、\(library.providerLabel(library.state.settings.ai?.profile("laterSummary")?.provider ?? provider)) で要点と質問例を作ります。").font(.caption)
                 }
                 if feed && !library.isLocalMac {
                     DisclosureGroup(render ? "詳細設定 · JavaScript オン" : "詳細設定", isExpanded: $advanced) {

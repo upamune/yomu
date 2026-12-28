@@ -40,6 +40,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section("AI プロバイダー") {
+                NavigationLink("AI の設定") { AISettingsView() }
                 if library.state.settings.providers.isEmpty {
                     Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
                 } else {
@@ -54,7 +55,7 @@ struct SettingsView: View {
                         if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
                         ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }
-                    Text("新しい質問、翻訳、Wiki の作成に使います。保存時の要約は「あとで読む」で設定できます。").font(.caption)
+                    Text("「AI の設定」で標準にした質問・翻訳・Wiki に、この端末で使う接続先です。").font(.caption)
                 }
             }
             Section {
@@ -85,11 +86,16 @@ struct SettingsView: View {
                     }
                 )) {
                     Text("作成しない").tag("")
-                    ForEach(settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    if let p = library.state.settings.ai?.profile("laterSummary") {
+                        let saved = settings.later?.provider ?? ""
+                        Text(p.name + " · " + library.providerLabel(p.provider)).tag(saved.isEmpty ? p.provider : saved)
+                    } else {
+                        ForEach(settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
                 }
                 if settings.later?.provider.isEmpty ?? true {
                     Text("保存した記事を AI に送りません。").font(.caption)
-                } else if library.isLocalMac && settings.later?.provider == "ollama" {
+                } else if library.isLocalMac && (library.state.settings.ai?.profile("laterSummary")?.provider ?? settings.later?.provider) == "ollama" {
                     Text("保存した記事の冒頭 8,000 文字までをこの Mac で処理します。").font(.caption)
                 } else {
                     Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)
@@ -388,9 +394,22 @@ private struct RssPreferences: View {
         let active = !options.provider.isEmpty
         Form {
             Section {
-                Picker("AI 接続先", selection: $options.provider) {
-                    Text("オフ").tag("")
-                    ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                let summary = library.state.settings.ai?.profile("rssSummary")
+                let translation = library.state.settings.ai?.profile("rssTranslation")
+                if let summary, translation != nil {
+                    Toggle("自動生成", isOn: Binding(
+                        get: { !options.provider.isEmpty },
+                        set: { options.provider = $0 ? summary.provider : "" }
+                    ))
+                } else {
+                    Picker(summary == nil && translation == nil ? "AI 接続先" : "標準の AI 接続先", selection: $options.provider) {
+                        Text("オフ").tag("")
+                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                }
+                if let ai = library.state.settings.ai {
+                    if let p = ai.profile("rssSummary") { Text("要約　\(p.name) · \(library.providerLabel(p.provider))") }
+                    if let p = ai.profile("rssTranslation") { Text("翻訳　\(p.name) · \(library.providerLabel(p.provider))") }
                 }
                 if active { Toggle("今ある未読記事も対象にする", isOn: $unread) }
             } footer: {

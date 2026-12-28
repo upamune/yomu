@@ -724,6 +724,13 @@
                       "mock"
                     ]
                   },
+                  "usage": {
+                    "type": "string",
+                    "enum": [
+                      "article",
+                      "library"
+                    ]
+                  },
                   "question": {
                     "type": "string",
                     "minLength": 1,
@@ -982,6 +989,84 @@
                   "zone": {
                     "type": "string",
                     "maxLength": 100
+                  },
+                  "ai": {
+                    "type": "object",
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "profiles": {
+                        "maxItems": 64,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "ollama",
+                                "chatgpt",
+                                "claude",
+                                "gemini",
+                                "ollama-cloud",
+                                "fireworks",
+                                "mock"
+                              ]
+                            },
+                            "model": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 160
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "provider",
+                            "model"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "assignments": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string",
+                          "enum": [
+                            "rssSummary",
+                            "rssTranslation",
+                            "laterSummary",
+                            "edition",
+                            "translation",
+                            "article",
+                            "library",
+                            "wiki"
+                          ]
+                        },
+                        "additionalProperties": {
+                          "type": "string",
+                          "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+                        }
+                      }
+                    },
+                    "required": [
+                      "revision",
+                      "profiles",
+                      "assignments"
+                    ],
+                    "additionalProperties": false
                   },
                   "rss": {
                     "type": "object",
@@ -1257,6 +1342,9 @@
       "ReadingBrief": {
         "type": "object",
         "properties": {
+          "model": {
+            "type": "string"
+          },
           "provider": {
             "type": "string"
           },
@@ -1478,6 +1566,12 @@
           "rss": {
             "type": "object",
             "properties": {
+              "summaryProvider": {
+                "type": "string"
+              },
+              "summaryModel": {
+                "type": "string"
+              },
               "translation": {
                 "type": "array",
                 "items": {
@@ -1485,6 +1579,9 @@
                 }
               },
               "job": {
+                "type": "string"
+              },
+              "model": {
                 "type": "string"
               },
               "provider": {
@@ -1729,6 +1826,9 @@
       "Message": {
         "type": "object",
         "properties": {
+          "model": {
+            "type": "string"
+          },
           "pending": {
             "type": "boolean"
           },
@@ -1868,9 +1968,96 @@
           "filter"
         ]
       },
+      "AIUse": {
+        "type": "string",
+        "enum": [
+          "rssSummary",
+          "rssTranslation",
+          "laterSummary",
+          "edition",
+          "translation",
+          "article",
+          "library",
+          "wiki"
+        ]
+      },
+      "AIProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "provider",
+          "model"
+        ]
+      },
+      "AIConfig": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "number"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AIProfile"
+            }
+          },
+          "assignments": {
+            "type": "object",
+            "properties": {
+              "rssSummary": {
+                "type": "string"
+              },
+              "rssTranslation": {
+                "type": "string"
+              },
+              "laterSummary": {
+                "type": "string"
+              },
+              "edition": {
+                "type": "string"
+              },
+              "translation": {
+                "type": "string"
+              },
+              "article": {
+                "type": "string"
+              },
+              "library": {
+                "type": "string"
+              },
+              "wiki": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "profiles",
+          "assignments"
+        ]
+      },
       "Settings": {
         "type": "object",
         "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/AIConfig"
+          },
           "rss": {
             "type": "object",
             "properties": {

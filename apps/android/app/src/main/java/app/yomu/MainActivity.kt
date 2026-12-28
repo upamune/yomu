@@ -150,6 +150,7 @@ private fun App(m: ReaderModel) {
                                             "chat" -> Chat(m)
                                             "wiki" -> Wiki(m)
                                             "edit" -> WikiEditor(m)
+                                            "profiles" -> AiProfiles(m)
                                             "rssAI" -> RssPreferences(m)
                                             "delivery" -> DeliveryOptions(m)
                                             "devices" -> Devices(m)

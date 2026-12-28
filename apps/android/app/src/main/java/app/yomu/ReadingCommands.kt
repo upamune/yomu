@@ -68,7 +68,8 @@ internal fun KeyHint(key: String?) {
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
     val providers = m.data.settings.providers
-    val selectedProvider = state.provider.ifBlank { m.article?.rss?.takeIf { it.translation != null }?.provider ?: m.preferredProvider.orEmpty() }
+    val cached = m.data.settings.ai.cached(m.article?.rss)
+    val selectedProvider = state.provider.ifBlank { cached?.takeIf { it.translation != null }?.provider ?: m.preferred("translation").orEmpty() }
     var menu by remember { mutableStateOf(false) }
     Box {
         Action(Icons.Outlined.Translate, "翻訳と本文の表示",
@@ -90,16 +91,16 @@ internal fun ReadingModes(m: ReaderModel) {
                 })
             }
             HorizontalDivider()
-            if (m.article?.rss?.translation != null && selectedProvider == m.article?.rss?.provider) {
+            if (cached?.translation != null && selectedProvider == cached.provider) {
                 Text("翻訳済み · " + providerLabel(selectedProvider), Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
             }
-            if (providers.isEmpty() && m.article?.rss?.translation == null) {
+            if (providers.isEmpty() && cached?.translation == null) {
                 Text("「設定」の「AI プロバイダー」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
             } else if (providers.isNotEmpty()) {
                 Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->
                     val selected = provider == selectedProvider
-                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else providerLabel(provider),
+                    DropdownMenuItem(text = { Text(if (provider == "mock") "テスト用の翻訳" else m.data.settings.ai.label("translation", provider),
                         color = if (selected) colors.primary else colors.onSurface) }, onClick = {
                         if (!selected) m.translation = TranslatedText(provider)
                     })

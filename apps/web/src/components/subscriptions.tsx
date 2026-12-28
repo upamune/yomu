@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { folderNames, op, safeUrl } from "../lib/library";
 import type { Article, Source } from "../lib/library";
-import { providerLabel } from "../lib/provider";
+import { profileFor, providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { wikiArchive } from "../lib/wiki-archive";
@@ -349,10 +349,17 @@ function UrlField({
   );
 }
 
+function summaryProvider(library: Selection["library"]) {
+  const provider =
+    library.settings.later?.provider &&
+    (profileFor(library.settings, "laterSummary")?.provider ??
+      library.settings.later.provider);
+  return provider;
+}
 function SavePage({ selection }: { selection: Selection }) {
   const { preview } = useReader();
   const { busy, library, url } = selection;
-  const provider = library.settings.later?.provider;
+  const provider = summaryProvider(library);
   return (
     <>
       {preview && <p>デモでは一覧にある記事の URL だけを使えます。</p>}

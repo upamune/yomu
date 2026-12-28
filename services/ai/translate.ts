@@ -1,3 +1,4 @@
+import { modelFor } from "./profiles.ts";
 import { z } from "zod";
 import { checkRss } from "../host/auto-read.ts";
 import type {
@@ -52,6 +53,7 @@ async function infer(
   refs: Citation[],
   call: typeof invoke,
   work?: { rssJob: string },
+  model?: string,
 ) {
   const prompt = {
     system:
@@ -60,7 +62,7 @@ async function infer(
       Object.fromEntries(refs.map((r) => [r.paragraph, r.quote])),
     ),
   };
-  const raw = await call(db, provider, prompt, refs, "TRANSLATE", work);
+  const raw = await call(db, provider, prompt, refs, "TRANSLATE", work, model);
   try {
     const values = z
       .record(z.string(), z.string().trim().min(1).max(16000))
@@ -88,9 +90,11 @@ export async function translate(
   const input = translationInput.parse(body);
   const { provider, start } = input;
   need(enabled().includes(provider), "指定された接続先を利用できません", 403);
+  const model = modelFor(db.settings, "translation", provider);
   const prepared = db.article(input.articleId, input.revision).rss;
   if (
     prepared?.provider === provider &&
+    prepared.model === model &&
     prepared.status === "ready" &&
     prepared.translation
   ) {
@@ -117,6 +121,7 @@ export async function translate(
   caches.set(db, cache);
   const key = JSON.stringify([
     provider,
+    model,
     input.articleId,
     input.revision,
     start,
@@ -125,7 +130,7 @@ export async function translate(
   let result = cache.get(key);
   if (!result) {
     if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-    result = infer(db, provider, refs, call);
+    result = infer(db, provider, refs, call, undefined, model);
     cache.set(key, result);
   }
   try {
@@ -176,7 +181,14 @@ export async function translateRss(
       offset = 0;
     }
     checkRss(db, articleId, revision, provider, rssJob);
-    const lines = await infer(db, provider, refs, call, { rssJob });
+    const lines = await infer(
+      db,
+      provider,
+      refs,
+      call,
+      { rssJob },
+      article.rss?.model,
+    );
     bytes += Buffer.byteLength(lines.join(""));
     need(bytes <= 512 * 1024);
     if (continued) {

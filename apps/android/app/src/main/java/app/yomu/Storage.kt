@@ -80,6 +80,10 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
     // All calls run on ReaderModel's serial disk dispatcher. Never put an
     // optimistic overlay in this cache or retain it across a login change.
     private var confirmed: Snapshot? = null
+    fun saveSettings(settings: Settings) {
+        save("settings", "", wire.encodeToString(settings))
+        confirmed = confirmed?.copy(settings = settings)
+    }
     fun snapshot(): Snapshot = confirmed ?: Snapshot(
         cursor = one("cursor")?.toLong() ?: 0,
         settings = one("settings")?.let { wire.decodeFromString<Settings>(it) } ?: Settings(),

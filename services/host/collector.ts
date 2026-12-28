@@ -1,4 +1,4 @@
-import { pendingRss, rssProvider } from "./auto-read.ts";
+import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
 import { checkIntake } from "./intake.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -114,8 +114,7 @@ export class Collector {
       return (
         source &&
         (a.saved ||
-          (pendingRss(a) &&
-            rssProvider(db.settings.rss, source) === a.rss?.provider)) &&
+          (pendingRss(a) && matchesRss(a, rssProvider(db.settings, source)))) &&
         !source.single &&
         !source.blocked &&
         !source.url.includes("…") &&
@@ -167,10 +166,10 @@ export class Collector {
         const old = a.revision++;
         if (a.rss) {
           const provider = rssProvider(
-            db.settings.rss,
+            db.settings,
             db.get("sources", a.sourceId),
           );
-          a.rss = provider ? { provider, status: "queued" } : undefined;
+          a.rss = provider ? { ...provider, status: "queued" } : undefined;
         }
         a.paragraphs = page.paragraphs;
         a.image = page.image || a.image;

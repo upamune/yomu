@@ -1,3 +1,4 @@
+import { editionRoute } from "../ai/profiles.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -78,7 +79,7 @@ void loop("edition", 15000, async () => {
     const job = claim(db, row.id);
     if (!job) continue;
     let summary = "";
-    const provider = process.env.YOMU_EDITION_PROVIDER;
+    const { provider } = editionRoute(db.settings);
     if (provider && job.batch.items.length) {
       try {
         const first = job.batch.items.slice(0, 5);

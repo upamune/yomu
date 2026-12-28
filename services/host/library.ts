@@ -5,7 +5,8 @@ import {
   rssProvider,
 } from "./auto-read.ts";
 import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
-import { subscriptions } from "../ai/subscription.ts";
+import { enabled } from "../ai/chat.ts";
+import { aiPatch, validateAI, providers, profile } from "../ai/profiles.ts";
 import { z } from "zod";
 import type {
   Article,
@@ -248,7 +249,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
     if (!changed.length) return 0;
     assignStories(db, changed);
     const settings = db.settings;
-    const provider = rssProvider(settings.rss, source);
+    const provider = rssProvider(settings, source);
     for (const a of changed) {
       delete a.rss;
       if (provider) queueRss(a, provider);
@@ -628,15 +629,16 @@ const schedule = {
 export const settingsPatch = z
   .strictObject({
     ...schedule,
+    ai: aiPatch,
     rss: z.strictObject({
-      provider: z.enum(["", "ollama", ...subscriptions, "fireworks", "mock"]),
+      provider: z.enum(["", ...providers]),
       feeds: z.array(z.string().min(1).max(150)).max(1000),
       folders: z.array(z.string().min(1).max(300)).max(500),
     }),
     prepareUnread: z.boolean(),
     later: z.strictObject({
       minimum: z.union([z.literal(0), z.literal(55), z.literal(80)]),
-      provider: z.enum(["", "ollama", ...subscriptions, "fireworks", "mock"]),
+      provider: z.enum(["", ...providers]),
     }),
     days: z.union([z.literal(7), z.literal(21), z.literal(60)]),
     enabled: z.boolean(),
@@ -647,13 +649,27 @@ export const settingsPatch = z
   })
   .partial();
 export const schedulePatch = z.strictObject(schedule).partial();
+function rssChanged(old: Settings, next: Settings) {
+  return (["rssSummary", "rssTranslation"] as const).some((use) => {
+    const before = profile(old, use),
+      after = profile(next, use);
+    return (
+      before?.provider !== after?.provider || before?.model !== after?.model
+    );
+  });
+}
 export function configure(db: Store, body: unknown) {
   const { prepareUnread, ...patch } = settingsPatch.parse(body);
   need(!prepareUnread || patch.rss?.provider);
   return db.atomic(() => {
     const old = db.settings;
+    if (patch.ai) patch.ai = validateAI(patch.ai, old.ai, enabled());
     db.settings = { ...old, ...patch, providers: old.providers };
-    if (patch.rss) reconcileRss(db, db.settings, prepareUnread);
+    if (
+      patch.rss ||
+      (patch.ai && old.rss?.provider && rssChanged(old, db.settings))
+    )
+      reconcileRss(db, db.settings, prepareUnread);
     if (patch.enabled !== undefined || patch.days) rescore(db);
     return db.settings;
   });

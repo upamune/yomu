@@ -263,7 +263,7 @@ private struct ResearchView: View {
                     }
                     Picker("送信先", selection: $provider) {
                         Text("選んでください").tag("")
-                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerTitle($0, for: "library")).tag($0) }
                     }
                     Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || !library.state.settings.providers.contains(provider))
                 }
@@ -272,7 +272,7 @@ private struct ResearchView: View {
             }
             if busy { ProgressView() }
         }.disabled(busy)
-            .onAppear { if provider.isEmpty { provider = library.preferredProvider } }
+            .onAppear { if provider.isEmpty { provider = library.preferred("library") } }
     }
 
     private struct Evidence: Decodable { let citations: [Citation] }

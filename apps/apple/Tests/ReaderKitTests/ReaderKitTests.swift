@@ -198,3 +198,16 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
     #expect(await requests.count == 3)
 }
+
+@Test func profileSharingAndModelSpecificTranslation() throws {
+    let fast = AIProfile(id: "fast", name: "速さ", provider: "mock", model: "small")
+    var settings = Preferences()
+    settings.ai = AIConfig(profiles: [fast]).assigned("translation", to: "fast").assigned("article", to: "fast")
+    let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(settings))
+    #expect(restored.ai?.profile("article") == fast)
+    #expect(restored.ai?.assigned("article", to: nil).profile("article") == nil)
+    var rss = ReadingBrief(status: "ready", summary: nil, topics: [], questions: nil, provider: "mock", model: "large")
+    #expect(restored.cached(rss) == nil)
+    rss.model = "small"
+    #expect(restored.cached(rss) != nil)
+}

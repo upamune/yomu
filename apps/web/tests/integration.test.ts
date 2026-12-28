@@ -391,8 +391,48 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await expect(page.locator(".entry")).toHaveCount(3);
 
     await click("設定");
+    await click("AI の設定");
+    await page.getByRole("button", { name: /RSS の要約/u }).click();
+    await click("新しいプロファイル");
+    await page.getByLabel("名前", { exact: true }).fill("速さ優先");
+    await page.getByLabel("モデル ID").fill("mock-fast");
+    await click("作成して選択");
+
+    await expect(
+      page.getByRole("button", { name: /RSS の要約.*速さ優先/u })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /記事への質問/u }).click();
+    await page.getByRole("button", { name: /速さ優先/u }).click();
+
+    await expect(
+      page.getByRole("button", { name: /速さ優先.*2 用途/u })
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: /記事への質問/u }).click();
+    await click("現在の設定を複製して編集");
+    await page.getByLabel("モデル ID").fill("mock-long");
+    await click("作成して選択");
+
+    await expect(
+      page.getByRole("button", { name: /記事への質問.*mock-long/u })
+    ).toBeVisible();
+
+    await page.reload();
+    await click("設定");
+    await click("AI の設定");
+
+    await expect(
+      page.getByRole("button", { name: /RSS の要約.*mock-fast/u })
+    ).toBeVisible();
+
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /閉じる/u })
+      .click();
+    await click("設定");
     await click("RSS の要約と翻訳");
-    await page.getByLabel("AI 接続先").selectOption("mock");
+    await page.getByLabel("標準の AI 接続先").selectOption("mock");
     await page.getByLabel("紀行", { exact: true }).check();
     await page.getByLabel("今ある未読記事も対象にする").check();
     await click("設定を保存");

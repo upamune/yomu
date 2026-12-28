@@ -24,6 +24,17 @@ final class Library {
         return available.contains(preferredID) ? preferredID : ""
     }
 
+    func preferred(_ usage: String) -> String {
+        guard let selected = state.settings.ai?.profile(usage) else { return preferredProvider }
+        return state.settings.providers.contains(selected.provider) ? selected.provider : ""
+    }
+
+    func providerTitle(_ id: String, for usage: String) -> String {
+        let label = providerLabel(id)
+        guard let p = state.settings.ai?.profile(usage), p.provider == id else { return label }
+        return label + " · " + p.model
+    }
+
     func chooseProvider(_ id: String) {
         guard let session, state.settings.providers.contains(id) else { return }
         preferredID = id

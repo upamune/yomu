@@ -1,3 +1,4 @@
+import { matchingSaved } from "./profiles.ts";
 import { randomUUID } from "node:crypto";
 import { checkRss } from "../host/auto-read.ts";
 import { translateRss } from "./translate.ts";
@@ -29,10 +30,15 @@ function excerpts(article: Article) {
   return refs;
 }
 
-function permitted(db: Store, provider: string, refs: Citation[]) {
+function permitted(
+  db: Store,
+  provider: string,
+  refs: Citation[],
+  model?: string,
+) {
   need(
     refs.length &&
-      provider === db.settings.later?.provider &&
+      matchingSaved(db.settings, provider, model) &&
       enabled().some((id) => id === provider),
   );
   checkCitations(db, refs);
@@ -77,6 +83,7 @@ async function summarize(
   provider: string,
   refs: Citation[],
   work: { rssJob: string } | { savedAt: number },
+  model?: string,
 ) {
   const raw = await call(
     db,
@@ -89,22 +96,39 @@ async function summarize(
     refs,
     "BRIEF",
     work,
+    model,
   );
   return output.parse(JSON.parse(raw));
 }
 
 async function prepareRss(db: Store, article: Article, call: typeof invoke) {
   const { id, revision } = article;
-  const { provider, job } = article.rss!;
+  const {
+    provider,
+    job,
+    summaryProvider = provider,
+    summaryModel,
+  } = article.rss!;
   const rssJob = need(job);
   const current = () => checkRss(db, id, revision, provider, rssJob);
   try {
     current();
     const refs = excerpts(article);
-    need(refs.length && enabled().some((p) => p === provider));
+    need(
+      refs.length &&
+        enabled().some((p) => p === provider) &&
+        enabled().some((p) => p === summaryProvider),
+    );
     checkCitations(db, refs);
     if (!article.rss?.summary) {
-      const result = await summarize(db, call, provider, refs, { rssJob });
+      const result = await summarize(
+        db,
+        call,
+        summaryProvider,
+        refs,
+        { rssJob },
+        summaryModel,
+      );
       const a = current();
       Object.assign(a.rss!, result);
       db.put("articles", a);
@@ -142,15 +166,22 @@ export async function prepareNext(db: Store, call = invoke) {
     return true;
   }
   const saved = job.article;
-  const { provider } = saved.reading!.brief!;
+  const { provider, model } = saved.reading!.brief!;
   const refs = excerpts(saved);
   let result: z.infer<typeof output> | undefined;
   try {
-    permitted(db, provider, refs);
-    const answer = await summarize(db, call, provider, refs, {
-      savedAt: saved.reading!.at,
-    });
-    permitted(db, provider, refs);
+    permitted(db, provider, refs, model);
+    const answer = await summarize(
+      db,
+      call,
+      provider,
+      refs,
+      {
+        savedAt: saved.reading!.at,
+      },
+      model,
+    );
+    permitted(db, provider, refs, model);
     result = answer;
   } catch {
     /* Leave the original readable. Never log provider or article content. */
@@ -163,11 +194,13 @@ export async function prepareNext(db: Store, call = invoke) {
       current.revision !== saved.revision ||
       current.reading?.at !== saved.reading?.at ||
       brief?.status !== "running" ||
-      brief.provider !== provider
+      brief.provider !== provider ||
+      brief.model !== model
     )
       return;
     current.reading!.brief = {
       provider,
+      model,
       status: result ? "ready" : "failed",
       ...result,
     };

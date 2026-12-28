@@ -6,7 +6,7 @@ import { Collector } from "../services/host/collector.ts";
 import { apply, configure, ingest } from "../services/host/library.ts";
 import { prepareNext, recoverBriefs } from "../services/ai/brief.ts";
 import { translate } from "../services/ai/translate.ts";
-import { bridgeJob, invoke } from "../services/ai/chat.ts";
+import { ask, bridgeJob, invoke } from "../services/ai/chat.ts";
 
 process.env.YOMU_MOCK = "1";
 const source = {
@@ -226,4 +226,150 @@ test("a subscription starts with all OPML folders for its first batch", async (t
     ["tech"],
   );
   assert.equal(db.all("articles")[0].rss?.status, "queued");
+});
+
+test("use-specific routing shares profiles, pins both RSS targets and keys translation caches by model", async (t) => {
+  const db = fixture();
+  t.after(() => db.db.close());
+  const provider = "mock";
+  const model = (id: string) => ({ id, name: id, model: id, provider });
+  const ai = {
+    revision: 0,
+    profiles: ["fast", "long", "reader"].map(model),
+    assignments: {
+      rssSummary: "fast",
+      rssTranslation: "long",
+      translation: "reader",
+      article: "fast",
+      library: "long",
+      wiki: "reader",
+      edition: "long",
+      laterSummary: "fast",
+    },
+  };
+  configure(db, { rss, ai });
+  ingest(db, source, feed);
+  const calls: string[] = [];
+  const call: typeof invoke = async (...args) => {
+    calls.push(args[4] + "/" + args[6]);
+    return invoke(...args);
+  };
+  await prepareNext(db, call);
+  const [a] = db.all("articles");
+  const request = { provider, articleId: a.id, revision: a.revision };
+  await translate(db, request, call);
+  await translate(db, request, call);
+  const question = { provider, question: "質問", articleIds: [a.id] };
+  for (const usage of ["article", "library"])
+    await ask(db, { ...question, usage }, "CHAT", call);
+  for (const purpose of ["WIKI", "EDITION"])
+    await ask(db, question, purpose, call);
+  assert.deepEqual(calls, [
+    "BRIEF/fast",
+    "TRANSLATE/long",
+    "TRANSLATE/reader",
+    "CHAT/fast",
+    "CHAT/long",
+    "WIKI/reader",
+    "EDITION/long",
+  ]);
+  assert.equal(db.all("messages").length, 4);
+  configure(db, {
+    ai: {
+      ...ai,
+      revision: 1,
+      assignments: { ...ai.assignments, translation: "fast" },
+    },
+    rss: { ...rss, provider: "" },
+    later: { minimum: 0, provider },
+  });
+  await translate(db, request, call);
+  assert.equal(calls.at(-1), "TRANSLATE/fast");
+  ingest(db, source, { title: "other", items: [item("two")] });
+  const b = db.all("articles").find((r) => r.id !== a.id)!;
+  apply(db, "test", [
+    {
+      id: randomUUID(),
+      target: b.id,
+      field: "saved",
+      value: true,
+      base: b.version,
+    },
+  ]);
+  await prepareNext(db, call);
+  assert.equal(db.article(b.id).reading?.brief?.model, "fast");
+  assert.equal(calls.at(-1), "BRIEF/fast");
+});
+test("profile updates reject stale edits, unknown IDs and unsafe models, and stop superseded automatic jobs", async (t) => {
+  const db = fixture();
+  t.after(() => db.db.close());
+  const profile = { id: "rss", name: "高速", provider: "mock", model: "first" };
+  const ai = {
+    revision: 0,
+    profiles: [profile],
+    assignments: { rssSummary: "rss" },
+  };
+  for (const model of ["--debug", "/etc", "a b", "x\ny", "a/../b"])
+    assert.throws(() =>
+      configure(db, { ai: { ...ai, profiles: [{ ...profile, model }] } }),
+    );
+  assert.throws(() => configure(db, { ai: { ...ai, profiles: [] } }));
+  configure(db, { rss, ai });
+  assert.throws(() => configure(db, { ai }), /他の端末/);
+  ingest(db, source, feed);
+  let calls = 0;
+  await prepareNext(db, async (...args) => {
+    calls++;
+    configure(db, {
+      ai: { ...ai, revision: 1, profiles: [{ ...profile, model: "second" }] },
+    });
+    return invoke(...args);
+  });
+  assert.equal(calls, 1);
+  assert.equal(db.all("articles")[0].rss, undefined);
+});
+
+test("independent RSS providers never send either task to the other destination", async (t) => {
+  const db = fixture();
+  const old = { ...process.env };
+  t.after(() => {
+    db.db.close();
+    process.env = old;
+  });
+  process.env.YOMU_BRIDGE_PROVIDERS = "claude";
+  const ai = {
+    revision: 0,
+    profiles: [
+      { id: "s", name: "要約", provider: "claude", model: "brief-test" },
+      { id: "t", name: "訳文", provider: "mock", model: "translation-test" },
+    ],
+    assignments: { rssSummary: "s", rssTranslation: "t" },
+  };
+  configure(db, { rss, ai });
+  ingest(db, source, feed);
+  const requests: string[][] = [];
+  await prepareNext(
+    db,
+    async (db, provider, prompt, refs, purpose, _work, model) => {
+      requests.push([provider, purpose, model!]);
+      return invoke(db, "mock", prompt, refs, purpose);
+    },
+  );
+  assert.deepEqual(requests, [
+    ["claude", "BRIEF", "brief-test"],
+    ["mock", "TRANSLATE", "translation-test"],
+  ]);
+  assert.equal(db.all("articles")[0].rss?.status, "ready");
+  delete process.env.YOMU_BRIDGE_PROVIDERS;
+  delete process.env.YOMU_CLAUDE_CLI;
+  ingest(db, source, { title: "news", items: [item("next")] });
+  await prepareNext(db, async () => {
+    requests.push(["unexpected"]);
+    throw new Error();
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(
+    db.all("articles").find((a) => a.title === "next")?.rss?.status,
+    "failed",
+  );
 });

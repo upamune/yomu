@@ -1,3 +1,4 @@
+import { savedRoute } from "../ai/profiles.ts";
 import type {
   Article,
   Settings,
@@ -80,15 +81,15 @@ export function saveLater(
     return;
   }
   if (a.content === "partial" || a.content === "excerpt") a.content = "queued";
-  const provider =
-    a.rss && a.rss.status !== "failed" ? undefined : settings.later?.provider;
+  const target =
+    a.rss && a.rss.status !== "failed" ? undefined : savedRoute(settings);
   a.saved = true;
   a.reading = {
     at,
     score,
     brief:
-      provider && (a.paragraphs.length || a.content === "queued")
-        ? { provider, status: "queued" }
+      target && (a.paragraphs.length || a.content === "queued")
+        ? { ...target, status: "queued" }
         : undefined,
   };
   db.run("INSERT INTO events(id,kind,at) VALUES(?,'saved',?)", a.id, at);

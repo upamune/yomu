@@ -1872,3 +1872,79 @@ dialog:has(.add-tabs) {
   box-shadow: none;
   outline: none;
 }
+dialog:has(.ai-settings) {
+  margin-block: min(5dvh, 60px) auto;
+}
+.ai-settings {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  container-type: inline-size;
+}
+.ai-settings .row {
+  min-height: 58px;
+  gap: var(--space-sm);
+}
+.ai-settings .row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-settings .ai-task span:first-child,
+.ai-settings .ai-new span,
+.ai-settings .row span:has(svg),
+.ai-settings .ai-back {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.ai-settings svg {
+  flex-shrink: 0;
+}
+.ai-settings .ai-task span:first-child {
+  flex-shrink: 0;
+}
+.ai-settings .ai-task span:last-child {
+  text-align: right;
+}
+.ai-settings small {
+  display: block;
+  color: var(--soft);
+  font-size: var(--type-meta);
+  margin-top: var(--space-micro);
+}
+.ai-settings .row > small {
+  flex-shrink: 0;
+}
+.ai-settings .ai-back {
+  min-height: 44px;
+  margin-bottom: var(--space-sm);
+}
+.ai-settings .ai-new,
+.ai-settings .ai-back {
+  color: var(--link);
+}
+.ai-settings .later-form label {
+  margin: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.ai-settings p,
+.ai-settings h3 {
+  color: var(--soft);
+  font-size: var(--type-summary);
+}
+.ai-settings .later-form p {
+  margin: 0;
+}
+@container (width < 295px) {
+  .ai-settings .ai-task {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-xs);
+  }
+  .ai-settings .ai-task span:last-child {
+    text-align: left;
+    padding-left: calc(17px + var(--space-sm));
+  }
+}

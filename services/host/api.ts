@@ -1,3 +1,4 @@
+import { profile } from "../ai/profiles.ts";
 import { intake } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
 import { monitor } from "./retention.ts";
@@ -319,7 +320,10 @@ export function api(
           db,
           {
             ...body,
-            provider: body.provider || process.env.YOMU_WIKI_PROVIDER,
+            provider:
+              body.provider ||
+              profile(db.settings, "wiki")?.provider ||
+              process.env.YOMU_WIKI_PROVIDER,
             question:
               "既存記述と新資料を統合して Markdown 本文を作成。変更前の値と適用期間を残す。題名 " +
               title,
