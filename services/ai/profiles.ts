@@ -1,3 +1,4 @@
+import { assignedId } from "../../packages/contracts/ai.ts";
 import { z } from "zod";
 import type {
   AIConfig,
@@ -15,6 +16,7 @@ export const providers = [
   "mock",
 ] as const;
 const uses = [
+  "default",
   "selection",
   "rssSummary",
   "rssTranslation",
@@ -105,7 +107,7 @@ export function validateModel(provider: string, model: string) {
 
 export function profile(settings: Settings, use: AIUse) {
   const ai = settings.ai;
-  const id = ai?.assignments[use];
+  const id = assignedId(ai, use);
   return id
     ? need(
         ai?.profiles.find((p) => p.id === id),

@@ -359,7 +359,7 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
     );
 
   await expect(dialog).toHaveAccessibleName("AI の設定");
-  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(9);
+  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(10);
   expect(await overflow()).toBe(false);
 
   await action("要約と翻訳の自動生成").click();
@@ -380,6 +380,9 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
   await dialog.getByRole("button", { name: /記事への質問/u }).click();
   await action("新しいプロファイル").click();
   await dialog.getByLabel("名前", { exact: true }).fill("記事を読む");
+  await dialog
+    .getByRole("combobox", { name: "モデル", exact: true })
+    .selectOption("*");
   await dialog.getByLabel("モデル ID").fill("model-name-".repeat(6));
   await action("作成して選択").click();
 

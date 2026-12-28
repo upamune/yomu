@@ -6,6 +6,7 @@ import { Collector } from "../services/host/collector.ts";
 import { apply, configure, ingest } from "../services/host/library.ts";
 import { prepareNext, recoverBriefs } from "../services/ai/brief.ts";
 import { translate } from "../services/ai/translate.ts";
+import { profile, savedRoute, modelFor } from "../services/ai/profiles.ts";
 import { ask, bridgeJob, invoke } from "../services/ai/chat.ts";
 
 process.env.YOMU_MOCK = "1";
@@ -372,4 +373,52 @@ test("independent RSS providers never send either task to the other destination"
     db.all("articles").find((a) => a.title === "next")?.rss?.status,
     "failed",
   );
+});
+
+test("default routes unassigned text uses but never starts delivery, selection or automatic generation", (t) => {
+  const db = fixture();
+  t.after(() => db.db.close());
+  const ai = {
+    revision: 0,
+    profiles: ["quick", "full"].map((id) => ({
+      id,
+      name: id,
+      provider: "mock",
+      model: id,
+    })),
+    assignments: { default: "quick", article: "full" },
+  };
+  const settings = configure(db, { ai });
+  assert.equal(modelFor(settings, "article", "mock"), "full");
+  assert.equal(modelFor(settings, "article", "ollama"), undefined);
+  for (const use of [
+    "library",
+    "wiki",
+    "translation",
+    "rssSummary",
+    "rssTranslation",
+    "laterSummary",
+  ] as const)
+    assert.equal(modelFor(settings, use, "mock"), "quick");
+  assert.equal(profile(settings, "edition"), undefined);
+  assert.equal(profile(settings, "selection"), undefined);
+  assert.equal(savedRoute(settings), undefined);
+  ingest(db, source, { ...feed, items: [item("off")] });
+  assert.equal(db.all("articles")[0].rss, undefined);
+  const on = configure(db, { rss, later: { minimum: 0, provider: "mock" } });
+  assert.equal(savedRoute(on)?.model, "quick");
+  ingest(db, source, { ...feed, items: [item("on")] });
+  const queued = db.all("articles").find((a) => a.title === "on");
+  assert.equal(queued?.rss?.model, "quick");
+  assert.equal(queued?.rss?.summaryModel, "quick");
+  assert.throws(() =>
+    configure(db, {
+      ai: { ...ai, revision: 1, assignments: { default: "missing" } },
+    }),
+  );
+  const reset = configure(db, {
+    ai: { ...ai, revision: 1, assignments: { article: "full" } },
+  });
+  assert.equal(modelFor(reset, "translation", "mock"), undefined);
+  assert.equal(modelFor(reset, "article", "mock"), "full");
 });

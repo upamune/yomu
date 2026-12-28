@@ -8,6 +8,7 @@ import {
   Languages,
   Library,
   ListFilter,
+  Layers,
   MessageCircle,
   NotebookPen,
   Plus,
@@ -27,6 +28,7 @@ import { Action } from "./ui/controls";
 
 const decisionModels = new Set(["clef-2:cloud", "clef:cloud"]);
 const tasks = {
+  default: ["標準プロファイル", Layers],
   selection: ["記事の選別", ListFilter],
   rssSummary: ["RSS の要約", Rss],
   rssTranslation: ["RSS の翻訳", Languages],
@@ -66,6 +68,9 @@ function rssHint(settings: Settings) {
     : "自動生成はオフです。「要約と翻訳の自動生成」で配信元を選んでください。";
 }
 function hint(settings: Settings, usage: AIUse) {
+  if (usage === "default") {
+    return "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。";
+  }
   if (usage === "selection") {
     return selectionHint(settings);
   }
@@ -128,6 +133,15 @@ function standard(settings: Settings, usage: AIUse) {
 function profileDetail(p: AIProfile, settings: Settings) {
   return settings.providers.includes(p.provider) ? describe(p) : "利用不可";
 }
+function assignmentLabel(settings: Settings, usage: AIUse) {
+  const current = profileFor(settings, usage);
+  if (!current) {
+    return usage === "default" ? "未設定" : "標準";
+  }
+  return settings.ai?.assignments[usage]
+    ? current.name
+    : `標準 · ${current.name}`;
+}
 function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
   const {
     library: { settings },
@@ -142,7 +156,7 @@ function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
         {name}
       </span>
       <span>
-        {p?.name ?? "標準"}
+        {assignmentLabel(settings, usage)}
         {detail && <small>{detail}</small>}
       </span>
     </button>
@@ -206,8 +220,9 @@ function ProfileList({
   );
   return (
     <>
+      {row("default")}
+      {!ai.assignments.default && <DeviceProvider />}
       <h3>読む・調べる</h3>
-      <DeviceProvider />
       {row("translation")}
       {row("article")}
       {row("library")}
@@ -248,12 +263,22 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
   return (
     <>
       <p>{hint(settings, usage)}</p>
+      {usage === "default" && current && (
+        <button
+          type="button"
+          className="row ai-new"
+          onClick={() => edit(current)}
+        >
+          標準プロファイルを編集
+        </button>
+      )}
       <button
         type="button"
         className="row"
         onClick={() => save(target(ai, usage))}
       >
-        標準{!current && <Check size={18} />}
+        {usage === "default" ? "指定しない" : "標準"}
+        {!current && <Check size={18} />}
       </button>
       {ai.profiles
         .filter((p) => decisionModels.has(p.model) === (usage === "selection"))
@@ -329,7 +354,7 @@ function Editor({
   };
   const remove = () =>
     save({ ...ai, profiles: ai.profiles.filter((p) => p.id !== draft.id) });
-  const label = usage ? "作成して選択" : "保存";
+  const label = usage && !draft.id ? "作成して選択" : "保存";
   return (
     <div className="later-form">
       <label>
@@ -503,6 +528,62 @@ function AddProfile({ edit }: { edit: Options["edit"] }) {
   );
 }
 
+function TextModel({
+  draft,
+  edit,
+}: {
+  draft: AIProfile;
+  edit: Options["edit"];
+}) {
+  const { library } = useReader();
+  const models = library.settings.models?.[draft.provider] ?? [];
+  const [custom, setCustom] = useState(
+    Boolean(draft.model) && !models.includes(draft.model)
+  );
+  const manual = custom || models.length === 0;
+  const choose = (model: string) => {
+    setCustom(model === "*");
+    edit({ ...draft, model: model === "*" ? "" : model });
+  };
+  return (
+    <>
+      {models.length > 0 && (
+        <label>
+          モデル
+          <select
+            value={manual ? "*" : draft.model}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option disabled value="">
+              選択してください
+            </option>
+            {models.map((model) => (
+              <option value={model} key={model}>
+                {model}
+              </option>
+            ))}
+            <option value="*">その他（ID を入力）</option>
+          </select>
+        </label>
+      )}
+      {manual && (
+        <>
+          <label>
+            モデル ID
+            <input
+              value={draft.model}
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={160}
+              onChange={(e) => edit({ ...draft, model: e.target.value })}
+            />
+          </label>
+          <ModelNote provider={draft.provider} />
+        </>
+      )}
+    </>
+  );
+}
 function ModelFields({
   draft,
   edit,
@@ -553,17 +634,7 @@ function ModelFields({
           ))}
         </select>
       </label>
-      <label>
-        モデル ID
-        <input
-          value={draft.model}
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={160}
-          onChange={(e) => edit({ ...draft, model: e.target.value })}
-        />
-      </label>
-      <ModelNote provider={draft.provider} />
+      <TextModel draft={draft} edit={edit} key={draft.provider} />
     </>
   );
 }

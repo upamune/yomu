@@ -1,5 +1,6 @@
 import { useLocalStorage } from "@mantine/hooks";
 
+import { assignedId } from "../../../../packages/contracts/ai";
 import type { Settings, AIUse } from "./library";
 import { useReader } from "./view";
 
@@ -19,7 +20,8 @@ export function providerLabel(id: string) {
 
 export function profileFor(settings: Settings, usage: AIUse) {
   const { ai } = settings;
-  return ai?.profiles.find((p) => p.id === ai.assignments[usage]);
+  const id = assignedId(ai, usage);
+  return ai?.profiles.find((p) => p.id === id);
 }
 export function useDeviceProvider() {
   const {

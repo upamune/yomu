@@ -904,6 +904,7 @@
                         "propertyNames": {
                           "type": "string",
                           "enum": [
+                            "default",
                             "selection",
                             "rssSummary",
                             "rssTranslation",
@@ -1831,6 +1832,7 @@
       "AIUse": {
         "type": "string",
         "enum": [
+          "default",
           "selection",
           "rssSummary",
           "rssTranslation",
@@ -1880,6 +1882,9 @@
           "assignments": {
             "type": "object",
             "properties": {
+              "default": {
+                "type": "string"
+              },
               "selection": {
                 "type": "string"
               },
@@ -2004,6 +2009,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "models": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           }
         },

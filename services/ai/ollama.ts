@@ -16,6 +16,48 @@ async function post(path: "show" | "chat", body: unknown) {
   return res.json();
 }
 
+interface Tag {
+  name: string;
+  remote_model?: string;
+  remote_host?: string;
+  capabilities?: string[];
+}
+async function ollamaTags(timeout = 5000): Promise<Tag[]> {
+  const res = await fetch(ollamaOrigin + "/api/tags", {
+    redirect: "error",
+    signal: AbortSignal.timeout(timeout),
+  });
+  need(res.ok, "Ollama のモデル一覧を確認できません", 503);
+  const data = await res.json();
+  return Array.isArray(data.models) ? data.models : [];
+}
+function cloudText(tag: Tag) {
+  return (
+    tag.remote_model &&
+    /^https:\/\/ollama\.com(?::443)?\/?$/.test(tag.remote_host ?? "") &&
+    Array.isArray(tag.capabilities) &&
+    tag.capabilities.includes("completion") &&
+    !tag.capabilities.includes("vision") &&
+    !tag.capabilities.includes("audio")
+  );
+}
+export async function ollamaModels() {
+  const tags = await ollamaTags(1200);
+  return {
+    "ollama-cloud": tags
+      .filter((t) => cloudText(t) && /[:-]cloud$/i.test(t.name))
+      .map((t) => t.name),
+    ollama: tags
+      .filter(
+        (t) =>
+          !t.remote_host &&
+          !t.remote_model &&
+          (!t.capabilities || t.capabilities.includes("completion")),
+      )
+      .map((t) => t.name),
+  };
+}
+
 // /api/show can omit the remote host. Check the installed tag on the same
 // daemon used by the CLI, without giving it the article or pulling a model.
 export async function verifyCloudModel(model: string) {
@@ -23,23 +65,9 @@ export async function verifyCloudModel(model: string) {
     /^[a-z0-9][a-z0-9._:-]*[:-]cloud$/i.test(model),
     "Cloud モデルを指定してください",
   );
-  const res = await fetch(ollamaOrigin + "/api/tags", {
-    redirect: "error",
-    signal: AbortSignal.timeout(5000),
-  });
-  need(res.ok, "Ollama のモデル一覧を確認できません", 503);
-  const data = await res.json();
-  const tag = data.models?.find(
-    (item: { name: string }) => item.name === model,
-  );
-  // Multimodal ollama run can attach local files mentioned in untrusted text.
+  const tag = (await ollamaTags()).find((item) => item.name === model);
   need(
-    tag?.remote_model &&
-      /^https:\/\/ollama\.com(?::443)?\/?$/.test(tag.remote_host) &&
-      Array.isArray(tag.capabilities) &&
-      tag.capabilities.includes("completion") &&
-      !tag.capabilities.includes("vision") &&
-      !tag.capabilities.includes("audio"),
+    tag && cloudText(tag),
     "Ollama Cloud のテキスト専用モデルを登録してください",
     503,
   );

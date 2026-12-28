@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { need } from "../host/store.ts";
-import { localCompletion } from "./ollama.ts";
+import { localCompletion, ollamaModels } from "./ollama.ts";
 import {
   subscriptions,
   subscriptionCompletion,
@@ -43,8 +43,19 @@ async function bridge() {
     return r.json();
   }
   let connected = false;
+  let refreshAt = 0;
   while (true) {
     try {
+      let models: string[] | undefined;
+      if (
+        (provider === "ollama" || provider === "ollama-cloud") &&
+        Date.now() >= refreshAt
+      ) {
+        // The host cannot see tags in a worker's private Ollama daemon.
+        models = await ollamaModels()
+          .then((tags) => tags[provider].slice(0, 128))
+          .catch(() => undefined);
+      }
       const job = z
         .object({
           id: z.string(),
@@ -54,7 +65,9 @@ async function bridge() {
           prompt: z.object({ system: z.string(), user: z.string() }),
         })
         .partial()
-        .parse(await send("claim", {}));
+        .parse(await send("claim", { models }));
+      if (Date.now() >= refreshAt)
+        refreshAt = Date.now() + (models ? 120_000 : 30_000);
       if (!connected) console.info("Yomu AI connected:", provider);
       connected = true;
       if (job.model !== undefined) validateModel(provider, job.model);

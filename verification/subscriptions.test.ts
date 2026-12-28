@@ -26,6 +26,7 @@ import {
 import { configure } from "../services/host/library.ts";
 import { prepareNext } from "../services/ai/brief.ts";
 import { translate } from "../services/ai/translate.ts";
+import { modelCatalog } from "../services/ai/catalog.ts";
 import { subscriptions } from "../services/ai/subscription.ts";
 
 const clients = {
@@ -401,3 +402,53 @@ for (const auth of ["systemd", "environment"]) {
     assert.equal(readFileSync(marker, "utf8").trim().split("\n").length, 1);
   });
 }
+
+test("model lists use one tag lookup, separate local and cloud, and only advertise eligible text models", async (t) => {
+  const { db } = fixture(t);
+  const requests = t.mock.method(globalThis, "fetch", async (url: string) => {
+    assert.equal(url, "http://127.0.0.1:11434/api/tags");
+    return Response.json({
+      models: [
+        cloudTag,
+        cloudTag,
+        {
+          ...cloudTag,
+          name: "other:cloud",
+          remote_host: "https://example.invalid",
+        },
+        {
+          ...cloudTag,
+          name: "vision:cloud",
+          capabilities: ["completion", "vision"],
+        },
+        { ...cloudTag, name: "clef-2:cloud" },
+        { name: "qwen:small", capabilities: ["completion"] },
+        { name: "embed", capabilities: ["embedding"] },
+      ],
+    });
+  });
+  const catalog = modelCatalog();
+  const [a, b] = await Promise.all([
+    catalog.withModels(db.settings),
+    catalog.withModels(db.settings),
+  ]);
+  assert.deepEqual(a.models, b.models);
+  assert.equal(requests.mock.callCount(), 1);
+  assert.deepEqual(a.models?.ollama, ["qwen:small"]);
+  assert.deepEqual(a.models?.["ollama-cloud"], [cloudTag.name]);
+  assert.ok(a.models?.claude.includes("sonnet"));
+  assert.equal(db.settings.models, undefined);
+  delete process.env.YOMU_OLLAMA_CLI;
+  delete process.env.YOMU_LOCAL_OLLAMA_MODEL;
+  process.env.YOMU_BRIDGE_PROVIDERS = "ollama-cloud";
+  catalog.report("ollama-cloud", [
+    "safe:cloud",
+    "clef:cloud",
+    "--verbose",
+    "a b",
+    "unsafe",
+  ]);
+  const remote = await catalog.withModels(db.settings);
+  assert.deepEqual(remote.models?.["ollama-cloud"], ["safe:cloud"]);
+  assert.equal(remote.models?.ollama, undefined);
+});

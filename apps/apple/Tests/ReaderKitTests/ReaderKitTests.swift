@@ -215,3 +215,18 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     rss.model = "small"
     #expect(restored.cached(rss) != nil)
 }
+
+@Test func sharedDefaultOnlyAppliesToUnassignedTextUses() throws {
+    let first = AIProfile(id: "a", name: "日常", provider: "mock", model: "first")
+    let other = AIProfile(id: "b", name: "個別", provider: "mock", model: "other")
+    var settings = Preferences()
+    settings.models = ["mock": ["first", "other"]]
+    settings.ai = AIConfig(profiles: [first, other]).assigned("default", to: "a").assigned("article", to: "b")
+    let restored = try JSONDecoder().decode(Preferences.self, from: JSONEncoder().encode(settings))
+    #expect(restored.models?["mock"] == ["first", "other"])
+    #expect(restored.ai?.profile("rssTranslation") == first)
+    #expect(restored.ai?.profile("article") == other)
+    #expect(restored.ai?.assigned("article", to: nil).profile("article") == first)
+    #expect(restored.ai?.profile("selection") == nil)
+    #expect(restored.ai?.profile("edition") == nil)
+}

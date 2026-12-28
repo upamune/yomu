@@ -12,6 +12,7 @@ const source = [
 export function previewLibrary(mode: string, later = false) {
   const data = fixture(mode);
   data.settings.providers = [sample];
+  data.settings.models = { [sample]: ["demo-fast", "demo-long"] };
   const [, example] = data.articles;
   if (mode === "demo" && example) {
     example.highlights = [

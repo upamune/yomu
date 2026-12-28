@@ -153,6 +153,7 @@ struct Preferences: Codable, Equatable, Sendable {
     var later: LaterOptions? = nil
     var providers: [String] = []
     var ai: AIConfig? = nil
+    var models: [String: [String]]? = nil
 }
 
 struct Snapshot: Codable, Sendable {

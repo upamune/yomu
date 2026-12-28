@@ -25,7 +25,8 @@ import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
 import { translate } from "../ai/translate.ts";
 import { findEvidence } from "../ai/evidence.ts";
-import { ask, bridgeJob, enabled, completeJob, closeJob } from "../ai/chat.ts";
+import { modelCatalog } from "../ai/catalog.ts";
+import { ask, bridgeJob, completeJob, closeJob } from "../ai/chat.ts";
 import { approve, audit, exportWiki, propose, undo } from "../ai/wiki.ts";
 import { mcp } from "../mcp/server.ts";
 import { rss, retry } from "../delivery/jobs.ts";
@@ -91,6 +92,7 @@ export function api(
   collector = new Collector(db),
   web?: RequestListener,
 ) {
+  const catalog = modelCatalog();
   async function route(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -172,8 +174,10 @@ export function api(
         "この接続先は許可されていません",
         403,
       );
-      if (key === "POST /v1/bridge/claim")
+      if (key === "POST /v1/bridge/claim") {
+        if (body.models !== undefined) catalog.report(provider, body.models);
         return output(res, bridgeJob(db, provider));
+      }
       need(key === "POST /v1/bridge/finish");
       completeJob(
         db,
@@ -221,7 +225,7 @@ export function api(
     switch (key) {
       case "GET /v1/changes": {
         const data = db.changes(integer.parse(q.get("after") || 0));
-        data.settings.providers = enabled();
+        data.settings = await catalog.withModels(data.settings);
         db.run("UPDATE devices SET cursor=? WHERE id=?", data.cursor, user.id);
         return output(res, data);
       }
@@ -359,7 +363,7 @@ export function api(
       case "GET /v1/export":
         return output(res, exportWiki(db));
       case "PUT /v1/settings":
-        return output(res, { ...configure(db, body), providers: enabled() });
+        return output(res, await catalog.withModels(configure(db, body)));
       case "POST /v1/history/clear": {
         db.atomic(() => {
           for (const table of ["signals", "evaluations"])

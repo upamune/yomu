@@ -153,6 +153,7 @@ export interface Route {
   filter: "stars" | "picks" | "all";
 }
 export type AIUse =
+  | "default"
   | "selection"
   | "rssSummary"
   | "rssTranslation"
@@ -186,6 +187,7 @@ export interface Settings {
   email: Route;
   webhook: Route;
   providers: string[]; // provider ids available for chat
+  models?: Record<string, string[]>; // suggestions only, never persisted by the host
 }
 export interface Snapshot {
   cursor: number;

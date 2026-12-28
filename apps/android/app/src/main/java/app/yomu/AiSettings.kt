@@ -39,7 +39,8 @@ private val manualTasks = listOf(
     Task("library", "ライブラリへの質問", Icons.Outlined.LocalLibrary),
     Task("wiki", "Wiki の編集", Icons.Outlined.EditNote)
 )
-private val tasks = manualTasks + rssTasks + laterTasks + editionTasks
+private val standardTasks = listOf(Task("default", "標準プロファイル", Icons.Outlined.Layers))
+private val tasks = standardTasks + manualTasks + rssTasks + laterTasks + editionTasks
 private fun AiConfig.uses(id: String) = tasks.filter { assignments[it.id] == id }.map { it.title }
 
 @Composable
@@ -84,13 +85,14 @@ internal fun AiSettings(m: ReaderModel) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.lg),
                 verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 if (draft != null) {
-                    ProfileEditor(ai, task, draft, settings.providers, m.busy == 0, save)
+                    ProfileEditor(ai, task, draft, settings, m.busy == 0, save)
                 } else {
                     if (task == null) {
                         TaskList(m) { snapshot = wire.encodeToString(ai); usage = it }
                         Section("プロファイル")
                     } else {
                         Note(when (task.id) {
+                            "default" -> "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
                             "selection" -> {
                                 val status = if (settings.enabled && settings.later.minimum > 0) "自動保存はオンです。"
                                     else "自動保存は停止中です。「自動保存と要約」と、設定の「ピックアップ」を確認してください。"
@@ -101,12 +103,16 @@ internal fun AiSettings(m: ReaderModel) {
                             "laterSummary" -> "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
                             else -> "この操作で最初に使うプロファイルを選びます。"
                         })
-                        LinkRow(Icons.Outlined.Tune, "標準", ai.forUse(task.id) == null) {
+                        if (task.id == "default") ai.forUse(task.id)?.let { profile ->
+                            LinkRow(Icons.Outlined.Edit, "標準プロファイルを編集") { begin(profile) }
+                        }
+                        val reset = if (task.id == "default") "指定しない" else "標準"
+                        LinkRow(Icons.Outlined.Tune, reset, task.id !in ai.assignments) {
                             if (m.busy == 0) save(ai.assign(task.id, null))
                         }
                     }
                     ai.profiles.filter { p -> task == null || (task.id == "selection") == decisionModels.any { it.first == p.model } }.forEach { profile ->
-                        val active = task != null && ai.forUse(task.id) == profile
+                        val active = task != null && ai.assignments[task.id] == profile.id
                         ListItem(headlineContent = { Text(profile.name) },
                             supportingContent = { Text(profile.description) },
                             trailingContent = {
@@ -146,14 +152,15 @@ internal fun AiSettings(m: ReaderModel) {
 @Composable
 private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
     val s = m.data.settings
-    Section("読む・調べる")
+    TaskRows(standardTasks, s, select)
     if (s.providers.isEmpty()) {
         Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
-    } else {
+    } else if ("default" !in s.ai.assignments) {
         Note("この端末の標準")
         if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
         Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
     }
+    Section("読む・調べる")
     TaskRows(manualTasks, s, select)
     Section("RSS")
     val scope = if (s.rss.provider.isEmpty()) "オフ" else "フォルダ ${s.rss.folders.size} ・ フィード ${s.rss.feeds.size}"
@@ -205,7 +212,12 @@ private fun TaskRows(group: List<Task>, settings: Settings, select: (String) -> 
                 Text(task.title, Modifier.weight(1.2f).padding(horizontal = Space.sm),
                     fontSize = ReaderType.summary, fontWeight = FontWeight.Medium)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(p?.name ?: "標準", fontSize = ReaderType.summary, textAlign = TextAlign.End)
+                    val label = when {
+                        p == null -> if (task.id == "default") "未設定" else "標準"
+                        task.id !in settings.ai.assignments -> "標準 · ${p.name}"
+                        else -> p.name
+                    }
+                    Text(label, fontSize = ReaderType.summary, textAlign = TextAlign.End)
                     if (detail.isNotEmpty()) Text(detail, color = colors.onSurfaceVariant,
                         fontSize = ReaderType.meta, textAlign = TextAlign.End)
                 }
@@ -248,7 +260,8 @@ internal fun LaterPreferences(m: ReaderModel) {
 }
 
 @Composable
-private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, providers: List<String>, idle: Boolean, save: (AiConfig) -> Unit) {
+private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, settings: Settings, idle: Boolean, save: (AiConfig) -> Unit) {
+    val providers = settings.providers
     var name by rememberSaveable { mutableStateOf(initial.name) }
     var provider by rememberSaveable { mutableStateOf(initial.provider) }
     var model by rememberSaveable { mutableStateOf(initial.model) }
@@ -263,9 +276,9 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, provide
         Choices(providers.map { it to providerLabel(it) }, provider) {
             if (provider != it) { provider = it; model = "" }
         }
-        Field("モデル ID", model, { model = it })
-        Note(if (provider == "ollama-cloud") "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
-            else "接続先で使えるモデル ID を入力してください。")
+        key(provider) {
+            TextModel(settings.models[provider].orEmpty(), model) { model = it }
+        }
     }
     if (uses.isNotEmpty()) Note("変更先（${uses.size} 用途）　${uses.joinToString("、")}")
     Button({
@@ -274,7 +287,7 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, provide
         val next = ai.copy(profiles = profiles)
         save(if (task == null) next else next.assign(task.id, profile.id))
     }, Modifier.fillMaxWidth(), enabled = idle && provider in providers && name.isNotBlank() && model.isNotBlank()) {
-        Text(if (task == null) "保存" else "作成して選択")
+        Text(if (task == null || initial.id.isNotEmpty()) "保存" else "作成して選択")
     }
     if (initial.id.isNotEmpty() && uses.isEmpty()) {
         TextButton({ deleting = true }, enabled = idle) { Text("プロファイルを削除", color = colors.error) }
@@ -283,4 +296,34 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, provide
             save(ai.copy(profiles = ai.profiles - initial))
         }
     }
+}
+
+@Composable
+private fun TextModel(models: List<String>, value: String, change: (String) -> Unit) {
+    var custom by rememberSaveable { mutableStateOf(value.isNotEmpty() && value !in models) }
+    var expanded by remember { mutableStateOf(false) }
+    if (models.isNotEmpty()) {
+        Note("モデル")
+        Box {
+            OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) {
+                Text(if (custom) "その他（ID を入力）" else value.ifEmpty { "選択してください" }, Modifier.weight(1f))
+                Icon(Icons.Outlined.ArrowDropDown, null)
+            }
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                models.forEach { model ->
+                    DropdownMenuItem(text = { Text(model) }, onClick = {
+                        expanded = false
+                        custom = false
+                        change(model)
+                    })
+                }
+                DropdownMenuItem(text = { Text("その他（ID を入力）") }, onClick = {
+                    expanded = false
+                    if (!custom) change("")
+                    custom = true
+                })
+            }
+        }
+    }
+    if (custom || models.isEmpty()) Field("モデル ID", value, change)
 }

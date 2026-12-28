@@ -402,7 +402,9 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await page.getByRole("button", { name: /RSS の要約 /u }).click();
     await click("新しいプロファイル");
     await page.getByLabel("名前", { exact: true }).fill("速さ優先");
-    await page.getByLabel("モデル ID").fill("mock-fast");
+    await page
+      .getByRole("combobox", { name: "モデル", exact: true })
+      .selectOption("mock-fast");
     await click("作成して選択");
 
     await expect(
@@ -418,7 +420,9 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
 
     await page.getByRole("button", { name: /記事への質問/u }).click();
     await click("現在の設定を複製して編集");
-    await page.getByLabel("モデル ID").fill("mock-long");
+    await page
+      .getByRole("combobox", { name: "モデル", exact: true })
+      .selectOption("mock-long");
     await click("作成して選択");
 
     await expect(
@@ -462,6 +466,64 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await page.keyboard.press("2");
 
     await expect(page.locator("article.story")).toContainText("確認訳");
+  } finally {
+    host.kill();
+  }
+});
+
+test("a shared default can be created, edited, overridden and cleared", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const dialog = page.getByRole("dialog");
+    const button = (name: RegExp) => dialog.getByRole("button", { name });
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    const model = dialog.getByRole("combobox", { name: "モデル", exact: true });
+    const standard = button(/^標準プロファイル /u);
+    await click("設定");
+    await click("AI の設定");
+    await standard.click();
+    await click("新しいプロファイル");
+    await dialog.getByLabel("名前", { exact: true }).fill("日常用");
+    await model.selectOption("mock-fast");
+    await click("作成して選択");
+
+    await expect(button(/^記事の翻訳 /u)).toContainText("mock-fast");
+    await expect(button(/^RSS の要約 /u)).toContainText("日常用");
+    await expect(button(/^記事の選別 /u)).not.toContainText("日常用");
+    await expect(button(/^定時便の要約 /u)).not.toContainText("日常用");
+    await expect(button(/^要約と翻訳の自動生成/u)).toContainText("オフ");
+
+    await button(/^記事への質問 /u).click();
+    await click("新しいプロファイル");
+    await dialog.getByLabel("名前", { exact: true }).fill("質問専用");
+    await model.selectOption("mock-fast");
+    await click("作成して選択");
+    await standard.click();
+    await click("標準プロファイルを編集");
+    await model.selectOption("mock-long");
+    await click("保存");
+
+    await expect(button(/^記事の翻訳 /u)).toContainText("mock-long");
+    await expect(button(/^記事への質問 /u)).toContainText("mock-fast");
+
+    await page.reload();
+    await click("設定");
+    await click("AI の設定");
+
+    await expect(standard).toContainText("mock-long");
+
+    await standard.click();
+    await click("指定しない");
+
+    await expect(standard).toContainText("未設定");
+    await expect(button(/^記事への質問 /u)).toContainText("質問専用");
   } finally {
     host.kill();
   }

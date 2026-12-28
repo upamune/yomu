@@ -14,7 +14,9 @@ struct AIConfig: Codable, Sendable, Equatable {
     var assignments: [String: String] = [:]
 
     func profile(_ usage: String) -> AIProfile? {
-        profiles.first { $0.id == assignments[usage] }
+        let fallback = usage == "selection" || usage == "edition" ? nil : assignments["default"]
+        let id = assignments[usage] ?? fallback
+        return profiles.first { $0.id == id }
     }
     func assigned(_ usage: String, to id: String?) -> AIConfig {
         var next = self
@@ -37,6 +39,7 @@ private struct AIUse: Identifiable {
         self.title = title
         self.icon = icon
     }
+    static let standard = [AIUse("default", "標準プロファイル", "square.3.layers.3d")]
     static let rss = [
         AIUse("rssSummary", "RSS の要約", "dot.radiowaves.left.and.right"),
         AIUse("rssTranslation", "RSS の翻訳", "translate")
@@ -56,6 +59,7 @@ private struct AIUse: Identifiable {
     ]
     var help: String {
         switch id {
+        case "default": "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
         case "selection": "標準ではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
         case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
         case "rssSummary", "rssTranslation": "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
@@ -67,7 +71,8 @@ private struct AIUse: Identifiable {
 
 private extension AIConfig {
     func uses(_ id: String) -> [String] {
-        (AIUse.manual + AIUse.rss + AIUse.later + AIUse.edition).filter { assignments[$0.id] == id }.map(\.title)
+        let tasks = AIUse.standard + AIUse.manual + AIUse.rss + AIUse.later + AIUse.edition
+        return tasks.filter { assignments[$0.id] == id }.map(\.title)
     }
 }
 
@@ -83,10 +88,11 @@ struct AISettingsView: View {
 
     var body: some View {
         Form {
-            Section("読む・調べる") {
+            Section {
+                rows(AIUse.standard)
                 if providers.isEmpty {
                     Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
-                } else {
+                } else if snapshot.assignments["default"] == nil {
                     Picker("この端末の標準", selection: Binding(
                         get: { library.preferredProvider },
                         set: { provider in
@@ -99,6 +105,8 @@ struct AISettingsView: View {
                         ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }
                 }
+            }
+            Section("読む・調べる") {
                 rows(AIUse.manual)
             }
             Section("RSS") {
@@ -200,11 +208,11 @@ struct AISettingsView: View {
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 3) {
                         if let p = snapshot.profile(usage.id) {
-                            Text(p.name)
+                            Text(snapshot.assignments[usage.id] == nil ? "標準 · " + p.name : p.name)
                             Text(providers.contains(p.provider) ? library.providerLabel(p.provider) + " · " + p.model : "利用不可")
                                 .font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Text("標準").foregroundStyle(.secondary)
+                            Text(usage.id == "default" ? "未設定" : "標準").foregroundStyle(.secondary)
                             let detail = standard(usage)
                             if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
                         }
@@ -233,10 +241,13 @@ struct AISettingsView: View {
         }
     }
     @ViewBuilder private func choices(_ usage: AIUse) -> some View {
-        let selected = snapshot.profile(usage.id)
+        let selected = snapshot.profiles.first { $0.id == snapshot.assignments[usage.id] }
         Section {
+            if usage.id == "default", let selected {
+                Button("標準プロファイルを編集", systemImage: "pencil") { draft = selected }
+            }
             Button { save(snapshot.assigned(usage.id, to: nil)) } label: {
-                HStack { Text("標準"); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
+                HStack { Text(usage.id == "default" ? "指定しない" : "標準"); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
             }
             ForEach(snapshot.profiles.filter { $0.isDecision == (usage.id == "selection") }) { p in
                 Button { save(snapshot.assigned(usage.id, to: p.id)) } label: {
@@ -314,21 +325,12 @@ private struct AIProfileEditor: View {
                 Picker("プロバイダー", selection: $draft.provider) {
                     ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                 }.onChange(of: draft.provider) { draft.model = "" }
-                TextField("モデル ID", text: $draft.model)
-                    .autocorrectionDisabled()
-                    #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                    #endif
-            }
-        } footer: {
-            if !decision {
-                Text(draft.provider == "ollama-cloud"
-                     ? "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
-                     : "接続先で使えるモデル ID を入力してください。")
+                ModelPicker(models: library.state.settings.models?[draft.provider] ?? [], model: $draft.model)
+                    .id(draft.provider)
             }
         }
         if !uses.isEmpty { Text("変更先（\(uses.count) 用途）　" + uses.joined(separator: "、")) }
-        Button(task == nil ? "保存" : "作成して選択") {
+        Button(task == nil || !draft.id.isEmpty ? "保存" : "作成して選択") {
             var next = config
             var p = draft
             p.name = p.name.trimmed
@@ -481,5 +483,35 @@ private struct RssPreferences: View {
                 }
             }
         }.navigationTitle("要約と翻訳の自動生成")
+    }
+}
+
+private struct ModelPicker: View {
+    let models: [String]
+    @Binding var model: String
+    @State private var manual = false
+
+    var body: some View {
+        let custom = manual || (!model.isEmpty && !models.contains(model))
+        if !models.isEmpty {
+            Picker("モデル", selection: Binding(
+                get: { custom ? "*" : model },
+                set: { value in
+                    manual = value == "*"
+                    model = manual ? "" : value
+                }
+            )) {
+                Text("選択してください").tag("")
+                ForEach(models, id: \.self) { Text($0).tag($0) }
+                Text("その他（ID を入力）").tag("*")
+            }
+        }
+        if models.isEmpty || custom {
+            TextField("モデル ID", text: $model)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                #endif
+        }
     }
 }

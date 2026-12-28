@@ -23,7 +23,7 @@ PARAGRAPHS = [
 ] * 4
 SETTINGS = dict(days=21, enabled=True, zone="Asia/Tokyo", times=["07:30", "12:15", "18:30"], weekdays=[1,2,3,4,5],
                 email=dict(enabled=False, mode="edition", filter="picks"), webhook=dict(enabled=False, mode="instant", filter="stars"),
-                searches=["冬ダイヤ"], providers=["mock"])
+                searches=["冬ダイヤ"], providers=["mock"], models={"mock": ["mock-fast", "mock-long"]})
 
 
 def fixture(name):

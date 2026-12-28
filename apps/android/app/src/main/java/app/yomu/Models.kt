@@ -76,7 +76,13 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class AiConfig(
     val revision: Int = 0, val profiles: List<AiProfile> = emptyList(), val assignments: Map<String, String> = emptyMap()
 ) {
-    fun forUse(use: String) = profiles.find { it.id == assignments[use] }
+    fun forUse(use: String): AiProfile? {
+        val id = assignments[use] ?: when (use) {
+            "selection", "edition" -> null
+            else -> assignments["default"]
+        }
+        return profiles.find { it.id == id }
+    }
     fun assign(use: String, id: String?) = copy(assignments = if (id == null) assignments - use else assignments + (use to id))
     fun cached(rss: ReadingBrief?): ReadingBrief? {
         val assigned = forUse("translation") ?: return rss
@@ -88,7 +94,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
     val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
     val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
-    val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions(), val ai: AiConfig = AiConfig()
+    val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions(), val ai: AiConfig = AiConfig(),
+    val models: Map<String, List<String>> = emptyMap()
 )
 @Serializable data class Deleted(val kind: String, val id: String)
 @Serializable data class Snapshot(

@@ -8,6 +8,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun sharedDefaultOnlyAppliesToUnassignedTextUses() {
+        val data = wire.decodeFromString<Settings>("""{"models":{"mock":["first","other"]}}""")
+        assertEquals(listOf("first", "other"), data.models["mock"])
+        val first = AiProfile("a", "日常", "mock", "first")
+        val other = AiProfile("b", "個別", "mock", "other")
+        val ai = AiConfig(profiles = listOf(first, other)).assign("default", first.id).assign("article", other.id)
+        assertEquals(first, ai.forUse("rssTranslation"))
+        assertEquals(other, ai.forUse("article"))
+        assertEquals(first, ai.assign("article", null).forUse("article"))
+        assertNull(ai.forUse("selection"))
+        assertNull(ai.forUse("edition"))
+    }
+
     @Test fun sharedProfilesAreIndependentOfDefaultsAndCacheKeysIncludeTheModel() {
         val fast = AiProfile("fast", "速さ", "mock", "small")
         val config = AiConfig(1, listOf(fast)).assign("article", fast.id).assign("translation", fast.id)
