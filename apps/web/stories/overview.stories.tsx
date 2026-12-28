@@ -74,16 +74,25 @@ function Overview() {
               <div className="inline">
                 <UnreadButton
                   active={!current.read}
-                  change={(unread) => enqueue(op(current, "read", !unread))}
+                  change={(unread) =>
+                    enqueue(op(current, { field: "read", value: !unread }))
+                  }
                 />
                 <BookmarkButton
                   active={current.saved}
-                  change={(saved) => enqueue(op(current, "saved", saved))}
+                  change={(saved) =>
+                    enqueue(op(current, { field: "saved", value: saved }))
+                  }
                 />
                 <StarButton
                   active={current.level === "star"}
                   change={(star) =>
-                    enqueue(op(current, "manual", star ? "star" : "off"))
+                    enqueue(
+                      op(current, {
+                        field: "manual",
+                        value: star ? "star" : "off",
+                      })
+                    )
                   }
                 />
               </div>

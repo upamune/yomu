@@ -1,7 +1,7 @@
 import { Bookmark, Download, Link2, RefreshCw, Rss, X } from "lucide-react";
 import { useState } from "react";
 
-import { folderNames, op, safeUrl } from "../lib/library";
+import { folderNames, sourceOp, safeUrl } from "../lib/library";
 import type { Article, Source } from "../lib/library";
 import { profileFor, providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
@@ -492,13 +492,13 @@ export function SourceSettings({ source }: { source: Source }) {
         notify("フォルダは50件まで、1件300文字以内です");
         return;
       }
-      operations.push(op(source, "folder", folders));
+      operations.push(sourceOp(source, { field: "folder", value: folders }));
     }
     if (muted !== source.muted) {
-      operations.push(op(source, "sourceMuted", muted));
+      operations.push(sourceOp(source, { field: "sourceMuted", value: muted }));
     }
     if (blocked !== source.blocked) {
-      operations.push(op(source, "blocked", blocked));
+      operations.push(sourceOp(source, { field: "blocked", value: blocked }));
     }
     await enqueue(operations);
     open();
@@ -557,7 +557,9 @@ export function SourceSettings({ source }: { source: Source }) {
           className="danger"
           onClick={async () => {
             if (confirm("このサイトの巡回を停止しますか？")) {
-              await enqueue(op(source, "unsubscribe", true));
+              await enqueue(
+                sourceOp(source, { field: "unsubscribe", value: true })
+              );
               navigate({ view: "all" });
             }
           }}

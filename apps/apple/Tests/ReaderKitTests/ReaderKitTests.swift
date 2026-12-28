@@ -120,12 +120,16 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     let articles = (0..<1000).map { story(String($0)) }
     var state = Snapshot(articles: articles, sources: [source])
     var edits = articles.reversed().map { Change(target: $0.id, field: "read", value: .flag(true), base: 1) }
+    edits.append(Change(target: "port", field: "folder", value: .tags(["船旅", "海"]), base: 0))
     edits.append(Change(target: "port", field: "sourceMuted", value: .flag(true), base: 0))
     edits.append(Change(target: "42", field: "read", value: .flag(false), base: 2))
     edits.append(Change(target: "missing", field: "read", value: .flag(false), base: 0))
     state.apply(edits)
     #expect(state.articles.filter { !$0.read }.map(\.id) == ["42"])
     #expect(state.sources.first?.muted == true)
+    #expect(state.sources.first?.folderNames == ["船旅", "海"])
+    state.apply([Change(target: "port", field: "folder", value: .tags([]), base: 0)])
+    #expect(state.sources.first?.folderNames == [])
     state.apply([Change(target: "port", field: "sourceMuted", value: .flag(false), base: 0)])
     #expect(state.sources.first?.muted == false)
     state.merge(Snapshot(deleted: [.init(kind: "sources", id: "port")]))

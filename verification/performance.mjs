@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 const limits = {
   new500: 8,
   repeat500: 2,
-  read500: 5,
+  read500: 3,
+  replay500: 1,
   claim1k: 8,
   finish1k: 6,
   rss1k: 6,
@@ -86,6 +87,7 @@ for (let i = 0; i < 4; i++) {
       count <= limits[name],
       name + " used " + count + " reads (limit " + limits[name] + ")",
     );
+    if (name === "replay500") assert.equal(write, 0);
     if (name === "finish1k")
       assert.ok(write <= 30, "issue item inserts must be batched");
     data[name] = { reads: count, writes: write, ms };
@@ -110,6 +112,10 @@ for (let i = 0; i < 4; i++) {
       value: true,
     }));
   assert.equal(time("read500", () => apply(db, "d", ops)).conflicts.length, 0);
+  assert.equal(
+    time("replay500", () => apply(db, "d", ops)).conflicts.length,
+    0,
+  );
   const job = time("claim1k", () => claim(db, "main", 1));
   assert.equal(job.batch.items.length, 1000);
   assert.ok(time("finish1k", () => finish(db, job)));

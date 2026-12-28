@@ -8,7 +8,11 @@ import { expireBodies } from "../services/host/retention.ts";
 import { prepareNext } from "../services/ai/brief.ts";
 import { findEvidence } from "../services/ai/evidence.ts";
 import { ask } from "../services/ai/chat.ts";
-import type { Op, Source } from "../packages/contracts/api.ts";
+import type {
+  ArticleEdit,
+  ArticleOp,
+} from "../packages/contracts/operations.ts";
+import type { Source } from "../packages/contracts/api.ts";
 process.env.YOMU_MOCK = "1";
 const url = "https://example.org/winter";
 const quote = "フェリー";
@@ -43,9 +47,9 @@ function fixture() {
   ingest(db, source, rss);
   const id = db.all("articles")[0].id;
   const article = () => db.article(id);
-  const edit = (field: Op["field"], value: Op["value"]) =>
+  const edit = (change: ArticleEdit) =>
     apply(db, "reader", [
-      { id: randomUUID(), target: id, field, value, base: article().version },
+      { id: randomUUID(), target: id, ...change, base: article().version },
     ]);
   return { db, id, article, edit };
 }
@@ -73,8 +77,10 @@ test("one page fetch before AI, earlier highlights, archive pins and restore", a
       ),
     };
   });
-  assert.throws(() => edit("annotation", { ...mark, start: 1 }));
-  edit("annotation", mark);
+  assert.throws(() =>
+    edit({ field: "annotation", value: { ...mark, start: 1 } }),
+  );
+  edit({ field: "annotation", value: mark });
   await Promise.all([
     collector.later({ url }, "phone"),
     collector.later({ url }, "mac"),
@@ -90,26 +96,55 @@ test("one page fetch before AI, earlier highlights, archive pins and restore", a
   assert.equal(await prepareNext(db), true);
   const summary = article().reading?.brief?.summary;
   assert.ok(summary);
-  edit("archive", true);
+  const first = db.articles([{ articleId: id, revision: 1 }])(id, 1);
+  assert.equal(first.reading, undefined);
+  assert.deepEqual(first, db.article(id, 1));
+  edit({ field: "archive", value: true });
   assert.ok(
     article().read && !article().saved && article().reading?.archivedAt,
   );
-  edit("saved", true);
+  edit({ field: "saved", value: true });
   assert.equal(article().reading?.brief?.summary, summary);
   assert.equal(await prepareNext(db), false);
-  edit("archive", true);
+  edit({ field: "archive", value: true });
   ingest(db, source, {
     ...rss,
-    items: [{ ...rss.items[0], title: "春の改訂" }],
+    items: [
+      {
+        ...rss.items[0],
+        title: "春の改訂",
+        author: "春の編集部",
+        image: "https://example.org/spring.jpg",
+      },
+    ],
   });
   const now = db.now();
   db.now = () => now + 91 * 86400000;
   expireBodies(db);
-  assert.equal(db.article(id, 2).reading?.brief?.summary, summary);
-  assert.equal(db.article(id, 1).paragraphs[0], rss.items[0].paragraphs[0]);
-  edit("annotation", { ...mark, note: "確認済み" });
+  const read = db.articles(
+    [1, 2, 1].map((revision) => ({ articleId: id, revision })),
+  );
+  assert.equal(read(id, 2).reading?.brief?.summary, summary);
+  assert.equal(read(id, 1).reading, undefined);
+  assert.equal(read(id, 1).read, true);
+  assert.equal(read(id).author, "春の編集部");
+  assert.equal(read(id, 1).image, undefined);
+  assert.equal(read(id, 1).author, undefined);
+  assert.equal(read(id, 1).paragraphs[0], rss.items[0].paragraphs[0]);
+  edit({ field: "position", value: { revision: 1, paragraph: 0, offset: 2 } });
+  assert.equal(article().position?.revision, 1);
+  assert.throws(
+    () =>
+      edit({
+        field: "position",
+        value: { revision: 99, paragraph: 0, offset: 0 },
+      }),
+    { status: 404 },
+  );
+  assert.equal(article().position?.offset, 2);
+  edit({ field: "annotation", value: { ...mark, note: "確認済み" } });
   assert.equal(article().highlights?.[0].note, "確認済み");
-  edit("annotation", mark.id);
+  edit({ field: "annotation", value: mark.id });
   assert.deepEqual(article().highlights, []);
 });
 test("failed or revoked expansion keeps the excerpt and does not retry in the background", async () => {
@@ -117,7 +152,7 @@ test("failed or revoked expansion keeps the excerpt and does not retry in the ba
   const c = new Collector(db, async () => {
     throw Error("offline");
   });
-  edit("saved", true);
+  edit({ field: "saved", value: true });
   await c.expandNext();
   assert.equal(article().content, "excerpt");
   assert.equal(await c.expandNext(), false);
@@ -154,37 +189,38 @@ test("search returns only verified passages and rechecks permission on submit", 
 });
 test("offline annotation changes and archive replay in order without clobbering another device", () => {
   const { db, id, article } = fixture();
-  const action = (field: Op["field"], value: Op["value"]): Op => ({
+  const action = (change: ArticleEdit): ArticleOp => ({
     id: randomUUID(),
     target: id,
-    field,
-    value,
+    ...change,
     base: 1,
   });
   const batch = [
-    action("read", true),
-    action("saved", true),
-    action("annotation", mark),
-    action("annotation", { ...mark, note: "メモ" }),
-    action("archive", true),
+    action({ field: "read", value: true }),
+    action({ field: "saved", value: true }),
+    action({ field: "annotation", value: mark }),
+    action({ field: "annotation", value: { ...mark, note: "メモ" } }),
+    action({ field: "archive", value: true }),
   ];
   for (let i = 0; i < 2; i++)
     assert.equal(apply(db, "phone", batch).conflicts.length, 0);
   assert.equal(article().highlights?.[0].note, "メモ");
   assert.ok(article().reading?.archivedAt);
   assert.equal(
-    apply(db, "tablet", [action("annotation", mark)]).conflicts.length,
+    apply(db, "tablet", [action({ field: "annotation", value: mark })])
+      .conflicts.length,
     1,
   );
   assert.equal(
-    apply(db, "tablet", [action("annotation", { ...mark, id: "another" })])
-      .conflicts.length,
+    apply(db, "tablet", [
+      action({ field: "annotation", value: { ...mark, id: "another" } }),
+    ]).conflicts.length,
     0,
   );
 });
 test("revoking a source while a page is in flight discards the fetched text", async () => {
   const { db, edit, article } = fixture();
-  edit("saved", true);
+  edit({ field: "saved", value: true });
   const c = new Collector(db, async (href) => {
     db.put("sources", { ...source, blocked: true });
     return {

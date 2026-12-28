@@ -83,7 +83,7 @@ export function Annotation({ article, mark }: Entry) {
       const value = remove
         ? mark.id
         : editedMark({ article, mark }, quote, note, tags);
-      if (await persistEdits(op(article, "annotation", value))) {
+      if (await persistEdits(op(article, { field: "annotation", value }))) {
         open();
         notify(
           remove ? "ハイライトを削除しました" : "ハイライトを保存しました"

@@ -149,7 +149,7 @@ function useMarkRead(place: Place, current?: Article) {
   const { item } = place;
   useEffect(() => {
     if (item && current && !current.read && lastOpened.current !== item) {
-      void enqueue(op(current, "read", true));
+      void enqueue(op(current, { field: "read", value: true }));
     }
     lastOpened.current = item;
   }, [item, current]);

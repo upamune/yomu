@@ -9,7 +9,7 @@ import type {
   Proposal,
   Snapshot,
   Source,
-  Op,
+  ArticleOp,
 } from "./library";
 
 export interface Place {
@@ -78,7 +78,7 @@ export interface Reader {
   visit: (citation: Citation) => void;
   notify: (text: string) => void;
   deviceId: string;
-  conflicts: Op[];
+  conflicts: ArticleOp[];
 }
 export const ReaderContext = createContext<Reader | null>(null);
 export function useReader() {

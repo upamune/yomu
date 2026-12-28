@@ -229,8 +229,9 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
         } },
         sources = sources.map { s -> grouped[s.id].orEmpty().fold(s) { row, op ->
             when (op.field) {
-                "folder" -> if (op.value is JsonPrimitive) row.copy(folder = op.value.content, extraFolders = emptyList())
-                else wire.decodeFromJsonElement<List<String>>(op.value).let { row.copy(folder = it.firstOrNull().orEmpty(), extraFolders = it.drop(1)) }
+                "folder" -> wire.decodeFromJsonElement<List<String>>(op.value).let { names ->
+                    row.copy(folder = names.firstOrNull().orEmpty(), extraFolders = names.drop(1))
+                }
                 "sourceMuted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
                 "blocked" -> row.copy(blocked = op.value.jsonPrimitive.boolean)
                 else -> row

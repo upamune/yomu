@@ -6,7 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { syncClient } from "../../../../packages/clients/sync";
 import { commitPage, optimistic, unchanged } from "./library";
-import type { LocalCopy, Snapshot, Op } from "./library";
+import type { ArticleOp, LocalCopy, Snapshot, Op } from "./library";
 
 interface Storage extends DBSchema {
   library: { key: string; value: LocalCopy };
@@ -36,7 +36,7 @@ interface State {
   status: "loading" | "paired" | "login";
   offline: boolean;
   pending: number;
-  conflicts: Op[];
+  conflicts: ArticleOp[];
   error: string;
   deviceId: string;
 }

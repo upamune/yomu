@@ -237,9 +237,6 @@ struct Snapshot: Codable, Sendable {
             }
         } else if let i = source {
             switch (operation.field, operation.value) {
-            case ("folder", .text(let name)):
-                sources[i].folder = name
-                sources[i].extraFolders = []
             case ("folder", .tags(let names)):
                 sources[i].folder = names.first ?? ""
                 sources[i].extraFolders = Array(names.dropFirst())

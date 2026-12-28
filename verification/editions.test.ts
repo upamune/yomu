@@ -143,14 +143,15 @@ test("preference inversion, decay, manual persistence, no retroactive notificati
   };
   add(1, 5);
   const a = db.all("articles");
-  function edit(i: number, value: string) {
+  function edit(i: number, value: "star" | "more" | "less" | "clear") {
     apply(db, "d", [
       {
         id: i + value,
         target: a[i].id,
         base: db.article(a[i].id).version,
-        field: value === "star" ? "manual" : "feedback",
-        value,
+        ...(value === "star"
+          ? { field: "manual", value }
+          : { field: "feedback", value }),
       },
     ]);
   }

@@ -5,7 +5,7 @@
 // GET /v1/changes?after=0 => Snapshot. Positive cursor returns same arrays containing only updates
 // (settings always full), deleted=[{kind:'articles'|...,id}]. Merge by id. reset:true replaces.
 // When more is true, request the next page using this cursor before acknowledging local edits.
-// POST /v1/operations {operations:Op[]} => {conflicts:Op[]}. GET changes after sending.
+// POST /v1/operations {operations:Op[]} => {conflicts:ArticleOp[]}. GET changes after sending.
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
@@ -201,31 +201,9 @@ export interface Snapshot {
   issues: Issue[];
   deliveries: Delivery[];
 }
-export interface Op {
-  id: string;
-  target: string;
-  field:
-    | "read"
-    | "saved"
-    | "archive"
-    | "annotation"
-    | "manual"
-    | "feedback"
-    | "tags"
-    | "muted"
-    | "folder"
-    | "sourceMuted"
-    | "blocked"
-    | "unsubscribe"
-    | "position";
-  value:
-    | Highlight
-    | boolean
-    | string
-    | string[]
-    | { revision: number; paragraph: number; offset: number };
-  base: number;
-} // new UUID for id; target article id, base article.version. feedback more|less|clear. folder accepts one path or an ordered array of paths. folder,sourceMuted,blocked,unsubscribe target source id, base 0.
+// Each operation gets a new UUID. Article edits use the article version as base.
+// Source edits use base 0. Folder membership is an ordered list, [] clears it.
+// See operations.ts for the validated field and value pairs.
 // Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','claude','gemini','ollama','mock'.
 // Web pair returns {deviceId}. QR contains code only. Export includes wiki/topics/<title>.md, index.md, log.md, raw/<article>/<revision>.md.
 // Delivery.status queued|sending|accepted|held|failed; retry only held/failed.

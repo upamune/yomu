@@ -11,7 +11,7 @@ import {
 import { useState } from "react";
 
 import { normalize, op, suggestions, title } from "../lib/library";
-import type { Article } from "../lib/library";
+import type { Article, ArticleEdit } from "../lib/library";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import { Sheet, useAction } from "./common";
@@ -154,7 +154,11 @@ export function Batch() {
           if (!confirm(`一覧の未読 ${initial.length} 件を既読にしますか？`)) {
             return;
           }
-          await enqueue(initial.map((article) => op(article, "read", true)));
+          await enqueue(
+            initial.map((article) =>
+              op(article, { field: "read", value: true })
+            )
+          );
           open();
           notify("既読にしました");
         }}
@@ -220,7 +224,7 @@ export function ArticleActions({ article }: { article: Article }) {
         type="button"
         className="row"
         onClick={async () => {
-          await enqueue(op(article, "muted", !article.muted));
+          await enqueue(op(article, { field: "muted", value: !article.muted }));
           open();
         }}
       >
@@ -266,7 +270,7 @@ export function ArticleActions({ article }: { article: Article }) {
           primary
           disabled={!valid}
           onClick={async () => {
-            await enqueue(op(article, "tags", values));
+            await enqueue(op(article, { field: "tags", value: values }));
             open();
           }}
         >
@@ -276,17 +280,17 @@ export function ArticleActions({ article }: { article: Article }) {
     </Sheet>
   );
 }
-const levels = {
-  inherit: "自動",
-  star: "スター",
-  highlight: "強調",
-  off: "なし",
-};
+const levels = new Map<Article["manual"], string>([
+  ["inherit", "自動"],
+  ["star", "スター"],
+  ["highlight", "強調"],
+  ["off", "なし"],
+]);
 export function Taste({ article }: { article: Article }) {
   const { open, notify } = useReader();
   const { run, notice, busy } = useAction();
-  const change = async (field: "manual" | "feedback", value: string) => {
-    await enqueue(op(article, field, value));
+  const change = async (edit: ArticleEdit) => {
+    await enqueue(op(article, edit));
     open();
     notify("関心の設定を更新しました");
   };
@@ -294,17 +298,17 @@ export function Taste({ article }: { article: Article }) {
     <Sheet title="関心を調整">
       <h3>{title(article.title)}</h3>
       <p>
-        {article.score} 点 · {levels[article.level]}
+        {article.score} 点 · {levels.get(article.level)}
       </p>
       <p className="hint">{article.reason || "評価履歴なし"}</p>
       <h3>スターと強調</h3>
       <div className="chips">
-        {Object.entries(levels).map(([value, label]) => (
+        {[...levels].map(([value, label]) => (
           <button
             type="button"
             key={value}
             aria-pressed={value === article.manual}
-            onClick={() => change("manual", value)}
+            onClick={() => change({ field: "manual", value })}
           >
             {value === "star" && <Star />}
             {value === "highlight" && <Highlighter />}
@@ -314,11 +318,16 @@ export function Taste({ article }: { article: Article }) {
       </div>
       <h3>似た記事の判定に反映</h3>
       <div className="chips">
-        <Action primary onClick={() => change("feedback", "more")}>
+        <Action
+          primary
+          onClick={() => change({ field: "feedback", value: "more" })}
+        >
           読みたい
         </Action>
-        <Action onClick={() => change("feedback", "less")}>今は違う</Action>
-        <Action onClick={() => change("feedback", "clear")}>
+        <Action onClick={() => change({ field: "feedback", value: "less" })}>
+          今は違う
+        </Action>
+        <Action onClick={() => change({ field: "feedback", value: "clear" })}>
           評価を取り消す
         </Action>
       </div>
@@ -373,7 +382,7 @@ export function Conflicts() {
                 <Action
                   primary
                   onClick={async () => {
-                    await enqueue(op(article, row.field, row.value), row.id);
+                    await enqueue(op(article, row), row.id);
                     if (conflicts.length === 1) {
                       open();
                     }

@@ -98,7 +98,7 @@ team=$(/usr/bin/security find-identity -v -p codesigning | sed -nE 's/^.*"Apple 
 stage=$(mktemp -d "$root/runtime.XXXXXXXX")
 mkdir -p "$stage"/{.local,delivery,packages/contracts}
 cp -R services db package.json bun.lock "$stage/"
-cp packages/contracts/api.ts "$stage/packages/contracts/"
+cp packages/contracts/*.ts "$stage/packages/contracts/"
 cp delivery/worker.py "$stage/delivery/"
 cp .local/yomu-engine .local/chibitempo "$stage/.local/"
 cp -R apps/web/.output "$stage/web"

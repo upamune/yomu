@@ -2,7 +2,8 @@ import { createGenerator } from "ts-json-schema-generator";
 import { writeFileSync } from "node:fs";
 import { format } from "prettier";
 import { z } from "zod";
-import { settingsPatch, operation } from "../../services/host/library.ts";
+import { operations, articleOperation, sourceOperation } from "./operations.ts";
+import { settingsPatch } from "../../services/host/library.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
 import { translationInput } from "../../services/ai/translate.ts";
@@ -66,12 +67,16 @@ endpoint(
 endpoint("changes", "get", "changes", null, ref("Snapshot"), [
   { in: "query", name: "after", schema: int },
 ]);
+const batch = input(operations);
+schema.definitions.ArticleOp = input(articleOperation);
+schema.definitions.SourceOp = input(sourceOperation);
+schema.definitions.Op = { oneOf: [ref("ArticleOp"), ref("SourceOp")] };
 endpoint(
   "upload",
   "post",
   "operations",
-  input(z.object({ operations: z.array(operation).max(500) })),
-  obj({ conflicts: { type: "array", items: ref("Op") } }),
+  obj({ operations: { ...batch, items: ref("Op") } }),
+  obj({ conflicts: { type: "array", items: ref("ArticleOp") } }),
 );
 endpoint("article", "get", "articles/{id}", null, ref("Article"), [
   { in: "path", name: "id", required: true, schema: string },
@@ -141,12 +146,13 @@ writeFileSync(
   await format(
     head +
       `
-import type {Snapshot, Op} from '../contracts/api.ts'
+import type {Snapshot} from '../contracts/api.ts'
+import type {ArticleOp, Op} from '../contracts/operations.ts'
 export function syncClient(request:<T>(path:string,body?:unknown,method?:string)=>Promise<T>){
  return {
  limit:${limit},
  changes:(after:number)=>request<Snapshot>("${changes.url}?${cursor}="+after),
- upload:(operations:Op[])=>request<{conflicts:Op[]}>("${upload.url}",{operations},"${upload.method.toUpperCase()}")
+ upload:(operations:Op[])=>request<{conflicts:ArticleOp[]}>("${upload.url}",{operations},"${upload.method.toUpperCase()}")
  }
 }
 `,

@@ -11,10 +11,14 @@ import { aiPatch, validateAI, providers, profile } from "../ai/profiles.ts";
 import { z } from "zod";
 import type {
   Article,
-  Op,
   Source,
   Settings,
 } from "../../packages/contracts/api.ts";
+import type {
+  ArticleOp,
+  Op,
+  SourceOp,
+} from "../../packages/contracts/operations.ts";
 import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
@@ -273,158 +277,138 @@ export function ingest(db: Store, source: Source, feed: Feed) {
     return fresh.length;
   });
 }
-const annotation = z.strictObject({
-  id: z.string().min(1).max(100),
-  revision: z.int().positive(),
-  paragraph: z.int().nonnegative(),
-  start: z.int().nonnegative(),
-  quote: z.string().min(1).max(8000),
-  note: z.string().max(4000),
-  tags: z.array(z.string().trim().min(1).max(80)).max(24),
-});
-function clockField(op: Op) {
+function isSourceOp(op: Op): op is SourceOp {
+  return (
+    op.field === "folder" ||
+    op.field === "blocked" ||
+    op.field === "sourceMuted" ||
+    op.field === "unsubscribe"
+  );
+}
+
+function clockField(op: ArticleOp) {
   if (op.field === "archive") return "saved";
   if (op.field !== "annotation") return op.field;
   return (
-    "annotation:" +
-    (typeof op.value === "string" ? op.value : annotation.parse(op.value).id)
+    "annotation:" + (typeof op.value === "string" ? op.value : op.value.id)
   );
 }
-export const operation = z.strictObject({
-  id: z.string().min(1).max(150),
-  target: z.string().min(1).max(150),
-  field: z.enum([
-    "read",
-    "saved",
-    "archive",
-    "annotation",
-    "manual",
-    "feedback",
-    "tags",
-    "muted",
-    "folder",
-    "sourceMuted",
-    "blocked",
-    "unsubscribe",
-    "position",
-  ]),
-  value: z.union([
-    annotation,
-    z.boolean(),
-    z.string().max(300),
-    z.array(z.string().trim().min(1).max(300)).max(50),
-    z.object({
-      revision: z.int().positive(),
-      paragraph: z.int().nonnegative(),
-      offset: z.int().nonnegative(),
-    }),
-  ]),
-  base: z.int().nonnegative(),
-});
+
+// Article edits have a clock per field (per ID for highlights). Subscriptions
+// never compete for an article version or enter the conflict queue.
+function editClocks(db: Store, ops: ArticleOp[]) {
+  const current = new Map<string, number>();
+  if (ops.length) {
+    const rows = db.rows<{ id: string; field: string; version: number }>(
+      "SELECT id,field,version FROM clocks WHERE id IN (SELECT value FROM json_each(?))",
+      JSON.stringify(ops.map((o) => o.target)),
+    );
+    for (const r of rows) current.set(r.id + "/" + r.field, r.version);
+  }
+  // Archive and annotation edits in one offline queue are ordered.
+  const initial = new Map(current);
+  function clock(op: ArticleOp) {
+    const map =
+      op.field === "archive" || op.field === "annotation" ? initial : current;
+    return map.get(op.target + "/" + clockField(op)) ?? 0;
+  }
+  const comparison = (op: ArticleOp, high: number) => ({
+    op: "merge" as const,
+    low: op.base,
+    high,
+    left: op.field,
+    right: String(op.value),
+  });
+  // One Blood call for stale edits. Recheck only clocks changed by this batch.
+  const stale = ops.filter((o) => clock(o) > o.base);
+  const decisions = rules(stale.map((o) => comparison(o, clock(o))));
+  const checked = new Map(
+    stale.map((o, i) => [o, { clock: clock(o), decision: decisions[i] }]),
+  );
+  function write(id: string, field: string, version: number) {
+    current.set(id + "/" + field, version);
+    db.run("REPLACE INTO clocks VALUES(?,?,?)", id, field, version);
+  }
+  return {
+    accepts(a: Article, op: ArticleOp) {
+      if (op.base > a.version) return false;
+      if (
+        op.field === "archive" &&
+        (!a.saved || (!a.read && (current.get(a.id + "/read") ?? 0) > op.base))
+      )
+        return false;
+      const high = clock(op);
+      if (high <= op.base) return true;
+      const prior = checked.get(op);
+      const decision =
+        prior?.clock === high
+          ? prior.decision
+          : rules([comparison(op, high)])[0];
+      return decision === "apply";
+    },
+    advance(op: ArticleOp, version: number) {
+      if (op.field === "archive") write(op.target, "read", version);
+      write(op.target, clockField(op), version);
+    },
+  };
+}
+
 export function apply(db: Store, device: string, ops: Op[]) {
   return db.atomic(() => {
-    const conflicts: Op[] = [];
+    const conflicts: ArticleOp[] = [];
     let changed = false;
-    const parsed = ops.map((op) => operation.parse(op));
     const seen = new Map(
       db
-        .rows(
+        .rows<{ id: string; conflict: number }>(
           "SELECT id,conflict FROM operations WHERE device=? AND id IN (SELECT value FROM json_each(?))",
           device,
-          JSON.stringify(parsed.map((o) => o.id)),
+          JSON.stringify(ops.map((o) => o.id)),
         )
-        .map((row) => [row.id, row]),
+        .map((row) => [row.id, row.conflict]),
     );
-    const targets = parsed.filter((o) => !seen.has(o.id)).map((o) => o.target);
-    const articles = db.many("articles", targets);
-    const saveSettings = parsed.some(
+    // Fetch only the kinds touched by new edits. Replays need no article bodies.
+    const articleOps: ArticleOp[] = [];
+    const sourceIds = new Set<string>();
+    for (const op of ops) {
+      if (seen.has(op.id)) continue;
+      if (isSourceOp(op)) sourceIds.add(op.target);
+      else articleOps.push(op);
+    }
+    const read = db.articles(
+      articleOps.map(({ field, value, target }) => ({
+        articleId: target,
+        revision:
+          (field === "annotation" || field === "position") &&
+          typeof value !== "string"
+            ? value.revision
+            : undefined,
+      })),
+    );
+    const saveSettings = articleOps.some(
       (o) => o.field === "saved" && o.value === true,
     )
       ? db.settings
       : undefined;
-    const sources = db.many("sources", targets);
+    const sources = db.many("sources", sourceIds);
     const scopes = new Set<Source>();
-    const olderPositions = parsed.flatMap(({ id, field, target, value }) =>
-      (field === "position" || field === "annotation") &&
-      !seen.has(id) &&
-      typeof value === "object" &&
-      !Array.isArray(value) &&
-      articles.get(target)?.revision !== value.revision
-        ? [{ id: target, revision: value.revision }]
-        : [],
-    );
-    const revisions = new Map<string, string[]>(
-      olderPositions.length
-        ? db
-            .rows(
-              `SELECT r.id,r.version,r.body FROM json_each(?) p JOIN revisions r
-      ON r.id=json_extract(p.value,'$.id') AND r.version=json_extract(p.value,'$.revision')`,
-              JSON.stringify(olderPositions),
-            )
-            .map(
-              (r) =>
-                [
-                  r.id + "/" + r.version,
-                  JSON.parse(r.body).paragraphs,
-                ] as const,
-            )
-        : [],
-    );
-    const clocks = new Map(
-      db
-        .rows(
-          "SELECT id,field,version FROM clocks WHERE id IN (SELECT value FROM json_each(?))",
-          JSON.stringify(targets),
-        )
-        .map((r) => [r.id + "/" + r.field, r.version]),
-    );
-    // Resolve stale edits in one IPC round trip. If a previous operation
-    // in this batch advanced the same field, re-evaluate with the new clock.
-    const stale = parsed.filter(
-      (o) =>
-        !seen.has(o.id) &&
-        (clocks.get(o.target + "/" + clockField(o)) ?? 0) > o.base,
-    );
-    const comparisons = stale.map((o) => ({
-      op: "merge" as const,
-      low: o.base,
-      high: clocks.get(o.target + "/" + clockField(o))!,
-      left: o.field,
-      right: String(o.value),
-    }));
-    const decisions = rules(comparisons);
-    const preflight = new Map(
-      stale.map((o, i) => [
-        o,
-        { clock: comparisons[i].high, decision: decisions[i] },
-      ]),
-    );
-    // Archive and note edits from one offline queue are ordered. Only
-    // compare their base with work committed before this batch.
-    const beforeBatch = new Map(clocks);
-    for (const op of parsed) {
-      const { id, target, field, base, value } = op;
+    const clocks = editClocks(db, articleOps);
+    for (const op of ops) {
+      const { id, target } = op;
       const prior = seen.get(id);
-      if (prior) {
-        if (prior.conflict) conflicts.push(op);
+      if (prior !== undefined) {
+        if (prior && !isSourceOp(op)) conflicts.push(op);
         continue;
       }
-      seen.set(id, { id, conflict: 0 });
+      seen.set(id, 0);
       db.run("INSERT INTO operations VALUES(?,?,0)", device, id);
-      if (["folder", "sourceMuted", "blocked", "unsubscribe"].includes(field)) {
+      if (isSourceOp(op)) {
+        const { field, value } = op;
         const s = need(sources.get(target));
         if (field === "folder") {
-          const names = [
-            ...new Set(
-              Array.isArray(value) ? value : [z.string().trim().parse(value)],
-            ),
-          ].filter(Boolean);
-          s.folder = names[0] ?? "";
-          s.extraFolders = names.slice(1);
-        } else if (field === "blocked") s.blocked = z.boolean().parse(value);
-        else if (field === "sourceMuted") s.muted = z.boolean().parse(value);
+          [s.folder = "", ...s.extraFolders] = new Set(value);
+        } else if (field === "blocked") s.blocked = value;
+        else if (field === "sourceMuted") s.muted = value;
         else {
-          need(value === true);
           s.status = "停止";
           db.run("DELETE FROM polls WHERE id=?", target);
         }
@@ -434,42 +418,17 @@ export function apply(db: Store, device: string, ops: Op[]) {
         if (field !== "sourceMuted") scopes.add(s);
         continue;
       }
-      const a = need(articles.get(target), "記事が見つかりません", 404);
+      const { field, value, base } = op;
+      const a = read(target);
       if (
         (field === "read" || field === "saved" || field === "muted") &&
         a[field] === value &&
         base < a.version
       )
         continue;
-      const key = clockField(op);
-      const clock =
-        (field === "archive" || field === "annotation"
-          ? beforeBatch
-          : clocks
-        ).get(target + "/" + key) ?? 0;
-      const checked = preflight.get(op);
-      const merge =
-        clock > base
-          ? checked && checked.clock === clock
-            ? checked.decision
-            : rules([
-                {
-                  op: "merge",
-                  low: base,
-                  high: clock,
-                  left: field,
-                  right: String(value),
-                },
-              ])[0]
-          : "apply";
-      if (
-        base > a.version ||
-        merge !== "apply" ||
-        (field === "archive" &&
-          (!a.saved || (!a.read && (clocks.get(target + "/read") ?? 0) > base)))
-      ) {
+      if (!clocks.accepts(a, op)) {
         conflicts.push(op);
-        seen.set(id, { id, conflict: 1 });
+        seen.set(id, 1);
         db.run(
           "UPDATE operations SET conflict=1 WHERE device=? AND id=?",
           device,
@@ -485,17 +444,12 @@ export function apply(db: Store, device: string, ops: Op[]) {
       }
       switch (field) {
         case "annotation": {
-          const mark =
-            typeof value === "string" ? undefined : annotation.parse(value);
+          const mark = typeof value === "string" ? undefined : value;
           const items = (a.highlights ?? []).filter(
             (x) => x.id !== (mark?.id ?? value),
           );
           if (mark) {
-            const text = (
-              mark.revision === a.revision
-                ? a.paragraphs
-                : revisions.get(target + "/" + mark.revision)
-            )?.[mark.paragraph];
+            const text = read(target, mark.revision).paragraphs[mark.paragraph];
             need(
               text?.slice(mark.start, mark.start + mark.quote.length) ===
                 mark.quote && mark.quote.trim(),
@@ -516,7 +470,6 @@ export function apply(db: Store, device: string, ops: Op[]) {
           break;
         }
         case "archive": {
-          need(value === true && a.saved);
           const reading = a.reading ?? { at: db.now() };
           a.reading = {
             ...reading,
@@ -532,50 +485,34 @@ export function apply(db: Store, device: string, ops: Op[]) {
             a.content = "excerpt";
           a.read = true;
           a.saved = false;
-          clocks.set(target + "/read", a.version + 1);
-          db.run(
-            "REPLACE INTO clocks VALUES(?,?,?)",
-            target,
-            "read",
-            a.version + 1,
-          );
           break;
         }
-        case "position": {
-          const pos = z
-            .object({ revision: z.int(), paragraph: z.int(), offset: z.int() })
-            .parse(value);
-          need(
-            a.revision === pos.revision ||
-              revisions.has(target + "/" + pos.revision),
-            "版が見つかりません",
-            404,
-          );
-          a.position = pos;
+        case "position":
+          read(target, value.revision); // Require a known version even if its body expired.
+          a.position = value;
           break;
-        }
         case "manual":
-          a.manual = z
-            .enum(["inherit", "star", "highlight", "off"])
-            .parse(value);
-          signal(db, a, field, a.manual);
+          a.manual = value;
+          signal(db, a, field, value);
           changed = true;
           break;
         case "feedback":
-          signal(db, a, field, z.enum(["more", "less", "clear"]).parse(value));
+          signal(db, a, field, value);
           changed = true;
           break;
         case "tags":
-          a.tags = [...new Set(z.array(z.string().max(100)).parse(value))];
+          a.tags = [...new Set(value)];
           db.index(a);
           changed = true;
           break;
         case "saved": {
-          const yes = z.boolean().parse(value);
           const automatic = a.reading?.score !== undefined;
-          if (yes === a.saved && !(a.reading?.archivedAt !== undefined && !yes))
+          if (
+            value === a.saved &&
+            (value || a.reading?.archivedAt === undefined)
+          )
             continue;
-          if (yes) saveLater(db, a, need(saveSettings));
+          if (value) saveLater(db, a, need(saveSettings));
           else {
             a.saved = false;
             if (
@@ -588,23 +525,25 @@ export function apply(db: Store, device: string, ops: Op[]) {
           // Automatic entries never created a signal. Finishing one should
           // not cause a rescore of the entire library.
           if (!automatic) {
-            signal(db, a, field, yes ? "saved" : undefined);
+            signal(db, a, field, value ? "saved" : undefined);
             changed = true;
           }
           break;
         }
         case "read":
         case "muted":
-          a[field] = z.boolean().parse(value);
+          a[field] = value;
           break;
       }
       a.version++;
-      clocks.set(target + "/" + key, a.version);
-      db.run("REPLACE INTO clocks VALUES(?,?,?)", target, key, a.version);
+      clocks.advance(op, a.version);
       db.put("articles", a);
     }
-    if (scopes.size && db.settings.rss?.provider)
-      reconcileRss(db, db.settings, false, [...scopes]);
+    if (scopes.size) {
+      const settings = db.settings;
+      if (settings.rss?.provider)
+        reconcileRss(db, settings, false, [...scopes]);
+    }
     if (changed) rescore(db);
     return { conflicts };
   });

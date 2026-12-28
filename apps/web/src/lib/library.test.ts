@@ -9,7 +9,9 @@ import {
   suggestions,
   unchanged,
   merge,
+  folderNames,
   op,
+  sourceOp,
   optimistic,
   safeUrl,
   title,
@@ -62,9 +64,43 @@ const snapshot: Snapshot = {
 };
 
 describe("差分同期", () => {
+  it("未送信のフォルダ変更は順序を保ち、空の配列で全解除する", () => {
+    const source = {
+      id: "s",
+      title: "旅",
+      url: "",
+      folder: "前",
+      muted: false,
+      blocked: false,
+      status: "正常",
+      render: false,
+    };
+    const library = { ...snapshot, sources: [source] };
+    const move = sourceOp(source, { field: "folder", value: ["船旅", "海"] });
+    const clear = sourceOp(source, { field: "folder", value: [] });
+
+    expect(move.base).toBe(0);
+    expect(folderNames(optimistic(library, [move]).sources[0])).toStrictEqual([
+      "船旅",
+      "海",
+    ]);
+    expect(
+      folderNames(optimistic(library, [move, clear]).sources[0])
+    ).toStrictEqual([]);
+    expect(folderNames(source)).toStrictEqual(["前"]);
+  });
+
+  it("競合の再送では変更内容だけ引き継ぎ、操作 ID と基底版を更新する", () => {
+    const prior = op(article, { field: "manual", value: "star" });
+    const retry = op({ ...article, version: 7 }, prior);
+
+    expect(retry.id).not.toBe(prior.id);
+    expect(retry).toStrictEqual({ ...prior, base: 7, id: retry.id });
+  });
+
   it("最後のページまで操作を残し、同期中に追加された操作は送信済みにしない", () => {
-    const saved = op(article, "saved", true);
-    const next = op(article, "read", true);
+    const saved = op(article, { field: "saved", value: true });
+    const next = op(article, { field: "read", value: true });
     const sent = new Set([saved.id]);
     const copy = {
       deviceId: "a",
@@ -132,7 +168,10 @@ describe("差分同期", () => {
   });
 
   it("リセット後も未送信の手動スターと未読を重ねる", () => {
-    const pending = [op(article, "read", false), op(article, "manual", "star")];
+    const pending = [
+      op(article, { field: "read", value: false }),
+      op(article, { field: "manual", value: "star" }),
+    ];
     const latest = merge(snapshot, {
       ...snapshot,
       reset: true,
@@ -150,9 +189,9 @@ describe("差分同期", () => {
   it("再起動時に最後の未送信の段落と文字位置を復元する", () => {
     const position = { revision: article.revision, paragraph: 1, offset: 4 };
     const pending = [
-      op(article, "position", { ...position, paragraph: 0 }),
-      op(article, "saved", true),
-      op(article, "position", position),
+      op(article, { field: "position", value: { ...position, paragraph: 0 } }),
+      op(article, { field: "saved", value: true }),
+      op(article, { field: "position", value: position }),
     ];
 
     expect(optimistic(snapshot, pending).articles[0]).toMatchObject({
@@ -163,16 +202,16 @@ describe("差分同期", () => {
   });
 
   it("同じ値の再送を競合と誤認しない。明示的な未読との競合は残す", () => {
-    const same = op(article, "read", false);
-    const conflict = op(article, "read", true);
+    const same = op(article, { field: "read", value: false });
+    const conflict = op(article, { field: "read", value: true });
 
     expect(unresolved(snapshot, [same, conflict])).toStrictEqual([conflict]);
   });
 
   it("圏外での評価と取り消しを再現し、反映済みの評価だけ競合から外す", () => {
-    const more = op(article, "feedback", "more");
-    const less = op(article, "feedback", "less");
-    const clear = op(article, "feedback", "clear");
+    const more = op(article, { field: "feedback", value: "more" });
+    const less = op(article, { field: "feedback", value: "less" });
+    const clear = op(article, { field: "feedback", value: "clear" });
     const rated = optimistic(snapshot, [more, less]);
 
     expect(rated.articles[0].feedback).toBe("less");
@@ -189,7 +228,9 @@ describe("差分同期", () => {
       fc.property(
         fc.array(fc.boolean(), { minLength: 1, maxLength: 32 }),
         (values) => {
-          const pending = values.map((value) => op(article, "saved", value));
+          const pending = values.map((value) =>
+            op(article, { field: "saved", value })
+          );
           const delta = {
             ...snapshot,
             articles: values.map((read, index) => ({

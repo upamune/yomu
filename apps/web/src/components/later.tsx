@@ -204,7 +204,7 @@ export async function finishArticle(
   article: Article
 ) {
   const next = following(results, article);
-  const operations = [op(article, "archive", true)];
+  const operations = [op(article, { field: "archive", value: true })];
   if (!(await persistEdits(operations))) {
     return;
   }

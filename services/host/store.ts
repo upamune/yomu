@@ -44,6 +44,17 @@ const kinds = [
 ] as const;
 type Kind = (typeof kinds)[number];
 type Item<K extends Kind> = Snapshot[K][number];
+type Revision = Pick<
+  Article,
+  | "id"
+  | "revision"
+  | "title"
+  | "url"
+  | "paragraphs"
+  | "author"
+  | "image"
+  | "attachments"
+>;
 const route = { enabled: false, mode: "edition", filter: "picks" } as const;
 export const defaults: Settings = {
   enabled: true,
@@ -200,30 +211,46 @@ export class Store {
       "articles",
       refs.map((r) => r.articleId),
     );
-    const historical = new Map<string, Article>();
-    const older = refs.filter(
-      (r) => r.revision && current.get(r.articleId)?.revision !== r.revision,
-    );
-    if (older.length) {
+    // Multiple notes and citations often pin the same body. Send just one
+    // (article, revision) pair to SQLite, never the quotes or notes.
+    const older = new Map<string, { articleId: string; revision: number }>();
+    for (const { articleId, revision } of refs) {
+      if (revision && current.get(articleId)?.revision !== revision)
+        older.set(articleId + "/" + revision, { articleId, revision });
+    }
+    const historical = new Map<string, Revision>();
+    if (older.size) {
       for (const row of this.rows(
         `SELECT r.id,r.version,r.body FROM json_each(?) j
         JOIN revisions r ON r.id=json_extract(j.value,'$.articleId') AND r.version=json_extract(j.value,'$.revision')`,
-        JSON.stringify(
-          older.map(({ articleId, revision }) => ({ articleId, revision })),
-        ),
+        JSON.stringify([...older.values()]),
       )) {
         historical.set(row.id + "/" + row.version, JSON.parse(row.body));
       }
     }
-    return (id: string, revision?: number) => {
+    return (id: string, revision?: number): Article => {
       const a = need(current.get(id), "記事が見つかりません", 404);
       if (!revision || a.revision === revision) return a;
+      const old = need(
+        historical.get(id + "/" + revision),
+        "版が見つかりません",
+        404,
+      );
       return {
         ...a,
+        ...old,
+        author: old.author,
+        image: old.image,
+        attachments: old.attachments,
         rss: undefined,
-        ...need(historical.get(id + "/" + revision), "版が見つかりません", 404),
+        reading: a.reading?.revision === revision ? a.reading : undefined,
       };
     };
+  }
+  article(id: string, revision?: number): Article {
+    if (!revision)
+      return need(this.get("articles", id), "記事が見つかりません", 404);
+    return this.articles([{ articleId: id, revision }])(id, revision);
   }
   all<K extends Kind>(kind: K): Item<K>[] {
     return this.rows(
@@ -282,27 +309,6 @@ export class Store {
     for (const kind of kinds) result[kind].reverse();
     result.deleted.reverse();
     return result;
-  }
-  article(id: string, revision?: number): Article {
-    const current = need(this.get("articles", id), "記事が見つかりません", 404);
-    if (!revision || current.revision === revision) return current;
-    return {
-      ...current,
-      rss: undefined,
-      reading:
-        current.reading?.revision === revision ? current.reading : undefined,
-      ...JSON.parse(
-        need(
-          this.one(
-            "SELECT body FROM revisions WHERE id=? AND version=?",
-            id,
-            revision,
-          ),
-          "版が見つかりません",
-          404,
-        ).body,
-      ),
-    };
   }
   index(a: Article) {
     this.run("INSERT OR IGNORE INTO search_keys(id) VALUES(?)", a.id);

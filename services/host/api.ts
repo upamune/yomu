@@ -10,13 +10,13 @@ import {
 } from "node:http";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { operations, folderList } from "../../packages/contracts/operations.ts";
 import { code, pair, authorize } from "./auth.ts";
 import { Store, need, Problem, digest, token } from "./store.ts";
 import {
   apply,
   configure,
   metrics,
-  operation,
   rescore,
   sample,
   schedulePatch,
@@ -228,11 +228,7 @@ export function api(
       case "POST /v1/operations":
         return output(
           res,
-          apply(
-            db,
-            user.id,
-            z.array(operation).max(500).parse(body.operations),
-          ),
+          apply(db, user.id, operations.parse(body.operations)),
         );
       case "GET /v1/search":
         return output(res, {
@@ -278,7 +274,7 @@ export function api(
                   field: "folder",
                   target: src.id,
                   base: 0,
-                  value: merged,
+                  value: folderList.parse(merged),
                 },
               ]);
             }

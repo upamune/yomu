@@ -207,11 +207,15 @@ export function Story({
         <span className="grow" />
         <UnreadButton
           active={!article.read}
-          change={(unread) => enqueue(op(article, "read", !unread))}
+          change={(unread) =>
+            enqueue(op(article, { field: "read", value: !unread }))
+          }
         />
         <BookmarkButton
           active={article.saved}
-          change={(saved) => enqueue(op(article, "saved", saved))}
+          change={(saved) =>
+            enqueue(op(article, { field: "saved", value: saved }))
+          }
         />
         <IconButton
           label="Wiki にクリップ"
@@ -283,7 +287,7 @@ function Feedback({ article }: { article: Article }) {
   const vote = article.feedback;
   const respond = async (value: "more" | "less") => {
     const next = vote === value ? undefined : value;
-    await enqueue(op(article, "feedback", next ?? "clear"));
+    await enqueue(op(article, { field: "feedback", value: next ?? "clear" }));
     notify(next ? "似た記事の評価を更新しました" : "評価を取り消しました");
   };
   return (
@@ -326,7 +330,9 @@ function Byline({ article }: { article: Article }) {
         <StarButton
           active={article.level === "star"}
           change={(starred) =>
-            enqueue(op(article, "manual", starred ? "star" : "off"))
+            enqueue(
+              op(article, { field: "manual", value: starred ? "star" : "off" })
+            )
           }
         />
         <IconButton

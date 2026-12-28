@@ -36,6 +36,84 @@ function fixture() {
     },
   };
 }
+test("sync validates every field before applying a batch or returning a stale conflict", async (t) => {
+  const { db, collector } = fixture();
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const { token } = issue(db, "phone", "device", []);
+  const url =
+    "http://127.0.0.1:" +
+    (server.address() as AddressInfo).port +
+    "/v1/operations";
+  const send = (operations: unknown[]) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ operations }),
+    });
+  const source = await collector.subscribe({ url: "https://example.org/feed" });
+  const [a] = db.all("articles");
+  const read = {
+    id: "read",
+    target: a.id,
+    base: a.version,
+    field: "read",
+    value: true,
+  };
+  const move = {
+    id: "move",
+    target: source.id,
+    base: 0,
+    field: "folder",
+    value: [" 船旅 ", "海", "船旅"],
+  };
+  for (const invalid of [
+    { ...move, value: "船旅" },
+    { ...move, base: 1 },
+    { ...move, field: "unsubscribe", value: false },
+    { ...read, field: "archive", value: false },
+    { ...read, field: "tags", value: ["x".repeat(101)] },
+    {
+      ...read,
+      field: "position",
+      value: { revision: 1, paragraph: 0, offset: -1 },
+    },
+    { ...read, field: "annotation", value: "" },
+    { ...read, field: "manual", value: "more" },
+    { ...read, field: "feedback", value: "star" },
+  ]) {
+    assert.equal(
+      (await send([read, { ...invalid, id: "invalid" }])).status,
+      400,
+    );
+  }
+  assert.equal((await send(Array(501).fill(read))).status, 400);
+  assert.equal(db.article(a.id).version, a.version);
+  assert.equal(db.one("SELECT count(*) n FROM operations").n, 0);
+  for (let i = 0; i < 2; i++) {
+    const result = await send([read, move]);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { conflicts: [] });
+  }
+  assert.equal(db.article(a.id).version, a.version + 1);
+  const saved = db.get("sources", source.id)!;
+  assert.deepEqual([saved.folder, ...saved.extraFolders!], ["船旅", "海"]);
+  // Explicit unread wins. Only a valid stale read may enter the conflict queue.
+  const unread = { ...read, id: "unread", value: false };
+  assert.deepEqual(await (await send([unread])).json(), { conflicts: [] });
+  const stale = { ...read, id: "stale" };
+  assert.equal((await send([{ ...stale, value: "true" }])).status, 400);
+  assert.deepEqual(await (await send([stale])).json(), { conflicts: [stale] });
+  assert.equal(db.article(a.id).read, false);
+});
+
 test("owner pairing, revocation, cookie boundary, old paragraph, approval, undo, secret RSS", async (t) => {
   const { db, collector, update } = fixture();
   const server = api(db, collector).listen(0, "127.0.0.1");

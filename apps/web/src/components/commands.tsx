@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKey } from "react";
 
 import { op } from "../lib/library";
+import type { ArticleEdit } from "../lib/library";
 import { enqueue } from "../lib/session";
 import {
   commands,
@@ -38,10 +39,13 @@ function bindings(reader: Reader, { move, back }: Navigation) {
   for (const view of jumpNames) {
     result[view] = () => navigate({ view });
   }
-  if (reader.place.view === "saved" && active?.saved) {
+  if (!active) {
+    return result;
+  }
+  if (reader.place.view === "saved" && active.saved) {
     result.finish = () => finishArticle(reader, active);
   }
-  if (active && tools) {
+  if (tools) {
     for (const key of [
       "original",
       "bilingual",
@@ -53,13 +57,12 @@ function bindings(reader: Reader, { move, back }: Navigation) {
       result[key] = () => tools.current?.[key]();
     }
   }
-  if (active) {
-    result.save = () => enqueue(op(active, "saved", !active.saved));
-    result.read = () => enqueue(op(active, "read", !active.read));
-    result.star = () =>
-      enqueue(op(active, "manual", active.level === "star" ? "off" : "star"));
-    result.taste = () => open({ kind: "taste", article: active });
-  }
+  const edit = (change: ArticleEdit) => enqueue(op(active, change));
+  result.save = () => edit({ field: "saved", value: !active.saved });
+  result.read = () => edit({ field: "read", value: !active.read });
+  result.star = () =>
+    edit({ field: "manual", value: active.level === "star" ? "off" : "star" });
+  result.taste = () => open({ kind: "taste", article: active });
   return result;
 }
 function useKeys(actions: Actions, blocked: boolean) {

@@ -1,16 +1,24 @@
 import type {
   Article,
-  Op,
+  Highlight,
   Snapshot,
   Source,
 } from "../../../../packages/contracts/api";
+import type {
+  ArticleEdit,
+  ArticleOp,
+  Op,
+  SourceEdit,
+  SourceOp,
+} from "../../../../packages/contracts/operations";
 
 export type * from "../../../../packages/contracts/api";
+export type * from "../../../../packages/contracts/operations";
 export interface LocalCopy {
   deviceId: string;
   snapshot?: Snapshot;
   pending: Op[];
-  conflicts: Op[];
+  conflicts: ArticleOp[];
 }
 
 // Settings are supplied separately from the library sequence. A settings-only
@@ -70,64 +78,36 @@ export function folderNames(source?: Source) {
 function mergeSource(source: Source, { field, value }: Op) {
   switch (field) {
     case "folder": {
-      const [folder = "", ...extraFolders] = Array.isArray(value)
-        ? value
-        : [String(value)];
+      const [folder = "", ...extraFolders] = value;
       return { ...source, folder, extraFolders };
     }
     case "sourceMuted": {
-      return { ...source, muted: Boolean(value) };
+      return { ...source, muted: value };
     }
     case "blocked": {
-      return { ...source, blocked: Boolean(value) };
+      return { ...source, blocked: value };
     }
     default: {
       return source;
     }
   }
 }
-function setFeedback(article: Article, value: Op["value"]): Article {
-  if (value === "clear") {
-    return { ...article, feedback: undefined };
-  }
-  return value === "more" || value === "less"
-    ? { ...article, feedback: value }
-    : article;
-}
-function setManual(article: Article, value: Op["value"]): Article {
-  if (value === "inherit") {
-    return { ...article, manual: value };
-  }
-  if (value === "star" || value === "highlight" || value === "off") {
-    return { ...article, manual: value, level: value };
-  }
-  return article;
-}
-function isPosition(
-  value: Op["value"]
-): value is NonNullable<Article["position"]> {
-  return (
-    typeof value === "object" && !Array.isArray(value) && "offset" in value
-  );
-}
 function mergeArticle(article: Article, operation: Op): Article {
   const { field, value } = operation;
   switch (field) {
     case "read":
-    case "muted": {
-      return { ...article, [field]: Boolean(value) };
-    }
-    case "position": {
-      return isPosition(value) ? { ...article, position: value } : article;
-    }
+    case "muted":
+    case "position":
     case "tags": {
-      return Array.isArray(value) ? { ...article, tags: value } : article;
+      return { ...article, [field]: value };
     }
     case "feedback": {
-      return setFeedback(article, value);
+      return { ...article, feedback: value === "clear" ? undefined : value };
     }
     case "manual": {
-      return setManual(article, value);
+      return value === "inherit"
+        ? { ...article, manual: value }
+        : { ...article, manual: value, level: value };
     }
     default: {
       return updateReading(article, operation);
@@ -159,17 +139,18 @@ export function optimistic(snapshot: Snapshot, pending: Op[]): Snapshot {
 }
 
 export function op(
-  item: Article | Source,
-  field: Op["field"],
-  value: Op["value"]
-): Op {
+  article: Pick<Article, "id" | "version">,
+  edit: ArticleEdit
+): ArticleOp {
   return {
+    ...edit,
     id: crypto.randomUUID(),
-    target: item.id,
-    field,
-    value,
-    base: "version" in item ? item.version : 0,
+    target: article.id,
+    base: article.version,
   };
+}
+export function sourceOp(source: Source, edit: SourceEdit): SourceOp {
+  return { ...edit, id: crypto.randomUUID(), target: source.id, base: 0 };
 }
 export function safeUrl(url?: string) {
   if (!url) {
@@ -252,7 +233,10 @@ export function dateLabel(ms: number, short = false) {
 
 // An interrupted response can replay an edit that the server already applied.
 // Never ask for a conflict decision when both copies contain the same value.
-export function unresolved(snapshot: Snapshot | undefined, conflicts: Op[]) {
+export function unresolved(
+  snapshot: Snapshot | undefined,
+  conflicts: ArticleOp[]
+) {
   if (!snapshot || !conflicts.length) {
     return conflicts;
   }
@@ -269,9 +253,8 @@ export function unresolved(snapshot: Snapshot | undefined, conflicts: Op[]) {
     return JSON.stringify(current) !== JSON.stringify(row.value);
   });
 }
-function annotate(article: Article, value: Op["value"]): Article {
-  const mark =
-    typeof value === "object" && "quote" in value ? value : undefined;
+function annotate(article: Article, value: Highlight | string): Article {
+  const mark = typeof value === "string" ? undefined : value;
   const highlights = (article.highlights ?? []).filter(
     (h) => h.id !== (mark?.id ?? value)
   );
@@ -286,7 +269,7 @@ function updateReading(article: Article, { field, value }: Op): Article {
     case "saved": {
       return {
         ...article,
-        saved: Boolean(value),
+        saved: value,
         reading: value
           ? {
               ...article.reading,
@@ -322,7 +305,7 @@ export function commitPage(
   current: LocalCopy,
   delta: Snapshot,
   sent: Set<string>,
-  conflicts: Op[]
+  conflicts: ArticleOp[]
 ): LocalCopy {
   const fresh = (current.snapshot?.cursor ?? 0) <= delta.cursor || delta.reset;
   const snapshot = fresh ? merge(current.snapshot, delta) : current.snapshot;

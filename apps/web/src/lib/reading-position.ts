@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
+import { op } from "./library";
 import type { Article } from "./library";
 import { enqueue } from "./session";
 
@@ -167,13 +168,9 @@ export function useReadingPosition(article: Article, p?: string) {
       revision,
       position?.revision === revision ? position : undefined,
       (value) => {
-        void enqueue({
-          id: crypto.randomUUID(),
-          field: "position",
-          target: id,
-          base: currentVersion(),
-          value,
-        });
+        void enqueue(
+          op({ id, version: currentVersion() }, { field: "position", value })
+        );
       }
     );
   }, [id, revision, p]);

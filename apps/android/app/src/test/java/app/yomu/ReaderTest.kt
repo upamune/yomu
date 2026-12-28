@@ -109,10 +109,12 @@ class ReaderTest {
             Op(target = "a", field = "read", value = JsonPrimitive(false), base = 9),
             Op(target = "a", field = "manual", value = JsonPrimitive("star"), base = 9),
             Op(target = "a", field = "saved", value = JsonPrimitive(true), base = 9),
-            Op(target = "s", field = "folder", value = JsonPrimitive("移動後"), base = 0)
+            Op(target = "s", field = "folder", value = wire.encodeToJsonElement(listOf("移動後", "旅")), base = 0)
         )
         val projected = snapshot.copy(reset = true).overlay(pending)
-        assertEquals("移動後", projected.sources.single().folder)
+        assertEquals(listOf("移動後", "旅"), projected.sources.single().folderNames)
+        val clear = Op(target = "s", field = "folder", value = JsonArray(emptyList()), base = 0)
+        assertTrue(projected.overlay(listOf(clear)).sources.single().folderNames.isEmpty())
         val result = projected.filtered(Reading(filter = "picks")).single()
         assertFalse(result.read)
         assertEquals("star", result.manual)
