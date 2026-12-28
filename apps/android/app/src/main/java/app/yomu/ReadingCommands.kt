@@ -21,8 +21,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal data class Translation(val start: Int, val paragraphs: List<String>, val next: Int? = null)
-internal enum class TranslationPhase { Idle, Loading, Paused, Failed }
+internal data class TranslationProgress(
+    val id: String, val status: String, val start: Int, val paragraphs: List<String>, val done: Int, val total: Int
+)
+internal enum class TranslationPhase { Idle, Loading, Connecting, Paused, Failed }
 
 internal data class TranslatedText(
     val mode: Char = '1', val single: Int? = null,
@@ -30,7 +32,7 @@ internal data class TranslatedText(
     val phase: TranslationPhase = TranslationPhase.Idle
 ) {
     val visible get() = mode != '1' || single != null
-    val loading get() = phase == TranslationPhase.Loading
+    val loading get() = phase == TranslationPhase.Loading || phase == TranslationPhase.Connecting
 
     fun prepared(rss: ReadingBrief?): TranslatedText {
         val text = rss?.translation ?: return this
@@ -38,25 +40,20 @@ internal data class TranslatedText(
         return copy(lines = text.indices.associateWith { text[it] }, phase = TranslationPhase.Idle)
     }
 
-    fun next(total: Int): Int? {
-        if (single != null) return single.takeUnless(lines::containsKey)
-        return (0 until total).firstOrNull { it !in lines }
-    }
-
-    // Show the opening quickly. Stop before a paragraph already translated on its own.
-    fun batchLimit(start: Int): Int {
-        if (single != null) return 1
-        val size = if (start == 0) 3 else 12
-        return (1 until size).firstOrNull { start + it in lines } ?: size
-    }
-
-    fun append(batch: Translation, start: Int, total: Int): TranslatedText {
-        val end = start + batch.paragraphs.size
-        require(batch.start == start && batch.paragraphs.isNotEmpty() && end <= total &&
-            (if (single != null) end == start + 1 else batch.next == end.takeIf { it < total })) {
-            "訳文と原文の段落が一致しません"
+    fun receive(page: TranslationProgress, total: Int): TranslatedText {
+        require(page.id.isNotBlank() && page.total == (if (single == null) total else 1) &&
+            page.start == (single ?: 0) + lines.size && page.done == lines.size + page.paragraphs.size &&
+            page.done <= page.total && (page.status == "ready") == (page.done == page.total) &&
+            page.start + page.paragraphs.size <= total)
+        val phase = when (page.status) {
+            "queued", "running" -> TranslationPhase.Loading
+            "paused" -> TranslationPhase.Paused
+            "ready" -> TranslationPhase.Idle
+            "failed" -> TranslationPhase.Failed
+            else -> error("不明な翻訳状態")
         }
-        return copy(lines = lines + batch.paragraphs.mapIndexed { i, text -> i + start to text })
+        return copy(phase = phase, lines = if (page.paragraphs.isEmpty()) lines
+            else lines + page.paragraphs.mapIndexed { i, text -> page.start + i to text })
     }
 }
 

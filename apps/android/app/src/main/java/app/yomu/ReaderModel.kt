@@ -14,6 +14,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
@@ -62,6 +64,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var translation by mutableStateOf(TranslatedText())
         private set
     private var translationJob: Job? = null
+    val foreground = MutableStateFlow(false)
     fun preferred(use: String) = data.settings.profileFor(use)?.provider
     fun chatProvider(context: String) = preferred(if (context == "article") "article" else "library")
 
@@ -125,6 +128,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     reading = withContext(disk) { db.read() }
                     pinned = withContext(disk) { db.pinned() }
                     load()
+                    reading.translation?.let { followTranslation(it) }
                 }
             } catch (e: Exception) {
                 notice = "保存データを開けません。端末登録を確認してください。"
@@ -142,8 +146,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             Triple(db.snapshot().overlay(queue), queue.size, db.operations(true))
         }
         if (login != session) return
-        if (data.settings.ai.forUse("translation") != result.first.settings.ai.forUse("translation")) {
+        if (ready && data.settings.ai.forUse("translation") != result.first.settings.ai.forUse("translation")) {
             resetTranslation()
+            update(reading.copy(translation = null))
         }
         data = result.first
         pending = result.second
@@ -156,62 +161,98 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pauseTranslation() {
-        translationJob?.cancel()
-        translation = translation.copy(phase = TranslationPhase.Paused)
+        reading.translation?.takeIf { it.id != null }?.let { followTranslation(it, "pause") }
     }
 
     fun translate(mode: Char, resume: Boolean = false) {
         val a = article ?: return
-        val session = login ?: return
-        val total = a.paragraphs.size
-        val state = translation.prepared(data.settings.ai.cached(a.rss))
-        val single = if (mode != 't') null else if (resume) state.single
+        val single = if (mode != 't') null else if (resume) translation.single
             else reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
-        if (mode == '1' || (single != null && state.single == single && !resume)) {
-            translationJob?.cancel()
-            translation = state.copy(mode = '1', single = null, phase = TranslationPhase.Idle)
+        if (mode == '1' || (single != null && translation.single == single && !resume)) {
+            resetTranslation()
+            update(reading.copy(translation = null))
             return
         }
-        if (total == 0) { notice = "翻訳する本文がありません"; return }
-        val shown = state.copy(mode = if (single == null) mode else '1', single = single)
-        if (translation.loading && translation.single == single && shown.loading) {
-            translation = shown
+        if (a.paragraphs.isEmpty()) { notice = "翻訳する本文がありません"; return }
+        val display = if (single == null) mode else '1'
+        val cached = data.settings.ai.cached(a.rss)
+        if (cached?.status == "ready" && cached.translation != null) {
+            resetTranslation()
+            update(reading.copy(translation = null))
+            translation = TranslatedText(display, single).prepared(cached)
             return
         }
-        translationJob?.cancel()
-        if (shown.next(total) == null) {
-            translation = shown.copy(phase = TranslationPhase.Idle)
-            return
-        }
-        val provider = preferred("translation")
-        if (provider == null) {
-            translation = state.copy(phase = TranslationPhase.Idle)
-            notice = "「AI の設定」で翻訳に使うプロファイルを設定してください"
+        val profile = data.settings.profileFor("translation")
+        if (profile == null) {
+            notice = "翻訳に使うプロファイルを選んでください"
             navigate("aiSettings")
             return
         }
-        translation = shown.copy(phase = TranslationPhase.Loading)
+        val current = reading.translation
+        if (current != null && current.single == single) {
+            val shown = current.copy(mode = display)
+            update(reading.copy(translation = shown))
+            translation = translation.copy(mode = display)
+            if (resume) followTranslation(shown, if (translation.phase == TranslationPhase.Paused) "resume" else "retry")
+            return
+        }
+        resetTranslation()
+        val request = TranslationSession(profile.provider, profile.model, display, single)
+        update(reading.copy(translation = request))
+        followTranslation(request)
+    }
+
+    // The host owns the job. The device only submits the intent and follows its
+    // committed prefix while visible. Losing a response never restarts inference.
+    private fun followTranslation(request: TranslationSession, command: String = "poll") {
+        val a = article ?: return
+        val session = login ?: return
+        if (reading.revision != a.revision || request.single?.let { it !in a.paragraphs.indices } == true) return
+        translationJob?.cancel()
+        translation = translation.copy(mode = request.mode, single = request.single, phase = TranslationPhase.Loading)
         translationJob = viewModelScope.launch {
             val api = Api(session.origin, session.token)
-            try {
-                while (true) {
-                    if (session != login || reading.articleId != a.id || reading.revision != a.revision) return@launch
-                    val start = translation.next(total) ?: break
-                    val body = json("provider" to provider, "articleId" to a.id, "revision" to a.revision,
-                        "start" to start, "single" to (single != null), "limit" to translation.batchLimit(start))
-                    val batch = withContext(Dispatchers.IO) {
-                        wire.decodeFromJsonElement<Translation>(api.request("/translate", body))
+            var id = request.id
+            var action = command
+            var backoff = 1000L
+            while (true) {
+                if (id != null && action == "poll") foreground.first { it }
+                ensureActive()
+                if (session != login || reading.articleId != a.id || reading.revision != a.revision) return@launch
+                val body = if (id == null) json("action" to "start", "provider" to request.provider,
+                    "model" to request.model, "articleId" to a.id, "revision" to a.revision, "paragraph" to request.single)
+                else json("action" to action, "id" to id, "after" to translation.lines.size)
+                try {
+                    val page = withContext(Dispatchers.IO) {
+                        wire.decodeFromJsonElement<TranslationProgress>(api.request("/translation-jobs", body))
                     }
                     ensureActive()
-                    translation = translation.append(batch, start, total)
+                    require(id == null || id == page.id)
+                    translation = translation.receive(page, a.paragraphs.size)
+                    if (id == null) {
+                        id = page.id
+                        update(reading.copy(translation = reading.translation?.copy(id = id)))
+                    }
+                    if (!translation.loading) return@launch
+                    action = "poll"
+                    backoff = 1000L
+                    delay(1100)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    ensureActive()
+                    val transient = if (e is RemoteError) e.code in listOf(408, 429, 502, 503, 504) else e is java.io.IOException
+                    if (!transient) {
+                        if (e is RemoteError && e.code == 404) update(reading.copy(translation = null))
+                        translation = translation.copy(phase = TranslationPhase.Failed)
+                        notice = (e as? RemoteError)?.message ?: "翻訳の状態を確認できません"
+                        return@launch
+                    }
+                    if (action == "retry") action = "poll"
+                    translation = translation.copy(phase = TranslationPhase.Connecting)
+                    delay(backoff)
+                    backoff = (backoff * 2).coerceAtMost(8000)
                 }
-                translation = translation.copy(phase = TranslationPhase.Idle)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                ensureActive()
-                translation = translation.copy(phase = TranslationPhase.Failed)
-                notice = (e as? RemoteError)?.message ?: "翻訳を中断しました。続きから再開できます"
             }
         }
     }
@@ -281,8 +322,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun update(r: Reading) {
-        if (r.articleId != reading.articleId || r.revision != reading.revision) resetTranslation()
+    fun update(value: Reading) {
+        val r = if (value.articleId != reading.articleId || value.revision != reading.revision) {
+            resetTranslation()
+            value.copy(translation = null)
+        } else value
         reading = r
         if (login == null) return
         autoSave?.cancel()
@@ -609,7 +653,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val settings = wire.decodeFromJsonElement<Settings>(it)
         // A settings-only update need not advance the article cursor.
         withContext(disk) { db.saveSettings(settings) }
-        if (data.settings.ai.forUse("translation") != settings.ai.forUse("translation")) resetTranslation()
+        if (data.settings.ai.forUse("translation") != settings.ai.forUse("translation")) {
+            resetTranslation()
+            update(reading.copy(translation = null))
+        }
         data = data.copy(settings = settings)
         notice = "設定を保存しました"
         onSaved()

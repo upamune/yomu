@@ -12,36 +12,34 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.encodeToJsonElement
 import java.util.UUID
 
-private data class Task(val id: String, val title: String, val icon: ImageVector)
+private data class Task(val id: String, val title: String)
 private val decisionModels = listOf("clef-2:cloud" to "Clef 2", "clef:cloud" to "Clef")
 private val rssTasks = listOf(
-    Task("rssSummary", "RSS の要約", Icons.Outlined.RssFeed),
-    Task("rssTranslation", "RSS の翻訳", Icons.Outlined.Translate)
+    Task("rssSummary", "要約"),
+    Task("rssTranslation", "翻訳")
 )
 private val laterTasks = listOf(
-    Task("selection", "記事の選別", Icons.Outlined.FilterList),
-    Task("laterSummary", "あとで読むの要約", Icons.Outlined.BookmarkBorder)
+    Task("selection", "記事の選別"),
+    Task("laterSummary", "要約")
 )
 private val editionTasks = listOf(
-    Task("edition", "定時便の要約", Icons.Outlined.Schedule)
+    Task("edition", "定時便の要約")
 )
 private val manualTasks = listOf(
-    Task("translation", "記事の翻訳", Icons.Outlined.MenuBook),
-    Task("article", "記事への質問", Icons.Outlined.ChatBubbleOutline),
-    Task("library", "ライブラリへの質問", Icons.Outlined.LocalLibrary),
-    Task("wiki", "Wiki の編集", Icons.Outlined.EditNote)
+    Task("translation", "記事の翻訳"),
+    Task("article", "記事への質問"),
+    Task("library", "ライブラリへの質問"),
+    Task("wiki", "Wiki の編集")
 )
-private val standardTasks = listOf(Task("default", "標準プロファイル", Icons.Outlined.Layers))
-private val tasks = standardTasks + manualTasks + rssTasks + laterTasks + editionTasks
-private fun AiConfig.uses(id: String) = tasks.filter { assignments[it.id] == id }.map { it.title }
+private val defaultTasks = listOf(Task("default", "デフォルト"))
+private val tasks = defaultTasks + manualTasks + rssTasks + laterTasks + editionTasks
+private fun AiConfig.uses(id: String) = tasks.count { assignments[it.id] == id }
 
 @Composable
 internal fun AiSettings(m: ReaderModel) {
@@ -74,7 +72,12 @@ internal fun AiSettings(m: ReaderModel) {
     }
     val title = when {
         draft != null -> if (draft.id.isBlank()) "新しいプロファイル" else "プロファイルを編集"
-        else -> task?.title ?: "AI の設定"
+        else -> when (task?.id) {
+            "rssSummary" -> "RSS の要約"
+            "rssTranslation" -> "RSS の翻訳"
+            "laterSummary" -> "あとで読むの要約"
+            else -> task?.title ?: "AI の設定"
+        }
     }
     BackHandler(onBack = back)
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -82,7 +85,7 @@ internal fun AiSettings(m: ReaderModel) {
         HorizontalDivider()
         key(task, draft != null) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.lg),
-                verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                verticalArrangement = Arrangement.spacedBy(if (draft == null) Space.xs else Space.md)) {
                 if (draft != null) {
                     ProfileEditor(ai, task, draft, settings, m.busy == 0, save)
                 } else {
@@ -90,22 +93,20 @@ internal fun AiSettings(m: ReaderModel) {
                         TaskList(m) { snapshot = wire.encodeToString(ai); usage = it }
                         Section("プロファイル")
                     } else {
-                        Note(when (task.id) {
-                            "default" -> "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
-                            "selection" -> {
-                                val status = if (settings.enabled && settings.later.minimum > 0) "自動保存はオンです。"
-                                    else "自動保存は停止中です。「自動保存と要約」と、設定の「ピックアップ」を確認してください。"
-                                status + "標準ではサーバー内で選別します。Clef を選ぶと取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
-                            }
-                            "edition" -> "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
-                            "rssSummary", "rssTranslation" -> "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
-                            "laterSummary" -> "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
-                            else -> "この操作に使うプロファイルを選びます。"
-                        })
-                        if (task.id == "default") ai.forUse(task.id)?.let { profile ->
-                            LinkRow(Icons.Outlined.Edit, "標準プロファイルを編集") { begin(profile) }
+                        when (task.id) {
+                            "selection" -> Note("Clef は最大 12 件の見出し・抜粋・関心スコア・既読状況を Ollama Cloud に送ります。")
+                            "edition" -> Note("定時便の発行時に先頭の記事を送信します。")
+                            "default" -> Note("記事の選別と定時便には適用されません。")
                         }
-                        val reset = if (task.id == "default") "指定しない" else "標準"
+                        if (task.id == "default") ai.forUse(task.id)?.let { profile ->
+                            LinkRow(Icons.Outlined.Edit, "デフォルトを編集") { begin(profile) }
+                        }
+                        val reset = when (task.id) {
+                            "default" -> "指定しない"
+                            "selection" -> "サーバー内で選別"
+                            "edition" -> "サーバーの設定"
+                            else -> "デフォルト"
+                        }
                         LinkRow(Icons.Outlined.Tune, reset, task.id !in ai.assignments) {
                             if (m.busy == 0) save(ai.assign(task.id, null))
                         }
@@ -113,9 +114,12 @@ internal fun AiSettings(m: ReaderModel) {
                     ai.profiles.filter { p -> task == null || (task.id == "selection") == decisionModels.any { it.first == p.model } }.forEach { profile ->
                         val active = task != null && ai.assignments[task.id] == profile.id
                         ListItem(headlineContent = { Text(profile.name) },
-                            supportingContent = { Text(profile.description) },
+                            supportingContent = if (task == null) null else ({ Text(profile.description) }),
                             trailingContent = {
-                                if (task == null) Note("${ai.uses(profile.id).size} 用途")
+                                if (task == null) {
+                                    if (ai.assignments["default"] == profile.id) DefaultLabel()
+                                    else Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+                                }
                                 else if (active) Icon(Icons.Outlined.Check, "選択中", tint = colors.primary)
                                 else if (profile.provider !in settings.providers) Note("利用不可")
                             },
@@ -127,14 +131,14 @@ internal fun AiSettings(m: ReaderModel) {
                     if (task?.id == "selection") {
                         if ("ollama-cloud" in settings.providers) {
                             LinkRow(Icons.Outlined.Add, "Clef で選別する", count = "Ollama Cloud") {
-                                begin(AiProfile("", "Clef 2", "ollama-cloud", "clef-2:cloud"))
+                                begin(AiProfile("", "Clef 2", "", ""))
                             }
                         } else Note("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。")
                     } else if (settings.providers.isEmpty()) {
                         Note("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
                     } else {
                         LinkRow(Icons.Outlined.Add, "新しいプロファイル") {
-                            begin(AiProfile("", "", settings.providers.first(), ""))
+                            begin(AiProfile("", "", "", ""))
                         }
                         task?.let { ai.forUse(it.id) }?.let { current ->
                             LinkRow(Icons.Outlined.ContentCopy, "現在の設定を複製して編集") {
@@ -151,11 +155,9 @@ internal fun AiSettings(m: ReaderModel) {
 @Composable
 private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
     val s = m.data.settings
-    TaskRows(standardTasks, s, select)
+    TaskRows(defaultTasks, s, select)
     if (s.providers.isEmpty()) {
-        Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
-    } else if ("default" !in s.ai.assignments) {
-        Note("標準プロファイルを選ぶと、翻訳・質問・Wiki に使えます。")
+        Note("サーバーでプロバイダーを接続してください。")
     }
     Section("読む・調べる")
     TaskRows(manualTasks, s, select)
@@ -185,41 +187,40 @@ private fun AutomationRow(title: String, status: String, open: () -> Unit) {
     }
 }
 
-private fun Settings.standard(use: String) = when (use) {
-    "selection" -> "サーバー内で選別"
-    "edition" -> "サーバーの設定"
-    "rssSummary", "rssTranslation" -> providerLabel(rss.provider)
-    "laterSummary" -> providerLabel(later.provider)
-    else -> ""
+@Composable
+private fun DefaultLabel() {
+    Surface(shape = MaterialTheme.shapes.small, color = colors.surfaceContainerHighest) {
+        Text("デフォルト", Modifier.padding(horizontal = Space.sm, vertical = Space.tight),
+            color = colors.onSurfaceVariant, fontSize = ReaderType.meta)
+    }
 }
 
 @Composable
 private fun TaskRows(group: List<Task>, settings: Settings, select: (String) -> Unit) {
     Column {
-        group.forEach { task ->
-            val p = settings.ai.forUse(task.id)
-            val detail = when {
-                p == null -> settings.standard(task.id)
-                p.provider !in settings.providers -> "利用不可"
-                else -> p.description
-            }
-            Row(Modifier.fillMaxWidth().clickable { select(task.id) }.heightIn(min = 56.dp)
-                .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                Icon(task.icon, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
-                Text(task.title, Modifier.weight(1.2f).padding(horizontal = Space.sm),
-                    fontSize = ReaderType.summary, fontWeight = FontWeight.Medium)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    val label = when {
-                        p == null -> if (task.id == "default") "未設定" else "標準"
-                        task.id !in settings.ai.assignments -> "標準 · ${p.name}"
-                        else -> p.name
+        group.forEachIndexed { index, task ->
+            val profile = settings.ai.forUse(task.id)
+            if (index > 0) HorizontalDivider()
+            Row(Modifier.fillMaxWidth().clickable { select(task.id) }.heightIn(min = ReaderSize.androidTouch)
+                .padding(vertical = Space.sm), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(task.title, Modifier.weight(1.1f).padding(end = Space.sm), fontSize = ReaderType.summary)
+                if (profile != null && profile.provider in settings.providers && task.id !in settings.ai.assignments) {
+                    DefaultLabel()
+                } else {
+                    val name = when {
+                        profile != null && profile.provider !in settings.providers -> "利用不可"
+                        profile != null -> profile.name
+                        task.id == "selection" -> "サーバー内"
+                        task.id == "edition" -> "サーバーの設定"
+                        task.id in setOf("rssSummary", "rssTranslation") -> providerLabel(settings.rss.provider).ifBlank { "オフ" }
+                        task.id == "laterSummary" -> providerLabel(settings.later.provider).ifBlank { "オフ" }
+                        else -> "未設定"
                     }
-                    Text(label, fontSize = ReaderType.summary, textAlign = TextAlign.End)
-                    if (detail.isNotEmpty()) Text(detail, color = colors.onSurfaceVariant,
-                        fontSize = ReaderType.meta, textAlign = TextAlign.End)
+                    Text(name, Modifier.weight(1f), fontSize = ReaderType.summary, textAlign = TextAlign.End,
+                        color = colors.onSurfaceVariant)
                 }
             }
-            HorizontalDivider()
         }
     }
 }
@@ -237,7 +238,7 @@ internal fun LaterPreferences(m: ReaderModel) {
     }) {
         Section("RSS の新着から自動で追加")
         s.ai.forUse("selection")?.let {
-            Note("記事の選別　${it.description}\n自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。")
+            Note("選別 · ${it.name}")
         }
         Note("RSS の新着から取得ごとに上位 3 件まで追加します。ピックアップの自動付与を停止すると手動のみになります。")
         Choices(listOf("0" to "手動", "80" to "80 点以上", "55" to "55 点以上"), minimum.toString()) {
@@ -247,10 +248,10 @@ internal fun LaterPreferences(m: ReaderModel) {
             Section("要点・話題・質問例")
             Note("今後手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ AI に送ります。利用料が発生する場合があります。")
             val assigned = s.ai.forUse("laterSummary")
-            val choices = assigned?.let { listOf(provider.ifEmpty { it.provider } to it.description) }
-                ?: s.providers.map { it to providerLabel(it) }
-            Choices(listOf("" to "送信しない") + choices, provider) {
-                provider = it
+            if (assigned != null) {
+                Toggle("保存時に要約", provider.isNotEmpty()) { provider = if (it) assigned.provider else "" }
+            } else {
+                ProviderPicker(s.providers, provider, optional = true) { provider = it }
             }
         }
     }
@@ -265,28 +266,34 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
     var deleting by rememberSaveable { mutableStateOf(false) }
     val uses = ai.uses(initial.id)
     Field("名前", name, { name = it })
-    if (task?.id == "selection" || decisionModels.any { it.first == initial.model }) {
-        Note("記事の選別 · Ollama Cloud")
-        Choices(decisionModels, model) { model = it }
-    } else {
-        Note("プロバイダー")
-        Choices(providers.map { it to providerLabel(it) }, provider) {
-            if (provider != it) { provider = it; model = "" }
-        }
-        key(provider) {
-            TextModel(settings.models[provider].orEmpty(), model) { model = it }
-        }
+    val decision = task?.id == "selection" || decisionModels.any { it.first == initial.model }
+    val allowed = if (decision) providers.filter { it == "ollama-cloud" } else providers
+    ProviderPicker(allowed, provider) {
+        if (provider != it) { provider = it; model = "" }
     }
-    if (uses.isNotEmpty()) Note("変更先（${uses.size} 用途）　${uses.joinToString("、")}")
+    key(provider) {
+        val available = provider in allowed
+        val models = if (decision) decisionModels else settings.models[provider].orEmpty().map { it to it }
+        var custom by rememberSaveable { mutableStateOf(model.isNotEmpty() && models.none { it.first == model }) }
+        val other = "その他（ID を入力）"
+        val options = if (decision) models else models + ("" to other)
+        DropdownField("モデル", if (custom) other else models.find { it.first == model }?.second,
+            options, available) { value ->
+            if (!custom || value.isNotBlank()) model = value
+            custom = value.isBlank()
+        }
+        if (available && custom) Field("モデル ID", model, { model = it })
+    }
+    if (uses > 1) Note("$uses 件の設定に反映されます")
     Button({
         val profile = AiProfile(initial.id.ifEmpty { UUID.randomUUID().toString() }, name.trim(), provider, model.trim())
         val profiles = if (initial.id.isEmpty()) ai.profiles + profile else ai.profiles.map { if (it.id == profile.id) profile else it }
         val next = ai.copy(profiles = profiles)
         save(if (task == null) next else next.assign(task.id, profile.id))
-    }, Modifier.fillMaxWidth(), enabled = idle && provider in providers && name.isNotBlank() && model.isNotBlank()) {
+    }, Modifier.fillMaxWidth(), enabled = idle && provider in allowed && name.isNotBlank() && model.isNotBlank()) {
         Text(if (task == null || initial.id.isNotEmpty()) "保存" else "作成して選択")
     }
-    if (initial.id.isNotEmpty() && uses.isEmpty()) {
+    if (initial.id.isNotEmpty() && uses == 0) {
         TextButton({ deleting = true }, enabled = idle) { Text("プロファイルを削除", color = colors.error) }
         if (deleting) Confirm("プロファイルを削除", initial.name, "削除", { deleting = false }) {
             deleting = false
@@ -296,31 +303,32 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
 }
 
 @Composable
-private fun TextModel(models: List<String>, value: String, change: (String) -> Unit) {
-    var custom by rememberSaveable { mutableStateOf(value.isNotEmpty() && value !in models) }
+internal fun ProviderPicker(providers: List<String>, value: String, optional: Boolean = false, change: (String) -> Unit) {
+    val items = providers.map { it to providerLabel(it) }
+    val choices = if (optional) listOf("" to "オフ") + items else items
+    DropdownField("プロバイダー", choices.firstOrNull { it.first == value }?.second ?: value.ifBlank { null },
+        choices, choices.isNotEmpty(), change)
+}
+
+@Composable
+private fun DropdownField(title: String, selected: String?, items: List<Pair<String, String>>,
+    enabled: Boolean, change: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    if (models.isNotEmpty()) {
-        Note("モデル")
-        Box {
-            OutlinedButton({ expanded = true }, Modifier.fillMaxWidth()) {
-                Text(if (custom) "その他（ID を入力）" else value.ifEmpty { "選択してください" }, Modifier.weight(1f))
-                Icon(Icons.Outlined.ArrowDropDown, null)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        Note(title)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = maxWidth
+            OutlinedButton({ expanded = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                enabled = enabled, shape = MaterialTheme.shapes.small,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)) {
+                Text(selected ?: "選択してください", Modifier.weight(1f))
+                Icon(Icons.Outlined.ArrowDropDown, title)
             }
-            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
-                models.forEach { model ->
-                    DropdownMenuItem(text = { Text(model) }, onClick = {
-                        expanded = false
-                        custom = false
-                        change(model)
-                    })
+            DropdownMenu(expanded && enabled, onDismissRequest = { expanded = false }, modifier = Modifier.width(width)) {
+                items.forEach { (id, label) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; change(id) })
                 }
-                DropdownMenuItem(text = { Text("その他（ID を入力）") }, onClick = {
-                    expanded = false
-                    if (!custom) change("")
-                    custom = true
-                })
             }
         }
     }
-    if (custom || models.isEmpty()) Field("モデル ID", value, change)
 }

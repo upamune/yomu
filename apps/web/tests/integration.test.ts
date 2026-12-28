@@ -401,6 +401,14 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await click("AI の設定");
     await page.getByRole("button", { name: /RSS の要約 /u }).click();
     await click("新しいプロファイル");
+
+    await expect(
+      page.getByRole("combobox", { name: "モデル", exact: true })
+    ).toBeDisabled();
+
+    await page
+      .getByRole("combobox", { name: "プロバイダー", exact: true })
+      .selectOption("mock");
     await page.getByLabel("名前", { exact: true }).fill("速さ優先");
     await page
       .getByRole("combobox", { name: "モデル", exact: true })
@@ -426,7 +434,7 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await click("作成して選択");
 
     await expect(
-      page.getByRole("button", { name: /記事への質問.*mock-long/u })
+      page.getByRole("button", { name: /記事への質問.*速さ優先 のコピー/u })
     ).toBeVisible();
 
     await page.reload();
@@ -434,7 +442,7 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await click("AI の設定");
 
     await expect(
-      page.getByRole("button", { name: /RSS の要約.*mock-fast/u })
+      page.getByRole("button", { name: /RSS の要約.*速さ優先/u })
     ).toBeVisible();
 
     const rss = page.getByRole("button", { name: "要約と翻訳の自動生成" });
@@ -442,7 +450,7 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     await expect(rss).toContainText("オフ");
 
     await click("要約と翻訳の自動生成");
-    await page.getByLabel("標準の AI 接続先").selectOption("mock");
+    await page.getByLabel("デフォルトの AI 接続先").selectOption("mock");
     await page.getByLabel("紀行", { exact: true }).check();
     await page.getByLabel("今ある未読記事も対象にする").check();
     await click("設定を保存");
@@ -485,39 +493,56 @@ test("a shared default can be created, edited, overridden and cleared", async ({
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).first().click();
     const model = dialog.getByRole("combobox", { name: "モデル", exact: true });
-    const standard = button(/^標準プロファイル /u);
+    const standard = button(/^デフォルト /u);
     await click("設定");
     await click("AI の設定");
     await standard.click();
     await click("新しいプロファイル");
+
+    await expect(
+      page.getByRole("combobox", { name: "モデル", exact: true })
+    ).toBeDisabled();
+
+    await page
+      .getByRole("combobox", { name: "プロバイダー", exact: true })
+      .selectOption("mock");
     await dialog.getByLabel("名前", { exact: true }).fill("日常用");
     await model.selectOption("mock-fast");
     await click("作成して選択");
 
-    await expect(button(/^記事の翻訳 /u)).toContainText("mock-fast");
-    await expect(button(/^RSS の要約 /u)).toContainText("日常用");
+    await expect(button(/^記事の翻訳 /u)).toContainText("デフォルト");
+    await expect(button(/^RSS の要約 /u)).toContainText("デフォルト");
     await expect(button(/^記事の選別 /u)).not.toContainText("日常用");
     await expect(button(/^定時便の要約 /u)).not.toContainText("日常用");
     await expect(button(/^要約と翻訳の自動生成/u)).toContainText("オフ");
 
     await button(/^記事への質問 /u).click();
     await click("新しいプロファイル");
+
+    await expect(
+      page.getByRole("combobox", { name: "モデル", exact: true })
+    ).toBeDisabled();
+
+    await page
+      .getByRole("combobox", { name: "プロバイダー", exact: true })
+      .selectOption("mock");
     await dialog.getByLabel("名前", { exact: true }).fill("質問専用");
     await model.selectOption("mock-fast");
     await click("作成して選択");
     await standard.click();
-    await click("標準プロファイルを編集");
+    await click("デフォルトを編集");
     await model.selectOption("mock-long");
     await click("保存");
 
-    await expect(button(/^記事の翻訳 /u)).toContainText("mock-long");
-    await expect(button(/^記事への質問 /u)).toContainText("mock-fast");
+    await expect(button(/^記事の翻訳 /u)).not.toContainText("mock-long");
+    await expect(button(/^記事への質問 /u)).toContainText("質問専用");
 
     await page.reload();
     await click("設定");
     await click("AI の設定");
 
-    await expect(standard).toContainText("mock-long");
+    await expect(standard).toContainText("日常用");
+    await expect(button(/^日常用 /u)).toContainText("mock-long");
 
     await standard.click();
     await click("指定しない");
@@ -544,7 +569,7 @@ test("browser default changes apply to new translations without mixing existing 
       await click("設定");
       await click("AI の設定");
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("この端末の標準").selectOption(provider);
+      await dialog.getByLabel("この端末のデフォルト").selectOption(provider);
       await dialog.getByRole("button", { name: /閉じる/u }).click();
     };
     await choose("mock");
@@ -589,7 +614,7 @@ test("Clef is offered only for selection and never enables automatic saves by it
     await expect(dialog.getByText("自動保存と要約")).toHaveCount(0);
 
     await click("AI の設定");
-    const device = dialog.getByLabel("この端末の標準");
+    const device = dialog.getByLabel("この端末のデフォルト");
     await device.selectOption("mock");
     await page.reload();
     await click("設定");
@@ -610,7 +635,7 @@ test("Clef is offered only for selection and never enables automatic saves by it
 
     await click("作成して選択");
 
-    await expect(selection).toContainText("clef-2:cloud");
+    await expect(selection).toContainText("Clef 2");
 
     await page.getByRole("button", { name: /RSS の要約 /u }).click();
 
@@ -621,9 +646,9 @@ test("Clef is offered only for selection and never enables automatic saves by it
 
     await expect(page.getByText(/自動保存は停止中/u)).toBeVisible();
 
-    await click("標準");
+    await click("サーバー内で選別");
 
-    await expect(selection).toContainText("標準");
+    await expect(selection).toContainText("サーバー内で選別");
   } finally {
     host.kill();
   }

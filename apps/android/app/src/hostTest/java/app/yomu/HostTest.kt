@@ -34,13 +34,13 @@ class HostTest {
             assertEquals(a.id, later.id)
             assertEquals(1, api.changes(0).sources.size)
             assertEquals(a.id, api.changes(0).filtered(Reading(filter = "later")).single().id)
-            val batch = wire.decodeFromJsonElement<Translation>(api.request("/translate", json(
-                "articleId" to a.id, "provider" to "mock", "revision" to a.revision
-            )))
-            val rendered = TranslatedText(mode = '2').append(batch, 0, a.paragraphs.size)
-            assertEquals(a.paragraphs.size, rendered.lines.size)
-            assertTrue(rendered.lines[0]!!.endsWith(a.paragraphs.first()))
-            assertEquals(null, rendered.next(a.paragraphs.size))
+            val fields = json("action" to "start", "articleId" to a.id, "provider" to "mock", "revision" to a.revision)
+            val queued = wire.decodeFromJsonElement<TranslationProgress>(api.request("/translation-jobs", fields))
+            assertEquals("queued", queued.status)
+            assertEquals(a.paragraphs.size, queued.total)
+            assertEquals(queued, wire.decodeFromJsonElement<TranslationProgress>(api.request("/translation-jobs", fields)))
+            val paused = api.request("/translation-jobs", json("action" to "pause", "id" to queued.id))
+            assertEquals("paused", paused["status"]?.jsonPrimitive?.content)
             val question = json(
                 "provider" to "mock", "question" to "朝の出発は何時ですか？", "revision" to a.revision,
                 "paragraph" to 0, "selection" to a.paragraphs.first(), "articleIds" to wire.encodeToJsonElement(listOf(a.id))

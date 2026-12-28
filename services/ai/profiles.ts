@@ -134,6 +134,10 @@ export function matchingSaved(
   const target = savedRoute(settings);
   return target?.provider === provider && target.model === model;
 }
+export function matchingTranslation(settings: Settings, provider: string, model?: string) {
+  const target = route(settings, "translation", provider);
+  return target.provider === provider && target.model === model;
+}
 export function modelFor(settings: Settings, use: AIUse, provider: string) {
   const assigned = profile(settings, use);
   return assigned?.provider === provider ? assigned.model : undefined;

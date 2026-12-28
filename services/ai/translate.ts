@@ -46,14 +46,14 @@ function batch(db: Store, input: z.infer<typeof translationInput>) {
 }
 
 // Share work across tabs and clients, never across stores, revisions or providers.
-// Permission checks surround even a cache hit. Only explicitly automated RSS translations persist.
+// Permission checks surround even a cache hit. This cache is only for synchronous reads.
 const caches = new WeakMap<Store, Map<string, Promise<string[]>>>();
 async function infer(
   db: Store,
   provider: string,
   refs: Citation[],
   call: typeof invoke,
-  work?: { rssJob: string },
+  work?: { rssJob: string } | { translationJob: string },
   model?: string,
 ) {
   const prompt = {
@@ -115,7 +115,8 @@ export async function translate(
     return {
       start,
       paragraphs: prepared.translation.slice(start, end),
-      next: !input.single && end < prepared.translation.length ? end : undefined,
+      next:
+        !input.single && end < prepared.translation.length ? end : undefined,
     };
   }
   const { refs, next } = batch(db, input);
@@ -145,27 +146,27 @@ export async function translate(
   }
 }
 
-// Keep one output per original paragraph even when a paragraph itself needs
-// several bounded calls. The CLI and remote workers recheck the job at claim.
-export async function translateRss(
+// Keep a paragraph intact even when it needs several bounded provider calls.
+export async function translatePart(
   db: Store,
   article: Article,
+  start: number,
+  limit: number,
   provider: string,
-  rssJob: string,
+  model: string | undefined,
+  work: { rssJob: string } | { translationJob: string },
   call: typeof invoke,
 ) {
   const { id: articleId, revision, paragraphs } = article;
-  const translated: string[] = [];
-  let bytes = 0;
-  let offset = 0;
   let partial = "";
-  while (translated.length < paragraphs.length) {
+  let offset = 0;
+  while (true) {
     const refs: Citation[] = [];
     let remaining = maxCharacters;
     let continued = false;
     for (
-      let paragraph = translated.length;
-      paragraph < paragraphs.length && refs.length < 80 && remaining > 0;
+      let paragraph = start;
+      paragraph < paragraphs.length && refs.length < limit && remaining > 0;
       paragraph++
     ) {
       const text = paragraphs[paragraph].slice(offset);
@@ -182,25 +183,42 @@ export async function translateRss(
       }
       offset = 0;
     }
-    checkRss(db, articleId, revision, provider, rssJob);
-    const lines = await infer(
+    need(refs.length);
+    if ("rssJob" in work)
+      checkRss(db, articleId, revision, provider, work.rssJob);
+    const lines = await infer(db, provider, refs, call, work, model);
+    if (!continued) {
+      lines[0] = partial + lines[0];
+      return lines;
+    }
+    partial += lines[0];
+    need(Buffer.byteLength(partial) <= 512 * 1024);
+  }
+}
+
+export async function translateRss(
+  db: Store,
+  article: Article,
+  provider: string,
+  rssJob: string,
+  call: typeof invoke,
+) {
+  const translated: string[] = [];
+  let bytes = 0;
+  while (translated.length < article.paragraphs.length) {
+    const lines = await translatePart(
       db,
+      article,
+      translated.length,
+      80,
       provider,
-      refs,
-      call,
-      { rssJob },
       article.rss?.model,
+      { rssJob },
+      call,
     );
     bytes += Buffer.byteLength(lines.join(""));
     need(bytes <= 512 * 1024);
-    if (continued) {
-      // A split batch contains just one paragraph.
-      partial += lines[0];
-    } else {
-      lines[0] = partial + lines[0];
-      partial = "";
-      translated.push(...lines);
-    }
+    translated.push(...lines);
   }
   return translated;
 }

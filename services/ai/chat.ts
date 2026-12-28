@@ -22,6 +22,7 @@ import type { Prompt } from "./schema.ts";
 
 import {
   matchingSaved,
+  matchingTranslation,
   modelFor,
   providers,
   editionRoute,
@@ -75,7 +76,7 @@ export const chatInput = z.object({
 });
 type Request = z.infer<typeof chatInput>;
 
-function checkSources(db: Store, ids: Iterable<string>) {
+export function checkSources(db: Store, ids: Iterable<string>) {
   const unique = new Set(ids);
   const sources = db.many("sources", unique);
   for (const id of unique) {
@@ -223,6 +224,7 @@ export type AutomaticJob = (
   | { selection: Selection }
   | { savedAt: number }
   | { rssJob: string }
+  | { translationJob: string }
   | { edition: true }
 ) & { run?: string };
 function checkRequest(
@@ -246,7 +248,24 @@ function checkRequest(
     currentSelection(db, work.selection, model, true);
     return;
   }
-  if (work && "rssJob" in work) {
+  if (work && "translationJob" in work) {
+    const pinned = db.one(
+      "SELECT * FROM translation_jobs WHERE id=? AND run=?",
+      work.translationJob,
+      work.run ?? "",
+    );
+    need(
+      pinned &&
+        pinned.article === refs[0].articleId &&
+        pinned.revision === refs[0].revision &&
+        pinned.provider === provider &&
+        pinned.model === (model ?? "") &&
+        matchingTranslation(db.settings, provider, model) &&
+        enabled().some((id) => id === provider),
+      "翻訳設定が変更されました",
+      409,
+    );
+  } else if (work && "rssJob" in work) {
     checkRss(db, refs[0].articleId, refs[0].revision, provider, work.rssJob);
   } else if (work && "edition" in work) {
     const active = editionRoute(db.settings);

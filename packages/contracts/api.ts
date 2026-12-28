@@ -28,6 +28,16 @@ export interface ReadingBrief {
   questions?: string[];
   topics?: string[];
 }
+// POST /v1/translation-jobs starts one durable translation or reads its next
+// completed paragraphs. "after" counts delivered paragraphs in this job.
+export interface TranslationProgress {
+  id: string;
+  status: "queued" | "running" | "paused" | "failed" | "ready";
+  start: number;
+  paragraphs: string[];
+  done: number;
+  total: number;
+}
 export interface Translation {
   start: number;
   paragraphs: string[];

@@ -39,7 +39,7 @@ private struct AIUse: Identifiable {
         self.title = title
         self.icon = icon
     }
-    static let standard = [AIUse("default", "標準プロファイル", "square.3.layers.3d")]
+    static let standard = [AIUse("default", "デフォルト", "square.3.layers.3d")]
     static let rss = [
         AIUse("rssSummary", "RSS の要約", "dot.radiowaves.left.and.right"),
         AIUse("rssTranslation", "RSS の翻訳", "translate")
@@ -60,8 +60,8 @@ private struct AIUse: Identifiable {
     var help: String {
         switch id {
         case "default": "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
-        case "selection": "標準ではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
-        case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
+        case "selection": "デフォルトではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
+        case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。デフォルトではサーバーの設定に従います。"
         case "rssSummary", "rssTranslation": "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
         case "laterSummary": "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
         default: "この操作で最初に使うプロファイルを選びます。"
@@ -93,7 +93,7 @@ struct AISettingsView: View {
                 if providers.isEmpty {
                     Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
                 } else if snapshot.assignments["default"] == nil {
-                    Picker("この端末の標準", selection: Binding(
+                    Picker("この端末のデフォルト", selection: Binding(
                         get: { library.preferredProvider },
                         set: { provider in
                             library.chooseProvider(provider)
@@ -199,6 +199,13 @@ struct AISettingsView: View {
         default: return ""
         }
     }
+    private func resetLabel(_ usage: AIUse) -> String {
+        switch usage.id {
+        case "default": "指定しない"
+        case "edition", "selection": standard(usage)
+        default: "デフォルト"
+        }
+    }
     private func rows(_ uses: [AIUse]) -> some View {
         ForEach(uses) { usage in
             Button { task = usage } label: {
@@ -208,13 +215,18 @@ struct AISettingsView: View {
                     Spacer(minLength: 4)
                     VStack(alignment: .trailing, spacing: 3) {
                         if let p = snapshot.profile(usage.id) {
-                            Text(snapshot.assignments[usage.id] == nil ? "標準 · " + p.name : p.name)
-                            Text(providers.contains(p.provider) ? library.providerLabel(p.provider) + " · " + p.model : "利用不可")
-                                .font(.caption).foregroundStyle(.secondary)
+                            if !providers.contains(p.provider) {
+                                Text("利用不可").foregroundStyle(.secondary)
+                            } else if snapshot.assignments[usage.id] == nil {
+                                Text("デフォルト").font(.caption).foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6).padding(.vertical, 3)
+                                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                            } else {
+                                Text(p.name)
+                            }
                         } else {
-                            Text(usage.id == "default" ? "未設定" : "標準").foregroundStyle(.secondary)
                             let detail = standard(usage)
-                            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                            Text(detail.isEmpty ? "未設定" : detail).foregroundStyle(.secondary)
                         }
                     }.multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                 }.frame(minHeight: 44).contentShape(Rectangle())
@@ -234,8 +246,8 @@ struct AISettingsView: View {
                     draft = AIProfile(name: "Clef 2", provider: "ollama-cloud", model: "clef-2:cloud")
                 }
             } else { Text("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。") }
-        } else if let provider = providers.first {
-            Button("新しいプロファイル", systemImage: "plus") { draft = AIProfile(provider: provider) }
+        } else if !providers.isEmpty {
+            Button("新しいプロファイル", systemImage: "plus") { draft = AIProfile(provider: "") }
         } else {
             Text("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
         }
@@ -244,10 +256,10 @@ struct AISettingsView: View {
         let selected = snapshot.profiles.first { $0.id == snapshot.assignments[usage.id] }
         Section {
             if usage.id == "default", let selected {
-                Button("標準プロファイルを編集", systemImage: "pencil") { draft = selected }
+                Button("デフォルトを編集", systemImage: "pencil") { draft = selected }
             }
             Button { save(snapshot.assigned(usage.id, to: nil)) } label: {
-                HStack { Text(usage.id == "default" ? "指定しない" : "標準"); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
+                HStack { Text(resetLabel(usage)); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
             }
             ForEach(snapshot.profiles.filter { $0.isDecision == (usage.id == "selection") }) { p in
                 Button { save(snapshot.assigned(usage.id, to: p.id)) } label: {
@@ -323,10 +335,19 @@ private struct AIProfileEditor: View {
                 }
             } else {
                 Picker("プロバイダー", selection: $draft.provider) {
+                    if !providers.contains(draft.provider) {
+                        Text(draft.provider.isEmpty ? "選択してください" : "利用不可").tag(draft.provider)
+                    }
                     ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
-                }.onChange(of: draft.provider) { draft.model = "" }
-                ModelPicker(models: library.state.settings.models?[draft.provider] ?? [], model: $draft.model)
-                    .id(draft.provider)
+                }.pickerStyle(.menu).onChange(of: draft.provider) { draft.model = "" }
+                if providers.contains(draft.provider) {
+                    ModelPicker(models: library.state.settings.models?[draft.provider] ?? [], model: $draft.model)
+                        .id(draft.provider)
+                } else {
+                    Picker("モデル", selection: .constant("")) {
+                        Text("選択してください").tag("")
+                    }.pickerStyle(.menu).disabled(true)
+                }
             }
         }
         if !uses.isEmpty { Text("変更先（\(uses.count) 用途）　" + uses.joined(separator: "、")) }
@@ -441,7 +462,7 @@ private struct RssPreferences: View {
                         set: { options.provider = $0 ? summary.provider : "" }
                     ))
                 } else {
-                    Picker(summary == nil && translation == nil ? "AI 接続先" : "標準の AI 接続先", selection: $options.provider) {
+                    Picker(summary == nil && translation == nil ? "AI 接続先" : "デフォルトの AI 接続先", selection: $options.provider) {
                         Text("オフ").tag("")
                         ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }

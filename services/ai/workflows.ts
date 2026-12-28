@@ -18,9 +18,19 @@ import {
 } from "./brief.ts";
 import { finishSelection } from "./select.ts";
 import { Interrupted, Unclaimed } from "./attempt.ts";
+import {
+  claimTranslation,
+  finishTranslation,
+  failTranslation,
+  nextTranslationSQL,
+} from "./translation-jobs.ts";
 import { invoke } from "./chat.ts";
 
-const ttl = { prepare: 60 * 60_000, selection: 15 * 60_000 };
+const ttl = {
+  translation: 15 * 60_000,
+  prepare: 60 * 60_000,
+  selection: 15 * 60_000,
+};
 type Lane = keyof typeof ttl;
 const attempts = 3;
 
@@ -34,14 +44,21 @@ export function reserveRun(db: Store, lane: Lane): string | undefined {
     return;
   }
   const ready =
-    lane === "prepare"
-      ? nextBriefSQL
-      : "SELECT 1 FROM article_selections LIMIT 1";
+    lane === "translation"
+      ? nextTranslationSQL
+      : lane === "prepare"
+        ? nextBriefSQL
+        : "SELECT 1 FROM article_selections LIMIT 1";
   if (!db.one(ready)) return;
   return db.atomic(() => {
-    const job = lane === "prepare" ? claimBrief(db) : claimSelection(db);
-    if (!job) return;
     const id = randomUUID();
+    const job =
+      lane === "translation"
+        ? claimTranslation(db, id)
+        : lane === "prepare"
+          ? claimBrief(db)
+          : claimSelection(db);
+    if (!job) return;
     db.run(
       "INSERT INTO ai_runs(id,lane,payload,expires) VALUES(?,?,?,?)",
       id,
@@ -60,6 +77,7 @@ function retire(db: Store, id: string, lane: Lane) {
       id,
       lane,
     );
+    if (row && lane === "translation") failTranslation(db, id);
     if (row && lane === "prepare")
       recoverBriefs(db, JSON.parse(db.open(row.payload)).id);
   });
@@ -156,7 +174,10 @@ export function aiWorkflows(
       const job = JSON.parse(db.open(record.payload));
       const checkpoint = durableCall(ctx, id, call);
       try {
-        if (record.lane === "prepare") await finishBrief(db, job, checkpoint);
+        if (record.lane === "translation")
+          await finishTranslation(db, job.id, id, checkpoint);
+        else if (record.lane === "prepare")
+          await finishBrief(db, job, checkpoint);
         else await finishSelection(db, job, checkpoint);
       } catch (error) {
         if (error instanceof Interrupted) throw error.cause;
@@ -167,7 +188,7 @@ export function aiWorkflows(
   const worker = new Worker({
     client,
     workflows: [workflow],
-    concurrency: 2,
+    concurrency: 3,
     leaseMs,
     handleSignals: false,
     logger: silentLogger,

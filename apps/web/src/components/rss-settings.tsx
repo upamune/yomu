@@ -259,7 +259,7 @@ function DefaultProvider({
   const enabled = Boolean(provider);
   return (
     <label>
-      {assigned ? "標準の AI 接続先" : "AI 接続先"}
+      {assigned ? "デフォルトの AI 接続先" : "AI 接続先"}
       <select
         value={provider}
         onChange={(e) => setOptions({ ...options, provider: e.target.value })}

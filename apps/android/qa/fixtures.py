@@ -5,7 +5,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 NOW = int(time.time() * 1000)
 DELAY = float(os.environ.get("YOMU_QA_DELAY", 0))
@@ -76,6 +76,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.library = fixture(data["code"])
             self.server.worst = data["code"] == "worst"
             self.server.ops = []
+            self.server.jobs = {}
             return self.reply(dict(token="android-fixture", deviceId="test-device"))
         if self.headers.get("Authorization") != "Bearer android-fixture":
             return self.reply({"error": "未登録"}, 401)
@@ -103,14 +104,41 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/v1/settings":
             lib["settings"].update(data)
             return self.reply(lib["settings"])
-        if path == "/v1/translate":
-            article = next(a for a in lib["articles"] if a["id"] == data["articleId"])
-            paragraphs = article["paragraphs"]
-            start = data["start"]
-            end = min(len(paragraphs), start + (1 if data.get("single") else data.get("limit", 80)))
-            time.sleep(DELAY)
-            return self.reply(dict(start=start, paragraphs=paragraphs[start:end],
-                                   next=end if end < len(paragraphs) and not data.get("single") else None))
+        if path == "/v1/translation-jobs":
+            action = data["action"]
+            if action == "start":
+                article = next(a for a in lib["articles"] if a["id"] == data["articleId"])
+                start = data.get("paragraph")
+                lines = article["paragraphs"]
+                if start is not None:
+                    lines = lines[start:start+1]
+                job_id = str(uuid5(NAMESPACE_URL, json.dumps(data, sort_keys=True)))
+                job = self.server.jobs.setdefault(job_id, dict(lines=lines, start=start or 0, at=time.monotonic(),
+                                                               done=0, paused=False))
+            else:
+                job_id = data["id"]
+                job = self.server.jobs.get(job_id)
+                if not job:
+                    return self.reply({"error": "期限切れ"}, 404)
+            total = len(job["lines"])
+            now = time.monotonic()
+            if not job["paused"]:
+                batches = int((now - job["at"]) / DELAY) if DELAY else total
+                if batches:
+                    if not job["done"]:
+                        job["done"] = min(3, total)
+                        batches -= 1
+                        job["at"] += DELAY
+                    job["done"] = min(total, job["done"] + 12 * batches)
+                    job["at"] += batches * DELAY
+            elif action == "resume":
+                job["at"] = now
+            if action in ("pause", "resume"):
+                job["paused"] = action == "pause"
+            done, after = job["done"], data.get("after", 0)
+            status = "ready" if done == total else "paused" if job["paused"] else "running"
+            return self.reply(dict(id=job_id, start=job["start"] + after, status=status,
+                                   paragraphs=job["lines"][after:done], done=done, total=total))
         if path == "/v1/chat":
             ids = data.get("articleIds", [])
             article = next((a for a in lib["articles"] if a["id"] in ids), lib["articles"][0])

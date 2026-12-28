@@ -11,6 +11,10 @@ import { recoverBriefs } from "../services/ai/brief.ts";
 import { Unclaimed } from "../services/ai/attempt.ts";
 import { invoke } from "../services/ai/chat.ts";
 import { aiWorkflows, reserveRun } from "../services/ai/workflows.ts";
+import {
+  translationJob,
+  pruneTranslations,
+} from "../services/ai/translation-jobs.ts";
 import { tempo } from "../services/ai/runtime.ts";
 
 process.env.YOMU_MOCK = "1";
@@ -254,3 +258,134 @@ test("expired work releases its lane and a manual retry gets a new run", async (
   configure(db, { rss, prepareUnread: true });
   assert.notEqual(reserveRun(db, "prepare"), id);
 });
+
+function manual(db: Store) {
+  ingest(db, source, {
+    ...feed,
+    items: [
+      { ...feed.items[0], paragraphs: feed.items[0].paragraphs.slice(0, 65) },
+    ],
+  });
+  const a = db.all("articles")[0];
+  return {
+    action: "start",
+    articleId: a.id,
+    revision: a.revision,
+    provider: "mock",
+  };
+}
+
+test(
+  "reader can disconnect at 15/65, restart the worker and catch up without another start",
+  { timeout: 30000 },
+  async (t) => {
+    const { db, worker, dir } = await fixture(t);
+    const input = manual(db);
+    const { id } = translationJob(db, input);
+    assert.equal(translationJob(db, input).id, id);
+    const calls: number[] = [];
+    const call: typeof invoke = async (...args) => {
+      assert.equal(db.db.isTransaction, false);
+      calls.push(args[3][0].paragraph);
+      return invoke(...args);
+    };
+    const first = worker(call);
+    await first.dispatch("translation");
+    await first.dispatch("translation");
+    const poll = { action: "poll", id };
+    const partial = translationJob(db, poll);
+    assert.equal(partial.done, 15);
+    assert.equal(partial.paragraphs.length, 15);
+    await first.worker.shutdown();
+    const next = worker(call);
+    // No client requests at all while the screen is locked.
+    while (await next.dispatch("translation")) {}
+    const final = translationJob(db, { ...poll, after: 15 });
+    assert.equal(final.status, "ready");
+    assert.equal(final.done, 65);
+    assert.equal(final.start, 15);
+    assert.equal(final.paragraphs.length, 50);
+    assert.deepEqual(calls, [0, 3, 15, 27, 39, 51, 63]);
+    assert.deepEqual(translationJob(db, input).paragraphs, [
+      ...partial.paragraphs,
+      ...final.paragraphs,
+    ]);
+    assert.ok(
+      db
+        .rows("SELECT content FROM translation_parts")
+        .every((p) => !p.content.includes(sentinel)),
+    );
+    for (const f of readdirSync(dir).filter((f) => f.includes(".tempo")))
+      assert.ok(!readFileSync(join(dir, f)).includes(sentinel));
+    db.run("UPDATE translation_jobs SET updated=0");
+    pruneTranslations(db);
+    assert.equal(db.one("SELECT 1 FROM translation_parts"), undefined);
+    assert.throws(() => translationJob(db, poll));
+  },
+);
+
+test(
+  "a deliberate pause stops the next claim; uncertain responses require an explicit retry",
+  { timeout: 18000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const input = manual(db);
+    let calls = 0;
+    const { id } = translationJob(db, input);
+    const runner = worker(async (...args) => {
+      if (++calls === 1) translationJob(db, { id, action: "pause" });
+      if (calls === 2) throw Error("response lost");
+      return invoke(...args);
+    });
+    await runner.dispatch("translation");
+    assert.equal(translationJob(db, input).status, "paused");
+    assert.equal(await runner.dispatch("translation"), false);
+    translationJob(db, { id, action: "resume" });
+    await runner.dispatch("translation");
+    assert.equal(translationJob(db, input).status, "failed");
+    assert.equal(await runner.dispatch("translation"), false);
+    assert.equal(calls, 2);
+    translationJob(db, { id, action: "retry" });
+    await runner.dispatch("translation");
+    assert.equal(translationJob(db, input).done, 15);
+    db.put("sources", { ...source, blocked: true });
+    await runner.dispatch("translation");
+    assert.throws(() => translationJob(db, { action: "poll", id }));
+    assert.equal(calls, 3);
+  },
+);
+
+test(
+  "a selected paragraph stays isolated and a changed model cannot claim an old request",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const input = manual(db);
+    const old = translationJob(db, { ...input, paragraph: 5 });
+    const runner = worker(invoke);
+    await runner.dispatch("translation");
+    const part = translationJob(db, { id: old.id, action: "poll" });
+    assert.deepEqual([part.start, part.total, part.done], [5, 1, 1]);
+    assert.ok(part.paragraphs[0].endsWith(sentinel + "5"));
+    const queued = translationJob(db, input);
+    configure(db, {
+      ai: {
+        revision: 0,
+        profiles: [
+          { id: "a", name: "a", provider: "mock", model: "mock-fast" },
+        ],
+        assignments: { default: "a" },
+      },
+    });
+    await runner.dispatch("translation");
+    assert.throws(() => translationJob(db, { id: queued.id, action: "poll" }));
+    assert.equal(
+      db.one("SELECT state FROM translation_jobs WHERE id=?", queued.id)?.state,
+      "failed",
+    );
+    assert.notEqual(
+      translationJob(db, { ...input, model: "mock-fast" }).id,
+      queued.id,
+    );
+  },
+);

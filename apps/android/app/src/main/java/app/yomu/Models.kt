@@ -134,7 +134,11 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val pageId: String? = null, val base: Int = 0
 )
 
+@Serializable data class TranslationSession(
+    val provider: String, val model: String, val mode: Char, val single: Int? = null, val id: String? = null
+)
 @Serializable data class Reading(
+    val translation: TranslationSession? = null,
     val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
     val listHidden: Boolean = false,

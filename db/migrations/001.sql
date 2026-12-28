@@ -47,3 +47,19 @@ CREATE TABLE IF NOT EXISTS ai_steps (
   run TEXT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE, step TEXT NOT NULL,
   response TEXT, PRIMARY KEY(run, step)
 ) WITHOUT ROWID;
+
+-- Manual requests survive the reader disconnecting. A job owns a contiguous
+-- prefix of encrypted batches. The single running claim is fenced by ai_runs.
+CREATE TABLE IF NOT EXISTS translation_jobs (
+  id TEXT PRIMARY KEY, article TEXT NOT NULL, revision INTEGER NOT NULL,
+  provider TEXT NOT NULL, model TEXT NOT NULL, target INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('queued','running','paused','failed','ready')),
+  done INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0,
+  updated INTEGER NOT NULL, run TEXT UNIQUE,
+  UNIQUE(article,revision,provider,model,target)
+);
+CREATE INDEX IF NOT EXISTS translation_pending ON translation_jobs(state,updated);
+CREATE TABLE IF NOT EXISTS translation_parts (
+  job TEXT NOT NULL REFERENCES translation_jobs(id) ON DELETE CASCADE,
+  first INTEGER NOT NULL, content TEXT NOT NULL, PRIMARY KEY(job,first)
+) WITHOUT ROWID;

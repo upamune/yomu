@@ -96,7 +96,8 @@ private fun App(m: ReaderModel) {
             while (true) { delay(interval); m.sync() }
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.persist() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { m.foreground.value = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.foreground.value = false; m.persist() }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(m.notice) {
         m.notice?.let {

@@ -1,3 +1,4 @@
+import { pruneTranslations } from "../ai/translation-jobs.ts";
 import { startAutomation } from "../ai/runtime.ts";
 import { editionRoute } from "../ai/profiles.ts";
 import { resolve } from "node:path";
@@ -65,6 +66,9 @@ void loop("expand", 1000, async () => {
   await collector.expandNext();
 });
 const dispatch = await startAutomation(db);
+void loop("translation", 500, async () => {
+  await dispatch("translation");
+});
 void loop("selection", 1500, async () => {
   await dispatch("selection");
 });
@@ -133,6 +137,7 @@ void loop("interest", 3600000, async () =>
 );
 
 void loop("retention", 3600000, async () => {
+  pruneTranslations(db);
   while (expireBodies(db) === 500) await sleep(500);
   collector.captures?.trim();
 });

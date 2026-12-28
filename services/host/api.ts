@@ -23,6 +23,7 @@ import {
 } from "./library.ts";
 import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
+import { translationJob } from "../ai/translation-jobs.ts";
 import { translate } from "../ai/translate.ts";
 import { findEvidence } from "../ai/evidence.ts";
 import { modelCatalog } from "../ai/catalog.ts";
@@ -305,6 +306,8 @@ export function api(
         need(db.get("messages", id.parse(body.id))?.pending);
         closeJob(db, id.parse(body.id), "質問を取り消しました");
         break;
+      case "POST /v1/translation-jobs":
+        return output(res, translationJob(db, body));
       case "POST /v1/translate":
         return output(res, await translate(db, body));
       case "POST /v1/evidence":

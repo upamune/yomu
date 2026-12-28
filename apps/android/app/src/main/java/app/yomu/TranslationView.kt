@@ -21,6 +21,7 @@ internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
     val count = if (index == null) total else 1
     val label = when (state.phase) {
         TranslationPhase.Loading -> "翻訳中"
+        TranslationPhase.Connecting -> "再接続中"
         TranslationPhase.Failed -> "翻訳を中断"
         TranslationPhase.Paused -> "一時停止"
         TranslationPhase.Idle -> "翻訳済み"
@@ -34,7 +35,7 @@ internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
         val detail = if (index == null) "$done / $count 段落" else "第 ${index + 1} 段落"
         Text("$label  $detail", Modifier.weight(1f), fontSize = ReaderType.meta,
             color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-        if (state.loading) Action(Icons.Outlined.Pause, "翻訳を一時停止", onClick = m::pauseTranslation)
+        if (state.loading) Action(Icons.Outlined.Pause, "翻訳を一時停止", enabled = m.reading.translation?.id != null, onClick = m::pauseTranslation)
         else if (done < count) TextButton({ m.translate(if (index != null) 't' else state.mode, resume = true) }) {
             Text(if (state.phase == TranslationPhase.Failed) "再試行" else "再開")
         }

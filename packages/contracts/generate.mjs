@@ -6,6 +6,7 @@ import { operations, articleOperation, sourceOperation } from "./operations.ts";
 import { settingsPatch } from "../../services/host/library.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
+import { translationJobInput } from "../../services/ai/translation-jobs.ts";
 import { translationInput } from "../../services/ai/translate.ts";
 import { evidenceInput } from "../../services/ai/evidence.ts";
 import { chatInput } from "../../services/ai/chat.ts";
@@ -84,6 +85,13 @@ endpoint("article", "get", "articles/{id}", null, ref("Article"), [
 ]);
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
 endpoint("later", "post", "later", input(laterInput), ref("Article"));
+endpoint(
+  "translationJob",
+  "post",
+  "translation-jobs",
+  input(translationJobInput),
+  ref("TranslationProgress"),
+);
 endpoint(
   "translate",
   "post",

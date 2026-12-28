@@ -28,7 +28,7 @@ import { Action } from "./ui/controls";
 
 const decisionModels = new Set(["clef-2:cloud", "clef:cloud"]);
 const tasks = {
-  default: ["標準プロファイル", Layers],
+  default: ["デフォルト", Layers],
   selection: ["記事の選別", ListFilter],
   rssSummary: ["RSS の要約", Rss],
   rssTranslation: ["RSS の翻訳", Languages],
@@ -60,7 +60,7 @@ function selectionHint(settings: Settings) {
     settings.enabled && settings.later?.minimum
       ? "自動保存はオンです。"
       : "自動保存は停止中です。開始するには「自動保存と要約」と関心の学習を有効にします。";
-  return `${status} 標準ではサーバー内で選別します。Clef は外部送信を許可した購読元ごとに、新着の見出し・抜粋・関心スコア・同じ話題の既読有無を最大 12 件、Ollama Cloud に送ります。利用料がかかります。`;
+  return `${status} デフォルトではサーバー内で選別します。Clef は外部送信を許可した購読元ごとに、新着の見出し・抜粋・関心スコア・同じ話題の既読有無を最大 12 件、Ollama Cloud に送ります。利用料がかかります。`;
 }
 function rssHint(settings: Settings) {
   return settings.rss?.provider
@@ -75,7 +75,7 @@ function hint(settings: Settings, usage: AIUse) {
     return selectionHint(settings);
   }
   if (usage === "edition") {
-    return "選ぶと定時便の発行時に、先頭の記事を送信して要約します。標準ではサーバーの設定に従います。";
+    return "選ぶと定時便の発行時に、先頭の記事を送信して要約します。デフォルトではサーバーの設定に従います。";
   }
   if (usage === "laterSummary") {
     return settings.later?.provider
@@ -94,7 +94,7 @@ function DeviceProvider() {
   }
   return (
     <label className="ai-device">
-      この端末の標準
+      この端末のデフォルト
       <select value={provider} onChange={(event) => choose(event.target.value)}>
         {!provider && (
           <option value="" disabled>
@@ -130,35 +130,41 @@ function standard(settings: Settings, usage: AIUse) {
     }
   }
 }
-function profileDetail(p: AIProfile, settings: Settings) {
-  return settings.providers.includes(p.provider) ? describe(p) : "利用不可";
+function resetLabel(settings: Settings, usage: AIUse) {
+  if (usage === "default") {
+    return "指定しない";
+  }
+  if (usage === "selection" || usage === "edition") {
+    return standard(settings, usage);
+  }
+  return "デフォルト";
 }
 function assignmentLabel(settings: Settings, usage: AIUse) {
   const current = profileFor(settings, usage);
   if (!current) {
-    return usage === "default" ? "未設定" : "標準";
+    return standard(settings, usage) || "未設定";
   }
-  return settings.ai?.assignments[usage]
-    ? current.name
-    : `標準 · ${current.name}`;
+  if (!settings.providers.includes(current.provider)) {
+    return "利用不可";
+  }
+  return settings.ai?.assignments[usage] ? (
+    current.name
+  ) : (
+    <small>デフォルト</small>
+  );
 }
 function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
   const {
     library: { settings },
   } = useReader();
-  const p = profileFor(settings, usage);
   const [name, Icon] = tasks[usage];
-  const detail = p ? profileDetail(p, settings) : standard(settings, usage);
   return (
     <button className="row ai-task" type="button" onClick={choose}>
       <span>
         <Icon size={17} />
         {name}
       </span>
-      <span>
-        {assignmentLabel(settings, usage)}
-        {detail && <small>{detail}</small>}
-      </span>
+      <span>{assignmentLabel(settings, usage)}</span>
     </button>
   );
 }
@@ -269,7 +275,7 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
           className="row ai-new"
           onClick={() => edit(current)}
         >
-          標準プロファイルを編集
+          デフォルトを編集
         </button>
       )}
       <button
@@ -277,7 +283,7 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
         className="row"
         onClick={() => save(target(ai, usage))}
       >
-        {usage === "default" ? "指定しない" : "標準"}
+        {resetLabel(settings, usage)}
         {!current && <Check size={18} />}
       </button>
       {ai.profiles
@@ -508,8 +514,7 @@ function Choices({ usage, ...options }: Options & { usage: AIUse }) {
 }
 function AddProfile({ edit }: { edit: Options["edit"] }) {
   const { library } = useReader();
-  const [provider] = library.settings.providers;
-  if (!provider) {
+  if (!library.settings.providers.length) {
     return (
       <p>サーバーで AI プロバイダーを接続すると、プロファイルを作れます。</p>
     );
@@ -518,7 +523,7 @@ function AddProfile({ edit }: { edit: Options["edit"] }) {
     <button
       type="button"
       className="row ai-new"
-      onClick={() => edit({ id: "", provider, name: "", model: "" })}
+      onClick={() => edit({ id: "", provider: "", name: "", model: "" })}
     >
       <span>
         <Plus size={18} />
@@ -624,7 +629,7 @@ function ModelFields({
         >
           {!providers.includes(draft.provider) && (
             <option value={draft.provider} disabled>
-              利用不可
+              {draft.provider ? "利用不可" : "選択してください"}
             </option>
           )}
           {providers.map((id) => (
@@ -634,7 +639,16 @@ function ModelFields({
           ))}
         </select>
       </label>
-      <TextModel draft={draft} edit={edit} key={draft.provider} />
+      {providers.includes(draft.provider) ? (
+        <TextModel draft={draft} edit={edit} key={draft.provider} />
+      ) : (
+        <label>
+          モデル
+          <select disabled>
+            <option>選択してください</option>
+          </select>
+        </label>
+      )}
     </>
   );
 }

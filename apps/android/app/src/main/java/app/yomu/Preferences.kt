@@ -237,13 +237,12 @@ internal fun RssPreferences(m: ReaderModel) {
         if (summaryProfile != null && translationProfile != null) {
             Toggle("自動生成", active) { provider = if (it) summaryProfile.provider else "" }
         } else {
-            if (summaryProfile != null || translationProfile != null) Note("標準の AI 接続先")
-            Choices(listOf("" to "オフ") + settings.providers.map { it to providerLabel(it) }, provider) { provider = it }
+            ProviderPicker(settings.providers, provider, optional = true) { provider = it }
         }
         if (settings.providers.isEmpty()) Note("サーバーで AI の接続先を有効にしてください。")
         if (active) {
-            val summary = summaryProfile?.description ?: providerLabel(provider)
-            val translation = translationProfile?.description ?: providerLabel(provider)
+            val summary = summaryProfile?.name ?: providerLabel(provider)
+            val translation = translationProfile?.name ?: providerLabel(provider)
             Note("要約　$summary\n翻訳　$translation")
             Note("選んだ配信元の本文を送信します。利用料が発生する場合があります。")
             Toggle("今ある未読記事も対象にする", unread) { unread = it }

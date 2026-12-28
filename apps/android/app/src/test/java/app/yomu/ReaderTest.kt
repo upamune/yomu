@@ -49,7 +49,7 @@ class ReaderTest {
         val rss = ReadingBrief("ready", "mock", translation = listOf("一", "二"))
         val prepared = TranslatedText().prepared(rss)
         assertEquals(mapOf(0 to "一", 1 to "二"), prepared.lines)
-        assertNull(prepared.next(2))
+        assertFalse(prepared.loading)
         assertTrue(TranslatedText().prepared(rss.copy(status = "failed")).lines.isEmpty())
     }
 
@@ -72,18 +72,23 @@ class ReaderTest {
         assertNull(Settings(providers = listOf("mock")).profileFor("article"))
     }
 
-    @Test fun translationProgressOnlyCountsDeliveredParagraphsAndRejectsNonAdvancingBatches() {
-        assertEquals(3, TranslatedText().batchLimit(0))
-        assertEquals(12, TranslatedText().batchLimit(3))
-        assertEquals(2, TranslatedText(lines = mapOf(5 to "六")).batchLimit(3))
-        val page = Translation(0, listOf("一", "二"), next = 2)
-        val text = TranslatedText(mode = '2').append(page, 0, 3)
-        assertEquals(2, text.next(3))
-        assertEquals(2, text.copy(mode = '3', phase = TranslationPhase.Paused).next(3))
-        assertNull(text.append(Translation(2, listOf("三")), 2, 3).next(3))
-        assertTrue(runCatching { text.append(page, 2, 3) }.isFailure)
-        assertTrue(runCatching { text.append(Translation(2, emptyList(), 2), 2, 3) }.isFailure)
-        assertNull(text.copy(single = 1).next(3))
+    @Test fun progressOnlyAcceptsContinuousBatchesAndHandlesPollingWithoutNewLines() {
+        val page = TranslationProgress("id", "running", 0, listOf("一", "二"), 2, 3)
+        val text = TranslatedText(mode = '2').receive(page, 3)
+        assertEquals(2, text.lines.size)
+        assertTrue(text.loading)
+        val unchanged = page.copy(start = 2, paragraphs = emptyList())
+        assertEquals(text, text.receive(unchanged, 3))
+        assertEquals(TranslationPhase.Paused, text.receive(unchanged.copy(status = "paused"), 3).phase)
+        val end = text.receive(page.copy(status = "ready", start = 2, done = 3, paragraphs = listOf("三")), 3)
+        assertFalse(end.loading)
+        assertEquals("三", end.lines[2])
+        assertTrue(runCatching { text.receive(page, 3) }.isFailure)
+        assertTrue(runCatching { text.receive(unchanged.copy(status = "ready"), 3) }.isFailure)
+        val single = TranslatedText(single = 2).receive(TranslationProgress("p", "ready", 2, listOf("三"), 1, 1), 3)
+        assertEquals(mapOf(2 to "三"), single.lines)
+        val saved = Reading(articleId = "a", revision = 4, translation = TranslationSession("mock","mock-long",'2',id = "id"))
+        assertEquals(saved, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), saved)))
     }
 
     private val item = Article(
