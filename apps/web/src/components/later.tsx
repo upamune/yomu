@@ -69,7 +69,7 @@ export function LaterSettings() {
           </select>
         </label>
         <p>
-          保存や評価の履歴をもとにサーバー内で判定します。1 回の取得につき上位 3
+          <SelectionLabel settings={library.settings} />1 回の取得につき上位 3
           件まで。{!enabled && "設定で関心の学習を有効にすると動きます。"}
         </p>
         <label>
@@ -229,5 +229,18 @@ export function FinishLater({ article }: { article: Article }) {
       </span>
       {next && <strong>{title(next.title)}</strong>}
     </button>
+  );
+}
+
+function SelectionLabel({ settings }: { settings: Settings }) {
+  const p = profileFor(settings, "selection");
+  if (!p) {
+    return <>保存や評価の履歴をもとにサーバー内で判定します。</>;
+  }
+  return (
+    <>
+      記事の選別は {p.name}（Ollama
+      Cloud）です。見出し・抜粋・関心スコア・同じ話題の既読有無を送信します。
+    </>
   );
 }

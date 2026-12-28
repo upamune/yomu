@@ -21,7 +21,9 @@ import kotlinx.serialization.json.encodeToJsonElement
 import java.util.UUID
 
 private data class Task(val id: String, val title: String, val icon: ImageVector)
+private val decisionModels = listOf("clef-2:cloud" to "Clef 2", "clef:cloud" to "Clef")
 private val tasks = listOf(
+    Task("selection", "記事の選別", Icons.Outlined.FilterList),
     Task("rssSummary", "RSS の要約", Icons.Outlined.RssFeed),
     Task("rssTranslation", "RSS の翻訳", Icons.Outlined.Translate),
     Task("laterSummary", "あとで読むの要約", Icons.Outlined.BookmarkBorder),
@@ -82,6 +84,11 @@ internal fun AiProfiles(m: ReaderModel) {
                         Section("プロファイル")
                     } else {
                         Note(when (task.id) {
+                            "selection" -> {
+                                val status = if (settings.enabled && settings.later.minimum > 0) "自動保存はオンです。"
+                                    else "自動保存は停止中です。「あとで読む」で自動保存と関心の学習を有効にしてください。"
+                                status + "標準ではサーバー内で選別します。Clef を選ぶと取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
+                            }
                             "edition" -> "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
                             "rssSummary", "rssTranslation" -> "「RSS の要約と翻訳」で有効にした配信元の新着記事に使います。"
                             "laterSummary" -> "「あとで読む」で要約を有効にすると、これから保存する記事に使います。"
@@ -91,7 +98,7 @@ internal fun AiProfiles(m: ReaderModel) {
                             if (m.busy == 0) save(ai.assign(task.id, null))
                         }
                     }
-                    ai.profiles.forEach { profile ->
+                    ai.profiles.filter { p -> task == null || (task.id == "selection") == decisionModels.any { it.first == p.model } }.forEach { profile ->
                         val active = task != null && ai.forUse(task.id) == profile
                         ListItem(headlineContent = { Text(profile.name) },
                             supportingContent = { Text(profile.description) },
@@ -105,7 +112,13 @@ internal fun AiProfiles(m: ReaderModel) {
                                 else save(ai.assign(task.id, profile.id))
                             })
                     }
-                    if (settings.providers.isEmpty()) {
+                    if (task?.id == "selection") {
+                        if ("ollama-cloud" in settings.providers) {
+                            LinkRow(Icons.Outlined.Add, "Clef で選別する", count = "Ollama Cloud") {
+                                begin(AiProfile("", "Clef 2", "ollama-cloud", "clef-2:cloud"))
+                            }
+                        } else Note("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。")
+                    } else if (settings.providers.isEmpty()) {
                         Note("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
                     } else {
                         LinkRow(Icons.Outlined.Add, "新しいプロファイル") {
@@ -128,7 +141,7 @@ private fun TaskList(ai: AiConfig, providers: List<String>, select: (String) -> 
     listOf("自動処理", "読む・調べる").forEachIndexed { index, title ->
         Note(title)
         Column {
-            tasks.drop(index * 4).take(4).forEach { task ->
+            (if (index == 0) tasks.take(5) else tasks.drop(5)).forEach { task ->
                 val p = ai.forUse(task.id)
                 Row(Modifier.fillMaxWidth().clickable { select(task.id) }.heightIn(min = 64.dp)
                     .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -155,13 +168,18 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, provide
     var deleting by rememberSaveable { mutableStateOf(false) }
     val uses = ai.uses(initial.id)
     Field("名前", name, { name = it })
-    Note("プロバイダー")
-    Choices(providers.map { it to providerLabel(it) }, provider) {
-        if (provider != it) { provider = it; model = "" }
+    if (task?.id == "selection" || decisionModels.any { it.first == initial.model }) {
+        Note("記事の選別 · Ollama Cloud")
+        Choices(decisionModels, model) { model = it }
+    } else {
+        Note("プロバイダー")
+        Choices(providers.map { it to providerLabel(it) }, provider) {
+            if (provider != it) { provider = it; model = "" }
+        }
+        Field("モデル ID", model, { model = it })
+        Note(if (provider == "ollama-cloud") "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
+            else "接続先で使えるモデル ID を入力してください。")
     }
-    Field("モデル ID", model, { model = it })
-    Note(if (provider == "ollama-cloud") "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
-        else "接続先で使えるモデル ID を入力してください。")
     if (uses.isNotEmpty()) Note("変更先（${uses.size} 用途）　${uses.joinToString("、")}")
     Button({
         val profile = AiProfile(initial.id.ifEmpty { UUID.randomUUID().toString() }, name.trim(), provider, model.trim())

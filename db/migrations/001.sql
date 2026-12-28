@@ -36,3 +36,5 @@ CREATE INDEX IF NOT EXISTS headlines_source ON headlines(source);
 CREATE INDEX IF NOT EXISTS revision_size ON revisions(length(CAST(body AS BLOB)));
 CREATE INDEX IF NOT EXISTS queued_rss ON library(json_extract(body,'$.rss.status'),seq)
   WHERE kind='articles' AND json_extract(body,'$.rss.status') IS NOT NULL;
+CREATE TABLE IF NOT EXISTS article_selections(seq INTEGER PRIMARY KEY,source TEXT NOT NULL,candidates TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS headlines_story ON headlines(story);

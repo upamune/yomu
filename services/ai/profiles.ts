@@ -5,6 +5,7 @@ import type {
   Settings,
 } from "../../packages/contracts/api.ts";
 import { need } from "../host/store.ts";
+import { decisionModels } from "./decision.ts";
 import { subscriptions } from "./subscription.ts";
 
 export const providers = [
@@ -14,6 +15,7 @@ export const providers = [
   "mock",
 ] as const;
 const uses = [
+  "selection",
   "rssSummary",
   "rssTranslation",
   "laterSummary",
@@ -57,6 +59,11 @@ export function validateAI(
   );
   for (const p of next.profiles) {
     validateModel(p.provider, p.model);
+    if (decisionModels.includes(p.model))
+      need(
+        p.provider === "ollama-cloud",
+        "選別用モデルには Ollama Cloud を選んでください",
+      );
     const old = previous?.profiles.find((x) => x.id === p.id);
     need(
       available.includes(p.provider) ||
@@ -69,6 +76,10 @@ export function validateAI(
     const id = next.assignments[use];
     if (id === undefined) continue;
     const item = need(byId.get(id), "プロファイルが見つかりません");
+    need(
+      (use === "selection") === decisionModels.includes(item.model),
+      "記事の選別には Ollama Cloud の Clef 専用プロファイルを選んでください",
+    );
     need(
       available.includes(item.provider) || previous?.assignments[use] === id,
       "接続先が利用できません",

@@ -76,6 +76,10 @@ struct SettingsView: View {
                     Text("厳選する（80 点以上）").tag(80)
                     Text("幅広く拾う（55 点以上）").tag(55)
                 }
+                if let decision = library.state.settings.ai?.profile("selection") {
+                    Text("記事の選別　\(decision.name)（Ollama Cloud）").font(.caption)
+                    Text("自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。").font(.caption)
+                }
                 Text("関心の学習が有効なとき、1 回の取得につき上位 3 件まで追加します。").font(.caption)
                 Picker("要点・話題・質問例", selection: Binding(
                     get: { settings.later?.provider ?? "" },

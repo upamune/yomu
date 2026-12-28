@@ -153,6 +153,7 @@ export interface Route {
   filter: "stars" | "picks" | "all";
 }
 export type AIUse =
+  | "selection"
   | "rssSummary"
   | "rssTranslation"
   | "laterSummary"

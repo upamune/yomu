@@ -1045,6 +1045,7 @@
                         "propertyNames": {
                           "type": "string",
                           "enum": [
+                            "selection",
                             "rssSummary",
                             "rssTranslation",
                             "laterSummary",
@@ -1971,6 +1972,7 @@
       "AIUse": {
         "type": "string",
         "enum": [
+          "selection",
           "rssSummary",
           "rssTranslation",
           "laterSummary",
@@ -2019,6 +2021,9 @@
           "assignments": {
             "type": "object",
             "properties": {
+              "selection": {
+                "type": "string"
+              },
               "rssSummary": {
                 "type": "string"
               },

@@ -1,3 +1,4 @@
+import { selectNext } from "../ai/select.ts";
 import { editionRoute } from "../ai/profiles.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -62,6 +63,9 @@ async function loop(name: string, period: number, job: () => Promise<void>) {
 }
 void loop("expand", 1000, async () => {
   await collector.expandNext();
+});
+void loop("selection", 1500, async () => {
+  await selectNext(db);
 });
 void loop("brief", 2500, async () => {
   await prepareNext(db);

@@ -4,6 +4,7 @@ import {
   reconcileRss,
   rssProvider,
 } from "./auto-read.ts";
+import { selectionChanged, allowedSource } from "./selection.ts";
 import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
 import { enabled } from "../ai/chat.ts";
 import { aiPatch, validateAI, providers, profile } from "../ai/profiles.ts";
@@ -428,6 +429,8 @@ export function apply(db: Store, device: string, ops: Op[]) {
           db.run("DELETE FROM polls WHERE id=?", target);
         }
         db.put("sources", s);
+        if (!allowedSource(s))
+          db.run("DELETE FROM article_selections WHERE source=?", s.id);
         if (field !== "sourceMuted") scopes.add(s);
         continue;
       }
@@ -665,6 +668,8 @@ export function configure(db: Store, body: unknown) {
     const old = db.settings;
     if (patch.ai) patch.ai = validateAI(patch.ai, old.ai, enabled());
     db.settings = { ...old, ...patch, providers: old.providers };
+    if (selectionChanged(old, db.settings))
+      db.run("DELETE FROM article_selections");
     if (
       patch.rss ||
       (patch.ai && old.rss?.provider && rssChanged(old, db.settings))

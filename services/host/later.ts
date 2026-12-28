@@ -1,4 +1,5 @@
-import { savedRoute } from "../ai/profiles.ts";
+import { scheduleSelection } from "./selection.ts";
+import { profile, savedRoute } from "../ai/profiles.ts";
 import type {
   Article,
   Settings,
@@ -114,6 +115,10 @@ export function selectLater(
     db,
     fresh.filter((a) => !a.duplicateOf && !a.saved && !a.muted && !a.read),
   );
+  if (profile(settings, "selection")) {
+    scheduleSelection(db, source, ranked);
+    return;
+  }
   // Bound the queue impact of a new subscription or a large backfill.
   for (const { article, score } of ranked.slice(0, 3)) {
     if (score < minimum) break;

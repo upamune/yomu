@@ -1,4 +1,5 @@
 /** Workers own the executable, credentials and default model. */
+import { systemOne } from "./decision.ts";
 import { validateModel } from "./profiles.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +58,16 @@ async function bridge() {
       if (!connected) console.info("Yomu AI connected:", provider);
       connected = true;
       if (job.model !== undefined) validateModel(provider, job.model);
-      if (job.prompt && job.id && job.purpose && job.paragraphs)
+      if (job.purpose === "DECISION") {
+        need(provider === "ollama-cloud" && job.id && job.prompt);
+        let response: string;
+        try {
+          response = await systemOne(job.model, job.prompt!.user);
+        } catch {
+          response = "{}";
+        }
+        await send("finish", { id: job.id, response });
+      } else if (job.prompt && job.id && job.purpose && job.paragraphs)
         await send("finish", {
           id: job.id,
           response:

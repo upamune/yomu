@@ -7,6 +7,10 @@ process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
 delete process.env.FIREWORKS_API_KEY;
 delete process.env.OLLAMA_API_KEY;
 delete process.env.YOMU_BRIDGE_PROVIDERS;
+if (process.argv.includes("--decision")) {
+  delete process.env.YOMU_OLLAMA_CLI;
+  process.env.YOMU_BRIDGE_PROVIDERS = "ollama-cloud";
+}
 process.env.YOMU_MOCK = "1";
 process.env.NODE_ENV = "test";
 process.env.YOMU_ORIGIN = "http://127.0.0.1:3399";

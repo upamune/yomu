@@ -456,3 +456,48 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     host.kill();
   }
 });
+
+test("Clef is offered only for selection and never enables automatic saves by itself", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs", "--decision"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    await click("設定");
+    await click("AI の設定");
+    const selection = page.getByRole("button", { name: /記事の選別/u });
+    await selection.click();
+
+    await expect(page.getByText(/自動保存は停止中/u)).toBeVisible();
+
+    await click("Clef で選別する Ollama Cloud");
+
+    await expect(page.getByRole("combobox", { name: "モデル" })).toHaveValue(
+      "clef-2:cloud"
+    );
+
+    await click("作成して選択");
+
+    await expect(selection).toContainText("clef-2:cloud");
+
+    await page.getByRole("button", { name: /RSS の要約/u }).click();
+
+    await expect(page.getByRole("button", { name: /Clef 2/u })).toHaveCount(0);
+
+    await click("AI の設定");
+    await selection.click();
+
+    await expect(page.getByText(/自動保存は停止中/u)).toBeVisible();
+
+    await click("標準");
+
+    await expect(selection).toContainText("標準");
+  } finally {
+    host.kill();
+  }
+});

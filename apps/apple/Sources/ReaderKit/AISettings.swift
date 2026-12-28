@@ -5,6 +5,7 @@ struct AIProfile: Codable, Sendable, Equatable, Identifiable {
     var name = ""
     var provider: String
     var model = ""
+    var isDecision: Bool { ["clef-2:cloud", "clef:cloud"].contains(model) }
 }
 
 struct AIConfig: Codable, Sendable, Equatable {
@@ -37,6 +38,7 @@ private struct AIUse: Identifiable {
         self.icon = icon
     }
     static let automatic = [
+        AIUse("selection", "記事の選別", "line.3.horizontal.decrease"),
         AIUse("rssSummary", "RSS の要約", "dot.radiowaves.left.and.right"),
         AIUse("rssTranslation", "RSS の翻訳", "translate"),
         AIUse("laterSummary", "あとで読むの要約", "bookmark"),
@@ -50,6 +52,7 @@ private struct AIUse: Identifiable {
     ]
     var help: String {
         switch id {
+        case "selection": "標準ではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
         case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
         case "rssSummary", "rssTranslation": "「RSS の要約と翻訳」で有効にした配信元の新着記事に使います。"
         case "laterSummary": "「あとで読む」で要約を有効にすると、これから保存する記事に使います。"
@@ -161,7 +164,13 @@ struct AISettingsView: View {
         }
     }
     @ViewBuilder private var addButton: some View {
-        if let provider = providers.first {
+        if task?.id == "selection" {
+            if providers.contains("ollama-cloud") {
+                Button("Clef で選別する", systemImage: "plus") {
+                    draft = AIProfile(name: "Clef 2", provider: "ollama-cloud", model: "clef-2:cloud")
+                }
+            } else { Text("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。") }
+        } else if let provider = providers.first {
             Button("新しいプロファイル", systemImage: "plus") { draft = AIProfile(provider: provider) }
         } else {
             Text("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
@@ -173,12 +182,18 @@ struct AISettingsView: View {
             Button { save(snapshot.assigned(usage.id, to: nil)) } label: {
                 HStack { Text("標準"); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
             }
-            ForEach(snapshot.profiles) { p in
+            ForEach(snapshot.profiles.filter { $0.isDecision == (usage.id == "selection") }) { p in
                 Button { save(snapshot.assigned(usage.id, to: p.id)) } label: {
                     HStack { profileLabel(p); Spacer(); if selected?.id == p.id { Image(systemName: "checkmark") } }
                 }.disabled(!providers.contains(p.provider))
             }
-        } header: { Text(usage.help) }
+        } footer: {
+            if usage.id == "selection" {
+                Text(library.state.settings.enabled && (library.state.settings.later?.minimum ?? 0) > 0
+                    ? "自動保存はオンです。" : "自動保存は停止中です。「あとで読む」と関心の学習を確認してください。")
+            }
+            Text(usage.help)
+        }
         Section {
             addButton
             if var copy = selected {
@@ -230,20 +245,31 @@ private struct AIProfileEditor: View {
     var body: some View {
         let providers = library.state.settings.providers
         let uses = config.uses(draft.id)
+        let decision = task?.id == "selection" || config.profiles.contains { $0.id == draft.id && $0.isDecision }
         Section {
             TextField("名前", text: $draft.name)
-            Picker("プロバイダー", selection: $draft.provider) {
-                ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
-            }.onChange(of: draft.provider) { draft.model = "" }
-            TextField("モデル ID", text: $draft.model)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                #endif
+            if decision {
+                LabeledContent("プロバイダー", value: "Ollama Cloud")
+                Picker("モデル", selection: $draft.model) {
+                    Text("Clef 2").tag("clef-2:cloud")
+                    Text("Clef").tag("clef:cloud")
+                }
+            } else {
+                Picker("プロバイダー", selection: $draft.provider) {
+                    ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                }.onChange(of: draft.provider) { draft.model = "" }
+                TextField("モデル ID", text: $draft.model)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+            }
         } footer: {
-            Text(draft.provider == "ollama-cloud"
-                 ? "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
-                 : "接続先で使えるモデル ID を入力してください。")
+            if !decision {
+                Text(draft.provider == "ollama-cloud"
+                     ? "CLI 接続では登録済みのテキスト専用モデルを、:cloud などの末尾を含めて指定します。"
+                     : "接続先で使えるモデル ID を入力してください。")
+            }
         }
         if !uses.isEmpty { Text("変更先（\(uses.count) 用途）　" + uses.joined(separator: "、")) }
         Button(task == nil ? "保存" : "作成して選択") {

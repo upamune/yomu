@@ -6,6 +6,7 @@ import {
   Copy,
   Languages,
   Library,
+  ListFilter,
   MessageCircle,
   NotebookPen,
   Plus,
@@ -21,7 +22,9 @@ import { useReader } from "../lib/view";
 import { Sheet, useAction } from "./common";
 import { Action } from "./ui/controls";
 
+const decisionModels = new Set(["clef-2:cloud", "clef:cloud"]);
 const tasks = {
+  selection: ["記事の選別", ListFilter],
   rssSummary: ["RSS の要約", Rss],
   rssTranslation: ["RSS の翻訳", Languages],
   laterSummary: ["あとで読むの要約", Bookmark],
@@ -45,7 +48,22 @@ function target(ai: AIConfig, usage: AIUse, id?: string) {
   const assignments = { ...ai.assignments, [usage]: id };
   return { ...ai, assignments };
 }
+function selectionHint(settings: Settings) {
+  const status =
+    settings.enabled && settings.later?.minimum
+      ? "自動保存はオンです。"
+      : "自動保存は停止中です。開始するには「あとで読むの自動保存と AI」と関心の学習を有効にします。";
+  return `${status} 標準ではサーバー内で選別します。Clef は外部送信を許可した購読元ごとに、新着の見出し・抜粋・関心スコア・同じ話題の既読有無を最大 12 件、Ollama Cloud に送ります。利用料がかかります。`;
+}
+function rssHint(settings: Settings) {
+  return settings.rss?.provider
+    ? "「RSS の要約と翻訳」で選んだ配信元の新着記事に使います。"
+    : "自動生成はオフです。「RSS の要約と翻訳」で配信元を選んでください。";
+}
 function hint(settings: Settings, usage: AIUse) {
+  if (usage === "selection") {
+    return selectionHint(settings);
+  }
   if (usage === "edition") {
     return "選ぶと定時便の発行時に、先頭の記事を送信して要約します。標準ではサーバーの設定に従います。";
   }
@@ -55,9 +73,7 @@ function hint(settings: Settings, usage: AIUse) {
       : "保存時の要約はオフです。「あとで読むの自動保存と AI」で有効にできます。";
   }
   if (usage.startsWith("rss")) {
-    return settings.rss?.provider
-      ? "「RSS の要約と翻訳」で選んだ配信元の新着記事に使います。"
-      : "自動生成はオフです。「RSS の要約と翻訳」で配信元を選んでください。";
+    return rssHint(settings);
   }
   return "この操作で最初に使うプロファイルを選びます。";
 }
@@ -103,7 +119,7 @@ function ProfileList({
       {["自動処理", "読む・調べる"].map((name, index) => (
         <section key={name}>
           <h3>{name}</h3>
-          {ids.slice(index * 4, index * 4 + 4).map((id) => (
+          {(index === 0 ? ids.slice(0, 5) : ids.slice(5)).map((id) => (
             <TaskRow key={id} usage={id} choose={() => pick(id)} />
           ))}
         </section>
@@ -141,21 +157,23 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
       >
         標準{!current && <Check size={18} />}
       </button>
-      {ai.profiles.map((p) => (
-        <button
-          disabled={!settings.providers.includes(p.provider)}
-          type="button"
-          key={p.id}
-          className="row"
-          onClick={() => save(target(ai, usage, p.id))}
-        >
-          <span>
-            {p.name}
-            <small>{describe(p)}</small>
-          </span>
-          {p.id === current?.id && <Check size={18} />}
-        </button>
-      ))}
+      {ai.profiles
+        .filter((p) => decisionModels.has(p.model) === (usage === "selection"))
+        .map((p) => (
+          <button
+            disabled={!settings.providers.includes(p.provider)}
+            type="button"
+            key={p.id}
+            className="row"
+            onClick={() => save(target(ai, usage, p.id))}
+          >
+            <span>
+              {p.name}
+              <small>{describe(p)}</small>
+            </span>
+            {p.id === current?.id && <Check size={18} />}
+          </button>
+        ))}
       {current && (
         <button
           className="row"
@@ -225,37 +243,12 @@ function Editor({
           onChange={(e) => edit({ ...draft, name: e.target.value })}
         />
       </label>
-      <label>
-        プロバイダー
-        <select
-          value={draft.provider}
-          onChange={(e) =>
-            edit({ ...draft, provider: e.target.value, model: "" })
-          }
-        >
-          {!providers.includes(draft.provider) && (
-            <option value={draft.provider} disabled>
-              利用不可
-            </option>
-          )}
-          {providers.map((id) => (
-            <option key={id} value={id}>
-              {providerLabel(id)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        モデル ID
-        <input
-          value={draft.model}
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={160}
-          onChange={(e) => edit({ ...draft, model: e.target.value })}
-        />
-      </label>
-      <ModelNote provider={draft.provider} />
+      <ModelFields
+        draft={draft}
+        edit={edit}
+        providers={providers}
+        decision={selectionEditor(usage, ai, draft.id)}
+      />
       {affected.length > 0 && (
         <p>
           変更先（{affected.length} 用途）　{affected.join("、")}
@@ -352,6 +345,14 @@ function Profiles({
   const { library } = useReader();
   const [provider] = library.settings.providers;
   const options = { ai, edit, save };
+  if (usage === "selection") {
+    return (
+      <>
+        <Picker {...options} usage={usage} />
+        <AddDecision edit={edit} />
+      </>
+    );
+  }
   return (
     <>
       {usage ? (
@@ -374,5 +375,103 @@ function Profiles({
         <p>サーバーで AI プロバイダーを接続すると、プロファイルを作れます。</p>
       )}
     </>
+  );
+}
+
+function ModelFields({
+  draft,
+  edit,
+  providers,
+  decision,
+}: {
+  draft: AIProfile;
+  edit: Options["edit"];
+  providers: string[];
+  decision: boolean;
+}) {
+  if (decision) {
+    return (
+      <>
+        <p>記事の選別 · Ollama Cloud</p>
+        <label>
+          モデル
+          <select
+            value={draft.model}
+            onChange={(e) => edit({ ...draft, model: e.target.value })}
+          >
+            <option value="clef-2:cloud">Clef 2</option>
+            <option value="clef:cloud">Clef</option>
+          </select>
+        </label>
+      </>
+    );
+  }
+  return (
+    <>
+      <label>
+        プロバイダー
+        <select
+          value={draft.provider}
+          onChange={(e) =>
+            edit({ ...draft, provider: e.target.value, model: "" })
+          }
+        >
+          {!providers.includes(draft.provider) && (
+            <option value={draft.provider} disabled>
+              利用不可
+            </option>
+          )}
+          {providers.map((id) => (
+            <option key={id} value={id}>
+              {providerLabel(id)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        モデル ID
+        <input
+          value={draft.model}
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={160}
+          onChange={(e) => edit({ ...draft, model: e.target.value })}
+        />
+      </label>
+      <ModelNote provider={draft.provider} />
+    </>
+  );
+}
+function AddDecision({ edit }: { edit: Options["edit"] }) {
+  const { library } = useReader();
+  if (!library.settings.providers.includes("ollama-cloud")) {
+    return <p>サーバーで Ollama Cloud に接続すると Clef 2 を選べます。</p>;
+  }
+  return (
+    <button
+      className="row ai-new"
+      type="button"
+      onClick={() =>
+        edit({
+          id: "",
+          provider: "ollama-cloud",
+          name: "Clef 2",
+          model: "clef-2:cloud",
+        })
+      }
+    >
+      <span>
+        <Plus size={18} />
+        Clef で選別する
+      </span>
+      <small>Ollama Cloud</small>
+    </button>
+  );
+}
+
+function selectionEditor(usage: AIUse | undefined, ai: AIConfig, id: string) {
+  return (
+    usage === "selection" ||
+    decisionModels.has(ai.profiles.find((p) => p.id === id)?.model ?? "")
   );
 }

@@ -57,6 +57,9 @@ internal fun Preferences(m: ReaderModel) {
         Section("あとで読む")
         val later = s.later
         fun setLater(options: LaterOptions) = m.settings(json("later" to wire.encodeToJsonElement(options)))
+        s.ai.forUse("selection")?.let {
+            Note("記事の選別　${it.description}\n自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。")
+        }
         Note("RSS の新着から取得ごとに上位 3 件まで追加します。関心の学習を停止すると手動のみになります。")
         Choices(listOf("0" to "手動", "80" to "80 点以上", "55" to "55 点以上"), later.minimum.toString()) {
             setLater(later.copy(minimum = it.toInt()))

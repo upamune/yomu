@@ -1,3 +1,5 @@
+import { systemOne, decisionModels } from "./decision.ts";
+import { currentSelection, type Selection } from "../host/selection.ts";
 import { checkRss } from "../host/auto-read.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -217,7 +219,10 @@ function reserve(db: Store) {
   });
 }
 export type AutomaticJob =
-  { savedAt: number } | { rssJob: string } | { edition: true };
+  | { selection: Selection }
+  | { savedAt: number }
+  | { rssJob: string }
+  | { edition: true };
 function checkRequest(
   db: Store,
   provider: string,
@@ -226,6 +231,11 @@ function checkRequest(
   model?: string,
 ) {
   // A saved page can leave the queue while waiting for a worker to claim it.
+  if (work && "selection" in work) {
+    need(provider === "ollama-cloud");
+    currentSelection(db, work.selection, model, true);
+    return;
+  }
   if (work && "rssJob" in work) {
     checkRss(db, refs[0].articleId, refs[0].revision, provider, work.rssJob);
   } else if (work && "edition" in work) {
@@ -256,6 +266,21 @@ export async function invoke(
   modelId?: string,
 ) {
   if (work) checkRequest(db, provider, refs, work, modelId);
+  if (purpose === "DECISION") {
+    need(
+      provider === "ollama-cloud" &&
+        work &&
+        "selection" in work &&
+        modelId &&
+        decisionModels.includes(modelId),
+    );
+    if (executable("ollama-cloud")) return systemOne(modelId, prompt.user);
+    if (!usesBridge(provider)) {
+      const apiKey = need(process.env.OLLAMA_API_KEY);
+      reserve(db);
+      return systemOne(modelId, prompt.user, apiKey);
+    }
+  }
   if (provider === "mock" && purpose === "BRIEF")
     return JSON.stringify({
       summary: refs[0].quote.slice(0, 240),
