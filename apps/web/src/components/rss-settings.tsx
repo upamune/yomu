@@ -5,7 +5,7 @@ import { folderNames, title } from "../lib/library";
 import { profileFor, providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Sheet, useAction } from "./common";
+import { useAction } from "./common";
 import { Action } from "./ui/controls";
 
 type Options = NonNullable<Settings["rss"]>;
@@ -138,8 +138,8 @@ function invalidSelection(
   );
 }
 
-export function RssSettings() {
-  const { library, open, notify, preview } = useReader();
+export function RssSettings({ onSaved }: { onSaved: () => void }) {
+  const { library, notify, preview } = useReader();
   const { rss, providers } = library.settings;
   const [options, setOptions] = useState<Options>(
     rss ?? { provider: "", folders: [], feeds: [] }
@@ -157,44 +157,42 @@ export function RssSettings() {
         "PUT"
       );
       await sync();
-      open();
+      onSaved();
       notify("RSS の設定を保存しました");
     });
   return (
-    <Sheet title="RSS の要約と翻訳">
-      <div className="later-form rss-form">
-        <p>
-          あとで読むに追加しなくても、新着記事の日本語要約と訳文を用意します。
-        </p>
-        <RssDestination options={options} setOptions={setOptions} />
-        {providers.length === 0 && (
-          <p>サーバーで AI の接続先を有効にしてください。</p>
-        )}
-        {providers.length > 0 && (
-          <>
-            <p>
-              {preview
-                ? "デモでは外部に送信されません。"
-                : "オンにすると、選んだ配信元の記事本文を AI に送ります。利用料が発生する場合があります。"}
-            </p>
-            <Scope options={options} change={setOptions} />
-            <label className="check">
-              <input
-                type="checkbox"
-                disabled={!enabled}
-                checked={enabled && unread}
-                onChange={(e) => setUnread(e.target.checked)}
-              />
-              今ある未読記事も対象にする
-            </label>
-          </>
-        )}
-        {notice}
-        <Action primary disabled={busy || invalid} onClick={save}>
-          設定を保存
-        </Action>
-      </div>
-    </Sheet>
+    <div className="later-form rss-form">
+      <p>
+        あとで読むに追加しなくても、新着記事の日本語要約と訳文を用意します。
+      </p>
+      <RssDestination options={options} setOptions={setOptions} />
+      {providers.length === 0 && (
+        <p>サーバーで AI の接続先を有効にしてください。</p>
+      )}
+      {providers.length > 0 && (
+        <>
+          <p>
+            {preview
+              ? "デモでは外部に送信されません。"
+              : "オンにすると、選んだ配信元の記事本文を AI に送ります。利用料が発生する場合があります。"}
+          </p>
+          <Scope options={options} change={setOptions} />
+          <label className="check">
+            <input
+              type="checkbox"
+              disabled={!enabled}
+              checked={enabled && unread}
+              onChange={(e) => setUnread(e.target.checked)}
+            />
+            今ある未読記事も対象にする
+          </label>
+        </>
+      )}
+      {notice}
+      <Action primary disabled={busy || invalid} onClick={save}>
+        設定を保存
+      </Action>
+    </div>
   );
 }
 

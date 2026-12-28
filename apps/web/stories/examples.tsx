@@ -7,10 +7,10 @@ import {
   Taste,
   Batch,
 } from "../src/components/actions";
+import { AISettings } from "../src/components/ai-settings";
 import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
-import { LaterSettings } from "../src/components/later";
 import { ArticleList } from "../src/components/list";
 import { Annotation, Notes, Research } from "../src/components/notebook";
 import { Shelf } from "../src/components/shelf";
@@ -35,8 +35,8 @@ function PreviewPanel({ panel }: { panel: Panel }) {
   if (panel.kind === "add") {
     return <Discover later={panel.later} />;
   }
-  if (panel.kind === "automation") {
-    return <LaterSettings />;
+  if (panel.kind === "aiSettings") {
+    return <AISettings initial={panel.section} />;
   }
   switch (panel.kind) {
     case "annotation": {
@@ -92,13 +92,18 @@ function PreviewMenu({ panel }: { panel: Panel }) {
   }
 }
 
-function usePreview(mode: Mode, initial: Place, workspace: boolean) {
+function usePreview(
+  mode: Mode,
+  initial: Place,
+  workspace: boolean,
+  initialPanel?: Panel
+) {
   const [library, setLibrary] = useState(() =>
     previewLibrary(mode, initial.view === "saved")
   );
   useEffect(() => install(sessionFor(library, setLibrary)), [library]);
   const [place, setPlace] = useState(initial);
-  const [panel, setPanel] = useState<Panel>();
+  const [panel, setPanel] = useState<Panel | undefined>(initialPanel);
   const [notice, setNotice] = useState("");
   useEffect(
     () =>
@@ -142,7 +147,7 @@ function usePreview(mode: Mode, initial: Place, workspace: boolean) {
         next &&
         ![
           "add",
-          "automation",
+          "aiSettings",
           "annotation",
           "notes",
           "research",
@@ -176,15 +181,17 @@ const emptyPlace: Place = {};
 export function ExampleReader({
   mode = "demo",
   initial = emptyPlace,
+  initialPanel,
   workspace = false,
   children,
 }: {
   mode?: Mode;
   initial?: Place;
+  initialPanel?: Panel;
   workspace?: boolean;
   children: ReactNode;
 }) {
-  const { reader, notice } = usePreview(mode, initial, workspace);
+  const { reader, notice } = usePreview(mode, initial, workspace, initialPanel);
   return (
     <ReaderContext value={reader}>
       {children}

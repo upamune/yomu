@@ -92,7 +92,7 @@ internal fun Composer(m: ReaderModel, context: String) {
     val selectedProvider = r.provider ?: m.chatProvider(context)
     val providers = m.data.settings.providers
     if (providers.isEmpty()) {
-        Note("「設定」の「AI プロバイダー」で接続先を確認してください。")
+        Note("「設定」の「AI の設定」で接続先を確認してください。")
         return
     }
     val compare = m.data.articles.find { it.id == r.compareId }
@@ -311,7 +311,7 @@ internal fun Research(m: ReaderModel) {
                         }
                     }
                 }
-                if (providers.isEmpty()) Note("「設定」の「AI プロバイダー」を確認してください。")
+                if (providers.isEmpty()) Note("「設定」の「AI の設定」を確認してください。")
                 Choices(providers.map { it to providerLabel(it) }, provider) { provider = it }
                 Button({ provider?.let { m.askLibrary(refs.filter { it.articleId in selected }, it) } },
                     enabled = selected.isNotEmpty() && provider in providers && m.busy == 0) { Text("選んだ資料で質問") }

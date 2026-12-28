@@ -161,7 +161,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val provider = state.provider.ifBlank { preferred("translation").orEmpty() }
-        if (state.next != null && provider !in data.settings.providers) { notice = "設定で AI プロバイダーを選んでください"; return }
+        if (state.next != null && provider !in data.settings.providers) { notice = "「設定」の「AI の設定」で接続先を選んでください"; return }
         val single = mode == 't'
         val index = reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
         if (single && state.single == index && index in state.lines) {
@@ -271,7 +271,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "library" -> if (r.detail) update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library")) else select("all")
             "chat" -> navigate(r.returnTo)
             "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
-            "devices", "sample", "delivery", "conflicts", "profiles", "rssAI" -> navigate("settings")
+            "devices", "sample", "delivery", "conflicts", "aiSettings" -> navigate("settings")
+            "rssAI", "laterAI" -> navigate("aiSettings")
             else -> navigate("library")
         }
     }

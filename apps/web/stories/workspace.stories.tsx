@@ -77,3 +77,12 @@ export const Bilingual: Example = {
   name: "英語の記事・対訳と質問",
   args: { mode: "english" },
 };
+
+export const AISettings: Example = {
+  name: "AI の設定",
+  render: ({ mode, font }) => (
+    <ExampleReader mode={mode} workspace initialPanel={{ kind: "aiSettings" }}>
+      <LibraryExample font={font} />
+    </ExampleReader>
+  ),
+};

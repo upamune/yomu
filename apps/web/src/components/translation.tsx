@@ -2,9 +2,9 @@ import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
 import { useState, useRef } from "react";
 
-import type { Article, Settings, Translation } from "../lib/library";
+import type { AIProfile, Article, Settings, Translation } from "../lib/library";
 import {
-  preferred,
+  usePreferred,
   profileFor,
   providerLabel,
   providerTitle,
@@ -19,15 +19,18 @@ import { KeyHint } from "./ui/shortcut";
 const modes = ["original", "bilingual", "translated"] as const;
 type Mode = (typeof modes)[number];
 
-function useDestination(settings: Settings, article: Article) {
-  const assigned = profileFor(settings, "translation");
+function preparedTranslation(article: Article, assigned?: AIProfile) {
   const { rss } = article;
-  const prepared =
-    rss?.status === "ready" &&
+  return rss?.status === "ready" &&
     (!assigned ||
       (assigned.provider === rss.provider && assigned.model === rss.model))
-      ? rss
-      : undefined;
+    ? rss
+    : undefined;
+}
+function useDestination(settings: Settings, article: Article) {
+  const preferred = usePreferred("translation");
+  const assigned = profileFor(settings, "translation");
+  const prepared = preparedTranslation(article, assigned);
   const providers = [
     ...new Set([
       ...(prepared ? [prepared.provider] : []),
@@ -37,23 +40,49 @@ function useDestination(settings: Settings, article: Article) {
   const [choice, setChoice] = useState("");
   const provider = providers.includes(choice)
     ? choice
-    : (prepared?.provider ?? preferred(settings, "translation"));
-  return { provider, providers, prepared, setChoice };
+    : (prepared?.provider ?? preferred);
+  const model = assigned?.provider === provider ? assigned.model : "";
+  const source = JSON.stringify([
+    article.id,
+    article.revision,
+    provider,
+    model,
+  ]);
+  return { provider, providers, prepared, setChoice, source };
+}
+interface TranslationView {
+  mode: Mode;
+  single?: number;
+  manual: Record<number, string>;
+  cursor?: number;
+}
+function initialView(source: string): TranslationView & { source: string } {
+  return { source, mode: "original", manual: {}, cursor: 0 };
+}
+// Keep the article mounted. Partial translations and late replies belong to one model.
+function useTranslationView(source: string) {
+  const [view, setView] = useState(() => initialView(source));
+  if (view.source !== source) {
+    setView(initialView(source));
+  }
+  function update(fields: Partial<TranslationView>) {
+    setView((current) =>
+      current.source === source ? { ...current, ...fields } : current
+    );
+  }
+  return { ...view, update };
 }
 export function useTranslation(article: Article) {
   const { library, notify } = useReader();
-  const { provider, providers, prepared, setChoice } = useDestination(
+  const { provider, providers, prepared, setChoice, source } = useDestination(
     library.settings,
     article
   );
-  const [mode, setMode] = useState<Mode>("original");
-  const [manual, setManual] = useState<Record<number, string>>({});
-  const [cursor, setCursor] = useState<number | undefined>(0);
+  const { mode, single, manual, cursor, update } = useTranslationView(source);
   const cached =
     prepared?.provider === provider ? prepared?.translation : undefined;
   const lines = cached ?? manual;
   const next = cached ? undefined : cursor;
-  const [single, setSingle] = useState<number>();
   const { run, busy, error } = useAction();
 
   function load(start: number, only: boolean) {
@@ -76,16 +105,11 @@ export function useTranslation(article: Article) {
       ) {
         notify("訳文は原文と同じです");
       }
-      setManual((prev) => {
-        const combined = { ...prev };
-        for (const [i, text] of result.paragraphs.entries()) {
-          combined[result.start + i] = text;
-        }
-        return combined;
-      });
-      if (!only) {
-        setCursor(result.next);
+      const combined = { ...manual };
+      for (const [i, text] of result.paragraphs.entries()) {
+        combined[result.start + i] = text;
       }
+      update({ manual: combined, cursor: only ? cursor : result.next });
     });
   }
   function change(value: Mode) {
@@ -96,8 +120,7 @@ export function useTranslation(article: Article) {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
-    setMode(value);
-    setSingle(undefined);
+    update({ mode: value, single: undefined });
     if (value !== "original" && next === 0) {
       load(0, false);
     }
@@ -110,22 +133,14 @@ export function useTranslation(article: Article) {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
-    setMode("original");
     if (single === index && lines[index]) {
-      setSingle(undefined);
+      update({ mode: "original", single: undefined });
       return;
     }
-    setSingle(index);
+    update({ mode: "original", single: index });
     if (!lines[index]) {
       load(index, true);
     }
-  }
-  function changeProvider(value: string) {
-    setChoice(value);
-    setMode("original");
-    setManual({});
-    setCursor(0);
-    setSingle(undefined);
   }
   return {
     mode,
@@ -136,7 +151,7 @@ export function useTranslation(article: Article) {
     toggle,
     provider,
     providers,
-    changeProvider,
+    changeProvider: setChoice,
     busy,
     error,
     next,

@@ -57,20 +57,6 @@ export function Settings() {
       >
         AI の設定
       </button>
-      <button
-        className="row"
-        type="button"
-        onClick={() => open({ kind: "automation" })}
-      >
-        あとで読むの自動保存と AI
-      </button>
-      <button
-        type="button"
-        className="row"
-        onClick={() => open({ kind: "rssAI" })}
-      >
-        RSS の要約と翻訳
-      </button>
       <h3>関心の学習</h3>
       <label className="check">
         <input

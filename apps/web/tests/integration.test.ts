@@ -243,10 +243,17 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(page.locator(".entry")).toHaveCount(5);
 
     await button("設定").click();
-    await dialog.getByText("あとで読むの自動保存と AI").click();
+    await dialog.getByText("AI の設定").click();
+    await dialog.getByText("自動保存と要約").click();
     await dialog
       .getByLabel("保存した記事の要点・話題・質問例")
       .selectOption("mock");
+    await dialog.getByText("設定を保存").click();
+
+    await expect(
+      dialog.getByRole("button", { name: "自動保存と要約" })
+    ).toContainText("要約オン");
+
     // Send the next shortcut as soon as the settings dialog leaves the DOM.
     await dialog.evaluate((sheet) => {
       const closed = new MutationObserver(() => {
@@ -259,7 +266,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
       });
       closed.observe(document.body, { childList: true, subtree: true });
     });
-    await dialog.getByText("設定を保存").click();
+    await button("閉じる").click();
 
     await expect(
       dialog.getByRole("tab", { name: "あとで読む", selected: true })
@@ -392,7 +399,7 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
 
     await click("設定");
     await click("AI の設定");
-    await page.getByRole("button", { name: /RSS の要約/u }).click();
+    await page.getByRole("button", { name: /RSS の要約 /u }).click();
     await click("新しいプロファイル");
     await page.getByLabel("名前", { exact: true }).fill("速さ優先");
     await page.getByLabel("モデル ID").fill("mock-fast");
@@ -426,19 +433,22 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
       page.getByRole("button", { name: /RSS の要約.*mock-fast/u })
     ).toBeVisible();
 
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /閉じる/u })
-      .click();
-    await click("設定");
-    await click("RSS の要約と翻訳");
+    const rss = page.getByRole("button", { name: "要約と翻訳の自動生成" });
+
+    await expect(rss).toContainText("オフ");
+
+    await click("要約と翻訳の自動生成");
     await page.getByLabel("標準の AI 接続先").selectOption("mock");
     await page.getByLabel("紀行", { exact: true }).check();
     await page.getByLabel("今ある未読記事も対象にする").check();
     await click("設定を保存");
 
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(rss).toContainText("フィード 1");
 
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: /閉じる/u })
+      .click();
     await page.locator(".entry").last().click();
 
     await expect(page.locator(".later-brief")).toContainText("翻訳済み", {
@@ -457,6 +467,48 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
   }
 });
 
+test("browser default changes apply to new translations without mixing existing text", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs", "--decision"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    const choose = async (provider: string) => {
+      await click("設定");
+      await click("AI の設定");
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("この端末の標準").selectOption(provider);
+      await dialog.getByRole("button", { name: /閉じる/u }).click();
+    };
+    await choose("mock");
+    await click("購読を追加");
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await click("フィードを探す");
+    await click("購読する");
+    await page.locator(".entry").first().click();
+    await page.keyboard.press("2");
+
+    await expect(page.locator("article.story")).toContainText("確認訳");
+
+    await choose("ollama-cloud");
+
+    await expect(page.locator("article.story")).not.toContainText("確認訳");
+
+    await click("翻訳と本文の表示");
+
+    await expect(page.getByLabel("翻訳時の送信先")).toHaveValue("ollama-cloud");
+  } finally {
+    host.kill();
+  }
+});
+
 test("Clef is offered only for selection and never enables automatic saves by itself", async ({
   page,
 }) => {
@@ -469,7 +521,20 @@ test("Clef is offered only for selection and never enables automatic saves by it
     const click = (name: string) =>
       page.getByRole("button", { name, exact: true }).first().click();
     await click("設定");
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog.getByText("要約と翻訳の自動生成")).toHaveCount(0);
+    await expect(dialog.getByText("自動保存と要約")).toHaveCount(0);
+
     await click("AI の設定");
+    const device = dialog.getByLabel("この端末の標準");
+    await device.selectOption("mock");
+    await page.reload();
+    await click("設定");
+    await click("AI の設定");
+
+    await expect(device).toHaveValue("mock");
+
     const selection = page.getByRole("button", { name: /記事の選別/u });
     await selection.click();
 
@@ -485,7 +550,7 @@ test("Clef is offered only for selection and never enables automatic saves by it
 
     await expect(selection).toContainText("clef-2:cloud");
 
-    await page.getByRole("button", { name: /RSS の要約/u }).click();
+    await page.getByRole("button", { name: /RSS の要約 /u }).click();
 
     await expect(page.getByRole("button", { name: /Clef 2/u })).toHaveCount(0);
 

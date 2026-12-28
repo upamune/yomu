@@ -37,11 +37,15 @@ private struct AIUse: Identifiable {
         self.title = title
         self.icon = icon
     }
-    static let automatic = [
-        AIUse("selection", "記事の選別", "line.3.horizontal.decrease"),
+    static let rss = [
         AIUse("rssSummary", "RSS の要約", "dot.radiowaves.left.and.right"),
-        AIUse("rssTranslation", "RSS の翻訳", "translate"),
-        AIUse("laterSummary", "あとで読むの要約", "bookmark"),
+        AIUse("rssTranslation", "RSS の翻訳", "translate")
+    ]
+    static let later = [
+        AIUse("selection", "記事の選別", "line.3.horizontal.decrease"),
+        AIUse("laterSummary", "あとで読むの要約", "bookmark")
+    ]
+    static let edition = [
         AIUse("edition", "定時便の要約", "clock")
     ]
     static let manual = [
@@ -54,8 +58,8 @@ private struct AIUse: Identifiable {
         switch id {
         case "selection": "標準ではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
         case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
-        case "rssSummary", "rssTranslation": "「RSS の要約と翻訳」で有効にした配信元の新着記事に使います。"
-        case "laterSummary": "「あとで読む」で要約を有効にすると、これから保存する記事に使います。"
+        case "rssSummary", "rssTranslation": "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
+        case "laterSummary": "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
         default: "この操作で最初に使うプロファイルを選びます。"
         }
     }
@@ -63,7 +67,7 @@ private struct AIUse: Identifiable {
 
 private extension AIConfig {
     func uses(_ id: String) -> [String] {
-        (AIUse.automatic + AIUse.manual).filter { assignments[$0.id] == id }.map(\.title)
+        (AIUse.manual + AIUse.rss + AIUse.later + AIUse.edition).filter { assignments[$0.id] == id }.map(\.title)
     }
 }
 
@@ -79,8 +83,45 @@ struct AISettingsView: View {
 
     var body: some View {
         Form {
-            group("自動処理", AIUse.automatic)
-            group("読む・調べる", AIUse.manual)
+            Section("読む・調べる") {
+                if providers.isEmpty {
+                    Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
+                } else {
+                    Picker("この端末の標準", selection: Binding(
+                        get: { library.preferredProvider },
+                        set: { provider in
+                            library.chooseProvider(provider)
+                            reader.translation = ReadingText()
+                            if reader.thread == nil { reader.provider = "" }
+                        }
+                    )) {
+                        if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
+                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                }
+                rows(AIUse.manual)
+            }
+            Section("RSS") {
+                let rss = library.state.settings.rss ?? RssOptions()
+                NavigationLink {
+                    RssPreferences(initial: rss)
+                } label: {
+                    automation("要約と翻訳の自動生成", rss.provider.isEmpty ? "オフ" :
+                        "フォルダ \(rss.folders.count) ・ フィード \(rss.feeds.count)")
+                }
+                rows(AIUse.rss)
+            }
+            Section("あとで読む") {
+                let later = library.state.settings.later ?? LaterOptions()
+                let threshold = library.state.settings.enabled && later.minimum > 0 ? "\(later.minimum) 点以上" : "手動"
+                NavigationLink {
+                    LaterPreferences(options: later)
+                } label: {
+                    automation("自動保存と要約", threshold + (later.provider.isEmpty ? " ・ 要約オフ" : " ・ 要約オン"))
+                }
+                rows(AIUse.later)
+            }
+            Section("定時便") { rows(AIUse.edition) }
             Section("プロファイル") {
                 ForEach(snapshot.profiles) { p in
                     Button { draft = p } label: {
@@ -135,26 +176,41 @@ struct AISettingsView: View {
         if let draft { return draft.id.isEmpty ? "新しいプロファイル" : "プロファイルを編集" }
         return task?.title ?? ""
     }
-    private func group(_ title: String, _ uses: [AIUse]) -> some View {
-        Section(title) {
-            ForEach(uses) { usage in
-                Button { task = usage } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: usage.icon).frame(width: 20).foregroundStyle(.secondary)
-                        Text(usage.title).layoutPriority(1)
-                        Spacer(minLength: 4)
+    private func automation(_ title: String, _ status: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(title, systemImage: "slider.horizontal.3")
+            Text(status).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private func standard(_ usage: AIUse) -> String {
+        switch usage.id {
+        case "selection": return "サーバー内で選別"
+        case "edition": return "サーバーの設定"
+        case "laterSummary": return library.providerLabel(library.state.settings.later?.provider ?? "")
+        case "rssSummary", "rssTranslation": return library.providerLabel(library.state.settings.rss?.provider ?? "")
+        default: return ""
+        }
+    }
+    private func rows(_ uses: [AIUse]) -> some View {
+        ForEach(uses) { usage in
+            Button { task = usage } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: usage.icon).frame(width: 20).foregroundStyle(.secondary)
+                    Text(usage.title).layoutPriority(1)
+                    Spacer(minLength: 4)
+                    VStack(alignment: .trailing, spacing: 3) {
                         if let p = snapshot.profile(usage.id) {
-                            VStack(alignment: .trailing, spacing: 3) {
-                                Text(p.name)
-                                Text(providers.contains(p.provider) ? p.model : "利用不可")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }.multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                            Text(p.name)
+                            Text(providers.contains(p.provider) ? library.providerLabel(p.provider) + " · " + p.model : "利用不可")
+                                .font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("標準").foregroundStyle(.secondary)
+                            let detail = standard(usage)
+                            if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
                         }
-                    }.frame(minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain)
-            }
+                    }.multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain)
         }
     }
     private func profileLabel(_ p: AIProfile) -> some View {
@@ -190,7 +246,7 @@ struct AISettingsView: View {
         } footer: {
             if usage.id == "selection" {
                 Text(library.state.settings.enabled && (library.state.settings.later?.minimum ?? 0) > 0
-                    ? "自動保存はオンです。" : "自動保存は停止中です。「あとで読む」と関心の学習を確認してください。")
+                    ? "自動保存はオンです。" : "自動保存は停止中です。「自動保存と要約」と関心の学習を確認してください。")
             }
             Text(usage.help)
         }
@@ -292,5 +348,138 @@ private struct AIProfileEditor: View {
                     }
                 }
         }
+    }
+}
+
+private struct LaterPreferences: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State var options: LaterOptions
+
+    var body: some View {
+        Form {
+            Section("あとで読む") {
+                Picker("RSS の新着から自動で追加", selection: $options.minimum) {
+                    Text("手動で追加する").tag(0)
+                    Text("厳選する（80 点以上）").tag(80)
+                    Text("幅広く拾う（55 点以上）").tag(55)
+                }
+                if let decision = library.state.settings.ai?.profile("selection") {
+                    Text("記事の選別　\(decision.name)（Ollama Cloud）").font(.caption)
+                    Text("自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。").font(.caption)
+                }
+                Text("関心の学習が有効なとき、1 回の取得につき上位 3 件まで追加します。").font(.caption)
+                Picker("要点・話題・質問例", selection: $options.provider) {
+                    Text("作成しない").tag("")
+                    if let p = library.state.settings.ai?.profile("laterSummary") {
+                        let saved = options.provider
+                        Text(p.name + " · " + library.providerLabel(p.provider)).tag(saved.isEmpty ? p.provider : saved)
+                    } else {
+                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                }
+                if options.provider.isEmpty {
+                    Text("保存した記事を AI に送りません。").font(.caption)
+                } else if library.isLocalMac && (library.state.settings.ai?.profile("laterSummary")?.provider ?? options.provider) == "ollama" {
+                    Text("保存した記事の冒頭 8,000 文字までをこの Mac で処理します。").font(.caption)
+                } else {
+                    Text("有効にすると、今後手動・自動で保存した記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。").font(.caption)
+                }
+            }
+            Section {
+                AsyncButton("設定を保存", icon: "checkmark") {
+                    try await library.settings(["later": options])
+                    dismiss()
+                }
+            }
+        }.navigationTitle("自動保存と要約")
+    }
+}
+
+private struct RssPreferences: View {
+    @Environment(Library.self) private var library
+    @Environment(\.dismiss) private var dismiss
+    @State private var options: RssOptions
+    @State private var unread = false
+    @State private var query = ""
+
+    init(initial: RssOptions) {
+        _options = State(initialValue: initial)
+    }
+
+    private struct Update: Encodable, Sendable {
+        let rss: RssOptions
+        let prepareUnread: Bool
+    }
+
+    private func selection(_ values: Binding<[String]>, _ value: String) -> Binding<Bool> {
+        Binding(get: { values.wrappedValue.contains(value) }, set: { on in
+            values.wrappedValue.removeAll { $0 == value }
+            if on { values.wrappedValue.append(value) }
+        })
+    }
+
+    var body: some View {
+        let feeds = library.state.sources.filter {
+            $0.single != true && !$0.blocked && $0.status != "停止" && !$0.url.contains("…")
+        }.sorted { $0.title < $1.title }
+        let folders = Set(feeds.flatMap(\.folderNames) + options.folders).sorted()
+        let selected = Set(options.folders)
+        let ids = Set(options.feeds)
+        let count = feeds.filter { ids.contains($0.id) || !selected.isDisjoint(with: $0.folderNames) }.count
+        let providers = library.state.settings.providers
+        let active = !options.provider.isEmpty
+        Form {
+            Section {
+                let summary = library.state.settings.ai?.profile("rssSummary")
+                let translation = library.state.settings.ai?.profile("rssTranslation")
+                if let summary, translation != nil {
+                    Toggle("自動生成", isOn: Binding(
+                        get: { !options.provider.isEmpty },
+                        set: { options.provider = $0 ? summary.provider : "" }
+                    ))
+                } else {
+                    Picker(summary == nil && translation == nil ? "AI 接続先" : "標準の AI 接続先", selection: $options.provider) {
+                        Text("オフ").tag("")
+                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                    }
+                }
+                if let ai = library.state.settings.ai {
+                    if let p = ai.profile("rssSummary") { Text("要約　\(p.name) · \(library.providerLabel(p.provider))") }
+                    if let p = ai.profile("rssTranslation") { Text("翻訳　\(p.name) · \(library.providerLabel(p.provider))") }
+                }
+                if active { Toggle("今ある未読記事も対象にする", isOn: $unread) }
+            } footer: {
+                Text(providers.isEmpty ? "サーバーで AI の接続先を有効にしてください。" :
+                    "あとで読むに追加しなくても、対象の新着記事の本文を選んだ AI に送り、日本語の要約と訳文を用意します。利用料が発生する場合があります。")
+            }
+            Section {
+                AsyncButton("設定を保存", icon: "checkmark") {
+                    try await library.settings(Update(rss: options, prepareUnread: active && unread))
+                    dismiss()
+                }.disabled(active && (count == 0 || !providers.contains(options.provider)))
+            }
+            if active {
+                Section("対象の配信元　\(count) 件") {
+                    if feeds.isEmpty { Text("購読と AI の送信許可を確認してください。") }
+                    if feeds.count > 8 { TextField("配信元を検索", text: $query) }
+                }
+                if !folders.isEmpty {
+                    Section("フォルダ") {
+                        ForEach(folders.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }, id: \.self) { name in
+                            Toggle(name, isOn: selection($options.folders, name))
+                        }
+                    }
+                }
+                Section("フィード") {
+                    ForEach(feeds.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { feed in
+                        let inherited = !selected.isDisjoint(with: feed.folderNames)
+                        let label = ([feed.title] + feed.folderNames).joined(separator: " · ")
+                        Toggle(label, isOn: inherited ? .constant(true) : selection($options.feeds, feed.id))
+                            .disabled(inherited)
+                    }
+                }
+            }
+        }.navigationTitle("要約と翻訳の自動生成")
     }
 }

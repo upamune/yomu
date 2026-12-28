@@ -13,7 +13,7 @@ import Markdown from "react-markdown";
 
 import { safeUrl, title } from "../lib/library";
 import type { Citation, Page, Proposal } from "../lib/library";
-import { preferred, providerTitle } from "../lib/provider";
+import { usePreferred, providerTitle } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { download, Sheet, useAction } from "./common";
@@ -300,7 +300,7 @@ function Generate({
   base?: Page;
 }) {
   const { library, open } = useReader();
-  const [provider, setProvider] = useState(preferred(library.settings, "wiki"));
+  const [provider, setProvider] = useState(usePreferred("wiki"));
   const { run, busy, notice } = useAction();
   const articleIds = [...new Set(citations.map((row) => row.articleId))];
   const generate = () =>

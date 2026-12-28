@@ -7,7 +7,7 @@ import { profileFor, providerLabel } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import type { Reader } from "../lib/view";
-import { Sheet, useAction } from "./common";
+import { useAction } from "./common";
 import { Action, IconButton } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
 
@@ -29,8 +29,8 @@ export function LaterBar() {
         </button>
       )}
       <IconButton
-        label="自動保存と AI の設定"
-        onClick={() => open({ kind: "automation" })}
+        label="自動保存と要約"
+        onClick={() => open({ kind: "aiSettings", section: "later" })}
       >
         <SlidersHorizontal />
       </IconButton>
@@ -38,8 +38,8 @@ export function LaterBar() {
   );
 }
 
-export function LaterSettings() {
-  const { library, open, notify, preview } = useReader();
+export function LaterSettings({ onSaved }: { onSaved: () => void }) {
+  const { library, notify, preview } = useReader();
   const { providers, later, enabled } = library.settings;
   const assigned = profileFor(library.settings, "laterSummary");
   const providerHelp = providers.length
@@ -49,71 +49,62 @@ export function LaterSettings() {
   const [provider, setProvider] = useState(later?.provider ?? "");
   const { busy, notice, run } = useAction();
   return (
-    <Sheet title="自動保存と AI">
-      <div className="later-form">
-        <label>
-          RSS の新着から自動で追加
-          <select
-            value={minimum}
-            onChange={(e) =>
-              setMinimum(
-                Number(e.target.value) as NonNullable<
-                  Settings["later"]
-                >["minimum"]
-              )
-            }
-          >
-            <option value={0}>手動で追加する</option>
-            <option value={80}>厳選する（80 点以上）</option>
-            <option value={55}>幅広く拾う（55 点以上）</option>
-          </select>
-        </label>
-        <p>
-          <SelectionLabel settings={library.settings} />1 回の取得につき上位 3
-          件まで。{!enabled && "設定で関心の学習を有効にすると動きます。"}
-        </p>
-        <label>
-          保存した記事の要点・話題・質問例
-          <select
-            value={provider}
-            onChange={(e) => setProvider(e.target.value)}
-          >
-            <option value="">作成しない</option>
-            {assigned ? (
-              <option value={provider || assigned.provider}>
-                {assigned.name} · {providerLabel(assigned.provider)}
-              </option>
-            ) : (
-              providers.map((id) => (
-                <option key={id} value={id}>
-                  {preview ? "デモ用の回答例" : providerLabel(id)}
-                </option>
-              ))
-            )}
-          </select>
-        </label>
-        <p>{preview ? "デモでは外部に送信されません。" : providerHelp}</p>
-        {notice}
-        <Action
-          primary
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              await request(
-                "settings",
-                { later: { minimum, provider } },
-                "PUT"
-              );
-              await sync();
-              open();
-              notify("あとで読むの設定を保存しました");
-            })
+    <div className="later-form">
+      <label>
+        RSS の新着から自動で追加
+        <select
+          value={minimum}
+          onChange={(e) =>
+            setMinimum(
+              Number(e.target.value) as NonNullable<
+                Settings["later"]
+              >["minimum"]
+            )
           }
         >
-          設定を保存
-        </Action>
-      </div>
-    </Sheet>
+          <option value={0}>手動で追加する</option>
+          <option value={80}>厳選する（80 点以上）</option>
+          <option value={55}>幅広く拾う（55 点以上）</option>
+        </select>
+      </label>
+      <p>
+        <SelectionLabel settings={library.settings} />1 回の取得につき上位 3
+        件まで。{!enabled && "設定で関心の学習を有効にすると動きます。"}
+      </p>
+      <label>
+        保存した記事の要点・話題・質問例
+        <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+          <option value="">作成しない</option>
+          {assigned ? (
+            <option value={provider || assigned.provider}>
+              {assigned.name} · {providerLabel(assigned.provider)}
+            </option>
+          ) : (
+            providers.map((id) => (
+              <option key={id} value={id}>
+                {preview ? "デモ用の回答例" : providerLabel(id)}
+              </option>
+            ))
+          )}
+        </select>
+      </label>
+      <p>{preview ? "デモでは外部に送信されません。" : providerHelp}</p>
+      {notice}
+      <Action
+        primary
+        disabled={busy}
+        onClick={() =>
+          run(async () => {
+            await request("settings", { later: { minimum, provider } }, "PUT");
+            await sync();
+            onSaved();
+            notify("あとで読むの設定を保存しました");
+          })
+        }
+      >
+        設定を保存
+      </Action>
+    </div>
   );
 }
 

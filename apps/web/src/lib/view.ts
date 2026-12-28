@@ -22,6 +22,7 @@ export interface Place {
   data?: string;
 }
 export type Panel =
+  | { kind: "aiSettings"; section?: "later" | "rss" }
   | { kind: "annotation"; article: Article; mark: Highlight }
   | { kind: "add"; source?: Source; later?: boolean }
   | { kind: "source"; source: Source }
@@ -41,9 +42,6 @@ export type Panel =
       kind:
         | "notes"
         | "research"
-        | "automation"
-        | "aiSettings"
-        | "rssAI"
         | "settings"
         | "delivery"
         | "devices"

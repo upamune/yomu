@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { dateLabel } from "../lib/library";
 import type { Message } from "../lib/library";
-import { preferred, providerLabel, providerTitle } from "../lib/provider";
+import { usePreferred, providerLabel, providerTitle } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
@@ -183,9 +183,8 @@ function useChat(panel: ChatPanel) {
     .toSorted((a, b) => a.at - b.at);
   const previous = messages.at(-1)?.provider;
   const usage = panel.article ? ("article" as const) : ("library" as const);
-  const [provider, setProvider] = useState(
-    previous ?? preferred(reader.library.settings, usage)
-  );
+  const preferred = usePreferred(usage);
+  const [provider, setProvider] = useState(previous ?? preferred);
   const [scope, setScope] = useState(0);
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);

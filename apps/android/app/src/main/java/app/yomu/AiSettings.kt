@@ -22,21 +22,28 @@ import java.util.UUID
 
 private data class Task(val id: String, val title: String, val icon: ImageVector)
 private val decisionModels = listOf("clef-2:cloud" to "Clef 2", "clef:cloud" to "Clef")
-private val tasks = listOf(
-    Task("selection", "記事の選別", Icons.Outlined.FilterList),
+private val rssTasks = listOf(
     Task("rssSummary", "RSS の要約", Icons.Outlined.RssFeed),
-    Task("rssTranslation", "RSS の翻訳", Icons.Outlined.Translate),
-    Task("laterSummary", "あとで読むの要約", Icons.Outlined.BookmarkBorder),
-    Task("edition", "定時便の要約", Icons.Outlined.Schedule),
+    Task("rssTranslation", "RSS の翻訳", Icons.Outlined.Translate)
+)
+private val laterTasks = listOf(
+    Task("selection", "記事の選別", Icons.Outlined.FilterList),
+    Task("laterSummary", "あとで読むの要約", Icons.Outlined.BookmarkBorder)
+)
+private val editionTasks = listOf(
+    Task("edition", "定時便の要約", Icons.Outlined.Schedule)
+)
+private val manualTasks = listOf(
     Task("translation", "記事の翻訳", Icons.Outlined.MenuBook),
     Task("article", "記事への質問", Icons.Outlined.ChatBubbleOutline),
     Task("library", "ライブラリへの質問", Icons.Outlined.LocalLibrary),
     Task("wiki", "Wiki の編集", Icons.Outlined.EditNote)
 )
+private val tasks = manualTasks + rssTasks + laterTasks + editionTasks
 private fun AiConfig.uses(id: String) = tasks.filter { assignments[it.id] == id }.map { it.title }
 
 @Composable
-internal fun AiProfiles(m: ReaderModel) {
+internal fun AiSettings(m: ReaderModel) {
     val settings = m.data.settings
     var snapshot by rememberSaveable { mutableStateOf(wire.encodeToString(settings.ai)) }
     val editing = remember(snapshot) { wire.decodeFromString<AiConfig>(snapshot) }
@@ -80,18 +87,18 @@ internal fun AiProfiles(m: ReaderModel) {
                     ProfileEditor(ai, task, draft, settings.providers, m.busy == 0, save)
                 } else {
                     if (task == null) {
-                        TaskList(ai, settings.providers) { snapshot = wire.encodeToString(ai); usage = it }
+                        TaskList(m) { snapshot = wire.encodeToString(ai); usage = it }
                         Section("プロファイル")
                     } else {
                         Note(when (task.id) {
                             "selection" -> {
                                 val status = if (settings.enabled && settings.later.minimum > 0) "自動保存はオンです。"
-                                    else "自動保存は停止中です。「あとで読む」で自動保存と関心の学習を有効にしてください。"
+                                    else "自動保存は停止中です。「自動保存と要約」と、設定の「ピックアップ」を確認してください。"
                                 status + "標準ではサーバー内で選別します。Clef を選ぶと取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
                             }
                             "edition" -> "選ぶと定時便の発行時に先頭の記事を送信して要約します。標準ではサーバーの設定に従います。"
-                            "rssSummary", "rssTranslation" -> "「RSS の要約と翻訳」で有効にした配信元の新着記事に使います。"
-                            "laterSummary" -> "「あとで読む」で要約を有効にすると、これから保存する記事に使います。"
+                            "rssSummary", "rssTranslation" -> "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"
+                            "laterSummary" -> "「自動保存と要約」で要約を有効にすると、これから保存する記事に使います。"
                             else -> "この操作で最初に使うプロファイルを選びます。"
                         })
                         LinkRow(Icons.Outlined.Tune, "標準", ai.forUse(task.id) == null) {
@@ -137,24 +144,104 @@ internal fun AiProfiles(m: ReaderModel) {
 }
 
 @Composable
-private fun TaskList(ai: AiConfig, providers: List<String>, select: (String) -> Unit) {
-    listOf("自動処理", "読む・調べる").forEachIndexed { index, title ->
-        Note(title)
-        Column {
-            (if (index == 0) tasks.take(5) else tasks.drop(5)).forEach { task ->
-                val p = ai.forUse(task.id)
-                Row(Modifier.fillMaxWidth().clickable { select(task.id) }.heightIn(min = 64.dp)
-                    .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(task.icon, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
-                    Text(task.title, Modifier.weight(1.2f).padding(horizontal = Space.sm),
-                        fontSize = ReaderType.summary, fontWeight = FontWeight.Medium)
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(p?.name ?: "標準", fontSize = ReaderType.summary, textAlign = TextAlign.End)
-                        if (p != null) Text(if (p.provider in providers) p.model else "利用不可",
-                            color = colors.onSurfaceVariant, fontSize = ReaderType.meta, textAlign = TextAlign.End)
-                    }
+private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
+    val s = m.data.settings
+    Section("読む・調べる")
+    if (s.providers.isEmpty()) {
+        Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
+    } else {
+        Note("この端末の標準")
+        if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
+        Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
+    }
+    TaskRows(manualTasks, s, select)
+    Section("RSS")
+    val scope = if (s.rss.provider.isEmpty()) "オフ" else "フォルダ ${s.rss.folders.size} ・ フィード ${s.rss.feeds.size}"
+    AutomationRow("要約と翻訳の自動生成", scope) { m.navigate("rssAI") }
+    TaskRows(rssTasks, s, select)
+    Section("あとで読む")
+    val threshold = if (s.enabled && s.later.minimum > 0) "${s.later.minimum} 点以上" else "手動"
+    val summary = if (s.later.provider.isEmpty()) "要約オフ" else "要約オン"
+    AutomationRow("自動保存と要約", "$threshold ・ $summary") { m.navigate("laterAI") }
+    TaskRows(laterTasks, s, select)
+    Section("定時便")
+    TaskRows(editionTasks, s, select)
+}
+
+@Composable
+private fun AutomationRow(title: String, status: String, open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = ReaderSize.androidTouch),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Tune, null, Modifier.size(19.dp), tint = colors.primary)
+        Column(Modifier.weight(1f).padding(horizontal = Space.sm)) {
+            Text(title, color = colors.primary)
+            Note(status)
+        }
+        Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+    }
+}
+
+private fun Settings.standard(use: String) = when (use) {
+    "selection" -> "サーバー内で選別"
+    "edition" -> "サーバーの設定"
+    "rssSummary", "rssTranslation" -> providerLabel(rss.provider)
+    "laterSummary" -> providerLabel(later.provider)
+    else -> ""
+}
+
+@Composable
+private fun TaskRows(group: List<Task>, settings: Settings, select: (String) -> Unit) {
+    Column {
+        group.forEach { task ->
+            val p = settings.ai.forUse(task.id)
+            val detail = when {
+                p == null -> settings.standard(task.id)
+                p.provider !in settings.providers -> "利用不可"
+                else -> p.description
+            }
+            Row(Modifier.fillMaxWidth().clickable { select(task.id) }.heightIn(min = 56.dp)
+                .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                Icon(task.icon, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+                Text(task.title, Modifier.weight(1.2f).padding(horizontal = Space.sm),
+                    fontSize = ReaderType.summary, fontWeight = FontWeight.Medium)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(p?.name ?: "標準", fontSize = ReaderType.summary, textAlign = TextAlign.End)
+                    if (detail.isNotEmpty()) Text(detail, color = colors.onSurfaceVariant,
+                        fontSize = ReaderType.meta, textAlign = TextAlign.End)
                 }
-                HorizontalDivider()
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+internal fun LaterPreferences(m: ReaderModel) {
+    val s = m.data.settings
+    var minimum by rememberSaveable { mutableIntStateOf(s.later.minimum) }
+    var provider by rememberSaveable { mutableStateOf(s.later.provider) }
+    Screen("自動保存と要約", m, {
+        TextButton(enabled = m.busy == 0, onClick = {
+            val options = LaterOptions(minimum, provider)
+            m.settings(json("later" to wire.encodeToJsonElement(options))) { m.back() }
+        }) { Text("保存") }
+    }) {
+        Section("RSS の新着から自動で追加")
+        s.ai.forUse("selection")?.let {
+            Note("記事の選別　${it.description}\n自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。")
+        }
+        Note("RSS の新着から取得ごとに上位 3 件まで追加します。ピックアップの自動付与を停止すると手動のみになります。")
+        Choices(listOf("0" to "手動", "80" to "80 点以上", "55" to "55 点以上"), minimum.toString()) {
+            minimum = it.toInt()
+        }
+        if (s.providers.isNotEmpty() || provider.isNotEmpty()) {
+            Section("要点・話題・質問例")
+            Note("今後手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ AI に送ります。利用料が発生する場合があります。")
+            val assigned = s.ai.forUse("laterSummary")
+            val choices = assigned?.let { listOf(provider.ifEmpty { it.provider } to it.description) }
+                ?: s.providers.map { it to providerLabel(it) }
+            Choices(listOf("" to "送信しない") + choices, provider) {
+                provider = it
             }
         }
     }

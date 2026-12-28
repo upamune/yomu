@@ -5,9 +5,7 @@ import { AISettings } from "./ai-settings";
 import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
-import { LaterSettings } from "./later";
 import { Annotation, Notes, Research } from "./notebook";
-import { RssSettings } from "./rss-settings";
 import { Devices, Evaluation, Settings } from "./settings";
 import { Shelf } from "./shelf";
 import { Discover, SourceSettings } from "./subscriptions";
@@ -16,9 +14,6 @@ import { Editor, Review } from "./wiki";
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
   notes: Notes,
   research: Research,
-  automation: LaterSettings,
-  aiSettings: AISettings,
-  rssAI: RssSettings,
   review: Proposals,
   settings: Settings,
   delivery: Delivery,
@@ -42,6 +37,9 @@ export function Panels({
   const View = simple[panel.kind];
   if (View) {
     return <View />;
+  }
+  if (panel.kind === "aiSettings") {
+    return <AISettings initial={panel.section} />;
   }
   if (panel.kind === "annotation") {
     return <Annotation {...panel} />;

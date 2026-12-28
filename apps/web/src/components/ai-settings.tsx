@@ -3,6 +3,7 @@ import {
   Bookmark,
   BookOpen,
   Check,
+  SlidersHorizontal,
   Copy,
   Languages,
   Library,
@@ -16,10 +17,12 @@ import {
 import { useState } from "react";
 
 import type { AIConfig, AIProfile, AIUse, Settings } from "../lib/library";
-import { profileFor, providerLabel } from "../lib/provider";
+import { profileFor, providerLabel, useDeviceProvider } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet, useAction } from "./common";
+import { LaterSettings } from "./later";
+import { RssSettings } from "./rss-settings";
 import { Action } from "./ui/controls";
 
 const decisionModels = new Set(["clef-2:cloud", "clef:cloud"]);
@@ -35,6 +38,8 @@ const tasks = {
   wiki: ["Wiki の編集", NotebookPen],
 } as const;
 const ids = Object.keys(tasks) as AIUse[];
+const sections = { rss: "要約と翻訳の自動生成", later: "自動保存と要約" };
+type Section = keyof typeof sections;
 const empty: AIConfig = { revision: 0, profiles: [], assignments: {} };
 function uses(ai: AIConfig, id: string) {
   return ids
@@ -52,13 +57,13 @@ function selectionHint(settings: Settings) {
   const status =
     settings.enabled && settings.later?.minimum
       ? "自動保存はオンです。"
-      : "自動保存は停止中です。開始するには「あとで読むの自動保存と AI」と関心の学習を有効にします。";
+      : "自動保存は停止中です。開始するには「自動保存と要約」と関心の学習を有効にします。";
   return `${status} 標準ではサーバー内で選別します。Clef は外部送信を許可した購読元ごとに、新着の見出し・抜粋・関心スコア・同じ話題の既読有無を最大 12 件、Ollama Cloud に送ります。利用料がかかります。`;
 }
 function rssHint(settings: Settings) {
   return settings.rss?.provider
-    ? "「RSS の要約と翻訳」で選んだ配信元の新着記事に使います。"
-    : "自動生成はオフです。「RSS の要約と翻訳」で配信元を選んでください。";
+    ? "「要約と翻訳の自動生成」で選んだ配信元の新着記事に使います。"
+    : "自動生成はオフです。「要約と翻訳の自動生成」で配信元を選んでください。";
 }
 function hint(settings: Settings, usage: AIUse) {
   if (usage === "selection") {
@@ -70,12 +75,58 @@ function hint(settings: Settings, usage: AIUse) {
   if (usage === "laterSummary") {
     return settings.later?.provider
       ? "これから保存する記事の要約に使います。"
-      : "保存時の要約はオフです。「あとで読むの自動保存と AI」で有効にできます。";
+      : "保存時の要約はオフです。「自動保存と要約」で有効にできます。";
   }
   if (usage.startsWith("rss")) {
     return rssHint(settings);
   }
   return "この操作で最初に使うプロファイルを選びます。";
+}
+function DeviceProvider() {
+  const { providers, provider, choose } = useDeviceProvider();
+  if (!providers.length) {
+    return <p>サーバーで AI の接続先を有効にしてから同期してください。</p>;
+  }
+  return (
+    <label className="ai-device">
+      この端末の標準
+      <select value={provider} onChange={(event) => choose(event.target.value)}>
+        {!provider && (
+          <option value="" disabled>
+            接続先を選んでください
+          </option>
+        )}
+        {providers.map((id) => (
+          <option key={id} value={id}>
+            {providerLabel(id)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function standard(settings: Settings, usage: AIUse) {
+  switch (usage) {
+    case "selection": {
+      return "サーバー内で選別";
+    }
+    case "edition": {
+      return "サーバーの設定";
+    }
+    case "laterSummary": {
+      return providerLabel(settings.later?.provider ?? "");
+    }
+    case "rssSummary":
+    case "rssTranslation": {
+      return providerLabel(settings.rss?.provider ?? "");
+    }
+    default: {
+      return "";
+    }
+  }
+}
+function profileDetail(p: AIProfile, settings: Settings) {
+  return settings.providers.includes(p.provider) ? describe(p) : "利用不可";
 }
 function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
   const {
@@ -83,6 +134,7 @@ function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
   } = useReader();
   const p = profileFor(settings, usage);
   const [name, Icon] = tasks[usage];
+  const detail = p ? profileDetail(p, settings) : standard(settings, usage);
   return (
     <button className="row ai-task" type="button" onClick={choose}>
       <span>
@@ -91,11 +143,44 @@ function TaskRow({ usage, choose }: { usage: AIUse; choose: () => void }) {
       </span>
       <span>
         {p?.name ?? "標準"}
-        {p && (
-          <small>
-            {settings.providers.includes(p.provider) ? p.model : "利用不可"}
-          </small>
-        )}
+        {detail && <small>{detail}</small>}
+      </span>
+    </button>
+  );
+}
+function automationStatus(settings: Settings, section: Section) {
+  const { rss, later, enabled } = settings;
+  if (section === "rss") {
+    return rss?.provider
+      ? `フォルダ ${rss.folders.length} ・ フィード ${rss.feeds.length}`
+      : "オフ";
+  }
+  const threshold =
+    later?.minimum && enabled ? `${later.minimum} 点以上` : "手動";
+  return threshold + (later?.provider ? " ・ 要約オン" : " ・ 要約オフ");
+}
+function AutomationRow({
+  section,
+  open,
+}: {
+  section: Section;
+  open: () => void;
+}) {
+  const { library } = useReader();
+  return (
+    <button
+      type="button"
+      className="row ai-task ai-automation"
+      onClick={open}
+      aria-label={sections[section]}
+      aria-describedby={`ai-${section}-status`}
+    >
+      <span>
+        <SlidersHorizontal size={17} />
+        {sections[section]}
+      </span>
+      <span id={`ai-${section}-status`}>
+        {automationStatus(library.settings, section)}
       </span>
     </button>
   );
@@ -109,21 +194,34 @@ function ProfileList({
   ai,
   edit,
   pick,
+  configure,
 }: {
   ai: AIConfig;
   edit: Options["edit"];
   pick: (use: AIUse) => void;
+  configure: (section: Section) => void;
 }) {
+  const row = (id: AIUse) => (
+    <TaskRow key={id} usage={id} choose={() => pick(id)} />
+  );
   return (
     <>
-      {["自動処理", "読む・調べる"].map((name, index) => (
-        <section key={name}>
-          <h3>{name}</h3>
-          {(index === 0 ? ids.slice(0, 5) : ids.slice(5)).map((id) => (
-            <TaskRow key={id} usage={id} choose={() => pick(id)} />
-          ))}
-        </section>
-      ))}
+      <h3>読む・調べる</h3>
+      <DeviceProvider />
+      {row("translation")}
+      {row("article")}
+      {row("library")}
+      {row("wiki")}
+      <h3>RSS</h3>
+      <AutomationRow section="rss" open={() => configure("rss")} />
+      {row("rssSummary")}
+      {row("rssTranslation")}
+      <h3>あとで読む</h3>
+      <AutomationRow section="later" open={() => configure("later")} />
+      {row("selection")}
+      {row("laterSummary")}
+      <h3>定時便</h3>
+      {row("edition")}
       <h3>プロファイル</h3>
       {ai.profiles.map((p) => (
         <button
@@ -146,7 +244,7 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
   const {
     library: { settings },
   } = useReader();
-  const current = profileFor(settings, usage);
+  const current = ai.profiles.find((p) => p.id === ai.assignments[usage]);
   return (
     <>
       <p>{hint(settings, usage)}</p>
@@ -277,104 +375,131 @@ function Editor({
     </div>
   );
 }
-export function AISettings() {
-  const {
-    library: { settings },
-    notify,
-  } = useReader();
+function Back({
+  label = "AI の設定",
+  back,
+}: {
+  label?: string;
+  back: () => void;
+}) {
+  return (
+    <button className="ai-back" type="button" onClick={back}>
+      <ArrowLeft size={16} />
+      {label}
+    </button>
+  );
+}
+interface ProfileEdit {
+  ai: AIConfig;
+  target: AIUse | AIProfile;
+}
+export function AISettings({ initial }: { initial?: Section }) {
+  const [screen, setScreen] = useState<Section | ProfileEdit | undefined>(
+    initial
+  );
+  const { library } = useReader();
+  const back = () => setScreen(undefined);
+  if (typeof screen === "string") {
+    const Form = screen === "rss" ? RssSettings : LaterSettings;
+    return (
+      <Sheet key={screen} title={sections[screen]}>
+        <Back back={back} />
+        <Form onSaved={back} />
+      </Sheet>
+    );
+  }
+  if (screen) {
+    return <ProfileSettings {...screen} close={back} />;
+  }
+  // Keep the overview live, but edit against the revision the user opened.
+  const ai = library.settings.ai ?? empty;
+  const open = (value: AIUse | AIProfile) => setScreen({ ai, target: value });
+  return (
+    <Sheet title="AI の設定">
+      <div className="ai-settings">
+        <ProfileList ai={ai} pick={open} edit={open} configure={setScreen} />
+        <AddProfile edit={open} />
+      </div>
+    </Sheet>
+  );
+}
+function editorTitle(draft: AIProfile) {
+  return draft.id ? "プロファイルを編集" : "新しいプロファイル";
+}
+function ProfileSettings({
+  ai,
+  target: initial,
+  close,
+}: ProfileEdit & { close: () => void }) {
+  const { notify } = useReader();
   const { busy, run, notice, clearError } = useAction();
-  const [usage, setUsage] = useState<AIUse>();
-  const [draft, setDraft] = useState<AIProfile>();
-  const pick = setUsage;
-  const edit = setDraft;
-  const [ai, setAI] = useState(settings.ai ?? empty);
-  const reset = () => {
-    pick(undefined);
-    edit(undefined);
-    clearError();
+  const usage = typeof initial === "string" ? initial : undefined;
+  const [draft, setDraft] = useState(
+    typeof initial === "string" ? undefined : initial
+  );
+  const back = () => {
+    if (usage && draft) {
+      clearError();
+      setDraft(undefined);
+    } else {
+      close();
+    }
   };
   const save = (value: AIConfig) =>
     run(async () => {
-      const result = await request<Settings>("settings", { ai: value }, "PUT");
+      await request("settings", { ai: value }, "PUT");
       await sync();
-      setAI(result.ai ?? empty);
-      reset();
+      close();
       notify("AI の設定を保存しました");
     });
   const header = usage ? tasks[usage][0] : "AI の設定";
-  const options = { ai, edit, save };
-  const title = draft?.id ? "プロファイルを編集" : "新しいプロファイル";
+  const title = draft ? editorTitle(draft) : header;
+  const options = { ai, edit: setDraft, save };
   return (
-    <Sheet title={draft ? title : header}>
+    <Sheet key={title} title={title}>
       <fieldset disabled={busy} className="ai-settings">
-        {(usage || draft) && (
-          <button
-            type="button"
-            className="ai-back"
-            onClick={() => {
-              clearError();
-              if (draft) {
-                edit(undefined);
-              } else {
-                pick(undefined);
-              }
-            }}
-          >
-            <ArrowLeft size={16} />
-            {draft ? header : "AI の設定"}
-          </button>
-        )}
+        <Back label={draft ? header : undefined} back={back} />
         {draft ? (
           <Editor {...options} draft={draft} usage={usage} />
         ) : (
-          <Profiles {...options} usage={usage} pick={pick} />
+          usage && <Choices {...options} usage={usage} />
         )}
         {notice}
       </fieldset>
     </Sheet>
   );
 }
-
-function Profiles({
-  ai,
-  edit,
-  save,
-  usage,
-  pick,
-}: Options & { usage?: AIUse; pick: (id: AIUse) => void }) {
+function Choices({ usage, ...options }: Options & { usage: AIUse }) {
+  return (
+    <>
+      <Picker {...options} usage={usage} />
+      {usage === "selection" ? (
+        <AddDecision edit={options.edit} />
+      ) : (
+        <AddProfile edit={options.edit} />
+      )}
+    </>
+  );
+}
+function AddProfile({ edit }: { edit: Options["edit"] }) {
   const { library } = useReader();
   const [provider] = library.settings.providers;
-  const options = { ai, edit, save };
-  if (usage === "selection") {
+  if (!provider) {
     return (
-      <>
-        <Picker {...options} usage={usage} />
-        <AddDecision edit={edit} />
-      </>
+      <p>サーバーで AI プロバイダーを接続すると、プロファイルを作れます。</p>
     );
   }
   return (
-    <>
-      {usage ? (
-        <Picker {...options} usage={usage} />
-      ) : (
-        <ProfileList ai={ai} edit={edit} pick={pick} />
-      )}
-      {provider ? (
-        <button
-          type="button"
-          className="row ai-new"
-          onClick={() => edit({ id: "", provider, name: "", model: "" })}
-        >
-          <span>
-            <Plus size={18} />
-            新しいプロファイル
-          </span>
-        </button>
-      ) : (
-        <p>サーバーで AI プロバイダーを接続すると、プロファイルを作れます。</p>
-      )}
-    </>
+    <button
+      type="button"
+      className="row ai-new"
+      onClick={() => edit({ id: "", provider, name: "", model: "" })}
+    >
+      <span>
+        <Plus size={18} />
+        新しいプロファイル
+      </span>
+    </button>
   );
 }
 

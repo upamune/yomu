@@ -95,7 +95,7 @@ internal fun ReadingModes(m: ReaderModel) {
                 Text("翻訳済み · " + providerLabel(selectedProvider), Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
             }
             if (providers.isEmpty() && cached?.translation == null) {
-                Text("「設定」の「AI プロバイダー」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
+                Text("「設定」の「AI の設定」を確認してください。", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
             } else if (providers.isNotEmpty()) {
                 Text("翻訳に使う接続先", Modifier.padding(horizontal = Space.lg, vertical = Space.sm), fontSize = ReaderType.meta)
                 providers.forEach { provider ->

@@ -1,4 +1,7 @@
+import { useLocalStorage } from "@mantine/hooks";
+
 import type { Settings, AIUse } from "./library";
+import { useReader } from "./view";
 
 const names = new Map([
   ["chatgpt", "ChatGPT（Codex）"],
@@ -18,12 +21,35 @@ export function profileFor(settings: Settings, usage: AIUse) {
   const { ai } = settings;
   return ai?.profiles.find((p) => p.id === ai.assignments[usage]);
 }
-export function preferred(settings: Settings, usage: AIUse) {
+export function useDeviceProvider() {
+  const {
+    deviceId,
+    library: {
+      settings: { providers },
+    },
+  } = useReader();
+  const [id, choose] = useLocalStorage({
+    key: `aiProvider.${deviceId}`,
+    defaultValue: "",
+    getInitialValueInEffect: false,
+  });
+  const provider = id || providers[0] || "";
+  return {
+    providers,
+    provider: providers.includes(provider) ? provider : "",
+    choose,
+  };
+}
+export function usePreferred(usage: AIUse) {
+  const {
+    library: { settings },
+  } = useReader();
+  const { provider } = useDeviceProvider();
   const p = profileFor(settings, usage);
   if (p) {
     return settings.providers.includes(p.provider) ? p.provider : "";
   }
-  return settings.providers[0] ?? "";
+  return provider;
 }
 export function providerTitle(settings: Settings, usage: AIUse, id: string) {
   const p = profileFor(settings, usage);

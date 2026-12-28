@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Article, Highlight, Citation, Message } from "../lib/library";
 import { op } from "../lib/library";
-import { preferred, providerTitle } from "../lib/provider";
+import { usePreferred, providerTitle } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet, useAction, Blank } from "./common";
@@ -230,13 +230,10 @@ export function Notes() {
   );
 }
 export function Research() {
-  const { library } = useReader();
   const [question, setQuestion] = useState("");
   const [refs, setRefs] = useState<Citation[]>();
   const [answer, setAnswer] = useState<Message>();
-  const [provider, setProvider] = useState(
-    preferred(library.settings, "library")
-  );
+  const [provider, setProvider] = useState(usePreferred("library"));
   const [selected, setSelected] = useState<string[]>([]);
   const { run, notice, busy } = useAction();
   const find = () =>

@@ -35,44 +35,12 @@ internal fun Preferences(m: ReaderModel) {
     Screen("設定", m) {
         Note(m.origin.orEmpty())
         LinkRow(Icons.Outlined.Sync, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
-        LinkRow(Icons.Outlined.Tune, "AI の設定") { m.navigate("profiles") }
-        Section("AI プロバイダー")
-        if (s.providers.isEmpty()) {
-            Note("このサーバーに接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
-        } else {
-            Note("「AI の設定」で標準にした質問・翻訳・Wiki に、この端末で使う接続先です。")
-            if (m.preferredProvider == null) Note("前に選んだ接続先が使えません。別の AI を選んでください。")
-            Choices(s.providers.map { it to providerLabel(it) }, m.preferredProvider, m::chooseProvider)
-        }
+        LinkRow(Icons.Outlined.Tune, "AI の設定") { m.navigate("aiSettings") }
         HorizontalDivider()
         LinkRow(Icons.Outlined.Difference, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
         LinkRow(Icons.Outlined.Schedule, "定時便・メール・Webhook") { m.navigate("delivery") }
         LinkRow(Icons.Outlined.Devices, "端末の登録・失効") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
-        HorizontalDivider()
-        LinkRow(Icons.Outlined.Translate, "RSS の要約と翻訳", count = if (s.rss.provider.isBlank()) "オフ" else "オン") {
-            m.navigate("rssAI")
-        }
-        HorizontalDivider()
-        Section("あとで読む")
-        val later = s.later
-        fun setLater(options: LaterOptions) = m.settings(json("later" to wire.encodeToJsonElement(options)))
-        s.ai.forUse("selection")?.let {
-            Note("記事の選別　${it.description}\n自動保存が有効な間、見出し・抜粋・関心スコア・同じ話題の既読有無を送ります。")
-        }
-        Note("RSS の新着から取得ごとに上位 3 件まで追加します。関心の学習を停止すると手動のみになります。")
-        Choices(listOf("0" to "手動", "80" to "80 点以上", "55" to "55 点以上"), later.minimum.toString()) {
-            setLater(later.copy(minimum = it.toInt()))
-        }
-        if (s.providers.isNotEmpty() || later.provider.isNotEmpty()) {
-            Note("要点・話題・質問例を作るため、今後手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ AI に送ります。利用料が発生する場合があります。")
-            val assigned = s.ai.forUse("laterSummary")
-            val choices = assigned?.let { listOf(later.provider.ifEmpty { it.provider } to it.description) }
-                ?: s.providers.map { it to providerLabel(it) }
-            Choices(listOf("" to "送信しない") + choices, later.provider) {
-                setLater(later.copy(provider = it))
-            }
-        }
         HorizontalDivider()
         Section("ピックアップ")
         Toggle("スターと強調を自動で付ける", s.enabled) { m.settings(json("enabled" to it)) }
@@ -255,7 +223,7 @@ internal fun RssPreferences(m: ReaderModel) {
     var query by rememberSaveable { mutableStateOf("") }
     val available = feeds.filter { it.id in selected || it.folderNames.any(groups::contains) }
     val active = provider.isNotBlank()
-    Screen("RSS の要約と翻訳", m, {
+    Screen("要約と翻訳の自動生成", m, {
         TextButton(enabled = m.busy == 0 && (!active || (available.isNotEmpty() && provider in settings.providers)), onClick = {
             val options = RssOptions(provider, selected, groups)
             m.settings(json("rss" to wire.encodeToJsonElement(options), "prepareUnread" to (active && unread))) {

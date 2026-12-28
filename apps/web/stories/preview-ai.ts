@@ -56,6 +56,8 @@ export function previewLibrary(mode: string, later = false) {
 interface Input {
   url?: string;
   later?: Snapshot["settings"]["later"];
+  rss?: Snapshot["settings"]["rss"];
+  ai?: Snapshot["settings"]["ai"];
   articleId?: string;
   articleIds?: string[];
   start?: number;
@@ -78,9 +80,11 @@ export function sessionFor(
 ) {
   return (path: string, body: Input) => {
     switch (path) {
-      case "later":
+      case "later": {
+        return saveLater(body);
+      }
       case "settings": {
-        return saveLater(path, body);
+        return saveSettings(body);
       }
       case "evidence": {
         return evidence(library, body);
@@ -109,26 +113,29 @@ export function sessionFor(
     }
     throw new Error("この操作はアプリで利用できます。");
   }
-  function saveLater(path: string, body: Input) {
-    if (path === "later") {
-      const saved = library.articles.find((row) => row.url === body.url);
-      if (!saved) {
-        throw new Error("デモでは一覧にある記事の URL を指定してください。");
-      }
-      update({
-        ...library,
-        articles: library.articles.map((row) =>
-          row.id === saved.id ? { ...row, saved: true } : row
-        ),
-      });
-      return saved;
+  function saveSettings(body: Input) {
+    const { settings: previous } = library;
+    const {
+      ai = previous.ai,
+      rss = previous.rss,
+      later = previous.later,
+    } = body;
+    const settings = { ...previous, ai, rss, later };
+    update({ ...library, settings });
+    return settings;
+  }
+  function saveLater(body: Input) {
+    const saved = library.articles.find((row) => row.url === body.url);
+    if (!saved) {
+      throw new Error("デモでは一覧にある記事の URL を指定してください。");
     }
-    if (path === "settings" && body.later) {
-      const settings = { ...library.settings, later: body.later };
-      update({ ...library, settings });
-      return settings;
-    }
-    throw new Error("設定を確認してください。");
+    update({
+      ...library,
+      articles: library.articles.map((row) =>
+        row.id === saved.id ? { ...row, saved: true } : row
+      ),
+    });
+    return saved;
   }
   function respond(article: Snapshot["articles"][number], body: Input) {
     const at = Date.now();

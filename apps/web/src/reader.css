@@ -1872,7 +1872,26 @@ dialog:has(.add-tabs) {
   box-shadow: none;
   outline: none;
 }
-dialog:has(.ai-settings) {
+.ai-device {
+  flex-flow: row wrap;
+  align-items: center;
+  margin: 0;
+  gap: var(--space-sm);
+  justify-content: space-between;
+  padding-block: var(--space-sm);
+}
+.ai-device select {
+  width: auto;
+  min-height: 44px;
+}
+.ai-settings .ai-automation span:first-child {
+  color: var(--link);
+}
+.ai-settings .ai-automation span:last-child {
+  font-size: var(--type-meta);
+  color: var(--soft);
+}
+dialog:has(.ai-settings, .ai-back) {
   margin-block: min(5dvh, 60px) auto;
 }
 .ai-settings {
@@ -1893,7 +1912,7 @@ dialog:has(.ai-settings) {
 .ai-settings .ai-task span:first-child,
 .ai-settings .ai-new span,
 .ai-settings .row span:has(svg),
-.ai-settings .ai-back {
+.ai-back {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -1916,12 +1935,12 @@ dialog:has(.ai-settings) {
 .ai-settings .row > small {
   flex-shrink: 0;
 }
-.ai-settings .ai-back {
+.ai-back {
   min-height: 44px;
   margin-bottom: var(--space-sm);
 }
 .ai-settings .ai-new,
-.ai-settings .ai-back {
+.ai-back {
   color: var(--link);
 }
 .ai-settings .later-form label {

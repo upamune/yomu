@@ -268,7 +268,7 @@ test("read later starts with questions, advances, and accepts a link", async ({
   await expect(heading).toContainText("ポッドキャスト");
   await expect(page.locator(".entry")).toHaveCount(2);
 
-  await page.getByRole("button", { name: "自動保存と AI の設定" }).click();
+  await page.getByRole("button", { name: "自動保存と要約" }).click();
 
   await expect(page.getByRole("dialog")).toContainText(
     "デモでは外部に送信されません"
@@ -341,4 +341,50 @@ test("a selection spanning markup remains readable on a narrow display", async (
     await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)
   ).toBeLessThanOrEqual(1);
   expect(errors).toHaveLength(0);
+});
+
+test("AI settings keep all uses and automation reachable on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await show(page, "screens-workspace--ai-settings");
+  const dialog = page.getByRole("dialog");
+  const action = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const overflow = () =>
+    dialog.evaluate((el) =>
+      [el, ...el.querySelectorAll(".sheet, .row, label, select")].some(
+        (node) => node.scrollWidth > node.clientWidth + 1
+      )
+    );
+
+  await expect(dialog).toHaveAccessibleName("AI の設定");
+  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(9);
+  expect(await overflow()).toBe(false);
+
+  await action("要約と翻訳の自動生成").click();
+  await dialog.getByLabel("AI 接続先").selectOption({ index: 1 });
+
+  expect(await overflow()).toBe(false);
+
+  await action("AI の設定").click();
+
+  await expect(action("要約と翻訳の自動生成")).toContainText("オフ");
+
+  await action("自動保存と要約").click();
+  await dialog.getByLabel("RSS の新着から自動で追加").selectOption("80");
+  await action("設定を保存").click();
+
+  await expect(action("自動保存と要約")).toContainText("80 点以上");
+
+  await dialog.getByRole("button", { name: /記事への質問/u }).click();
+  await action("新しいプロファイル").click();
+  await dialog.getByLabel("名前", { exact: true }).fill("記事を読む");
+  await dialog.getByLabel("モデル ID").fill("model-name-".repeat(6));
+  await action("作成して選択").click();
+
+  await expect(
+    dialog.getByRole("button", { name: /記事への質問/u })
+  ).toContainText("記事を読む");
+  expect(await overflow()).toBe(false);
 });
