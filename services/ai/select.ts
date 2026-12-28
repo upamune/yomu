@@ -1,3 +1,4 @@
+import { Interrupted } from "./attempt.ts";
 import { claimSelection, currentSelection } from "../host/selection.ts";
 import { saveLater } from "../host/later.ts";
 import { need, type Store } from "../host/store.ts";
@@ -8,6 +9,14 @@ export async function selectNext(db: Store, call: typeof invoke = invoke) {
   if (!db.one("SELECT 1 FROM article_selections LIMIT 1")) return false;
   const job = db.atomic(() => claimSelection(db));
   if (!job) return false;
+  return finishSelection(db, job, call);
+}
+
+export async function finishSelection(
+  db: Store,
+  job: NonNullable<ReturnType<typeof claimSelection>>,
+  call: typeof invoke,
+) {
   const { selection, input } = job;
   try {
     need(enabled().includes("ollama-cloud"));
@@ -56,7 +65,8 @@ export async function selectNext(db: Store, call: typeof invoke = invoke) {
         if (++saved === 3) break;
       }
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof Interrupted) throw error;
     // Never retry an ambiguous cloud charge or switch providers.
     console.warn("記事の選別を見送りました");
   }

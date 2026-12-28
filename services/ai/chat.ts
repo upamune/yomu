@@ -1,3 +1,4 @@
+import { Unclaimed } from "./attempt.ts";
 import { systemOne, decisionModels } from "./decision.ts";
 import { currentSelection, type Selection } from "../host/selection.ts";
 import { checkRss } from "../host/auto-read.ts";
@@ -218,11 +219,12 @@ function reserve(db: Store) {
     );
   });
 }
-export type AutomaticJob =
+export type AutomaticJob = (
   | { selection: Selection }
   | { savedAt: number }
   | { rssJob: string }
-  | { edition: true };
+  | { edition: true }
+) & { run?: string };
 function checkRequest(
   db: Store,
   provider: string,
@@ -230,6 +232,14 @@ function checkRequest(
   work?: AutomaticJob,
   model?: string,
 ) {
+  if (work?.run)
+    need(
+      db.one(
+        "SELECT 1 FROM ai_runs WHERE id=? AND expires>?",
+        work.run,
+        db.now(),
+      ),
+    );
   // A saved page can leave the queue while waiting for a worker to claim it.
   if (work && "selection" in work) {
     need(provider === "ollama-cloud");
@@ -334,6 +344,14 @@ export async function invoke(
         );
         if (job.response) return job.response;
       }
+      // Claim and withdrawal serialize in SQLite. A claimed request may have
+      // incurred a charge even if its response never reached us.
+      if (
+        work?.run &&
+        db.run("DELETE FROM ai_jobs WHERE id=? AND response IS NULL", id)
+          .changes === 1
+      )
+        throw new Unclaimed();
       throw new Problem(
         "AI の応答がありません。接続先を確認して再試行してください",
         503,

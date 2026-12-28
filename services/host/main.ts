@@ -1,4 +1,4 @@
-import { selectNext } from "../ai/select.ts";
+import { startAutomation } from "../ai/runtime.ts";
 import { editionRoute } from "../ai/profiles.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +11,7 @@ import { egress } from "./render.ts";
 import { claim, finish, recover, drain } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
 import { ask, closeJob } from "../ai/chat.ts";
-import { prepareNext, recoverBriefs } from "../ai/brief.ts";
+import { recoverBriefs } from "../ai/brief.ts";
 import { Captures, expireBodies } from "./retention.ts";
 const local = process.env.YOMU_LOCAL_WEB === "1";
 if (local) {
@@ -64,11 +64,12 @@ async function loop(name: string, period: number, job: () => Promise<void>) {
 void loop("expand", 1000, async () => {
   await collector.expandNext();
 });
+const dispatch = await startAutomation(db);
 void loop("selection", 1500, async () => {
-  await selectNext(db);
+  await dispatch("selection");
 });
 void loop("brief", 2500, async () => {
-  await prepareNext(db);
+  await dispatch("prepare");
 });
 void loop("collect", 5000, async () => {
   const poll = db.one(

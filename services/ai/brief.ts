@@ -1,3 +1,4 @@
+import { Interrupted } from "./attempt.ts";
 import { matchingSaved } from "./profiles.ts";
 import { randomUUID } from "node:crypto";
 import { checkRss } from "../host/auto-read.ts";
@@ -46,12 +47,21 @@ function permitted(
 
 // A single host consumes the indexed queue. A crash may have incurred a
 // charge, so do not silently repeat an ambiguous request on startup.
-export function recoverBriefs(db: Store) {
+export function recoverBriefs(db: Store, articleId?: string) {
   db.atomic(() => {
-    for (const { body } of db.rows(
-      "SELECT body FROM library WHERE kind='articles' AND (json_extract(body,'$.reading.brief.status')='running' OR json_extract(body,'$.rss.status')='running')",
-    )) {
+    if (db.one("SELECT 1 FROM ai_runs WHERE lane='prepare'")) return;
+    const rows = articleId
+      ? db.rows(
+          "SELECT body FROM library WHERE id=? AND kind='articles'",
+          articleId,
+        )
+      : db.rows(
+          "SELECT body FROM library WHERE kind='articles' AND (json_extract(body,'$.reading.brief.status')='running' OR json_extract(body,'$.rss.status')='running')",
+        );
+    for (const { body } of rows) {
       const a: Article = JSON.parse(body);
+      if (a.reading?.brief?.status !== "running" && a.rss?.status !== "running")
+        continue;
       if (a.reading?.brief?.status === "running")
         a.reading.brief.status = "failed";
       if (a.rss?.status === "running") {
@@ -138,7 +148,8 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
     a.rss = { ...a.rss!, status: "ready", translation };
     delete a.rss.job;
     db.put("articles", a);
-  } catch {
+  } catch (error) {
+    if (error instanceof Interrupted) throw error;
     const a = db.get("articles", id);
     if (a?.rss?.job === rssJob && a.revision === revision) {
       a.rss.status = "failed";
@@ -148,8 +159,8 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
   }
 }
 
-export async function prepareNext(db: Store, call = invoke) {
-  const job = db.atomic(() => {
+export function claimBrief(db: Store) {
+  return db.atomic(() => {
     const row = db.one(nextBriefSQL);
     if (!row) return;
     const a: Article = JSON.parse(row.body);
@@ -158,14 +169,37 @@ export async function prepareNext(db: Store, call = invoke) {
       a.rss!.status = "running";
     } else a.reading!.brief!.status = "running";
     db.put("articles", a);
-    return { article: a, rss: row.rss };
+    return {
+      id: a.id,
+      revision: a.revision,
+      rssJob: row.rss ? a.rss!.job : undefined,
+      savedAt: row.rss ? undefined : a.reading!.at,
+    };
   });
-  if (!job) return false;
-  if (job.rss) {
-    await prepareRss(db, job.article, call);
+}
+export async function prepareNext(db: Store, call = invoke) {
+  const job = claimBrief(db);
+  return job ? finishBrief(db, job, call) : false;
+}
+
+export async function finishBrief(
+  db: Store,
+  job: NonNullable<ReturnType<typeof claimBrief>>,
+  call: typeof invoke,
+) {
+  const saved = db.get("articles", job.id);
+  if (!saved || saved.revision !== job.revision) return false;
+  if (job.rssJob) {
+    if (saved.rss?.job !== job.rssJob) return false;
+    await prepareRss(db, saved, call);
     return true;
   }
-  const saved = job.article;
+  if (
+    !saved.saved ||
+    saved.reading?.at !== job.savedAt ||
+    saved.reading?.brief?.status !== "running"
+  )
+    return false;
   const { provider, model } = saved.reading!.brief!;
   const refs = excerpts(saved);
   let result: z.infer<typeof output> | undefined;
@@ -183,7 +217,8 @@ export async function prepareNext(db: Store, call = invoke) {
     );
     permitted(db, provider, refs, model);
     result = answer;
-  } catch {
+  } catch (error) {
+    if (error instanceof Interrupted) throw error;
     /* Leave the original readable. Never log provider or article content. */
   }
   db.atomic(() => {

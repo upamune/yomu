@@ -10,6 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY engine engine
 RUN BLOOD_CC=/usr/bin/clang-16 ./engine/build.sh
 
+FROM compiler AS tempo
+RUN BLOOD_CC=/usr/bin/clang-16 ./engine/build-tempo.sh
+
 FROM debian:bookworm-slim AS engine
 RUN apt-get update && apt-get install -y --no-install-recommends socat && rm -rf /var/lib/apt/lists/* && mkdir -p /run/yomu && chown 1000 /run/yomu
 COPY --from=compiler /app/.local/yomu-engine /usr/local/bin/runner
@@ -33,6 +36,7 @@ COPY services ./services
 COPY packages ./packages
 COPY db ./db
 COPY delivery ./delivery
+COPY --from=tempo /app/.local/chibitempo /app/.local/chibitempo
 USER 1000
 ENV NODE_ENV=production ENGINE_SOCKET=/run/yomu/engine YOMU_BIND=0.0.0.0 YOMU_DB=/data/yomu.sqlite
 CMD ["node","services/host/main.ts"]

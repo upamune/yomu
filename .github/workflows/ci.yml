@@ -34,7 +34,7 @@ jobs:
         with: {persist-credentials: false}
       - uses: jdx/mise-action@v5.7.1
       - run: bun install --frozen-lockfile
-      - run: ./engine/build.sh
+      - run: ./engine/build.sh && ./engine/build-tempo.sh
       - run: bun run generate && git diff --exit-code
       - run: bun run check
       - run: |

@@ -38,3 +38,12 @@ CREATE INDEX IF NOT EXISTS queued_rss ON library(json_extract(body,'$.rss.status
   WHERE kind='articles' AND json_extract(body,'$.rss.status') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS article_selections(seq INTEGER PRIMARY KEY,source TEXT NOT NULL,candidates TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS headlines_story ON headlines(story);
+
+-- One outstanding run per automatic AI queue. Only random IDs leave this database.
+CREATE TABLE IF NOT EXISTS ai_runs (
+  id TEXT PRIMARY KEY, lane TEXT NOT NULL UNIQUE, payload TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_steps (
+  run TEXT NOT NULL REFERENCES ai_runs(id) ON DELETE CASCADE, step TEXT NOT NULL,
+  response TEXT, PRIMARY KEY(run, step)
+) WITHOUT ROWID;

@@ -100,7 +100,7 @@ mkdir -p "$stage"/{.local,delivery,packages/contracts}
 cp -R services db package.json bun.lock "$stage/"
 cp packages/contracts/api.ts "$stage/packages/contracts/"
 cp delivery/worker.py "$stage/delivery/"
-cp .local/yomu-engine "$stage/.local/"
+cp .local/yomu-engine .local/chibitempo "$stage/.local/"
 cp -R apps/web/.output "$stage/web"
 (cd "$stage" && bun install --production --frozen-lockfile --ignore-scripts)
 nodePath=$(node -p process.execPath)
