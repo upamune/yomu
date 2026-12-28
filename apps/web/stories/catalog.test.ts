@@ -380,9 +380,15 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
   await dialog.getByRole("button", { name: /記事への質問/u }).click();
   await action("新しいプロファイル").click();
   await dialog.getByLabel("名前", { exact: true }).fill("記事を読む");
+  const model = dialog.getByRole("combobox", { name: "モデル", exact: true });
+
+  await expect(model).toBeDisabled();
+  expect(await overflow()).toBe(false);
+
   await dialog
-    .getByRole("combobox", { name: "モデル", exact: true })
-    .selectOption("*");
+    .getByRole("combobox", { name: "プロバイダー", exact: true })
+    .selectOption("回答例");
+  await model.selectOption("*");
   await dialog.getByLabel("モデル ID").fill("model-name-".repeat(6));
   await action("作成して選択").click();
 
