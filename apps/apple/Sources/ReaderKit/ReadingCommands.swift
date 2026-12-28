@@ -19,6 +19,7 @@ struct ReadingText {
     var lines: [Int: String] = [:]
     var next: Int? = 0
     var request: UUID?
+    var saved = false
     mutating func usePrepared(_ rss: ReadingBrief?) {
         guard let rss, rss.status == "ready", let text = rss.translation, let source = rss.provider,
             provider.isEmpty || provider == source, next != nil else { return }
@@ -65,6 +66,7 @@ struct ReaderCommand: Identifiable {
 extension Reader {
     func translate(_ key: String, more: Bool = false, at index: Int? = nil) {
         guard let a = pinned else { return }
+        if translation.saved { translation = ReadingText() }
         if key == "1" {
             translation.mode = key
             translation.single = nil

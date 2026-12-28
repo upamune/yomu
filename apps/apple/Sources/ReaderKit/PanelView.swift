@@ -162,6 +162,7 @@ private struct AnnotationView: View {
     var body: some View {
         Form {
             Section(article.title) {
+                if mark.translation != nil { Text("訳文").font(.caption).foregroundStyle(.secondary) }
                 if existing { Text(mark.quote) }
                 else {
                     Text("引用する箇所だけ残してください。").foregroundStyle(.secondary)
@@ -172,9 +173,14 @@ private struct AnnotationView: View {
             }
             Button("ハイライトを保存") {
                 if !existing {
-                    let range = (article.paragraphs[mark.paragraph] as NSString).range(of: mark.quote)
+                    let text = mark.translation ?? article.paragraphs[mark.paragraph]
+                    guard (mark.translation?.utf16.count ?? 0) <= 65_536 else {
+                        library.notice = "訳文の段落が長すぎます。"
+                        return
+                    }
+                    let range = (text as NSString).range(of: mark.quote)
                     guard range.location != NSNotFound, !mark.quote.trimmed.isEmpty, mark.quote.utf16.count <= 8000 else {
-                        library.notice = "原文から8,000文字以内で選んでください。"
+                        library.notice = "同じ段落から8,000文字以内で選んでください。"
                         return
                     }
                     mark.start = range.location
@@ -218,7 +224,8 @@ private struct NotebookView: View {
                     let text = ([article.source, article.title, h.quote, h.note] + names).joined(separator: " ")
                     if (tag.isEmpty || names.contains(tag)) && (query.isEmpty || text.localizedCaseInsensitiveContains(query)) {
                         Section(article.title) {
-                            Button(h.quote) { Task { await reader.open(article.id, revision: h.revision, at: h.paragraph) } }
+                            if h.translation != nil { Text("訳文").font(.caption).foregroundStyle(.secondary) }
+                            Button(h.quote) { Task { await reader.open(article.id, revision: h.revision, at: h.paragraph, mark: h) } }
                             if !h.note.isEmpty { Text(h.note) }
                             if !names.isEmpty { Text(names.map { "#" + $0 }.joined(separator: " ")).foregroundStyle(.secondary) }
                             Button("注釈とタグを編集") { reader.panel = .annotation(article, h) }

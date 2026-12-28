@@ -100,6 +100,27 @@ class ReaderTest {
     private val source = Source("s", "船", "https://example.test", "船旅", false, true, "正常", false)
     private val snapshot = Snapshot(cursor = 6, articles = listOf(item), sources = listOf(source))
 
+    @Test fun translatedSelectionKeepsTheExactRangeAcrossFoldsAndOfflineReplay() {
+        val line = "🌊港と港"
+        val selection = Passage(1, 5, 4, line)
+        val restored = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), Reading(selection = selection)))
+        val selected = requireNotNull(restored.selection)
+        assertEquals("港", selected.quote(item))
+        assertEquals(item.paragraphs[1], selected.sourceQuote(item))
+        val mark = requireNotNull(selected.highlight(item))
+        assertEquals(4, mark.start)
+        assertTrue(mark.matches(2, 1, line, true))
+        assertFalse(mark.matches(2, 1, line, false))
+        assertFalse(mark.matches(2, 1, line + "。", true))
+        assertFalse(mark.matches(3, 1, line, true))
+        assertFalse(mark.matches(2, 0, line, true))
+        val op = Op(target = item.id, field = "annotation", value = wire.encodeToJsonElement(mark), base = 9)
+        val saved = snapshot.overlay(listOf(op))
+        assertEquals(mark, saved.articles.single().highlights.single())
+        assertEquals(saved, saved.overlay(listOf(op)))
+        assertTrue(saved.overlay(listOf(op.copy(value = JsonPrimitive(mark.id)))).articles.single().highlights.isEmpty())
+    }
+
     @Test fun archiveHighlightsAndDuplicateViewsSurviveOfflineReplay() {
         val h = Highlight("id", 2, 0, 2, "７時", "時刻", listOf("便"))
         val base = snapshot.copy(articles = listOf(

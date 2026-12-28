@@ -18,6 +18,14 @@ struct Highlight: Identifiable, Codable, Sendable {
     var start: Int
     var quote, note: String
     var tags: [String]
+    var translation: String? = nil
+
+    func range(in text: String, translated: Bool) -> Range<String.Index>? {
+        guard translation == (translated ? text : nil),
+              let range = Range(NSRange(location: start, length: quote.utf16.count), in: text),
+              text[range] == quote else { return nil }
+        return range
+    }
 }
 struct SavedReading: Codable, Sendable {
     var archivedAt: Int64? = nil

@@ -44,8 +44,10 @@ export interface Translation {
   next?: number;
 }
 export type Level = "star" | "highlight" | "off";
-// start counts UTF-16 code units within the original paragraph, on the cited revision.
+// UTF-16 offsets refer to the saved translation if present, otherwise to the
+// original paragraph. Only the article revision and paragraph identify a source.
 export interface Highlight {
+  translation?: string;
   id: string;
   revision: number;
   paragraph: number;

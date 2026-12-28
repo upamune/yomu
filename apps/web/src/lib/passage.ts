@@ -19,14 +19,45 @@ export function selectedPassage(root: HTMLElement | null, article: Article) {
     return;
   }
   const selected = range.getRangeAt(0);
-  const start =
-    selected.startContainer.parentElement?.closest<HTMLElement>("[data-index]");
+  const node = selected.startContainer;
+  const element = node instanceof Element ? node : node.parentElement;
+  const start = element?.closest<HTMLElement>("[data-index]");
   if (!start) {
     return;
   }
   const paragraph = Number(start.dataset.index);
   const original = article.paragraphs[paragraph];
-  const text = range.toString().trim();
+  const text = selected.toString().trim();
+  const translated = selectedTranslation(element, selected, text);
+  if (translated) {
+    return { ...translated, value: original, paragraph };
+  }
+  return selectedSource(root, selected, article, start, paragraph);
+}
+function selectedTranslation(
+  element: Element | null,
+  range: Range,
+  quote: string
+) {
+  const line = element?.closest<HTMLElement>('[data-translated="true"]');
+  if (line && quote && line.contains(range.endContainer)) {
+    const translation = line.textContent;
+    return {
+      translation,
+      quote,
+      offset: quoteOffset(range, line, translation, quote),
+    };
+  }
+}
+function selectedSource(
+  root: HTMLElement,
+  selected: Range,
+  article: Article,
+  start: HTMLElement,
+  paragraph: number
+) {
+  const original = article.paragraphs[paragraph];
+  const text = selected.toString().trim();
   const value =
     text && original?.includes(text)
       ? text
@@ -34,6 +65,8 @@ export function selectedPassage(root: HTMLElement | null, article: Article) {
   if (value) {
     return {
       value,
+      quote: value,
+      translation: undefined,
       paragraph,
       offset: quoteOffset(selected, start, original, value),
     };

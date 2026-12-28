@@ -36,6 +36,7 @@ export const Route = createFileRoute("/")({
       "item",
       "revision",
       "p",
+      "mark",
       "data",
     ] as const) {
       const value = search[key];

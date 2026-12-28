@@ -1441,6 +1441,9 @@
       "Highlight": {
         "type": "object",
         "properties": {
+          "translation": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -2601,6 +2604,11 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 8000
+                      },
+                      "translation": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 65536
                       },
                       "note": {
                         "type": "string",

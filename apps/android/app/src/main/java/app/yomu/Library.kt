@@ -484,27 +484,29 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
             }
         }
         itemsIndexed(a.paragraphs) { index, paragraph ->
-            val range = r.selection?.takeIf { it.paragraph == index && it.quote(a) != null }
-            val translated = m.translation.lines[index]
-            val only = m.translation.mode == '3' && translated != null
-            val value = if (only) TextFieldValue(translated.orEmpty()) else TextFieldValue(androidx.compose.ui.text.buildAnnotatedString {
-                append(paragraph)
-                for (mark in a.highlights) {
-                    if (mark.revision == a.revision && mark.paragraph == index && paragraph.startsWith(mark.quote,mark.start))
-                        addStyle(androidx.compose.ui.text.SpanStyle(background = androidx.compose.ui.graphics.Color(0x55F7C144)), mark.start,mark.start+mark.quote.length)
+            TranslationPair(index, m.translation, parallel) { translated, primary ->
+                val text = translated ?: paragraph
+                val selection = r.selection?.takeIf {
+                    it.paragraph == index && it.translation == translated && it.quote(a) != null
                 }
-            }, range?.let { TextRange(it.start, it.end) } ?: TextRange.Zero)
-            TranslationPair(index, m.translation, parallel) {
-                BasicTextField(value = value, onValueChange = {
-                    val s = it.selection
-                    // Focus loss on a fold emits a collapsed cursor. Keep the reference
-                    // until the explicit clear action, even if this field leaves the tree.
-                    if (!s.collapsed) {
-                        m.update(m.reading.copy(selection = if (only) Passage(index, 0, paragraph.length) else Passage(index, s.start, s.end)))
+                val marked = remember(a.highlights, a.revision, index, translated, text) {
+                    buildAnnotatedString {
+                        append(text)
+                        for (mark in a.highlights) {
+                            if (mark.matches(a.revision, index, text, translated != null)) {
+                                addStyle(SpanStyle(background = Color(0x55F7C144)), mark.start, mark.start + mark.quote.length)
+                            }
+                        }
                     }
-                }, modifier = Modifier.fillMaxWidth(),
+                }
+                BasicTextField(value = TextFieldValue(marked, selection?.let { TextRange(it.start, it.end) } ?: TextRange.Zero),
+                    onValueChange = {
+                        val s = it.selection
+                        // Focus changes during a fold must not clear the selected quote.
+                        if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
+                    }, modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
-                    readOnly = true, onTextLayout = { layouts[index] = it })
+                    readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
             }
             DisposableEffect(index) { onDispose { layouts.remove(index) } }
         }
@@ -537,7 +539,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
     val quote = passage?.quote(a)
     if (quote != null) Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(start = Space.lg),
         verticalAlignment = Alignment.CenterVertically) {
-        Text("選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (passage.translation != null) "訳文  $quote" else "選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
         Action(Icons.Outlined.Close, "選択を解除") { m.update(r.copy(selection = null)) }
     }

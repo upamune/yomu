@@ -15,6 +15,8 @@ const annotation = z.strictObject({
   id: markId,
   start: z.int().nonnegative(),
   quote: z.string().min(1).max(8000),
+  // A user-saved translated paragraph is annotation data, never evidence.
+  translation: z.string().min(1).max(65536).optional(),
   note: z.string().max(4000),
   tags: strings(80, 24),
 });

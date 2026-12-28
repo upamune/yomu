@@ -82,6 +82,21 @@ export function useRevision(current: Article | undefined, target?: number) {
   };
 }
 
+function wholeParagraph(
+  article: Article,
+  reading: ReturnType<typeof useTranslation>,
+  paragraph: number
+) {
+  const translation =
+    reading.mode === "translated" ? reading.lines[paragraph] : undefined;
+  return {
+    paragraph,
+    translation,
+    quote: translation ?? article.paragraphs[paragraph],
+    offset: 0,
+  };
+}
+
 export function Story({
   article,
   latest,
@@ -126,9 +141,10 @@ export function Story({
     picked.current = undefined;
   };
   const annotate = () => {
-    const selection = selectedPassage(ref.current, article) ?? picked.current;
-    const paragraph = selection?.paragraph ?? currentParagraph(ref.current);
-    const quote = selection?.value ?? article.paragraphs[paragraph];
+    const { paragraph, translation, quote, offset } =
+      selectedPassage(ref.current, article) ??
+      picked.current ??
+      wholeParagraph(article, reading, currentParagraph(ref.current));
     if (!quote) {
       return;
     }
@@ -138,13 +154,15 @@ export function Story({
       mark: {
         id: crypto.randomUUID(),
         quote,
+        translation,
         note: "",
         tags: [],
         revision: article.revision,
         paragraph,
-        start: selection?.offset ?? 0,
+        start: offset,
       },
     });
+    picked.current = undefined;
   };
   const translate = () => reading.toggle(current());
   useImperativeHandle(tools, () => ({

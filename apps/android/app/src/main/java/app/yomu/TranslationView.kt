@@ -9,9 +9,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
@@ -54,32 +55,32 @@ internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
 }
 
 @Composable
-internal fun TranslationPair(index: Int, state: TranslatedText, parallel: Boolean, original: @Composable () -> Unit) {
+internal fun TranslationPair(index: Int, state: TranslatedText, parallel: Boolean,
+    body: @Composable (translation: String?, primary: Boolean) -> Unit) {
     val pair = state.mode == '2' || state.single == index
     val translation = state.lines[index]
     val waiting = state.loading && translation == null
     val modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg)
     if (parallel && pair) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
-            Box(Modifier.weight(1f)) { original() }
-            TranslationBlock(translation, waiting, Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { body(null, true) }
+            TranslationBlock(translation, waiting, Modifier.weight(1f)) { body(it, false) }
         }
     } else Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (state.mode == '3' && translation == null) {
             Text(if (waiting) "原文 · 翻訳待ち" else "原文 · 未翻訳", fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
         }
-        original()
-        if (pair) TranslationBlock(translation, waiting, Modifier.fillMaxWidth())
+        body(translation.takeIf { state.mode == '3' }, true)
+        if (pair) TranslationBlock(translation, waiting, Modifier.fillMaxWidth()) { body(it, false) }
     }
 }
 
 @Composable
-private fun TranslationBlock(text: String?, waiting: Boolean, modifier: Modifier) {
-    Row(modifier.height(IntrinsicSize.Min)) {
-        Box(Modifier.fillMaxHeight().width(2.dp).background(if (text != null) colors.primary else colors.outlineVariant))
-        Spacer(Modifier.width(Space.md))
+private fun TranslationBlock(text: String?, waiting: Boolean, modifier: Modifier, content: @Composable (String) -> Unit) {
+    val rule = if (text != null) colors.primary else colors.outlineVariant
+    Box(modifier.drawBehind { drawRect(rule, size = Size(2.dp.toPx(), size.height)) }.padding(start = Space.md + 2.dp)) {
         if (text != null) {
-            Text(text, fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface)
+            content(text)
         } else if (waiting) {
             Column(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 for (fraction in listOf(.94f, .64f)) {

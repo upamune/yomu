@@ -168,6 +168,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val a = article ?: return
         val single = if (mode != 't') null else if (resume) translation.single
             else reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
+        if (reading.selection?.translation != null && !resume) update(reading.copy(selection = null))
         if (mode == '1' || (single != null && translation.single == single && !resume)) {
             resetTranslation()
             update(reading.copy(translation = null))
@@ -562,7 +563,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     val citationJumps = MutableSharedFlow<Int>(extraBufferCapacity = 1)
 
-    fun cite(id: String, revision: Int, paragraph: Int = 0, keepChat: Boolean = false) {
+    fun cite(id: String, revision: Int, paragraph: Int = 0, keepChat: Boolean = false, mark: Highlight? = null) {
         val current = article
         if (reading.page == "ask" && current != null && current.id == id && current.revision == revision &&
             paragraph in current.paragraphs.indices) {
@@ -572,8 +573,20 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
         val cached = listOfNotNull(article, data.articles.find { it.id == id })
             .find { it.id == id && it.revision == revision }
-        if (cached != null) open(cached, paragraph, true)
-        else call(refresh = false, work = { article(id, revision) }) { open(it, paragraph, true) }
+        fun show(a: Article) {
+            open(a, paragraph, true)
+            if (mark != null) {
+                val line = mark.translation
+                if (line != null || translation.mode == '3') {
+                    resetTranslation()
+                    update(reading.copy(translation = null))
+                    if (line != null) translation = TranslatedText(single = paragraph, lines = mapOf(paragraph to line))
+                }
+                citationJumps.tryEmit(paragraph)
+            }
+        }
+        if (cached != null) show(cached)
+        else call(refresh = false, work = { article(id, revision) }) { show(it) }
     }
 
     fun progress(a: Article, paragraph: Int, offset: Int) {
@@ -669,20 +682,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
     fun highlight() {
         val a = article ?: return
-        val s = reading.selection
-        val i = s?.paragraph ?: reading.paragraph.coerceAtLeast(0)
-        val text = a.paragraphs.getOrNull(i) ?: return
-        val quote = s?.quote(a) ?: text
-        val start = if (s == null || quote == text) 0 else minOf(s.start,s.end)
-        if (quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }
-        val mark = Highlight(UUID.randomUUID().toString(),a.revision,i,start,quote)
+        val i = reading.paragraph.coerceAtLeast(0)
+        val line = translation.lines[i].takeIf { translation.mode == '3' }
+        val selected = reading.selection ?: Passage(i, 0, (line ?: a.paragraphs.getOrNull(i) ?: return).length, line)
+        val mark = selected.highlight(a) ?: return
+        if (mark.quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }
+        if ((mark.translation?.length ?: 0) > 65536) { notice = "訳文の段落が長すぎます"; return }
         update(reading.copy(page = "annotation",annotation = mark,markTarget = a.id,returnTo = "library"))
     }
 
     fun saveMark(mark: Highlight, delete: Boolean = false) {
         val a = data.articles.find { it.id == reading.markTarget } ?: return
         change(a,"annotation",if (delete) JsonPrimitive(mark.id) else wire.encodeToJsonElement(mark))
-        update(reading.copy(annotation = null,markTarget = null,page = reading.returnTo))
+        update(reading.copy(annotation = null, markTarget = null, page = reading.returnTo, selection = null))
     }
 
     fun findEvidence() {
@@ -711,7 +723,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "usage" to if (r.context == "article") "article" else "library",
             "articleIds" to wire.encodeToJsonElement(ids),
             "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
-            "selection" to if (r.context == "article" && a != null) r.selection?.quote(a) else null,
+            "selection" to if (r.context == "article" && a != null) r.selection?.sourceQuote(a) else null,
             "revision" to if (r.context == "article") a?.revision else null,
             "pageId" to if (r.context == "page") r.editor?.pageId else null,
             "issueId" to if (r.context == "issue") r.issueId else null

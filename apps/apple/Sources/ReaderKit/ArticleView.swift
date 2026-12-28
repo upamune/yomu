@@ -101,9 +101,11 @@ private struct ReaderText: View {
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
                             VStack(alignment: .leading, spacing: Space.sm) {
-                                Text(highlighted(reader.translation.original(paragraph, at: i), original: paragraph, highlights: current.highlights, revision: article.revision, index: i))
+                                let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
+                                Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
                                 if let translated = reader.translation.secondLine(i) {
-                                    Text(translated).foregroundStyle(Ink.dim)
+                                    Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
+                                        .foregroundStyle(Ink.dim)
                                 }
                             }.font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,7 +118,12 @@ private struct ReaderText: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
-                                    Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
+                                    if reader.translation.secondLine(i) != nil {
+                                        Button("訳文をハイライト") { reader.highlight(i, translated: true) }
+                                        Button(shortcuts ? "原文をハイライト　H" : "原文をハイライト") { reader.highlight(i) }
+                                    } else {
+                                        Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
+                                    }
                                     Button("この段落に質問") { reader.askHere(i) }
                                     Button("この段落を翻訳") { reader.translate("T", at: i) }
                                     Button("この段落を Wiki に追加") {
@@ -339,12 +346,11 @@ private struct OtherSources: View {
     }
 }
 
-private func highlighted(_ text: String, original: String, highlights: [Highlight]?, revision: Int, index: Int) -> AttributedString {
+private func highlighted(_ text: String, translated: Bool, highlights: [Highlight]?, revision: Int, index: Int) -> AttributedString {
     var body = AttributedString(text)
-    guard text == original, let highlights else { return body }
+    guard let highlights else { return body }
     for h in highlights where h.revision == revision && h.paragraph == index {
-        let span = NSRange(location: h.start, length: h.quote.utf16.count)
-        if let range = Range(span, in: text), text[range] == h.quote,
+        if let range = h.range(in: text, translated: translated),
            let a = AttributedString.Index(range.lowerBound, within: body),
            let b = AttributedString.Index(range.upperBound, within: body) {
             body[a..<b].backgroundColor = Color.yellow.opacity(0.35)

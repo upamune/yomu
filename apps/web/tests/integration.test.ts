@@ -470,9 +470,52 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
       page.getByRole("button", { name: "保存を解除（S）" })
     ).toHaveCount(0);
 
-    await context.setOffline(true);
     await page.keyboard.press("2");
+    const line = page.locator(".translation").first();
+    const original = page.locator("[data-paragraph]").first();
 
+    await expect(line).toContainText("確認訳");
+
+    // Select the same text as the source, but at a different offset in the translation.
+    const source = await original.textContent();
+    const quote = source?.slice(0, 4) ?? "";
+    await line.evaluate((el, word) => {
+      const text = el.firstChild;
+      if (!text?.textContent || !word) {
+        throw new Error("missing translated text");
+      }
+      const start = text.textContent.indexOf(word);
+      window
+        .getSelection()
+        ?.setBaseAndExtent(text, start, text, start + word.length);
+    }, quote);
+    await page.keyboard.press("h");
+    const dialog = page.getByRole("dialog");
+
+    await expect(dialog.getByLabel("引用する訳文")).toHaveValue(quote);
+
+    await dialog.getByLabel("注釈").fill("訳文の引用");
+    await click("ハイライトを保存");
+
+    await expect(line.locator("mark")).toHaveText(quote);
+    await expect(original.locator("mark")).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(page.locator("article.story")).toBeVisible();
+
+    await page.keyboard.press("n");
+
+    await expect(dialog).toContainText("訳文の引用");
+
+    await dialog.locator(".quote").click();
+
+    await expect(line.locator("mark")).toHaveText(quote);
+
+    await context.setOffline(true);
+    await page.keyboard.press("3");
+
+    await expect(original.locator("mark")).toHaveText(quote);
     await expect(page.locator("article.story")).toContainText("確認訳");
   } finally {
     host.kill();

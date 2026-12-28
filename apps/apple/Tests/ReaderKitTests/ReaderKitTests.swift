@@ -230,3 +230,13 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(restored.ai?.profile("selection") == nil)
     #expect(restored.ai?.profile("edition") == nil)
 }
+
+@Test func translatedHighlightRetainsItsOwnUTF16Offset() throws {
+    let text = "🌊港と港"
+    let mark = Highlight(id: "m", revision: 1, paragraph: 0, start: 4, quote: "港", note: "", tags: [], translation: text)
+    let copy = try JSONDecoder().decode(Highlight.self, from: JSONEncoder().encode(mark))
+    let range = try #require(copy.range(in: text, translated: true))
+    #expect(NSRange(range, in: text).location == 4)
+    #expect(copy.range(in: text, translated: false) == nil)
+    #expect(copy.range(in: text + "。", translated: true) == nil)
+}

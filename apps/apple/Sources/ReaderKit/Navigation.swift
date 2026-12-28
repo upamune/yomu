@@ -167,10 +167,12 @@ final class Reader {
         panel = nil
     }
 
-    func highlight(_ index: Int? = nil) {
+    func highlight(_ index: Int? = nil, translated: Bool = false) {
         let i = index ?? selectedParagraph ?? paragraph ?? 0
         guard let a = pinned, a.paragraphs.indices.contains(i) else { return }
-        panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i, start: 0, quote: a.paragraphs[i], note: "", tags: []))
+        let line = translated || translation.mode == "3" ? translation.lines[i] : nil
+        panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i,
+            start: 0, quote: line ?? a.paragraphs[i], note: "", tags: [], translation: line))
     }
 
     func select(_ article: Article, at target: Int? = nil, exact: Bool = false) {
@@ -195,12 +197,20 @@ final class Reader {
         panel = nil
     }
 
-    func open(_ id: String, revision: Int? = nil, at paragraph: Int? = nil) async {
+    func open(_ id: String, revision: Int? = nil, at paragraph: Int? = nil, mark: Highlight? = nil) async {
         let request = UUID()
         opening = request
         do {
             let article = try await library.revision(id, revision)
-            if opening == request, library.session != nil { select(article, at: paragraph, exact:true) }
+            if opening == request, library.session != nil {
+                select(article, at: paragraph, exact: true)
+                if let mark {
+                    translation = ReadingText()
+                    if let text = mark.translation {
+                        translation = ReadingText(single: mark.paragraph, lines: [mark.paragraph: text], saved: true)
+                    }
+                }
+            }
         } catch { library.notice = error.localizedDescription }
     }
 

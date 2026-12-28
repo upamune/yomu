@@ -8,6 +8,7 @@ import { expireBodies } from "../services/host/retention.ts";
 import { prepareNext } from "../services/ai/brief.ts";
 import { findEvidence } from "../services/ai/evidence.ts";
 import { ask } from "../services/ai/chat.ts";
+import { operations } from "../packages/contracts/operations.ts";
 import type {
   ArticleEdit,
   ArticleOp,
@@ -62,6 +63,43 @@ const mark = {
   note: "冬",
   tags: ["船"],
 };
+test("translation highlights keep their own UTF-16 range and immutable text, never a source quote", () => {
+  const { db, article, edit } = fixture();
+  const translation = "🌊港と港";
+  const h = { ...mark, translation, start: 4, quote: "港" };
+  const save = (value: typeof h) => edit({ field: "annotation", value });
+  assert.throws(() => save({ ...h, paragraph: 1 }));
+  assert.throws(() => save({ ...h, start: 3 }));
+  const op = {
+    id: "op",
+    target: article().id,
+    base: 1,
+    field: "annotation",
+    value: h,
+  };
+  assert.deepEqual(operations.parse([op]), [op]);
+  assert.throws(() =>
+    operations.parse([
+      { ...op, value: { ...h, translation: "a".repeat(65537) } },
+    ]),
+  );
+  assert.throws(() =>
+    edit({ field: "annotation", value: { ...mark, quote: "港" } }),
+  );
+  edit({ field: "annotation", value: { ...mark, id: "original" } });
+  save(h);
+  const cursor = db.changes(0).cursor;
+  assert.throws(() => save({ ...h, translation: translation + "です" }));
+  assert.throws(() => save({ ...h, start: 2 }));
+  save({ ...h, note: "二番目" });
+  assert.deepEqual(db.changes(cursor).articles[0].highlights?.[1], {
+    ...h,
+    note: "二番目",
+  });
+  assert.deepEqual(article().paragraphs, rss.items[0].paragraphs);
+  edit({ field: "annotation", value: h.id });
+  assert.deepEqual(article().highlights, [{ ...mark, id: "original" }]);
+});
 test("one page fetch before AI, earlier highlights, archive pins and restore", async () => {
   const { db, id, article, edit } = fixture();
   let calls = 0;

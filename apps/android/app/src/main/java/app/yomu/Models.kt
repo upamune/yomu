@@ -27,8 +27,12 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 @Serializable data class Highlight(
     val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
-    val note: String = "", val tags: List<String> = emptyList()
-)
+    val note: String = "", val tags: List<String> = emptyList(), val translation: String? = null
+) {
+    fun matches(revision: Int, index: Int, text: String, translated: Boolean) =
+        this.revision == revision && paragraph == index &&
+            translation == (if (translated) text else null) && text.startsWith(quote, start)
+}
 @Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null,
     val archivedAt: Long? = null, val revision: Int? = null)
 @Serializable data class RssOptions(
@@ -120,12 +124,20 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 @Serializable data class Week(val week: String, val count: Int, val precision: Double?, val miss: Double?, val lift: Double?)
 @Serializable data class Login(val origin: String, val token: String, val deviceId: String)
 
-@Serializable data class Passage(val paragraph: Int, val start: Int, val end: Int) {
+@Serializable data class Passage(val paragraph: Int, val start: Int, val end: Int, val translation: String? = null) {
     fun quote(a: Article): String? {
-        val text = a.paragraphs.getOrNull(paragraph) ?: return null
+        val original = a.paragraphs.getOrNull(paragraph) ?: return null
+        val text = translation ?: original
         val lo = minOf(start, end)
         val hi = maxOf(start, end)
         return if (lo < 0 || hi > text.length || lo == hi) null else text.substring(lo, hi)
+    }
+
+    // Translated offsets never correspond to source offsets used by chat or Wiki.
+    fun sourceQuote(a: Article) = if (translation == null) quote(a) else a.paragraphs.getOrNull(paragraph)
+
+    fun highlight(a: Article) = quote(a)?.takeIf { it.isNotBlank() }?.let {
+        Highlight(UUID.randomUUID().toString(), a.revision, paragraph, minOf(start, end), it, translation = translation)
     }
 }
 

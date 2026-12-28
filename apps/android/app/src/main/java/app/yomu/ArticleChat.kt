@@ -54,7 +54,7 @@ internal fun ArticleChat(m: ReaderModel, article: Article, modifier: Modifier, d
     val messages = remember(m.data.messages, r.thread) {
         m.data.messages.filter { it.thread == r.thread }.sortedWith(compareBy<Message> { it.at }.thenBy { it.role != "user" })
     }
-    val quote = r.selection?.quote(article)
+    val quote = r.selection?.sourceQuote(article)
     val pending = messages.lastOrNull()?.pending == true
     Column(modifier.padding(horizontal = Space.lg)) {
         Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {

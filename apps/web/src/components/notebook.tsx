@@ -17,15 +17,21 @@ export function MarkedText({
   article,
   index,
   text,
+  translated = false,
 }: {
   article: Article;
   index: number;
   text: string;
+  translated?: boolean;
 }) {
   const { open } = useReader();
   const marks =
     article.highlights?.filter(
-      (m) => m.revision === article.revision && m.paragraph === index
+      (m) =>
+        m.revision === article.revision &&
+        m.paragraph === index &&
+        m.translation === (translated ? text : undefined) &&
+        text.startsWith(m.quote, m.start)
     ) ?? [];
   if (!marks.length) {
     return text;
@@ -95,12 +101,13 @@ export function Annotation({ article, mark }: Entry) {
       <div className="later-form notebook">
         <small>
           {article.title} · 段落 {mark.paragraph + 1}
+          {mark.translation && " · 訳文"}
         </small>
         {exists ? (
           <blockquote>{quote}</blockquote>
         ) : (
           <label>
-            引用する原文
+            {mark.translation ? "引用する訳文" : "引用する原文"}
             <textarea
               value={quote}
               rows={4}
@@ -139,21 +146,23 @@ export function Annotation({ article, mark }: Entry) {
   );
 }
 function EntryRow({ article, mark }: Entry) {
-  const { visit, open } = useReader();
+  const { navigate, open } = useReader();
   return (
     <section className="notebook-entry">
       <small>
         {article.source} · {article.title}
+        {mark.translation && " · 訳文"}
       </small>
       <button
         type="button"
         className="quote"
         onClick={() =>
-          visit({
-            articleId: article.id,
-            revision: mark.revision,
-            paragraph: mark.paragraph,
-            quote: mark.quote,
+          navigate({
+            view: "all",
+            item: article.id,
+            revision: String(mark.revision),
+            p: String(mark.paragraph),
+            mark: mark.translation ? mark.id : undefined,
           })
         }
       >
@@ -302,17 +311,24 @@ export function Research() {
     </Sheet>
   );
 }
+function selectionStart(article: Article, mark: Highlight, quote: string) {
+  const text = mark.translation ?? article.paragraphs[mark.paragraph] ?? "";
+  if ((mark.translation?.length ?? 0) > 65_536) {
+    throw new Error("訳文の段落が長すぎます");
+  }
+  const start = quote === mark.quote ? mark.start : text.indexOf(quote);
+  if (!quote.trim() || start < 0 || quote.length > 8000) {
+    throw new Error("同じ段落から8,000文字以内で選んでください");
+  }
+  return start;
+}
 function editedMark(
   { article, mark }: Entry,
   quote: string,
   note: string,
   tags: string
 ) {
-  const text = article.paragraphs[mark.paragraph] ?? "";
-  const start = quote === mark.quote ? mark.start : text.indexOf(quote);
-  if (!quote.trim() || start < 0 || quote.length > 8000) {
-    throw new Error("原文の1段落から8,000文字以内で選んでください");
-  }
+  const start = selectionStart(article, mark, quote);
   const names = tagsFrom(tags);
   if (names.length > 24 || names.some((s) => s.length > 80)) {
     throw new Error("タグは各80文字、24個までです");

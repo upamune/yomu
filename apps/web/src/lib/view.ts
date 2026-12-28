@@ -19,6 +19,7 @@ export interface Place {
   item?: string;
   revision?: string;
   p?: string;
+  mark?: string;
   data?: string;
 }
 export type Panel =

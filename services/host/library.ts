@@ -449,10 +449,14 @@ export function apply(db: Store, device: string, ops: Op[]) {
             (x) => x.id !== (mark?.id ?? value),
           );
           if (mark) {
-            const text = read(target, mark.revision).paragraphs[mark.paragraph];
+            const original = read(target, mark.revision).paragraphs[
+              mark.paragraph
+            ];
+            const text = mark.translation ?? original;
             need(
-              text?.slice(mark.start, mark.start + mark.quote.length) ===
-                mark.quote && mark.quote.trim(),
+              original &&
+                text.startsWith(mark.quote, mark.start) &&
+                mark.quote.trim(),
               "引用が本文と一致しません",
               422,
             );
@@ -462,7 +466,8 @@ export function apply(db: Store, device: string, ops: Op[]) {
                 old.revision === mark.revision &&
                   old.start === mark.start &&
                   old.paragraph === mark.paragraph &&
-                  old.quote === mark.quote,
+                  old.quote === mark.quote &&
+                  old.translation === mark.translation,
               );
             items.push({ ...mark, tags: [...new Set(mark.tags)] });
           }

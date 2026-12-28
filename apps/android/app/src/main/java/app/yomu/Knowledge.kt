@@ -113,7 +113,7 @@ internal fun Composer(m: ReaderModel, context: String) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it, thread = r.thread.takeIf { context == it })) }
         when (scope) {
-            "article" -> a?.let { Note(r.selection?.quote(it) ?: it.title) }
+            "article" -> a?.let { Note(r.selection?.sourceQuote(it) ?: it.title) }
             "compare" -> Note("${a?.title} / ${compare?.title}")
             "results" -> Note("現在の並びの先頭 ${ids.size} 件（最大 50 件）")
             "issue" -> Note(m.data.issues.find { it.id == r.issueId }?.title.orEmpty())
@@ -250,10 +250,10 @@ internal fun Notebook(m: ReaderModel) {
             val haystack = (listOf(a.title,a.source,h.quote,h.note) + names).joinToString(" ")
             if (tag.isNotEmpty() && tag !in names || normalize(query) !in normalize(haystack)) continue
             HorizontalDivider()
-            Note(a.title)
-            TextButton({ m.cite(a.id,h.revision,h.paragraph) }) { Text(h.quote) }
+            Note(if (h.translation == null) a.title else "訳文 ・ ${a.title}")
+            TextButton({ m.cite(a.id,h.revision,h.paragraph, mark = h) }) { Text(h.quote) }
             if (h.note.isNotBlank()) Text(h.note)
-            Note(names.joinToString(" ") { "#$it" })
+            if (names.isNotEmpty()) Note(names.joinToString(" ") { "#$it" })
             TextButton({ m.update(m.reading.copy(page = "annotation", annotation = h, markTarget = a.id,returnTo="notes")) }) {
                 Text("注釈とタグを編集")
             }
@@ -269,7 +269,7 @@ internal fun AnnotationEditor(m: ReaderModel) {
     var tags by rememberSaveable(h.id) { mutableStateOf(h.tags.joinToString(" ")) }
     val names = tags.split(Regex("[\\s,、　]+")).filter { it.isNotEmpty() }.distinct()
     Screen("ハイライトと注釈",m) {
-        Note(article.title)
+        Note(if (h.translation == null) article.title else "訳文 ・ ${article.title}")
         Text(h.quote)
         Field("注釈",note,{ note = it },3)
         Field("タグをスペースで区切る",tags,{ tags = it })

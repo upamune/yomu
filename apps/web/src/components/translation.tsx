@@ -51,13 +51,14 @@ function useDestination(settings: Settings, article: Article) {
   return { provider, providers, prepared, setChoice, source };
 }
 interface TranslationView {
+  showSaved: boolean;
   mode: Mode;
   single?: number;
   manual: Record<number, string>;
   cursor?: number;
 }
 function initialView(source: string): TranslationView & { source: string } {
-  return { source, mode: "original", manual: {}, cursor: 0 };
+  return { source, mode: "original", manual: {}, cursor: 0, showSaved: true };
 }
 // Keep the article mounted. Partial translations and late replies belong to one model.
 function useTranslationView(source: string) {
@@ -67,18 +68,42 @@ function useTranslationView(source: string) {
   }
   function update(fields: Partial<TranslationView>) {
     setView((current) =>
-      current.source === source ? { ...current, ...fields } : current
+      current.source === source
+        ? { ...current, ...fields, showSaved: false }
+        : current
     );
   }
   return { ...view, update };
 }
+// Reopening a highlight is a local preview, independent of the current AI profile.
+function savedPassage(article: Article, id?: string, paragraph?: string) {
+  if (!id) {
+    return;
+  }
+  const mark = article.highlights?.find(
+    (h) =>
+      h.id === id &&
+      h.revision === article.revision &&
+      String(h.paragraph) === paragraph
+  );
+  if (mark?.translation) {
+    return {
+      single: mark.paragraph,
+      lines: { [mark.paragraph]: mark.translation },
+    };
+  }
+}
 export function useTranslation(article: Article) {
-  const { library, notify } = useReader();
+  const { library, notify, place } = useReader();
   const { provider, providers, prepared, setChoice, source } = useDestination(
     library.settings,
     article
   );
-  const { mode, single, manual, cursor, update } = useTranslationView(source);
+  const { mode, single, manual, cursor, update, showSaved } =
+    useTranslationView(JSON.stringify([source, place.mark]));
+  const saved = showSaved
+    ? savedPassage(article, place.mark, place.p)
+    : undefined;
   const cached =
     prepared?.provider === provider ? prepared?.translation : undefined;
   const lines = cached ?? manual;
@@ -133,7 +158,7 @@ export function useTranslation(article: Article) {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
-    if (single === index && lines[index]) {
+    if (saved?.single === index || (single === index && lines[index])) {
       update({ mode: "original", single: undefined });
       return;
     }
@@ -147,6 +172,7 @@ export function useTranslation(article: Article) {
     prepared: Boolean(cached),
     single,
     lines,
+    ...saved,
     change,
     toggle,
     provider,
@@ -316,6 +342,14 @@ export function TranslationStatus({ reading }: { reading: Reading }) {
     </>
   );
 }
+function hasTranslationMark(article: Article, index: number, line: string) {
+  return article.highlights?.some(
+    (h) =>
+      h.revision === article.revision &&
+      h.paragraph === index &&
+      h.translation === line
+  );
+}
 function showBoth(index: number, reading?: Reading) {
   return reading?.mode === "bilingual" || reading?.single === index;
 }
@@ -344,15 +378,25 @@ export function Paragraph({
         data-translated={Boolean(translated)}
         className={cited ? "cited" : ""}
       >
-        {translated || (
-          <MarkedText article={article} index={index} text={text} />
-        )}
+        <MarkedText
+          article={article}
+          index={index}
+          text={translated || text}
+          translated={Boolean(translated)}
+        />
       </p>
-      {both && line && line !== text && (
-        <p lang="ja" className="translation">
-          {line}
-        </p>
-      )}
+      {both &&
+        line &&
+        (line !== text || hasTranslationMark(article, index, line)) && (
+          <p lang="ja" className="translation" data-translated="true">
+            <MarkedText
+              article={article}
+              index={index}
+              text={line}
+              translated
+            />
+          </p>
+        )}
     </div>
   );
 }
