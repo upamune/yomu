@@ -16,6 +16,7 @@ if ! test -x "$cache"; then
     curl -fsSL --retry 3 "https://codeload.github.com/upamune/chibitempo/tar.gz/$rev" -o src.tgz
     echo "$sha  src.tgz" | shasum -a 256 -c -
     tar xzf src.tgz --strip-components=1
+    "$compiler" pkg fetch
     BLOOD_CPU=generic "$compiler" build -o "$work/server"
     ./server --version | grep -F 'chibitempo 0.1.1'
     mv "$work/server" "$cache"
