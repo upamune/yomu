@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -55,12 +56,12 @@ internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
 }
 
 @Composable
-internal fun TranslationPair(index: Int, state: TranslatedText, parallel: Boolean,
+internal fun TranslationPair(index: Int, state: TranslatedText, parallel: Boolean, top: Dp,
     body: @Composable (translation: String?, primary: Boolean) -> Unit) {
     val pair = state.mode == '2' || state.single == index
     val translation = state.lines[index]
     val waiting = state.loading && translation == null
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(bottom = Space.lg)
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = top, bottom = if (top > 0.dp) Space.sm else Space.lg)
     if (parallel && pair) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
             Box(Modifier.weight(1f)) { body(null, true) }

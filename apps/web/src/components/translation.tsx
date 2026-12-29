@@ -461,13 +461,21 @@ function CodeBlock({
   );
 }
 
+const headingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+
+function proseElement(article: Article, index: number) {
+  const rank = article.headings?.[index];
+  return { rank, Tag: (rank && headingTags[rank - 1]) || ("p" as const) };
+}
+
 function Prose({ article, text, index, cited, reading }: ParagraphProps) {
+  const { rank, Tag } = proseElement(article, index);
   const line = reading?.lines[index];
   const translated = reading?.mode === "translated" && line;
   const both = showBoth(index, reading);
   return (
-    <div className="passage" data-index={index}>
-      <p
+    <div className="passage" data-index={index} data-heading={rank}>
+      <Tag
         dir="auto"
         data-paragraph={index}
         data-translated={Boolean(translated)}
@@ -479,18 +487,18 @@ function Prose({ article, text, index, cited, reading }: ParagraphProps) {
           text={translated || text}
           translated={Boolean(translated)}
         />
-      </p>
+      </Tag>
       {both &&
         line &&
         (line !== text || hasTranslationMark(article, index, line)) && (
-          <p lang="ja" className="translation" data-translated="true">
+          <Tag lang="ja" className="translation" data-translated="true">
             <MarkedText
               article={article}
               index={index}
               text={line}
               translated
             />
-          </p>
+          </Tag>
         )}
     </div>
   );

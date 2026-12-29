@@ -6,6 +6,10 @@ import { Collector } from "../services/host/collector.ts";
 import { apply, configure, ingest } from "../services/host/library.ts";
 import { prepareNext, recoverBriefs } from "../services/ai/brief.ts";
 import { bridgeJob, completeJob } from "../services/ai/chat.ts";
+import {
+  scheduleSavedTranslation,
+  translationJob,
+} from "../services/ai/translation-jobs.ts";
 import { rankLater } from "../services/host/later.ts";
 import type { Article, Source } from "../packages/contracts/api.ts";
 process.env.YOMU_MOCK = "1";
@@ -253,4 +257,155 @@ test("a new feed revision never displays or requeues the previous brief", async 
   assert.equal(current.saved, true);
   assert.equal(current.reading?.brief, undefined);
   assert.equal(await prepareNext(db), false);
+});
+
+function translationStore() {
+  const db = new Store();
+  db.put("sources", source);
+  configure(db, {
+    ai: {
+      revision: 0,
+      profiles: [
+        { id: "t", name: "Default", provider: "mock", model: "mock-fast" },
+      ],
+      assignments: { default: "t" },
+    },
+  });
+  return db;
+}
+
+test("saved translation defers to the full article and never sends Japanese, code or cancelled saves", async () => {
+  const db = translationStore();
+  ingest(db, source, {
+    title: "feed",
+    items: [
+      { ...item("excerpt"), partial: true, paragraphs: ["More…"] },
+      {
+        ...item("ja"),
+        paragraphs: [
+          "TypeScript の型定義を整理する方法について説明します。",
+          "const tomorrow = start();",
+        ],
+        codeBlocks: { 1: "ts" },
+      },
+      {
+        ...item("code"),
+        paragraphs: ["console.log(42)"],
+        codeBlocks: { 0: "js" },
+      },
+      { ...item("cancel"), paragraphs: ["The next ferry leaves soon."] },
+      { ...item("zh"), paragraphs: ["下一班渡船即将出发。"] },
+    ],
+  });
+  for (const article of db.all("articles")) {
+    change(db, article, true);
+    if (article.url.endsWith("cancel")) change(db, article, false);
+  }
+  for (let i = 0; i < 6; i++) scheduleSavedTranslation(db);
+  const chinese = db.all("articles").find((a) => a.url.endsWith("zh"))!;
+  assert.deepEqual(
+    db.rows("SELECT article FROM translation_jobs").map((j) => j.article),
+    [chinese.id],
+  );
+  change(db, chinese, false);
+  assert.equal(db.one("SELECT 1 FROM translation_jobs"), undefined);
+  assert.ok(await page(db).expandNext());
+  assert.ok(db.all("articles").some((a) => a.content === "full"));
+  scheduleSavedTranslation(db);
+  assert.equal(db.one("SELECT 1 FROM translation_jobs"), undefined);
+  assert.equal(db.one("SELECT 1 FROM saved_translations"), undefined);
+  db.db.close();
+});
+
+test("saved RSS resolves the current revision and shares work with a reader or RSS", async () => {
+  const db = translationStore();
+  ingest(db, source, {
+    title: "feed",
+    items: [{ ...item("short"), partial: true, paragraphs: ["Intro"] }],
+  });
+  const a = db.all("articles")[0];
+  change(db, a, true);
+  scheduleSavedTranslation(db);
+  assert.equal(db.one("SELECT 1 FROM translation_jobs"), undefined);
+  const c = new Collector(db, async (url) => ({
+    url,
+    status: 200,
+    headers: {},
+    bytes: Buffer.from(
+      "<article><h2>Ports</h2><p>From coast to coast by ferry</p></article>",
+    ),
+  }));
+  await c.expandNext();
+  const full = db.article(a.id);
+  assert.deepEqual(full.headings, { 0: 2 });
+  assert.equal(full.revision, 2);
+  scheduleSavedTranslation(db);
+  const job = translationJob(db, {
+    action: "start",
+    articleId: a.id,
+    revision: 2,
+    provider: "mock",
+    model: "mock-fast",
+  });
+  change(db, full, false);
+  assert.equal(db.one("SELECT id FROM translation_jobs")?.id, job.id);
+  assert.equal(db.one("SELECT count(*) n FROM translation_jobs")?.n, 1);
+  configure(db, { rss: { feeds: [source.id], folders: [], provider: "mock" } });
+  ingest(db, source, {
+    title: "feed",
+    items: [{ ...item("rss"), paragraphs: ["Next sailing"] }],
+  });
+  const rss = db.all("articles").find((a) => a.url.endsWith("/rss"))!;
+  change(db, rss, true);
+  scheduleSavedTranslation(db);
+  assert.equal(db.one("SELECT count(*) n FROM translation_jobs")?.n, 1);
+  await prepareNext(db);
+  scheduleSavedTranslation(db);
+  assert.equal(db.article(rss.id).rss?.status, "ready");
+  assert.equal(db.one("SELECT count(*) n FROM translation_jobs")?.n, 1);
+  assert.equal(db.one("SELECT 1 FROM saved_translations"), undefined);
+  db.db.close();
+});
+
+test("bursts leave room for a reader and never switch a queued save to another model", () => {
+  const db = translationStore();
+  ingest(db, source, {
+    title: "news",
+    items: Array.from({ length: 9 }, (_, i) => ({
+      ...item(String(i)),
+      paragraphs: ["The ferry arrives at noon."],
+    })),
+  });
+  const articles = db.all("articles");
+  for (const a of articles) change(db, a, true);
+  for (const _ of articles) scheduleSavedTranslation(db);
+  assert.equal(db.one("SELECT count(*) n FROM translation_jobs")!.n, 4);
+  assert.equal(
+    db.one("SELECT count(*) n FROM saved_translations WHERE job IS NULL")!.n,
+    5,
+  );
+  const last = articles.at(-1)!;
+  const manual = translationJob(db, {
+    action: "start",
+    articleId: last.id,
+    revision: last.revision,
+    provider: "mock",
+    model: "mock-fast",
+  });
+  assert.equal(manual.status, "queued");
+  for (const a of articles.slice(0, 4)) change(db, a, false);
+  configure(db, {
+    ai: {
+      revision: 1,
+      profiles: [
+        { id: "other", name: "New", provider: "mock", model: "mock-long" },
+      ],
+      assignments: { translation: "other" },
+    },
+  });
+  for (const _ of articles) scheduleSavedTranslation(db);
+  assert.equal(db.one("SELECT 1 FROM saved_translations"), undefined);
+  assert.equal(db.one("SELECT count(*) n FROM translation_jobs")!.n, 1);
+  assert.equal(db.one("SELECT id FROM translation_jobs")!.id, manual.id);
+  db.db.close();
 });

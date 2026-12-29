@@ -114,7 +114,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks,
-            syntax = old.syntax, title = old.title,
+            headings = old.headings, syntax = old.syntax, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,

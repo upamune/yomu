@@ -154,6 +154,7 @@ export class Collector {
           author,
           attachments,
           paragraphs: page.paragraphs,
+          headings: page.headings,
           codeBlocks: page.codeBlocks,
           syntax: page.syntax,
           image: page.image || a.image,
@@ -176,6 +177,7 @@ export class Collector {
           a.rss = provider ? { ...provider, status: "queued" } : undefined;
         }
         a.paragraphs = page.paragraphs;
+        a.headings = page.headings;
         a.codeBlocks = page.codeBlocks;
         a.syntax = page.syntax;
         a.image = page.image || a.image;
@@ -454,6 +456,7 @@ export class Collector {
       const prior = existing.get(digest(s.id + "\0" + item.url));
       if (prior) {
         item.paragraphs = prior.paragraphs;
+        item.headings = prior.headings;
         item.codeBlocks = prior.codeBlocks;
         item.syntax = prior.syntax;
         item.image ??= prior.image;
@@ -464,6 +467,7 @@ export class Collector {
         const response = await this.fetch(item.url);
         const page = articleText(gate(response), response.url);
         item.paragraphs = page.paragraphs;
+        item.headings = page.headings;
         item.codeBlocks = page.codeBlocks;
         item.image ??= page.image;
       } catch {

@@ -1,8 +1,11 @@
 import { events, waitFor } from "./notifications.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { TranslationProgress } from "../../packages/contracts/api.ts";
-import { need, type Store } from "../host/store.ts";
+import type {
+  Article,
+  TranslationProgress,
+} from "../../packages/contracts/api.ts";
+import { need, Problem, type Store } from "../host/store.ts";
 import { checkSources, enabled, type invoke } from "./chat.ts";
 import { profile, providers, matchingTranslation } from "./profiles.ts";
 import { translatePart, translationRanges, together } from "./translate.ts";
@@ -32,6 +35,9 @@ export function pruneTranslations(db: Store) {
   db.run(
     "DELETE FROM translation_jobs WHERE run IS NULL AND updated<?",
     db.now() - retention,
+  );
+  db.run(
+    "DELETE FROM saved_translations WHERE job IS NOT NULL AND job NOT IN (SELECT id FROM translation_jobs WHERE state IN ('queued','running'))",
   );
 }
 
@@ -70,7 +76,91 @@ function source(
   return readableSource(db, articleId, revision, target);
 }
 
-function start(db: Store, input: z.infer<typeof startInput>) {
+// Ignore source code, links and numeric data. A few Japanese labels in
+// otherwise foreign prose should not suppress a translation. Han alone may
+// be Chinese, so use the proportion of kana among letters as the signal.
+function needsTranslationToJapanese(a: Article) {
+  let letters = 0,
+    kana = 0;
+  for (const [i, text] of a.paragraphs.entries()) {
+    if (a.codeBlocks?.[i] !== undefined) continue;
+    const prose = text.replace(/https?:\/\/\S+/gu, "");
+    letters += prose.match(/\p{L}/gu)?.length ?? 0;
+    kana +=
+      prose.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0;
+    if (letters >= 6000) break;
+  }
+  return letters > 0 && kana * 20 < letters;
+}
+
+// The indexed inbox survives restarts and bursts of saves. Wait for full
+// text and let an equivalent RSS job finish first, falling back if it fails.
+export function scheduleSavedTranslation(db: Store) {
+  const row =
+    db.one(`SELECT q.* FROM saved_translations q INDEXED BY saved_waiting CROSS JOIN library l
+    ON l.kind='articles' AND l.id=q.article
+    WHERE q.job IS NULL
+    AND coalesce(l.body->>'content','') NOT IN ('queued','fetching')
+    AND NOT (coalesce(l.body->>'$.rss.status','') IN ('queued','running')
+      AND l.body->>'$.rss.provider'=q.provider AND l.body->>'$.rss.model' IS q.model
+      AND coalesce(l.body->>'$.rss.reasoning','')=q.reasoning)
+    ORDER BY q.rowid LIMIT 1`);
+  if (!row) return;
+  // Leave space for interactive translations, even on a large import.
+  if (
+    db.one(
+      "SELECT count(*) n FROM translation_jobs WHERE state IN ('queued','running')",
+    )!.n >= 4
+  )
+    return;
+  db.atomic(() => {
+    const target = profile(db.settings, "translation");
+    const a = db.get("articles", row.article);
+    const rss = a?.rss;
+    if (
+      a?.saved &&
+      target &&
+      target.provider === row.provider &&
+      target.model === row.model &&
+      (target.reasoning ?? "") === row.reasoning &&
+      needsTranslationToJapanese(a) &&
+      !(
+        rss?.status === "ready" &&
+        rss.translation &&
+        rss.provider === row.provider &&
+        rss.model === row.model &&
+        (rss.reasoning ?? "") === row.reasoning
+      )
+    ) {
+      try {
+        start(
+          db,
+          startInput.parse({
+            action: "start",
+            articleId: a.id,
+            revision: a.revision,
+            provider: target.provider,
+            model: target.model,
+          }),
+          true,
+        );
+      } catch (err) {
+        if (!(err instanceof Problem)) throw err;
+        if (err.status === 429 || err.status === 409) return;
+      }
+    }
+    db.run(
+      "DELETE FROM saved_translations WHERE article=? AND job IS NULL",
+      row.article,
+    );
+  });
+}
+
+function start(
+  db: Store,
+  input: z.infer<typeof startInput>,
+  automatic = false,
+) {
   const {
     articleId,
     revision,
@@ -98,7 +188,11 @@ function start(db: Store, input: z.infer<typeof startInput>) {
     target,
     reasoning,
   );
-  if (current) return current.id;
+  if (current) {
+    if (!automatic)
+      db.run("DELETE FROM saved_translations WHERE job=?", current.id);
+    return current.id;
+  }
   // Limit both outstanding requests and storage for encrypted results.
   need(
     db.one(
@@ -128,6 +222,12 @@ function start(db: Store, input: z.infer<typeof startInput>) {
     db.now(),
     reasoning,
   );
+  if (automatic)
+    db.run(
+      "UPDATE saved_translations SET job=? WHERE article=?",
+      id,
+      articleId,
+    );
   return id;
 }
 

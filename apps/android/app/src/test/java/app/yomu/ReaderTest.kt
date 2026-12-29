@@ -10,6 +10,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun headingRanksFollowTheParagraphAcrossSync() {
+        val article = item.copy(headings = mapOf("1" to 2, "2" to 3, "4" to 9))
+        val copy = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), article))
+        assertEquals(listOf(null, 2, 3, null, null), (0..4).map(copy::heading))
+        assertTrue(ReaderType.headingScale.zipWithNext().all { (a,b) -> a > b })
+    }
     @Test fun syntaxOffsetsSurviveSyncAndUnicode() {
         val text = "広島 🚢 const"
         val start = text.indexOf("const")

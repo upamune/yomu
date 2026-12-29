@@ -208,6 +208,25 @@ export function sessionFor(
 }
 
 const translationExamples = new Map([
+  [
+    "There are two ways to reach the island before noon.",
+    "午前中に島へ渡る方法は二つある。",
+  ],
+  ["The morning ferry", "朝のフェリー"],
+  [
+    "The first boat leaves at seven. The crossing takes thirty minutes.",
+    "始発は朝7時。島までは30分ほどかかる。",
+  ],
+  ["Finding the pier", "乗り場までの道順"],
+  [
+    "Look for the blue flag outside the station.",
+    "駅を出たら、青い旗を目印に進む。",
+  ],
+  ["On the way home", "帰りの便"],
+  [
+    "Check the timetable before you leave the harbour.",
+    "港を離れる前に帰りの時刻表を確認しておく。",
+  ],
   [codeExamples[0], "出航時刻を順番に調べて、今から乗れる最初の便を返します。"],
   [codeExamples[2], "最終便の後は翌日の時刻表を取得します。"],
   [codeExamples[4], "結果は出航時刻の早い順に並びます。"],

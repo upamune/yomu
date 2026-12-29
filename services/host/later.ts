@@ -68,6 +68,16 @@ export function saveLater(
 ) {
   if (a.saved) return;
   const at = db.now();
+  const targetProfile = profile(settings, "translation");
+  if (targetProfile) {
+    db.run(
+      "INSERT OR REPLACE INTO saved_translations(article,provider,model,reasoning) VALUES(?,?,?,?)",
+      a.id,
+      targetProfile.provider,
+      targetProfile.model,
+      targetProfile.reasoning ?? "",
+    );
+  }
   if (
     a.reading?.archivedAt !== undefined &&
     a.reading.revision === a.revision
@@ -94,6 +104,22 @@ export function saveLater(
         : undefined,
   };
   db.run("INSERT INTO events(id,kind,at) VALUES(?,'saved',?)", a.id, at);
+}
+
+// Do not cancel a job a reader has opened, or discard a finished translation.
+export function cancelSavedTranslations(db: Store, ids: string[]) {
+  if (!ids.length) return;
+  const jobs = db
+    .rows(
+      "DELETE FROM saved_translations WHERE article IN (SELECT value FROM json_each(?)) RETURNING job",
+      JSON.stringify(ids),
+    )
+    .flatMap(({ job }) => (job ? [job] : []));
+  if (jobs.length)
+    db.run(
+      "DELETE FROM translation_jobs WHERE id IN (SELECT value FROM json_each(?)) AND state IN ('queued','running')",
+      JSON.stringify(jobs),
+    );
 }
 
 export function selectLater(

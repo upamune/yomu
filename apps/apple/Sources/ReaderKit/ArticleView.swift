@@ -114,6 +114,8 @@ private struct ArticleCode: View {
     }
 }
 
+private let headingLevels: [AccessibilityHeadingLevel] = [.h1, .h2, .h3, .h4, .h5, .h6]
+
 private struct ReaderText: View {
     @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
@@ -148,6 +150,7 @@ private struct ReaderText: View {
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
                             let language = article.codeBlocks?[String(i)]
+                            let rank = article.headings?[String(i)].flatMap { (1...6).contains($0) ? $0 : nil }
                             Group {
                                 if let language {
                                     ArticleCode(language: language,
@@ -161,7 +164,13 @@ private struct ReaderText: View {
                                             Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
                                                 .foregroundStyle(Ink.dim)
                                         }
-                                    }.font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
+                                    }
+                                    .font(.system(size: bodySize * (rank.map { ReaderType.headingScale[$0 - 1] } ?? 1),
+                                                  weight: rank.map { $0 <= 3 ? .bold : .semibold } ?? .regular))
+                                    .foregroundStyle(Ink.ink)
+                                    .lineSpacing(bodySize * (rank == nil ? 0.54 : 0.2))
+                                    .padding(.top, rank.map { $0 <= 2 ? bodySize : bodySize * 0.5 } ?? 0)
+                                    .accessibilityHeading(rank.map { headingLevels[$0 - 1] } ?? .unspecified)
                                 }
                             }
                                 .frame(maxWidth: .infinity, alignment: .leading)

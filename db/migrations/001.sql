@@ -48,7 +48,15 @@ CREATE TABLE IF NOT EXISTS ai_steps (
   response TEXT, PRIMARY KEY(run, step)
 ) WITHOUT ROWID;
 
--- Manual requests survive the reader disconnecting. A job owns a contiguous
+-- A saved article may still be fetching its full text or awaiting an RSS translation.
+-- The job link is removed when a reader takes over the request.
+CREATE TABLE IF NOT EXISTS saved_translations (
+  article TEXT PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL,
+  reasoning TEXT NOT NULL, job TEXT UNIQUE
+);
+CREATE INDEX IF NOT EXISTS saved_waiting ON saved_translations(job) WHERE job IS NULL;
+
+-- Translation requests survive the reader disconnecting. A job owns a contiguous
 -- prefix of encrypted batches. The single running claim is fenced by ai_runs.
 CREATE TABLE IF NOT EXISTS translation_jobs (
   id TEXT PRIMARY KEY, article TEXT NOT NULL, revision INTEGER NOT NULL,

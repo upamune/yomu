@@ -216,6 +216,24 @@ function level(n: number) {
   return n === 2 ? "highlight" : "off";
 }
 function sampleArticle(article: Article, mode: string, n: number): Article {
+  if (mode === "sections" && n === 0) {
+    return {
+      ...article,
+      title: "Crossing the inland sea",
+      source: "Passage",
+      image: undefined,
+      paragraphs: [
+        "There are two ways to reach the island before noon.",
+        "The morning ferry",
+        "The first boat leaves at seven. The crossing takes thirty minutes.",
+        "Finding the pier",
+        "Look for the blue flag outside the station.",
+        "On the way home",
+        "Check the timetable before you leave the harbour.",
+      ],
+      headings: { 1: 2, 3: 3, 5: 2 },
+    };
+  }
   if (mode === "code" && n === 0) {
     return {
       ...article,

@@ -76,6 +76,8 @@ export interface Article {
   paragraphs: string[];
   // Zero-based paragraph index to source language. An empty label is untyped code.
   codeBlocks?: Record<string, string>;
+  // Source heading rank, keyed by the same paragraph index as translation and highlights.
+  headings?: Record<string, 1 | 2 | 3 | 4 | 5 | 6>;
   syntax?: Record<string, SyntaxSpan[]>;
   revision: number;
   tags: string[];

@@ -75,6 +75,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       title: heading,
       url,
       paragraphs,
+      headings: older.data.headings,
       codeBlocks: older.data.codeBlocks,
       syntax: older.data.syntax,
       image,

@@ -5,10 +5,29 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.*
 import org.junit.Test
 
 class BoundariesTest {
+    @Test fun syncRecoversACloseOnReuseButNeverRetriesWrites() {
+        MockWebServer().use { server ->
+            val api = Api(server.url("/").toString().removeSuffix("/"))
+            server.enqueue(MockResponse().setBody("""{"cursor":1}"""))
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            server.enqueue(MockResponse().setBody("""{"cursor":2}"""))
+            runBlocking {
+                api.changePages(0) { assertEquals(1L, it.cursor) }
+                api.changePages(1) { assertEquals(2L, it.cursor) }
+            }
+            assertEquals(3, server.requestCount)
+            server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+            server.enqueue(MockResponse().setBody("{}"))
+            assertThrows(IOException::class.java) { api.request("/operations", json("operations" to "fixture")) }
+            assertEquals(4, server.requestCount)
+        }
+    }
+
     @Test fun syncFollowsPageCursorsAndRejectsStalledPages() {
         MockWebServer().use { server ->
             val api = Api(server.url("/").toString().removeSuffix("/"))

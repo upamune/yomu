@@ -28,7 +28,7 @@ import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
 import { assignStories } from "./stories.ts";
-import { saveLater, selectLater } from "./later.ts";
+import { cancelSavedTranslations, saveLater, selectLater } from "./later.ts";
 import { queue } from "../delivery/jobs.ts";
 
 const day = 86400000;
@@ -139,6 +139,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         title: e.title.slice(0, 500) || "無題",
         url: e.url,
         paragraphs: checkedText(e.paragraphs),
+        headings: e.headings,
         codeBlocks: e.codeBlocks,
         image: e.image,
         attachments: e.attachments,
@@ -266,6 +267,10 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         db.now(),
       );
     if (!changed.length) return 0;
+    cancelSavedTranslations(
+      db,
+      changed.filter((a) => a.saved).map((a) => a.id),
+    );
     assignStories(db, changed);
     const settings = db.settings;
     const provider = rssProvider(settings, source);
@@ -503,6 +508,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
           )
             a.content = "excerpt";
           a.read = true;
+          cancelSavedTranslations(db, [a.id]);
           a.saved = false;
           break;
         }
@@ -533,6 +539,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
             continue;
           if (value) saveLater(db, a, need(saveSettings));
           else {
+            cancelSavedTranslations(db, [a.id]);
             a.saved = false;
             if (
               !pendingRss(a) &&

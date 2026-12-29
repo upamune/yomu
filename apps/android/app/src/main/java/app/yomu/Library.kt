@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -487,6 +488,16 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
         }
         itemsIndexed(a.paragraphs) { index, paragraph ->
             val language = a.codeLanguage(index)
+            val rank = a.heading(index)
+            val gap = when (rank) {
+                1, 2 -> Space.xl
+                null -> 0.dp
+                else -> Space.md
+            }
+            if (rank != null) {
+                val pixels = with(LocalDensity.current) { gap.roundToPx() }
+                SideEffect { headers[index] = pixels }
+            }
             val spans = if (language == null) null else a.syntax[index.toString()]
             val palette = if (isSystemInDarkTheme()) CodePalette.dark else CodePalette.light
             val content: @Composable (String?, Boolean) -> Unit = { translated, primary ->
@@ -510,16 +521,23 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                         val s = it.selection
                         // Focus changes during a fold must not clear the selected quote.
                         if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
-                    }, modifier = Modifier.fillMaxWidth(),
+                    }, modifier = Modifier.fillMaxWidth().then(
+                        if (rank != null) Modifier.semantics { heading() } else Modifier
+                    ),
                     textStyle = if (language != null) TextStyle(fontFamily = FontFamily.Monospace,
                         fontSize = ReaderType.summary, lineHeight = 22.sp, color = colors.onSurface,
                         textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+                    else if (rank != null) {
+                        val size = ReaderType.reading * ReaderType.headingScale[rank - 1]
+                        TextStyle(fontSize = size, lineHeight = size * 1.42f, lineBreak = LineBreak.Heading,
+                            fontWeight = if (rank <= 3) FontWeight.Bold else FontWeight.SemiBold, color = colors.onSurface)
+                    }
                     else TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                     readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
             }
             if (language != null) {
                 ArticleCode(language, paragraph, { headers[index] = it }) { content(null, true) }
-            } else TranslationPair(index, m.translation, parallel, content)
+            } else TranslationPair(index, m.translation, parallel, gap, content)
             DisposableEffect(index) { onDispose { layouts.remove(index); headers.remove(index) } }
         }
         if (r.filter == "later" && a.saved) item {

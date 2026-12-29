@@ -70,6 +70,24 @@
   --syntax-type: #f5c084;
   --syntax-comment: #abb6ac;
 }
+.passage[data-heading="1"] {
+  --heading-size: calc(var(--size) * 1.36);
+}
+.passage[data-heading="2"] {
+  --heading-size: calc(var(--size) * 1.25);
+}
+.passage[data-heading="3"] {
+  --heading-size: calc(var(--size) * 1.14);
+}
+.passage[data-heading="4"] {
+  --heading-size: calc(var(--size) * 1.08);
+}
+.passage[data-heading="5"] {
+  --heading-size: calc(var(--size) * 1.04);
+}
+.passage[data-heading="6"] {
+  --heading-size: calc(var(--size) * 1);
+}
 .article-code [data-syntax="0"] {
   color: var(--syntax-keyword);
 }

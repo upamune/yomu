@@ -69,6 +69,10 @@ internal class Api(private val base: String, private val token: String? = null) 
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
+
+        // After a fold or screen lock a pooled connection can have been closed
+        // by the host. Let OkHttp recover reads without replaying writes.
+        private val reads = http.newBuilder().retryOnConnectionFailure(true).build()
     }
 
     fun raw(path: String, data: JsonObject? = null, method: String = if (data == null) "GET" else "POST"): String {
@@ -76,7 +80,8 @@ internal class Api(private val base: String, private val token: String? = null) 
         val builder = Request.Builder().url("$base/v1$path")
         if (token != null) builder.header("Authorization", "Bearer $token")
         val body = data?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
-        http.newCall(builder.method(method, body).build()).execute().use { response ->
+        val client = if (method == "GET") reads else http
+        client.newCall(builder.method(method, body).build()).execute().use { response ->
             if (!response.isSuccessful) {
                 val msg = runCatching {
                     val text = response.body?.boundedText(64 * 1024L, json = true).orEmpty()

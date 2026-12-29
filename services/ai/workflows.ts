@@ -19,6 +19,7 @@ import {
 import { finishSelection } from "./select.ts";
 import { Interrupted, TranslationPaused, Unclaimed } from "./attempt.ts";
 import {
+  scheduleSavedTranslation,
   claimTranslation,
   finishTranslation,
   failTranslation,
@@ -44,6 +45,7 @@ export function reserveRun(db: Store, lane: Lane): string | undefined {
     retire(db, active.id, lane);
     return;
   }
+  if (lane === "translation") scheduleSavedTranslation(db);
   const ready =
     lane === "translation"
       ? nextTranslationSQL

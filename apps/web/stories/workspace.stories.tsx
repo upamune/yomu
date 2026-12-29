@@ -32,7 +32,16 @@ const meta = {
   argTypes: {
     article: { options: ["a0", "a1", "list", "later"], control: "select" },
     mode: {
-      options: ["demo", "code", "english", "worst", "one", "empty", "huge"],
+      options: [
+        "demo",
+        "sections",
+        "code",
+        "english",
+        "worst",
+        "one",
+        "empty",
+        "huge",
+      ],
       control: "select",
     },
     font: {
@@ -45,6 +54,10 @@ export default meta;
 type Example = StoryObj<typeof meta>;
 
 export const Standard: Example = { name: "記事を読む" };
+export const Sections: Example = {
+  name: "本文と見出し・対訳",
+  args: { mode: "sections" },
+};
 export const Code: Example = {
   name: "コードブロック・折り返しとコピー",
   args: { mode: "code" },

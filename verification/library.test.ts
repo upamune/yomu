@@ -562,3 +562,56 @@ test("concurrent syntax batches keep offsets local and never change source text"
     }
   }
 });
+
+test("reader keeps heading ranks and paragraph positions across feeds and standalone HTML", () => {
+  const url = "https://example.org";
+  const blocks =
+    "<h2>New <em>routes</em></h2><p>Take the ferry.</p><h3>Port<br/>access</h3><h4></h4><pre>echo ok</pre><h6>Notes</h6>";
+  for (const a of [
+    articleText("<article><h1>Travel</h1>" + blocks + "</article>", url),
+    parseFeed(
+      "<rss><channel><item><description><![CDATA[" +
+        blocks +
+        "]]></description></item></channel></rss>",
+      url,
+    ).items[0],
+    parseFeed(
+      '<feed><entry><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">' +
+        blocks +
+        "</div></content></entry></feed>",
+      url,
+    ).items[0],
+    parseFeed(
+      JSON.stringify({
+        version: "https://jsonfeed.org/version/1.1",
+        title: "News",
+        items: [{ id: "1", content_html: blocks }],
+      }),
+      url,
+    ).items[0],
+  ]) {
+    assert.deepEqual(a.paragraphs, [
+      "New routes",
+      "Take the ferry.",
+      "Port access",
+      "echo ok",
+      "Notes",
+    ]);
+    assert.deepEqual(a.headings, { 0: 2, 2: 3, 4: 6 });
+    assert.deepEqual(a.codeBlocks, { 3: "" });
+  }
+  const page = articleText(
+    '<article><h1>Title</h1><h1>Part two</h1><div role="heading" aria-level="3"><span>Path</span></div><p>Short</p></article>',
+    url,
+  );
+  assert.deepEqual(page.headings, { 0: 1, 1: 3 });
+  const rss = parseFeed(
+    "<rss><channel><item><title>Travel</title><description><![CDATA[<h1>Travel</h1>" +
+      blocks +
+      "]]></description></item></channel></rss>",
+    url,
+  ).items[0];
+  assert.equal(rss.paragraphs[0], "New routes");
+  assert.deepEqual(rss.headings, { 0: 2, 2: 3, 4: 6 });
+  assert.deepEqual(rss.codeBlocks, { 3: "" });
+});

@@ -48,6 +48,13 @@ ${lines(dimensions, (key) => lines(tokens[key], (k, v) => `  --${key}-${kebab(k)
   color-scheme: dark;
 ${cssColors(1)}
 }
+${tokens.headingScale
+  .map(
+    (scale, index) => `.passage[data-heading="${index + 1}"] {
+  --heading-size: calc(var(--size) * ${scale});
+}`,
+  )
+  .join("\n")}
 ${syntax
   .map(
     ({ name }, id) => `.article-code [data-syntax="${id}"] {
@@ -63,6 +70,7 @@ await emit(
 import SwiftUI
 
 enum ReaderType {
+    static let headingScale: [CGFloat] = [${tokens.headingScale.join(", ")}]
 ${lines(tokens.type, (k, v) => `    static let ${k}: CGFloat = ${v}`)}
 }
 
@@ -94,6 +102,7 @@ import androidx.compose.ui.unit.sp
 internal const val wordmarkRatio = ${wordmark.width}f / ${wordmark.height}f
 
 internal object ReaderType {
+    val headingScale = listOf(${tokens.headingScale.map((s) => s + "f").join(", ")})
 ${lines(tokens.type, (k, v) => `    val ${k} = ${v}.sp`)}
 }
 

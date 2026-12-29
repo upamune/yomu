@@ -2,6 +2,7 @@
 import SwiftUI
 
 enum ReaderType {
+    static let headingScale: [CGFloat] = [1.36, 1.25, 1.14, 1.08, 1.04, 1]
     static let meta: CGFloat = 13
     static let summary: CGFloat = 14
     static let label: CGFloat = 15

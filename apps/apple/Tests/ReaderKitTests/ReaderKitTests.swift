@@ -254,3 +254,12 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(body[range].backgroundColor != nil)
     #expect(body[body.startIndex..<range.lowerBound].foregroundColor == nil)
 }
+
+@Test func headingRanksFollowTheArticleRevision() throws {
+    var article = story("headings")
+    article.headings = ["1": 2, "3": 4]
+    let restored = try JSONDecoder().decode(Article.self, from: JSONEncoder().encode(article))
+    #expect(restored.headings == article.headings)
+    #expect(ReaderType.headingScale.count == 6)
+    #expect(zip(ReaderType.headingScale, ReaderType.headingScale.dropFirst()).allSatisfy { $0 > $1 })
+}

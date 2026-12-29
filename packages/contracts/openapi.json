@@ -1596,6 +1596,20 @@
               "type": "string"
             }
           },
+          "headings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number",
+              "enum": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+              ]
+            }
+          },
           "syntax": {
             "type": "object",
             "additionalProperties": {

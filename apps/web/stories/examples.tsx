@@ -30,6 +30,7 @@ import { previewLibrary, sessionFor } from "./preview-ai";
 import { subscribe, install } from "./preview-session";
 
 export type Mode =
+  | "sections"
   | "code"
   | "english"
   | "demo"

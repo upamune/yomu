@@ -20,6 +20,7 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
+  headings?: Article["headings"];
   codeBlocks?: Article["codeBlocks"];
   syntax?: Article["syntax"];
   published: number;
@@ -140,7 +141,17 @@ function codeText(pre: Tag) {
   }
   return text.join("").replace(/^\n|\n$/g, "");
 }
-function htmlParagraphs(roots: ChildNode[]) {
+function headingLevel(node: Tag) {
+  const rank =
+    /^h([1-6])$/.exec(node.name)?.[1] ??
+    (node.attribs.role === "heading"
+      ? (node.attribs["aria-level"] ?? "2")
+      : undefined);
+  if (rank && /^[1-6]$/.test(rank))
+    return Number(rank) as 1 | 2 | 3 | 4 | 5 | 6;
+}
+function htmlParagraphs(roots: ChildNode[], title = "") {
+  const headings: NonNullable<Article["headings"]> = {};
   const codeBlocks: Record<string, string> = {};
   const paragraphs: string[] = [];
   const pending: (ChildNode | null)[] = roots.slice().reverse();
@@ -156,9 +167,18 @@ function htmlParagraphs(roots: ChildNode[]) {
     if (!node) flush();
     else if (isText(node)) parts.push(node.data);
     else if (isTag(node)) {
-      const block = blockTags.has(node.name);
+      const rank = headingLevel(node);
+      const block = rank || blockTags.has(node.name);
       if (block) flush();
-      if (node.name === "pre") {
+      if (rank) {
+        const text = clean(codeText(node));
+        // RSS often repeats the entry title in the first heading. Skip it
+        // before assigning any paragraph offsets, not on the client.
+        if (text && (paragraphs.length || text !== title)) {
+          headings[paragraphs.length] = rank;
+          paragraphs.push(text);
+        }
+      } else if (node.name === "pre") {
         const code = codeText(node);
         if (code.trim()) {
           const parent = node.parent;
@@ -181,10 +201,11 @@ function htmlParagraphs(roots: ChildNode[]) {
   flush();
   return {
     paragraphs: checkedText(paragraphs),
+    ...(Object.keys(headings).length ? { headings } : {}),
     ...(Object.keys(codeBlocks).length ? { codeBlocks } : {}),
   };
 }
-function content(raw: string, base: string) {
+function content(raw: string, base: string, title?: string) {
   const doc = parse(raw, { treeAdapter: adapter });
   const body = first(doc, "body") ?? doc;
   prune(body, [
@@ -198,7 +219,7 @@ function content(raw: string, base: string) {
   ]);
   return {
     ...(body.children.some(isTag)
-      ? htmlParagraphs(body.children)
+      ? htmlParagraphs(body.children, title && clean(title))
       : { paragraphs: lines(textContent(body), true) }),
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
@@ -206,7 +227,10 @@ function content(raw: string, base: string) {
 export function articleText(
   raw: string,
   url: string,
-): Pick<Entry, "title" | "paragraphs" | "image" | "codeBlocks" | "syntax"> {
+): Pick<
+  Entry,
+  "title" | "paragraphs" | "image" | "headings" | "codeBlocks" | "syntax"
+> {
   const doc = parse(raw, { treeAdapter: adapter });
   prune(
     doc,
@@ -237,6 +261,7 @@ export function articleText(
     pageTitle(doc).trim();
   const blocks = [
     "p",
+    "h1",
     "h2",
     "h3",
     "h4",
@@ -248,9 +273,17 @@ export function articleText(
     "figcaption",
   ];
   const selected = findAll(
-    (n) => blocks.includes(n.name),
+    (n) => n !== heading && (blocks.includes(n.name) || !!headingLevel(n)),
     root?.children ?? [],
-  ).filter((n) => !ancestor(n, blocks));
+  ).filter((n) => {
+    for (
+      let parent = n.parent;
+      parent && isTag(parent) && parent !== root;
+      parent = parent.parent
+    )
+      if (blocks.includes(parent.name) || headingLevel(parent)) return false;
+    return true;
+  });
   return {
     title,
     ...htmlParagraphs(selected),
@@ -388,7 +421,7 @@ export function parseFeed(raw: string, base: string): Feed {
       items: f.items.map((a) => {
         const url = link(a.url || a.external_url, base);
         const c = a.content_html
-          ? content(a.content_html, url || base)
+          ? content(a.content_html, url || base, a.title)
           : undefined;
         const paragraphs =
           c?.paragraphs ?? lines(a.content_text || a.summary || "");
@@ -398,6 +431,7 @@ export function parseFeed(raw: string, base: string): Feed {
           url,
           title: a.title || paragraphs[0]?.slice(0, 100) || url,
           paragraphs,
+          headings: c?.headings,
           codeBlocks: c?.codeBlocks,
           published: date(a.date_published || ""),
           tags: a.tags || [],
@@ -449,7 +483,8 @@ export function parseFeed(raw: string, base: string): Feed {
         .map((x) => link(x.attrs.url || x.attrs.href, x.base))
         .filter(Boolean);
       const html = field(el, "encoded", "content", "description", "summary");
-      const c = content(html, url || el.base);
+      const title = clean(field(el, "title"));
+      const c = content(html, url || el.base, title);
       const picture = el.children.find(
         (x) =>
           x.name === "thumbnail" ||
@@ -459,8 +494,7 @@ export function parseFeed(raw: string, base: string): Feed {
       return {
         guid,
         url,
-        title:
-          clean(field(el, "title")) || c.paragraphs[0]?.slice(0, 100) || url,
+        title: title || c.paragraphs[0]?.slice(0, 100) || url,
         ...c,
         partial: !field(el, "encoded", "content"),
         published: date(field(el, "published", "pubdate", "date", "updated")),

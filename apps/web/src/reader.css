@@ -1617,6 +1617,29 @@ button.translate-trigger {
 .passage:has(.translation) > [data-paragraph] {
   margin-bottom: 0;
 }
+.story .passage[data-heading] {
+  margin-block: 1.65em 0.5em;
+  scroll-margin-top: var(--space-lg);
+}
+.story .passage[data-heading] > * {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--heading-size);
+  font-weight: 700;
+  line-height: 1.42;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+.story
+  .passage:is([data-heading="4"], [data-heading="5"], [data-heading="6"])
+  > * {
+  font-weight: 600;
+}
+.story .passage[data-heading] > .translation {
+  margin-top: var(--space-sm);
+}
 @container (width > 856px) {
   .story:has(.translation) {
     --outset: 0px;
@@ -1628,7 +1651,8 @@ button.translate-trigger {
     column-gap: var(--space-xl);
     margin-block: 1em;
   }
-  .story .passage:has(.translation) p {
+  .story .passage:has(.translation) p,
+  .story .passage[data-heading] > .translation {
     margin: 0;
   }
 }

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.sp
 internal const val wordmarkRatio = 202f / 63f
 
 internal object ReaderType {
+    val headingScale = listOf(1.36f, 1.25f, 1.14f, 1.08f, 1.04f, 1f)
     val meta = 13.sp
     val summary = 14.sp
     val label = 15.sp

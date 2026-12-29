@@ -512,3 +512,51 @@ for (const width of [320, 1440]) {
     ).toBe(true);
   });
 }
+
+for (const width of [320, 1440]) {
+  test(`reader headings retain their rank in all reading modes at ${width}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await show(page, "screens-workspace--sections");
+    const first = page.locator('[data-paragraph="1"]');
+    const second = page.locator('[data-paragraph="3"]');
+
+    await expect(first).toHaveRole("heading");
+    await expect(second).toHaveRole("heading");
+
+    const sizes = await page
+      .locator(".passage > [data-paragraph]")
+      .evaluateAll((items) =>
+        items.map((node) =>
+          Number(getComputedStyle(node).fontSize.replace("px", ""))
+        )
+      );
+
+    expect(sizes[1]).toBeGreaterThan(sizes[3]);
+    expect(sizes[3]).toBeGreaterThan(sizes[0]);
+
+    await page.keyboard.press("2");
+
+    await expect(page.locator("h2.translation").first()).toHaveText(
+      "朝のフェリー"
+    );
+    await expect(page.locator("h3.translation")).toHaveText("乗り場までの道順");
+    await expect(first).toHaveText("The morning ferry");
+
+    await page.keyboard.press("3");
+
+    await expect(first).toHaveText("朝のフェリー");
+    await expect(page.locator('h3[data-paragraph="3"]')).toHaveText(
+      "乗り場までの道順"
+    );
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+    });
+
+    expect(
+      await first.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+    ).toBe(true);
+  });
+}

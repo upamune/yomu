@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+import { Collector } from "../services/host/collector.ts";
 import { Store } from "../services/host/store.ts";
 import { configure, ingest } from "../services/host/library.ts";
 import { recoverBriefs } from "../services/ai/brief.ts";
@@ -724,3 +725,49 @@ test(
     assert.deepEqual(a.rss?.translation, ["最初", code, "最後"]);
   },
 );
+
+test("saving a foreign page starts durable translation without a reader or a summary", async (t) => {
+  const { db, worker } = await fixture(t);
+  configure(db, {
+    ai: {
+      revision: 0,
+      profiles: [
+        { id: "a", name: "translation", provider: "mock", model: "mock-fast" },
+      ],
+      assignments: { translation: "a" },
+    },
+  });
+  const collector = new Collector(db, async (url) => ({
+    url,
+    status: 200,
+    headers: {},
+    bytes: Buffer.from(
+      "<html><article><h1>Ports</h1><h2>On the coast</h2><p>Walk along the ocean.</p><pre>echo ok</pre></article></html>",
+    ),
+  }));
+  const a = await collector.later(
+    { url: "https://example.org/saved" },
+    "fixture",
+  );
+  assert.equal(a.reading?.brief, undefined);
+  assert.deepEqual(a.headings, { 0: 2 });
+  let calls = 0;
+  const service = worker(async (...args) => {
+    calls++;
+    return invoke(...args);
+  });
+  assert.equal(await service.dispatch("translation"), true);
+  const input = {
+    action: "start",
+    articleId: a.id,
+    revision: a.revision,
+    provider: "mock",
+    model: "mock-fast",
+  };
+  const job = translationJob(db, input);
+  assert.equal(job.status, "ready");
+  assert.equal(job.paragraphs[2], "echo ok");
+  assert.ok(job.paragraphs[0].endsWith("On the coast"));
+  assert.equal(await service.dispatch("translation"), false);
+  assert.equal(calls, 1);
+});
