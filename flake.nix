@@ -45,6 +45,7 @@
                   ++ lib.optionals mobile [ pkgs.gh ];
                 buildInputs = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.apple-sdk ];
                 YOMU_BLOOD_ROOT = tools.blood;
+                YOMU_TEMPO_BLOOD_ROOT = tools.tempoBlood;
                 YOMU_CCCC = "${tools.cccc}/bin/cccc";
                 # mise is only the task runner here. Do not install personal
                 # tools or replace the runtimes pinned by flake.lock.
@@ -72,7 +73,9 @@
             default = shell false;
             android = shell true;
           };
-          packages = tools;
+          packages = {
+            inherit (tools) blood lean cccc;
+          };
           checks.toolchain =
             pkgs.runCommand "yomu-toolchain"
               {

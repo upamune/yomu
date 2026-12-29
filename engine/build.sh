@@ -7,23 +7,30 @@ if [ -n "${YOMU_BLOOD_ROOT:-}" ]; then
   tool=$YOMU_BLOOD_ROOT
   xml="$tool/pkg/xml"
 else
+  version=0.0.26
+  rev=5e39bf1df33b6f948a10ad29dc8060682bf0233d
   tool="$root/blood"
+  if [ ! -f "$tool/.version" ] || [ "$(cat "$tool/.version")" != "$version" ]; then
+    rm -rf "$tool"
+  fi
   mkdir -p "$tool"
+  chmod go-w "$tool"
   case "$(uname -sm)" in
-    "Darwin arm64") target=macos-arm64; sha=f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355 ;;
-    "Linux x86_64") target=linux-x86_64; sha=22bc7b4896607dfc0d69dab91db54416b94367b81646e77d12054f682866ec9a ;;
-    "Linux aarch64") target=linux-arm64; sha=d91624e00ac7560d213b17b6e0e44bd147710971a15a4fbd6985bf6efb506d7e ;;
+    "Darwin arm64") target=macos-arm64; sha=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028 ;;
+    "Linux x86_64") target=linux-x86_64; sha=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6 ;;
+    "Linux aarch64") target=linux-arm64; sha=5dfb7513c951b806aa32caf6c2bfedefd07e509571634624f5f27062ad219870 ;;
     *) exit 1 ;;
   esac
   if [ ! -x "$tool/blood" ]; then
-    curl --fail --retry 3 -L "https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-$target.tar.gz" -o "$tool/compiler.tgz"
+    curl --fail --retry 3 -L "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$target.tar.gz" -o "$tool/compiler.tgz"
     (cd "$tool"; echo "$sha  compiler.tgz" | shasum -a 256 -c - && tar xzf compiler.tgz)
   fi
   if [ ! -d "$tool/blood-src" ]; then
-    git clone --filter=blob:none --sparse --depth=1 -b v0.0.23 https://github.com/anomalyco/blood "$tool/blood-src"
+    git clone --filter=blob:none --sparse --depth=1 -b "v$version" https://github.com/anomalyco/blood "$tool/blood-src"
     git -C "$tool/blood-src" sparse-checkout set pkg/xml
   fi
-  test "$(git -C "$tool/blood-src" rev-parse HEAD)" = f3fc22cb0beab5bef698feaf274a7d472deb61af
+  test "$(git -C "$tool/blood-src" rev-parse HEAD)" = "$rev"
+  printf '%s\n' "$version" > "$tool/.version"
   xml="$tool/blood-src/pkg/xml"
 fi
 
