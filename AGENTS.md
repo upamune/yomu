@@ -8,3 +8,4 @@
 - 採点、配送、発行、DB の境界を変更したら [verify-yomu](.agents/skills/verify-yomu/SKILL.md) で仕様と実装を照合する。外部通信を SQLite トランザクションの中に置かない。
 - UI 変更時は [break-ui](.agents/skills/break-ui/SKILL.md)、 [fix-layout-shift](.agents/skills/fix-layout-shift/SKILL.md)、[Web の回帰手順](apps/web/README.md) を使う。操作キューと読書位置が画面幅や再起動で失われないことを確認する。
 - [運用手順](infra/README.md) の復元テストは新しいボリュームに限定する。`verification/proxy.mjs` は使い切りコードを更新するためテスト専用環境で実行する。
+- 利用者に届く機能や修正は、対象の検証と CI が通ったら tagpr のリリース PR を使って積極的に公開する。公開後は GitHub Releases の配布物、Obtainium 用 APK の署名と versionCode、ホスト更新の要否を確認する。
