@@ -170,7 +170,7 @@ final class Reader {
     func highlight(_ index: Int? = nil, translated: Bool = false) {
         let i = index ?? selectedParagraph ?? paragraph ?? 0
         guard let a = pinned, a.paragraphs.indices.contains(i) else { return }
-        let line = translated || translation.mode == "3" ? translation.lines[i] : nil
+        let line = a.codeBlocks?[String(i)] == nil && (translated || translation.mode == "3") ? translation.lines[i] : nil
         panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i,
             start: 0, quote: line ?? a.paragraphs[i], note: "", tags: [], translation: line))
     }

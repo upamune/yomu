@@ -1,6 +1,6 @@
 import type { Citation, Message, Proposal, Snapshot } from "../src/lib/library";
 import { citationFor } from "../src/lib/view";
-import { fixture } from "../src/testing/fixture";
+import { fixture, codeExamples } from "../src/testing/fixture";
 
 const sample = "回答例";
 const source = [
@@ -207,12 +207,17 @@ export function sessionFor(
   }
 }
 
+const translationExamples = new Map([
+  [codeExamples[0], "出航時刻を順番に調べて、今から乗れる最初の便を返します。"],
+  [codeExamples[2], "最終便の後は翌日の時刻表を取得します。"],
+  [codeExamples[4], "結果は出航時刻の早い順に並びます。"],
+]);
 function translation(article: Snapshot["articles"][number], body: Input) {
   const start = body.paragraph ?? 0;
   const lines =
     article.paragraphs === source
       ? fixture("demo").articles[0].paragraphs
-      : article.paragraphs;
+      : article.paragraphs.map((text) => translationExamples.get(text) ?? text);
   return {
     start,
     id: "preview",

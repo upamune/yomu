@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -423,6 +424,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     val offset = remember { r.offset }
     val scroll = remember { LazyListState(anchor + 1) }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
+    val headers = remember { mutableMapOf<Int, Int>() }
     LaunchedEffect(scroll) {
         m.citationJumps.collect { paragraph ->
             scroll.scrollToItem(paragraph + 1)
@@ -433,7 +435,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
         if (anchor >= 0 && offset > 0) {
             val layout = snapshotFlow { layouts[anchor] }.filterNotNull().first()
             val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
-            scroll.scrollToItem(anchor + 1, layout.getLineTop(line).toInt())
+            scroll.scrollToItem(anchor + 1, headers.getOrDefault(anchor, 0) + layout.getLineTop(line).toInt())
         }
         // Reflow can move the first character within a line. Only actual reading
         // gestures should publish a new position, never the restore itself.
@@ -441,9 +443,9 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
             if (!scroll.isScrollInProgress) return@snapshotFlow null
             val p = scroll.firstVisibleItemIndex - 1
             val layout = layouts[p]
-            val char = layout?.getLineStart(layout.getLineForVerticalPosition(scroll.firstVisibleItemScrollOffset.toFloat())) ?: 0
+            val char = layout?.getLineStart(layout.getLineForVerticalPosition((scroll.firstVisibleItemScrollOffset - headers.getOrDefault(p, 0)).coerceAtLeast(0).toFloat())) ?: 0
             p.coerceAtMost(a.paragraphs.lastIndex) to char
-        }.filterNotNull().distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3') 0 else char) }
+        }.filterNotNull().distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3' && a.codeLanguage(p) == null) 0 else char) }
     }
     LazyColumn(Modifier.widthIn(max = if (parallel) 1080.dp else 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
@@ -484,7 +486,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
             }
         }
         itemsIndexed(a.paragraphs) { index, paragraph ->
-            TranslationPair(index, m.translation, parallel) { translated, primary ->
+            val language = a.codeLanguage(index)
+            val content: @Composable (String?, Boolean) -> Unit = { translated, primary ->
                 val text = translated ?: paragraph
                 val selection = r.selection?.takeIf {
                     it.paragraph == index && it.translation == translated && it.quote(a) != null
@@ -505,10 +508,16 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                         // Focus changes during a fold must not clear the selected quote.
                         if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
                     }, modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
+                    textStyle = if (language != null) TextStyle(fontFamily = FontFamily.Monospace,
+                        fontSize = ReaderType.summary, lineHeight = 22.sp, color = colors.onSurface,
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
+                    else TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                     readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
             }
-            DisposableEffect(index) { onDispose { layouts.remove(index) } }
+            if (language != null) {
+                ArticleCode(language, paragraph, { headers[index] = it }) { content(null, true) }
+            } else TranslationPair(index, m.translation, parallel, content)
+            DisposableEffect(index) { onDispose { layouts.remove(index); headers.remove(index) } }
         }
         if (r.filter == "later" && a.saved) item {
             Button({ m.finishLater(a) }, Modifier.fillMaxWidth().padding(Space.xl)) {

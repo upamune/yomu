@@ -67,6 +67,53 @@ private struct BriefView: View {
     }
 }
 
+private struct ArticleCode: View {
+    let language: String
+    let source: AttributedString
+    let size: CGFloat
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "chevron.left.forwardslash.chevron.right").accessibilityHidden(true)
+                Text(verbatim: language.isEmpty ? "コード" : language)
+                    .font(.caption).textSelection(.disabled)
+                Spacer(minLength: Space.xs)
+                Button {
+                    let text = String(source.characters)
+                    #if os(macOS)
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                    #else
+                    UIPasteboard.general.string = text
+                    #endif
+                    copied = true
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(copied ? "コピーしました" : "コードをコピー")
+                    .help("コードをコピー")
+                    .task(id: copied) {
+                        guard copied else { return }
+                        do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
+                        copied = false
+                    }
+            }.padding(.leading, Space.lg).padding(.trailing, Space.xs)
+                .font(.body).foregroundStyle(Ink.dim)
+            ScrollView(.horizontal) {
+                Text(source).font(.system(size: size * 0.83, design: .monospaced))
+                    .lineSpacing(size * 0.25).fixedSize().textSelection(.enabled)
+                    .padding(.horizontal, Space.lg)
+            }.padding(.bottom, Space.lg)
+        }
+        .background(Ink.list, in: .rect(cornerRadius: Radius.row))
+        .overlay { RoundedRectangle(cornerRadius: Radius.row).strokeBorder(Ink.line).allowsHitTesting(false) }
+        .clipShape(.rect(cornerRadius: Radius.row))
+    }
+}
+
 private struct ReaderText: View {
     @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
@@ -100,14 +147,23 @@ private struct ReaderText: View {
                     }.accessibilityHidden(true)
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
-                            VStack(alignment: .leading, spacing: Space.sm) {
-                                let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
-                                Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
-                                if let translated = reader.translation.secondLine(i) {
-                                    Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
-                                        .foregroundStyle(Ink.dim)
+                            let language = article.codeBlocks?[String(i)]
+                            Group {
+                                if let language {
+                                    ArticleCode(language: language,
+                                                source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i),
+                                                size: bodySize)
+                                } else {
+                                    VStack(alignment: .leading, spacing: Space.sm) {
+                                        let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
+                                        Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
+                                        if let translated = reader.translation.secondLine(i) {
+                                            Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
+                                                .foregroundStyle(Ink.dim)
+                                        }
+                                    }.font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
                                 }
-                            }.font(.system(size: bodySize)).foregroundStyle(Ink.ink).lineSpacing(bodySize * 0.54)
+                            }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .background {
@@ -118,14 +174,14 @@ private struct ReaderText: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                 .contextMenu {
-                                    if reader.translation.secondLine(i) != nil {
+                                    if language == nil, reader.translation.secondLine(i) != nil {
                                         Button("訳文をハイライト") { reader.highlight(i, translated: true) }
                                         Button(shortcuts ? "原文をハイライト　H" : "原文をハイライト") { reader.highlight(i) }
                                     } else {
                                         Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
                                     }
                                     Button("この段落に質問") { reader.askHere(i) }
-                                    Button("この段落を翻訳") { reader.translate("T", at: i) }
+                                    if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
                                     Button("この段落を Wiki に追加") {
                                         reader.panel = .note(
                                             Note(

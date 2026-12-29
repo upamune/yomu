@@ -72,6 +72,8 @@ export interface Article {
   published: number;
   position?: { revision: number; paragraph: number; offset: number };
   paragraphs: string[];
+  // Zero-based paragraph index to source language. An empty label is untyped code.
+  codeBlocks?: Record<string, string>;
   revision: number;
   tags: string[];
   read: boolean;

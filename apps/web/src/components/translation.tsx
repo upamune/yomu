@@ -1,5 +1,12 @@
 import { Popover } from "@base-ui/react/popover";
-import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  CodeXml,
+  Copy,
+  Languages,
+  Pilcrow,
+} from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
 import type {
@@ -14,6 +21,7 @@ import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { useAction } from "./common";
 import { MarkedText } from "./notebook";
+import { IconButton } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
 
 const modes = ["original", "bilingual", "translated"] as const;
@@ -99,6 +107,19 @@ function nextAction(
   }
   return status === "failed" ? "retry" : "resume";
 }
+function paragraphUnavailable(
+  article: Article,
+  index: number,
+  provider?: string
+) {
+  if (article.codeBlocks?.[index] !== undefined) {
+    return "コードは原文のまま表示します";
+  }
+  if (!provider) {
+    return "翻訳にはサーバーで AI 接続先を設定してください。";
+  }
+}
+
 export function useTranslation(article: Article) {
   const { library, notify, place } = useReader();
   const { provider, model, prepared, source } = useDestination(
@@ -178,11 +199,12 @@ export function useTranslation(article: Article) {
     }
   }
   function toggle(index: number) {
-    if (busy && single !== undefined && single !== index) {
+    const reason = paragraphUnavailable(article, index, provider);
+    if (reason) {
+      notify(reason);
       return;
     }
-    if (!provider) {
-      notify("翻訳にはサーバーで AI 接続先を設定してください。");
+    if (busy && single !== undefined && single !== index) {
       return;
     }
     if (saved?.single === index || (single === index && lines[index])) {
@@ -360,19 +382,72 @@ function showBoth(index: number, reading?: Reading) {
   return reading?.mode === "bilingual" || reading?.single === index;
 }
 
-export function Paragraph({
-  article,
-  text,
-  index,
-  cited,
-  reading,
-}: {
+function CopyCode({ text }: { text: string }) {
+  const { notify } = useReader();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      notify("コピーできませんでした。コードを選択してコピーしてください。");
+    }
+  }
+  return (
+    <IconButton
+      label={copied ? "コピーしました" : "コードをコピー"}
+      onClick={copy}
+    >
+      {copied ? <Check /> : <Copy />}
+    </IconButton>
+  );
+}
+
+interface ParagraphProps {
   article: Article;
   text: string;
   index: number;
   cited: boolean;
   reading?: Reading;
-}) {
+}
+
+export function Paragraph(props: ParagraphProps) {
+  const { article, index } = props;
+  const language = article.codeBlocks?.[index];
+  if (language === undefined) {
+    return <Prose {...props} />;
+  }
+  const { text, cited } = props;
+  return (
+    <div className="passage article-code">
+      <div className="code-tools">
+        <CodeXml aria-hidden="true" />
+        <span>{language || "コード"}</span>
+        <CopyCode text={text} />
+      </div>
+      <pre
+        dir="ltr"
+        data-index={index}
+        data-paragraph={index}
+        data-translated="false"
+        className={cited ? "cited" : ""}
+      >
+        <code>
+          <MarkedText article={article} index={index} text={text} />
+        </code>
+      </pre>
+    </div>
+  );
+}
+
+function Prose({ article, text, index, cited, reading }: ParagraphProps) {
   const line = reading?.lines[index];
   const translated = reading?.mode === "translated" && line;
   const both = showBoth(index, reading);

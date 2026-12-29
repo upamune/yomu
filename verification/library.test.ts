@@ -455,3 +455,40 @@ test("feed text around nested blocks, explicit breaks and inline formatting stay
     "Detail",
   ]);
 });
+
+test("pre blocks retain language, whitespace and paragraph indices without treating inline code as blocks", () => {
+  const html =
+    '<p>Use <code>print</code>.</p><pre><code class="language-python"><span>if ok:</span><br/>    print(&quot;船&quot;)</code></pre><pre> </pre><pre data-lang="long invalid label">  &lt;stdout&gt;</pre><p>Done.</p>';
+  const expected = [
+    "Use print.",
+    'if ok:\n    print("船")',
+    "  <stdout>",
+    "Done.",
+  ];
+  for (const article of [
+    articleText("<article>" + html + "</article>", url),
+    parseFeed(
+      "<rss><channel><item><description><![CDATA[" +
+        html +
+        "]]></description></item></channel></rss>",
+      url,
+    ).items[0],
+    parseFeed(
+      '<feed><entry><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">' +
+        html +
+        "</div></content></entry></feed>",
+      url,
+    ).items[0],
+    parseFeed(
+      JSON.stringify({
+        version: "https://jsonfeed.org/version/1.1",
+        title: "Test",
+        items: [{ id: "1", content_html: html }],
+      }),
+      url,
+    ).items[0],
+  ]) {
+    assert.deepEqual(article.paragraphs, expected);
+    assert.deepEqual(article.codeBlocks, { 1: "python", 2: "" });
+  }
+});

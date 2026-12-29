@@ -152,6 +152,7 @@ export class Collector {
           author,
           attachments,
           paragraphs: page.paragraphs,
+          codeBlocks: page.codeBlocks,
           image: page.image || a.image,
           revision: a.revision + 1,
         });
@@ -172,6 +173,7 @@ export class Collector {
           a.rss = provider ? { ...provider, status: "queued" } : undefined;
         }
         a.paragraphs = page.paragraphs;
+        a.codeBlocks = page.codeBlocks;
         a.image = page.image || a.image;
         a.content = "full";
         const { paragraphs, revision } = a;
@@ -446,6 +448,7 @@ export class Collector {
       const prior = existing.get(digest(s.id + "\0" + item.url));
       if (prior) {
         item.paragraphs = prior.paragraphs;
+        item.codeBlocks = prior.codeBlocks;
         item.image ??= prior.image;
         continue;
       }
@@ -454,6 +457,7 @@ export class Collector {
         const response = await this.fetch(item.url);
         const page = articleText(gate(response), response.url);
         item.paragraphs = page.paragraphs;
+        item.codeBlocks = page.codeBlocks;
         item.image ??= page.image;
       } catch {
         /* Listing remains readable with a link to the original. */

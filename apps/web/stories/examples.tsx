@@ -29,7 +29,14 @@ import { Appearance } from "./appearance";
 import { previewLibrary, sessionFor } from "./preview-ai";
 import { subscribe, install } from "./preview-session";
 
-export type Mode = "english" | "demo" | "worst" | "one" | "empty" | "huge";
+export type Mode =
+  | "code"
+  | "english"
+  | "demo"
+  | "worst"
+  | "one"
+  | "empty"
+  | "huge";
 
 function PreviewPanel({ panel }: { panel: Panel }) {
   if (panel.kind === "add") {

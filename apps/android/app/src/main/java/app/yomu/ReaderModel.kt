@@ -113,7 +113,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     val article: Article? get() {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
-        return current.copy(revision = old.revision, paragraphs = old.paragraphs, title = old.title,
+        return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,
@@ -180,6 +180,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val a = article ?: return
         val single = if (mode != 't') null else if (resume) translation.single
             else reading.selection?.paragraph ?: reading.paragraph.coerceAtLeast(0)
+        if (single != null && a.codeLanguage(single) != null) {
+            notice = "コードは原文のまま表示します"
+            return
+        }
         if (reading.selection?.translation != null && !resume) update(reading.copy(selection = null))
         if (mode == '1' || (single != null && translation.single == single && !resume)) {
             resetTranslation()
@@ -703,7 +707,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun highlight() {
         val a = article ?: return
         val i = reading.paragraph.coerceAtLeast(0)
-        val line = translation.lines[i].takeIf { translation.mode == '3' }
+        val line = translation.lines[i].takeIf { translation.mode == '3' && a.codeLanguage(i) == null }
         val selected = reading.selection ?: Passage(i, 0, (line ?: a.paragraphs.getOrNull(i) ?: return).length, line)
         val mark = selected.highlight(a) ?: return
         if (mark.quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }

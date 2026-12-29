@@ -808,6 +808,53 @@ button.entry {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.article-code {
+  margin-block: var(--size);
+  border-radius: var(--radius-row);
+  border: 1px solid var(--line);
+  background: var(--list);
+  overflow: clip;
+}
+.code-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-inline: var(--space-lg) var(--space-xs);
+  color: var(--dim);
+  font-size: var(--type-meta);
+  user-select: none;
+}
+.code-tools > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.code-tools > svg {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+}
+.code-tools .ib {
+  width: 44px;
+  height: 44px;
+}
+.story .article-code pre {
+  margin: 0;
+  padding: 0 var(--space-lg) var(--space-lg);
+  font:
+    0.83em/1.6 ui-monospace,
+    "SFMono-Regular",
+    Consolas,
+    monospace;
+  font-size: calc(var(--size) * 0.83);
+  tab-size: 4;
+  white-space: pre;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-margin-top: calc(44px + var(--space-md));
+}
+.article-code code {
+  font: inherit;
+}
 .notice {
   padding: var(--space-sm) var(--space-lg);
   background: var(--list);

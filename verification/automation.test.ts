@@ -10,6 +10,7 @@ import { configure, ingest } from "../services/host/library.ts";
 import { recoverBriefs } from "../services/ai/brief.ts";
 import { PlamoRateLimit } from "../services/ai/plamo.ts";
 import { Unclaimed } from "../services/ai/attempt.ts";
+import { translate } from "../services/ai/translate.ts";
 import { invoke } from "../services/ai/chat.ts";
 import { aiWorkflows, reserveRun } from "../services/ai/workflows.ts";
 import {
@@ -634,5 +635,92 @@ test(
     const result = translationJob(db, { id, action: "poll" });
     assert.deepEqual(result.paragraphs, ["前半。後半。", "次。"]);
     assert.equal(result.total, 2);
+  },
+);
+
+test(
+  "code stays verbatim and out of the translation prompt, including across revisions",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const long = "    metadata()\n".repeat(310);
+    const item = {
+      ...feed.items[0],
+      paragraphs: ["Before", "print('secret')", "After", long],
+      codeBlocks: { 1: "python", 3: "" },
+    };
+    ingest(db, source, { ...feed, items: [item] });
+    const [article] = db.all("articles");
+    const input = {
+      provider: "mock",
+      articleId: article.id,
+      revision: article.revision,
+    };
+    let calls = 0;
+    const call: typeof invoke = async (_db, _provider, prompt, refs) => {
+      calls++;
+      assert.deepEqual(JSON.parse(prompt.user), { 0: "Before", 2: "After" });
+      assert.deepEqual(
+        refs.map((c) => c.paragraph),
+        [0, 2],
+      );
+      return JSON.stringify({ 0: "前", 2: "後" });
+    };
+    const expected = ["前", item.paragraphs[1], "後", long];
+    assert.deepEqual((await translate(db, input, call)).paragraphs, expected);
+    assert.deepEqual(
+      (await translate(db, { ...input, start: 3 }, call)).paragraphs,
+      [long],
+    );
+    const { id } = translationJob(db, { action: "start", ...input });
+    const runner = worker(call);
+    while (await runner.dispatch("translation")) {}
+    const result = translationJob(db, { id, action: "poll" });
+    assert.deepEqual(result.paragraphs, expected);
+    assert.equal(result.done, 4);
+    assert.equal(calls, 2);
+    ingest(db, source, {
+      ...feed,
+      items: [{ ...item, codeBlocks: undefined }],
+    });
+    assert.equal(db.article(article.id).codeBlocks, undefined);
+    assert.deepEqual(
+      db.article(article.id, article.revision).codeBlocks,
+      item.codeBlocks,
+    );
+    assert.equal(db.article(article.id).revision, article.revision + 1);
+    ingest(db, source, { ...feed, items: [item] });
+    assert.equal(
+      db.article(article.id, article.revision + 1).codeBlocks,
+      undefined,
+    );
+  },
+);
+
+test(
+  "automatic RSS translations preserve a code block between prose paragraphs",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    configure(db, { rss });
+    const code = "\t// no translation\n\treturn 1;";
+    const item = {
+      ...feed.items[0],
+      paragraphs: ["First", code, "Last"],
+      codeBlocks: { 1: "js" },
+    };
+    ingest(db, source, { ...feed, items: [item] });
+    const runner = worker(async (...args) => {
+      if (args[4] !== "TRANSLATE") return invoke(...args);
+      assert.deepEqual(
+        args[3].map((r) => r.paragraph),
+        [0, 2],
+      );
+      return JSON.stringify({ 0: "最初", 2: "最後" });
+    });
+    await runner.dispatch("prepare");
+    const [a] = db.all("articles");
+    assert.equal(a.rss?.status, "ready");
+    assert.deepEqual(a.rss?.translation, ["最初", code, "最後"]);
   },
 );

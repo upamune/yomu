@@ -75,6 +75,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       title: heading,
       url,
       paragraphs,
+      codeBlocks: older.data.codeBlocks,
       image,
       revision,
       published,
@@ -88,7 +89,10 @@ function wholeParagraph(
   paragraph: number
 ) {
   const translation =
-    reading.mode === "translated" ? reading.lines[paragraph] : undefined;
+    reading.mode === "translated" &&
+    article.codeBlocks?.[paragraph] === undefined
+      ? reading.lines[paragraph]
+      : undefined;
   return {
     paragraph,
     translation,

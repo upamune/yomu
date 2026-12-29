@@ -141,6 +141,14 @@ const rows = [
   ],
 ] as const;
 
+export const codeExamples = [
+  "Check departures in order and return the first ferry we can still catch.",
+  "def next_ferry(times, now):\n    for time in times:\n        if time >= now:\n            return time\n\n    return None",
+  "After the last ferry, fetch tomorrow’s timetable.",
+  "curl 'https://example.test/timetable/departures?from=Hiroshima&to=Matsuyama&date=tomorrow&sort=departure'",
+  "The results are sorted by departure time.",
+];
+
 function stress(article: Article, n: number) {
   const headings = [
     "クラウドネイティブ基盤の移行に伴うデータ同期と障害時の復旧方針の見直しについて、開発者コミュニティからのお知らせ（2026 年冬季第 3 回定例会）",
@@ -165,9 +173,11 @@ function stress(article: Article, n: number) {
       ][n] ?? article.published,
     paragraphs: [
       odd,
+      ...codeExamples,
       ...article.paragraphs,
       ...Array.from({ length: 24 }, () => article.paragraphs[2]),
     ],
+    codeBlocks: { 2: "python", 4: "" },
     tags: [
       "customer-feedback-from-enterprise-onboarding",
       ...Array.from({ length: 11 }, (_, i) => `第${i}章`),
@@ -185,6 +195,20 @@ function level(n: number) {
   }
   return n === 2 ? "highlight" : "off";
 }
+function sampleArticle(article: Article, mode: string, n: number): Article {
+  if (mode === "code" && n === 0) {
+    return {
+      ...article,
+      title: "次の出航時刻を見つける",
+      source: "Stack Notes",
+      image: undefined,
+      paragraphs: codeExamples,
+      codeBlocks: { 1: "python", 3: "" },
+    };
+  }
+  return mode === "worst" ? stress(article, n) : article;
+}
+
 export function fixture(mode: string): Snapshot {
   const counts: Record<string, number> = { empty: 0, one: 1, huge: 1000 };
   const count = Object.hasOwn(counts, mode) ? counts[mode] : rows.length;
@@ -242,7 +266,7 @@ export function fixture(mode: string): Snapshot {
       reason: "航路の「読みたい」",
       version: 1,
     };
-    return worst ? stress(article, n) : article;
+    return sampleArticle(article, mode, n);
   });
   return {
     cursor: 1,

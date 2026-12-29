@@ -19,6 +19,7 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
+  codeBlocks?: Record<string, string>;
   published: number;
   tags: string[];
   image?: string;
@@ -108,7 +109,37 @@ const blockTags = new Set([
   "tr",
   "pre",
 ]);
+// Only copy short language identifiers explicitly supplied by the author.
+function codeLanguage(...sources: (Record<string, string> | undefined)[]) {
+  for (const attrs of sources) {
+    if (!attrs) continue;
+    const language =
+      attrs["data-language"] ||
+      attrs["data-lang"] ||
+      /(?:^|\s)(?:language-|lang-|highlight-source-)(\S+)/i.exec(
+        attrs.class ?? "",
+      )?.[1];
+    if (language && /^[a-z0-9][\w.+#-]{0,23}$/i.test(language)) return language;
+  }
+  return "";
+}
+function codeText(pre: Tag) {
+  // Syntax highlighters wrap tokens in spans and sometimes use br for newlines.
+  const pending = pre.children.slice().reverse();
+  const text: string[] = [];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (isText(node)) text.push(node.data);
+    else if (isTag(node)) {
+      if (node.name === "br") text.push("\n");
+      for (let i = node.children.length - 1; i >= 0; i--)
+        pending.push(node.children[i]);
+    }
+  }
+  return text.join("").replace(/^\n|\n$/g, "");
+}
 function htmlParagraphs(roots: ChildNode[]) {
+  const codeBlocks: Record<string, string> = {};
   const paragraphs: string[] = [];
   const pending: (ChildNode | null)[] = roots.slice().reverse();
   let parts: string[] = [];
@@ -126,8 +157,16 @@ function htmlParagraphs(roots: ChildNode[]) {
       const block = blockTags.has(node.name);
       if (block) flush();
       if (node.name === "pre") {
-        const code = textContent(node).replace(/^\n|\n$/g, "");
-        if (code.trim()) paragraphs.push(code);
+        const code = codeText(node);
+        if (code.trim()) {
+          const parent = node.parent;
+          codeBlocks[paragraphs.length] = codeLanguage(
+            first(node, "code")?.attribs,
+            node.attribs,
+            parent && isTag(parent) ? parent.attribs : undefined,
+          );
+          paragraphs.push(code);
+        }
       } else {
         if (block) pending.push(null);
         if (node.name === "td" || node.name === "th") parts.push(" ");
@@ -138,7 +177,10 @@ function htmlParagraphs(roots: ChildNode[]) {
     need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
   }
   flush();
-  return checkedText(paragraphs);
+  return {
+    paragraphs: checkedText(paragraphs),
+    ...(Object.keys(codeBlocks).length ? { codeBlocks } : {}),
+  };
 }
 function content(raw: string, base: string) {
   const doc = parse(raw, { treeAdapter: adapter });
@@ -153,9 +195,9 @@ function content(raw: string, base: string) {
     "noscript",
   ]);
   return {
-    paragraphs: body.children.some(isTag)
+    ...(body.children.some(isTag)
       ? htmlParagraphs(body.children)
-      : lines(textContent(body), true),
+      : { paragraphs: lines(textContent(body), true) }),
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
 }
@@ -206,7 +248,7 @@ export function articleText(raw: string, url: string) {
   ).filter((n) => !ancestor(n, blocks));
   return {
     title,
-    paragraphs: htmlParagraphs(selected),
+    ...htmlParagraphs(selected),
     image: link(meta("og:image"), url) || undefined,
   };
 }
@@ -259,6 +301,15 @@ function tree(raw: string, base: string, maxDepth = 128) {
           ].includes(tag)
         )
           continue;
+        if (tag === "pre") {
+          const language = codeLanguage(
+            child(current, "code")?.attrs,
+            current.attrs,
+            outer.attrs,
+          );
+          outer.text += `<pre data-lang="${language}">${current.text}</pre>`;
+          continue;
+        }
         outer.text +=
           tag === "br" || tag === "hr"
             ? "<" + tag + ">"
@@ -342,6 +393,7 @@ export function parseFeed(raw: string, base: string): Feed {
           url,
           title: a.title || paragraphs[0]?.slice(0, 100) || url,
           paragraphs,
+          codeBlocks: c?.codeBlocks,
           published: date(a.date_published || ""),
           tags: a.tags || [],
           image: link(a.image, base) || c?.image,

@@ -270,7 +270,7 @@ export async function finishTranslation(
     const single = job.target >= 0;
     const base = Math.max(0, job.target);
     const ranges = translationRanges(
-      article.paragraphs,
+      article,
       base + start,
       single ? 1 : start === 0 ? 3 : 12,
       job.provider,

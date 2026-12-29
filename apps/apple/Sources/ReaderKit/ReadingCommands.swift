@@ -80,6 +80,10 @@ struct ReaderCommand: Identifiable {
 extension Reader {
     func translate(_ key: String, more: Bool = false, at index: Int? = nil) {
         guard let a = pinned else { return }
+        if key == "T", a.codeBlocks?[String(index ?? selectedParagraph ?? paragraph ?? 0)] != nil {
+            library.notice = "コードは原文のまま表示します"
+            return
+        }
         if translation.saved { translation = ReadingText() }
         if key == "1" {
             translation.mode = key

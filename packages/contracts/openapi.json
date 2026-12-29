@@ -1571,6 +1571,12 @@
               "type": "string"
             }
           },
+          "codeBlocks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "revision": {
             "type": "number"
           },

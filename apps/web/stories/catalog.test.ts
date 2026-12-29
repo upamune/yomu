@@ -437,3 +437,63 @@ test("translation profiles pin December Flash, expose none, and restrict PLaMo t
     field("プロバイダー").locator('option[value="plamo"]')
   ).toHaveCount(0);
 });
+
+for (const width of [320, 1440]) {
+  test(`article code is copied verbatim and stays single in parallel reading at ${width}`, async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.setViewportSize({ width, height: 850 });
+    await show(page, "screens-workspace--code");
+    const code = page.locator("pre[data-paragraph='1']");
+    const long = page.locator("pre[data-paragraph='3']");
+
+    await expect(code).toContainText("def next_ferry");
+
+    const source = await code.textContent();
+
+    expect(source).toContain("\n            return time\n\n    return None");
+
+    const next = page.locator("[data-paragraph='2']");
+    const initial = await next.boundingBox();
+    await page.getByRole("button", { name: "コードをコピー" }).first().click();
+
+    await expect(
+      page.getByRole("button", { name: "コピーしました" })
+    ).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      source
+    );
+    expect(await next.boundingBox()).toEqual(initial);
+
+    await page.keyboard.press("2");
+
+    await expect(page.locator(".translation").first()).toContainText(
+      "出航時刻を順番に"
+    );
+    await expect(page.locator(".article-code")).toHaveCount(2);
+    await expect(page.locator(".article-code .translation")).toHaveCount(0);
+
+    await page.keyboard.press("3");
+
+    await expect(next).toContainText("最終便の後");
+    await expect(code).toHaveAttribute("data-translated", "false");
+    expect(await code.textContent()).toBe(source);
+
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "200%";
+      document.documentElement.classList.add("dark");
+    });
+
+    expect(
+      await long.evaluate((block) => {
+        block.scrollLeft = 120;
+        return (
+          block.scrollLeft > 0 &&
+          block.getBoundingClientRect().right <= window.innerWidth
+        );
+      })
+    ).toBe(true);
+  });
+}

@@ -46,8 +46,10 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
-    val rss: ReadingBrief? = null
-)
+    val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap()
+) {
+    fun codeLanguage(index: Int) = codeBlocks[index.toString()]
+}
 @Serializable data class Source(
     val id: String, val title: String, val url: String, val folder: String, val muted: Boolean,
     val blocked: Boolean, val status: String, val render: Boolean, val icon: String? = null,

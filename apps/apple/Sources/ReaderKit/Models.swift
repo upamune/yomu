@@ -60,6 +60,7 @@ struct Article: Identifiable, Codable, Sendable {
     var published: Int64
     var position: ReadingPosition?
     var paragraphs: [String]
+    var codeBlocks: [String: String]?
     var revision: Int
     var tags: [String]
     var read, saved, muted: Bool
