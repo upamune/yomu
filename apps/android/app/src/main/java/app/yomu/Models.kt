@@ -149,8 +149,12 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 )
 
 @Serializable data class TranslationSession(
-    val provider: String, val model: String, val mode: Char, val single: Int? = null, val id: String? = null
-)
+    val provider: String, val model: String, val mode: Char, val single: Int? = null, val id: String? = null,
+    val reasoning: String? = null
+) {
+    fun matches(profile: AiProfile?) = profile != null && provider == profile.provider &&
+        model == profile.model && reasoning == profile.reasoning
+}
 @Serializable data class Reading(
     val translation: TranslationSession? = null,
     val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",

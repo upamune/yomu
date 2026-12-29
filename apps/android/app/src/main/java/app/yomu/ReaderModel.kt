@@ -128,7 +128,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     reading = withContext(disk) { db.read() }
                     pinned = withContext(disk) { db.pinned() }
                     load()
-                    reading.translation?.let { followTranslation(it) }
                 }
             } catch (e: Exception) {
                 notice = "保存データを開けません。端末登録を確認してください。"
@@ -146,7 +145,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             Triple(db.snapshot().overlay(queue), queue.size, db.operations(true))
         }
         if (login != session) return
-        if (ready && data.settings.ai.forUse("translation") != result.first.settings.ai.forUse("translation")) {
+        if (ready && reading.translation?.matches(result.first.settings.profileFor("translation")) == false) {
             resetTranslation()
             update(reading.copy(translation = null))
         }
@@ -157,7 +156,20 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     private fun resetTranslation() {
         translationJob?.cancel()
+        translationJob = null
         translation = TranslatedText()
+    }
+
+    // Restore only after /changes has confirmed the active destination. A
+    // pending start without a job ID must never be sent to a retired profile.
+    private fun restoreTranslation() {
+        if (translationJob != null) return
+        val saved = reading.translation ?: return
+        if (saved.matches(data.settings.profileFor("translation"))) {
+            followTranslation(saved, restoring = true)
+        } else {
+            update(reading.copy(translation = null))
+        }
     }
 
     fun pauseTranslation() {
@@ -190,22 +202,23 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val current = reading.translation
-        if (current != null && current.single == single) {
+        if (current != null && current.single == single && current.matches(profile)) {
             val shown = current.copy(mode = display)
             update(reading.copy(translation = shown))
             translation = translation.copy(mode = display)
-            if (resume) followTranslation(shown, if (translation.phase == TranslationPhase.Paused) "resume" else "retry")
+            if (translationJob == null) followTranslation(shown)
+            else if (resume) followTranslation(shown, if (translation.phase == TranslationPhase.Paused) "resume" else "retry")
             return
         }
         resetTranslation()
-        val request = TranslationSession(profile.provider, profile.model, display, single)
+        val request = TranslationSession(profile.provider, profile.model, display, single, reasoning = profile.reasoning)
         update(reading.copy(translation = request))
         followTranslation(request)
     }
 
     // The host owns the job. The device only submits the intent and follows its
     // committed prefix while visible. Losing a response never restarts inference.
-    private fun followTranslation(request: TranslationSession, command: String = "poll") {
+    private fun followTranslation(request: TranslationSession, command: String = "poll", restoring: Boolean = false) {
         val a = article ?: return
         val session = login ?: return
         if (reading.revision != a.revision || request.single?.let { it !in a.paragraphs.indices } == true) return
@@ -243,7 +256,14 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     ensureActive()
                     val transient = if (e is RemoteError) e.code in listOf(408, 429, 502, 503, 504) else e is java.io.IOException
                     if (!transient) {
-                        if (e is RemoteError && e.code == 404) update(reading.copy(translation = null))
+                        if (e is RemoteError && e.code == 404) {
+                            update(reading.copy(translation = null))
+                            if (restoring && translation.lines.isEmpty()) {
+                                translation = TranslatedText()
+                                return@launch
+                            }
+                        }
+                        if (e is RemoteError && (e.code == 403 || e.code == 409)) sync()
                         translation = translation.copy(phase = TranslationPhase.Failed)
                         notice = (e as? RemoteError)?.message ?: "翻訳の状態を確認できません"
                         return@launch
@@ -497,6 +517,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                         }
                         offline = false
                     } while (dirty || pending > 0)
+                    if (login == session) restoreTranslation()
                 }
             } finally {
                 syncing = false

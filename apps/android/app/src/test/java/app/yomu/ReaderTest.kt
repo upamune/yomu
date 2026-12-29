@@ -91,6 +91,18 @@ class ReaderTest {
         assertEquals(saved, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), saved)))
     }
 
+    @Test fun restoringTranslationRequiresTheSameAvailableModelAndReasoning() {
+        val active = AiProfile("now", "Translation", "ollama-cloud", "example:cloud", "none")
+        val saved = TranslationSession(active.provider, active.model, '2', reasoning = active.reasoning)
+        val restored = wire.decodeFromString<TranslationSession>(wire.encodeToString(TranslationSession.serializer(), saved))
+        assertTrue(restored.matches(active.copy(name = "Renamed")))
+        assertFalse(restored.matches(null))
+        assertFalse(restored.matches(active.copy(reasoning = "low")))
+        assertFalse(restored.matches(active.copy(model = "other:cloud")))
+        assertFalse(restored.matches(active.copy(provider = "plamo")))
+        assertFalse(restored.copy(id = "old").matches(null))
+    }
+
     private val item = Article(
         id = "a", sourceId = "s", source = "船", title = "冬ダイヤ", url = "https://example.test/ferry",
         published = 1L, paragraphs = listOf("午前７時です。", "次の港まで"), revision = 2,
