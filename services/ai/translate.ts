@@ -183,6 +183,30 @@ export function translationRanges(
   return ranges;
 }
 
+// Very long paragraphs keep a single anchor. Prefer a complete sentence,
+// then a word boundary, before falling back to a Unicode-safe hard limit.
+function excerpt(text: string, offset: number) {
+  const end = offset + maxCharacters;
+  if (end >= text.length) return text.slice(offset);
+  const chunk = text.slice(offset, end);
+  let sentence = 0,
+    space = 0;
+  for (let i = maxCharacters / 2; i < chunk.length; i++) {
+    const c = chunk[i];
+    if (/\s/u.test(c)) space = i + 1;
+    if (
+      /[。！？]/u.test(c) ||
+      (/[.!?]/.test(c) && /\s/u.test(text[offset + i + 1]))
+    )
+      sentence = i + 1;
+  }
+  return chunk.slice(
+    0,
+    sentence ||
+      space ||
+      (/[\uD800-\uDBFF]$/u.test(chunk) ? maxCharacters - 1 : maxCharacters),
+  );
+}
 export async function translatePart(
   db: Store,
   article: Article,
@@ -196,8 +220,7 @@ export async function translatePart(
   const lines: string[] = [];
   for (let offset = 0; ;) {
     const refs = paragraphs.slice(start, end).map((text, i) => {
-      let quote = text.slice(offset, offset + maxCharacters);
-      if (/[\uD800-\uDBFF]$/u.test(quote)) quote = quote.slice(0, -1);
+      const quote = excerpt(text, offset);
       return { articleId, revision, paragraph: start + i, quote: need(quote) };
     });
     if ("rssJob" in work)

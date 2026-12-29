@@ -35,6 +35,19 @@ export function pruneTranslations(db: Store) {
   );
 }
 
+function readableSource(
+  db: Store,
+  articleId: string,
+  revision: number,
+  target: number,
+) {
+  const article = db.article(articleId, revision);
+  const paragraph = Math.max(0, target);
+  need(article.paragraphs[paragraph], "翻訳する段落がありません", 422);
+  checkSources(db, [article.sourceId]);
+  return article;
+}
+
 function source(
   db: Store,
   articleId: string,
@@ -45,20 +58,16 @@ function source(
   reasoning: string,
 ) {
   need(
-    enabled().some((id) => id === provider),
-    "プロバイダーを利用できません",
-    403,
-  );
-  need(
     matchingTranslation(db.settings, provider, model || undefined, reasoning),
-    "翻訳設定が変更されました",
+    "翻訳設定が変わりました。同期してから翻訳を開き直してください",
     409,
   );
-  const article = db.article(articleId, revision);
-  const paragraph = Math.max(0, target);
-  need(article.paragraphs[paragraph], "翻訳する段落がありません", 422);
-  checkSources(db, [article.sourceId]);
-  return article;
+  need(
+    enabled().some((id) => id === provider),
+    "翻訳の接続先を利用できません。AI の設定を確認してください",
+    403,
+  );
+  return readableSource(db, articleId, revision, target);
 }
 
 function start(db: Store, input: z.infer<typeof startInput>) {
@@ -152,7 +161,11 @@ export function translationJob(db: Store, body: unknown): TranslationProgress {
     );
     const after = req.action === "start" ? 0 : req.after;
     need(after <= job.done);
-    if (req.action !== "start")
+    // A completed job addressed by ID only reads the saved text. Starting
+    // or continuing inference still requires the exact authorized route.
+    if (req.action !== "start" && job.state === "ready") {
+      readableSource(db, job.article, job.revision, job.target);
+    } else if (req.action !== "start") {
       source(
         db,
         job.article,
@@ -162,6 +175,7 @@ export function translationJob(db: Store, body: unknown): TranslationProgress {
         job.model,
         job.reasoning,
       );
+    }
     let status = job.state;
     if (req.action === "pause" && (status === "queued" || status === "running"))
       status = "paused";

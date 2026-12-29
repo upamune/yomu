@@ -1,14 +1,14 @@
 import { intake, checkedText, checkBatch } from "./intake.ts";
 import { parse } from "parse5";
 import { adapter } from "parse5-htmlparser2-tree-adapter";
-import { Text, isTag, type Element as Tag, type ParentNode } from "domhandler";
 import {
-  appendChild,
-  findAll,
-  findOne,
-  removeElement,
-  textContent,
-} from "domutils";
+  isText,
+  isTag,
+  type ChildNode,
+  type Element as Tag,
+  type ParentNode,
+} from "domhandler";
+import { findAll, findOne, removeElement, textContent } from "domutils";
 import { SaxesParser } from "saxes";
 import { z } from "zod";
 import { engine } from "./engine.ts";
@@ -83,6 +83,63 @@ function lines(raw: string, html = false) {
   }
   return checkedText(paragraphs);
 }
+// Source wrapping is insignificant in HTML. Keep the actual block boundaries
+// as translation and highlight anchors, including inside nested lists.
+const blockTags = new Set([
+  "br",
+  "hr",
+  "p",
+  "div",
+  "li",
+  "ul",
+  "ol",
+  "dt",
+  "dd",
+  "blockquote",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "section",
+  "article",
+  "figcaption",
+  "tr",
+  "pre",
+]);
+function htmlParagraphs(roots: ChildNode[]) {
+  const paragraphs: string[] = [];
+  const pending: (ChildNode | null)[] = roots.slice().reverse();
+  let parts: string[] = [];
+  function flush() {
+    if (!parts.length) return;
+    const value = clean(parts.join(""));
+    parts = [];
+    if (value) paragraphs.push(value);
+  }
+  while (pending.length) {
+    const node = pending.pop();
+    if (!node) flush();
+    else if (isText(node)) parts.push(node.data);
+    else if (isTag(node)) {
+      const block = blockTags.has(node.name);
+      if (block) flush();
+      if (node.name === "pre") {
+        const code = textContent(node).replace(/^\n|\n$/g, "");
+        if (code.trim()) paragraphs.push(code);
+      } else {
+        if (block) pending.push(null);
+        if (node.name === "td" || node.name === "th") parts.push(" ");
+        for (let i = node.children.length - 1; i >= 0; i--)
+          pending.push(node.children[i]);
+      }
+    }
+    need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
+  }
+  flush();
+  return checkedText(paragraphs);
+}
 function content(raw: string, base: string) {
   const doc = parse(raw, { treeAdapter: adapter });
   const body = first(doc, "body") ?? doc;
@@ -95,21 +152,10 @@ function content(raw: string, base: string) {
     "svg",
     "noscript",
   ]);
-  const blocks = [
-    "br",
-    "p",
-    "div",
-    "li",
-    "blockquote",
-    "h1",
-    "h2",
-    "h3",
-    "pre",
-  ];
-  for (const node of findAll((n) => blocks.includes(n.name), body.children))
-    appendChild(node, new Text("\n"));
   return {
-    paragraphs: lines(textContent(body), true),
+    paragraphs: body.children.some(isTag)
+      ? htmlParagraphs(body.children)
+      : lines(textContent(body), true),
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
 }
@@ -142,20 +188,25 @@ export function articleText(raw: string, url: string) {
     (heading && textContent(heading).trim()) ||
     meta("og:title") ||
     pageTitle(doc).trim();
-  const paragraphs: string[] = [];
-  const blocks = ["p", "h2", "h3", "pre", "li"];
-  for (const n of findAll(
+  const blocks = [
+    "p",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "pre",
+    "li",
+    "blockquote",
+    "figcaption",
+  ];
+  const selected = findAll(
     (n) => blocks.includes(n.name),
     root?.children ?? [],
-  )) {
-    if (ancestor(n, ["li", "pre"])) continue;
-    const value = textContent(n).trim();
-    if (value) paragraphs.push(value);
-    need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
-  }
+  ).filter((n) => !ancestor(n, blocks));
   return {
     title,
-    paragraphs: checkedText(paragraphs),
+    paragraphs: htmlParagraphs(selected),
     image: link(meta("og:image"), url) || undefined,
   };
 }
@@ -164,6 +215,7 @@ type Element = {
   attrs: Record<string, string>;
   base: string;
   children: Element[];
+  xhtml?: boolean;
   text: string;
 };
 function tree(raw: string, base: string, maxDepth = 128) {
@@ -190,14 +242,48 @@ function tree(raw: string, base: string, maxDepth = 128) {
     const parent = need(stack.at(-1));
     if (t.end) {
       const current = need(stack.pop());
-      if (["p", "div", "li", "br"].includes(current.name)) current.text += "\n";
-      need(stack.at(-1)).text += current.text;
-    } else if (!t.name) parent.text += t.text;
-    else {
+      const outer = need(stack.at(-1));
+      // Atom XHTML is already a tree, unlike CDATA and escaped HTML.
+      // Retain only structural markup for the same paragraph extractor.
+      if (outer.xhtml) {
+        const tag = current.name;
+        if (
+          [
+            "script",
+            "style",
+            "template",
+            "iframe",
+            "form",
+            "svg",
+            "noscript",
+          ].includes(tag)
+        )
+          continue;
+        outer.text +=
+          tag === "br" || tag === "hr"
+            ? "<" + tag + ">"
+            : blockTags.has(tag)
+              ? "<" + tag + ">" + current.text + "</" + tag + ">"
+              : current.text;
+      } else {
+        if (["p", "div", "li", "br"].includes(current.name))
+          current.text += "\n";
+        outer.text += current.text;
+      }
+    } else if (!t.name) {
+      parent.text += parent.xhtml
+        ? t.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+        : t.text;
+    } else {
       need(stack.length <= maxDepth, "XML の階層が深すぎます", 413);
       const attrs = Object.fromEntries(t.attrs);
+      const name = t.name.split(":").at(-1)!.toLowerCase();
       const el = {
-        name: t.name.split(":").at(-1)!.toLowerCase(),
+        name,
+        xhtml:
+          parent.xhtml ||
+          (attrs.type === "xhtml" &&
+            (name === "content" || name === "summary")),
         attrs,
         base: link(attrs["xml:base"], parent.base) || parent.base,
         children: [],

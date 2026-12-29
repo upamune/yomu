@@ -400,3 +400,58 @@ test("a batch sees earlier writes, preserves conflicts on replay and replaces th
   assert.equal(db.find("雪の旅").length, 1);
   db.db.close();
 });
+
+test("HTML wraps inside a paragraph are spaces, not new translation anchors", () => {
+  const html =
+    "<p>One winter, we believed that\n<em>all</em> the ferries would\nleave on time.</p>\n" +
+    "<p>The next\nboat was late.</p><h4>Winter\nschedule</h4>" +
+    "<ul><li>First\nitem</li><li>Second</li></ul><pre>if ready:\n    sail()</pre>";
+  const expected = [
+    "One winter, we believed that all the ferries would leave on time.",
+    "The next boat was late.",
+    "Winter schedule",
+    "First item",
+    "Second",
+    "if ready:\n    sail()",
+  ];
+  for (const raw of [
+    '<feed><entry><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">' +
+      html +
+      "</div></content></entry></feed>",
+    '<feed><entry><content type="html"><![CDATA[' +
+      html +
+      "]]></content></entry></feed>",
+    "<rss><channel><item><description>" +
+      html.replaceAll("<", "&lt;").replaceAll(">", "&gt;") +
+      "</description></item></channel></rss>",
+    JSON.stringify({
+      version: "https://jsonfeed.org/version/1.1",
+      title: "Test",
+      items: [{ id: "1", content_html: html }],
+    }),
+  ])
+    assert.deepEqual(parseFeed(raw, url).items[0].paragraphs, expected);
+  assert.deepEqual(
+    articleText("<article>" + html + "</article>", url).paragraphs,
+    expected,
+  );
+});
+
+test("feed text around nested blocks, explicit breaks and inline formatting stays ordered", () => {
+  const html =
+    '<div>Before<blockquote><p>A\n<a href="/">link</a>.</p><p>Next<br>line</p></blockquote>After</div><ol><li>Item<ul><li>Detail</li></ul></li></ol>';
+  const raw = JSON.stringify({
+    version: "https://jsonfeed.org/version/1.1",
+    title: "Test",
+    items: [{ id: "1", content_html: html }],
+  });
+  assert.deepEqual(parseFeed(raw, url).items[0].paragraphs, [
+    "Before",
+    "A link.",
+    "Next",
+    "line",
+    "After",
+    "Item",
+    "Detail",
+  ]);
+});

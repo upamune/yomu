@@ -555,3 +555,84 @@ test(
     assert.equal(translationJob(db, { action: "poll", id }).done, 3);
   },
 );
+
+test(
+  "completed translations reopen without their provider, but cannot bypass source permissions",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const input = { ...manual(db), paragraph: 5 };
+    const { id } = translationJob(db, input);
+    const service = worker(invoke);
+    await service.dispatch("translation");
+    const poll = { action: "poll", id };
+    const saved = translationJob(db, poll);
+    assert.equal(saved.status, "ready");
+    assert.equal(saved.start, 5);
+    const before = process.env.YOMU_MOCK;
+    try {
+      delete process.env.YOMU_MOCK;
+      assert.deepEqual(translationJob(db, poll), saved);
+      assert.deepEqual(translationJob(db, { action: "retry", id }), saved);
+      assert.throws(() => translationJob(db, input), { status: 403 });
+      process.env.YOMU_MOCK = "1";
+      configure(db, {
+        ai: {
+          revision: 0,
+          profiles: [
+            {
+              id: "current",
+              name: "current",
+              provider: "mock",
+              model: "mock-fast",
+            },
+          ],
+          assignments: { translation: "current" },
+        },
+      });
+      delete process.env.YOMU_MOCK;
+      assert.deepEqual(translationJob(db, poll), saved);
+      assert.throws(() => translationJob(db, input), { status: 409 });
+      assert.equal(await service.dispatch("translation"), false);
+      db.put("sources", { ...source, blocked: true });
+      assert.throws(() => translationJob(db, poll), { status: 403 });
+    } finally {
+      process.env.YOMU_MOCK = before;
+    }
+  },
+);
+
+test(
+  "a long paragraph splits at a sentence and remains one translation anchor",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const first = "A".repeat(2650) + ".";
+    const second = " " + "B".repeat(2500) + "!";
+    const long = first + second;
+    ingest(db, source, {
+      ...feed,
+      items: [{ ...feed.items[0], paragraphs: [long, "Next."] }],
+    });
+    const [a] = db.all("articles");
+    const { id } = translationJob(db, {
+      action: "start",
+      articleId: a.id,
+      revision: a.revision,
+      provider: "mock",
+    });
+    const quotes: string[] = [];
+    const runner = worker(async (_db, _provider, _prompt, refs) => {
+      const [ref] = refs;
+      quotes.push(ref.quote);
+      return JSON.stringify({
+        [ref.paragraph]: ["前半。", "後半。", "次。"][quotes.length - 1],
+      });
+    });
+    while (await runner.dispatch("translation")) {}
+    assert.deepEqual(quotes, [first, second, "Next."]);
+    const result = translationJob(db, { id, action: "poll" });
+    assert.deepEqual(result.paragraphs, ["前半。後半。", "次。"]);
+    assert.equal(result.total, 2);
+  },
+);
