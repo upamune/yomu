@@ -1,6 +1,12 @@
 import type { Settings } from "../../packages/contracts/api.ts";
-import { flash, reasoningLevels, plamoModels } from "./models.ts";
-import { enabled } from "./chat.ts";
+import {
+  flash,
+  reasoningLevels,
+  plamoModels,
+  plamoTrial,
+  plamoTrialOpen,
+} from "./models.ts";
+import { enabled, meteredBudget } from "./chat.ts";
 import { decisionModels } from "./decision.ts";
 import { ollamaModels } from "./ollama.ts";
 import { validateModel } from "./profiles.ts";
@@ -41,6 +47,8 @@ function usable(provider: string, model: unknown): model is string {
   if (typeof model !== "string" || decisionModels.includes(model)) return false;
   try {
     validateModel(provider, model);
+    if (provider === "plamo")
+      return model === plamoTrial ? plamoTrialOpen() : !!meteredBudget();
     return true;
   } catch {
     return false;

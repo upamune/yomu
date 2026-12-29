@@ -6,7 +6,7 @@ import { need, type Store } from "../host/store.ts";
 import { checkSources, enabled, type invoke } from "./chat.ts";
 import { profile, providers, matchingTranslation } from "./profiles.ts";
 import { translatePart, translationRanges, together } from "./translate.ts";
-import { Interrupted } from "./attempt.ts";
+import { Interrupted, TranslationPaused } from "./attempt.ts";
 
 const startInput = z.strictObject({
   action: z.literal("start"),
@@ -285,7 +285,10 @@ export async function finishTranslation(
           job.model || undefined,
           { translationJob: id },
           call,
-        );
+        ).catch((error: unknown) => {
+          if (!(error instanceof TranslationPaused)) throw error;
+        });
+        if (!lines) return;
         const text = JSON.stringify(lines);
         db.atomic(() => {
           check();

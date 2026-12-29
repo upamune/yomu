@@ -206,18 +206,21 @@ function prepare(db: Store, req: Request) {
   need(prompt.user.length < 64000, "資料を絞り込んでください");
   return { refs, prompt };
 }
+export function meteredBudget() {
+  const cap = Number(process.env.AI_MONTHLY_YEN);
+  const cost = Number(process.env.AI_JOB_MAX_YEN);
+  if (
+    Number.isSafeInteger(cap) &&
+    Number.isSafeInteger(cost) &&
+    cost > 0 &&
+    cost <= cap
+  )
+    return { cap, cost };
+}
+
 function reserve(db: Store) {
   const month = new Date(db.now()).toISOString().slice(0, 7);
-  const cap = Number(process.env.AI_MONTHLY_YEN),
-    cost = Number(process.env.AI_JOB_MAX_YEN);
-  need(
-    Number.isSafeInteger(cap) &&
-      Number.isSafeInteger(cost) &&
-      cost > 0 &&
-      cost <= cap,
-    "AI 予算が未設定です",
-    403,
-  );
+  const { cap, cost } = need(meteredBudget(), "AI 予算が未設定です", 403);
   db.atomic(() => {
     db.run("INSERT OR IGNORE INTO usage VALUES(?,0)", month);
     need(

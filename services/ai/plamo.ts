@@ -1,7 +1,15 @@
 import { z } from "zod";
 import type { Citation } from "../../packages/contracts/api.ts";
-import { need } from "../host/store.ts";
-import { plamoModels } from "./models.ts";
+import { need, Problem } from "../host/store.ts";
+import { plamoModels, plamoTrial, plamoTrialOpen } from "./models.ts";
+
+export class PlamoRateLimit extends Problem {
+  readonly delayMs: number;
+  constructor(delayMs: number) {
+    super("PLaMo 翻訳の利用上限に達しました", 429);
+    this.delayMs = delayMs;
+  }
+}
 
 const translation = z.object({
   choices: z.tuple([
@@ -22,7 +30,15 @@ export async function translatePlamo(
   need(plamoModels.includes(model) && refs.length === 1);
   const [ref] = refs;
   const key = need(process.env.PLAMO_API_KEY);
-  reserve();
+  if (model === plamoTrial) {
+    need(
+      plamoTrialOpen(),
+      "PLaMo 翻訳の無料期間が終了しました。翻訳プロファイルを変更してください",
+      403,
+    );
+  } else {
+    reserve();
+  }
   const res = await fetch(
     "https://api.platform.preferredai.jp/v1/chat/completions",
     {
@@ -41,6 +57,12 @@ export async function translatePlamo(
       }),
     },
   );
+  if (res.status === 429 && model === plamoTrial) {
+    await res.body?.cancel();
+    const seconds = res.headers.get("retry-after");
+    if (seconds && /^\d{1,5}$/.test(seconds))
+      throw new PlamoRateLimit(Math.max(1, Number(seconds)) * 1000);
+  }
   need(res.ok, "PLaMo 翻訳を利用できません", 503);
   const result = translation.safeParse(await res.json());
   if (!result.success) throw new Error("PLaMo の翻訳が完了しませんでした");

@@ -26,6 +26,7 @@ import {
 import { configure } from "../services/host/library.ts";
 import { prepareNext } from "../services/ai/brief.ts";
 import { translate } from "../services/ai/translate.ts";
+import { PlamoRateLimit } from "../services/ai/plamo.ts";
 import { modelCatalog } from "../services/ai/catalog.ts";
 import { subscriptions } from "../services/ai/subscription.ts";
 
@@ -535,7 +536,7 @@ test("PLaMo uses translation-only requests, honors budget and rejects truncation
   const { db, article } = fixture(t);
   const a = await article();
   const provider = "plamo";
-  const model = "plamo-3.0-translate-trial";
+  const model = "plamo-3.0-translate";
   const p = { id: "ja", name: "翻訳", provider, model };
   const ai = {
     revision: 0,
@@ -600,4 +601,68 @@ test("PLaMo uses translation-only requests, honors budget and rejects truncation
   await assert.rejects(run(), /完了/);
   await assert.rejects(run(), /月間上限/);
   assert.equal(calls, 2);
+});
+
+test("PLaMo trial needs no paid budget and stops at the JST deadline without upgrading", async (t) => {
+  const { db, article } = fixture(t);
+  const a = await article();
+  const model = "plamo-3.0-translate-trial";
+  delete process.env.YOMU_OLLAMA_CLI;
+  delete process.env.YOMU_LOCAL_OLLAMA_MODEL;
+  process.env.PLAMO_API_KEY = "test";
+  process.env.AI_MONTHLY_YEN = "0";
+  process.env.AI_JOB_MAX_YEN = "0";
+  let now = Date.parse("2027-01-31T23:59:59.999+09:00");
+  t.mock.method(Date, "now", () => now);
+  const catalog = modelCatalog();
+  assert.deepEqual((await catalog.withModels(db.settings)).models?.plamo, [
+    model,
+  ]);
+  let calls = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (_url: string, init: RequestInit) => {
+      assert.equal(JSON.parse(String(init.body)).model, model);
+      calls++;
+      if (calls > 1)
+        return new Response(null, {
+          status: 429,
+          headers: { "Retry-After": calls === 2 ? "6" : "invalid" },
+        });
+      return Response.json({
+        choices: [{ finish_reason: "stop", message: { content: "フェリー" } }],
+      });
+    },
+  );
+  const run = (selected: string) =>
+    invoke(
+      db,
+      "plamo",
+      { system: "", user: "" },
+      [
+        {
+          articleId: a.id,
+          revision: a.revision,
+          paragraph: 0,
+          quote: a.paragraphs[0],
+        },
+      ],
+      "TRANSLATE",
+      undefined,
+      selected,
+    );
+  await assert.rejects(run("plamo-3.0-translate"), /予算/);
+  assert.deepEqual(JSON.parse(await run(model)), { 0: "フェリー" });
+  assert.equal(db.one("SELECT COUNT(*) n FROM usage")?.n, 0);
+  await assert.rejects(
+    run(model),
+    (error: unknown) =>
+      error instanceof PlamoRateLimit && error.delayMs === 6000,
+  );
+  await assert.rejects(run(model), /利用できません/);
+  now++;
+  assert.deepEqual((await catalog.withModels(db.settings)).models?.plamo, []);
+  await assert.rejects(run(model), /無料期間/);
+  assert.equal(calls, 3);
 });

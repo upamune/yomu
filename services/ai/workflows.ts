@@ -17,13 +17,14 @@ import {
   nextBriefSQL,
 } from "./brief.ts";
 import { finishSelection } from "./select.ts";
-import { Interrupted, Unclaimed } from "./attempt.ts";
+import { Interrupted, TranslationPaused, Unclaimed } from "./attempt.ts";
 import {
   claimTranslation,
   finishTranslation,
   failTranslation,
   nextTranslationSQL,
 } from "./translation-jobs.ts";
+import { PlamoRateLimit } from "./plamo.ts";
 import { invoke } from "./chat.ts";
 
 const ttl = {
@@ -84,7 +85,7 @@ function retire(db: Store, id: string, lane: Lane) {
 }
 
 // Persist a fence BEFORE the provider call. A new lease cannot distinguish a
-// crash during billing from a lost response. Only a proven non-dispatch may
+// crash during billing from a lost response. Only a proven non-dispatch or explicit rejection may
 // remove the fence. Checkpoint bodies stay encrypted in yomu, never in logs
 // or in chibitempo's run history.
 function durableCall(
@@ -100,9 +101,8 @@ function durableCall(
     const response = () =>
       db.one("SELECT response FROM ai_steps WHERE run=? AND step=?", id, step)
         ?.response;
-    let ok: boolean;
-    try {
-      ok = await ctx.step(step, async ({ signal, attempt }) => {
+    const request = (retrying: boolean) =>
+      ctx.step(step, async ({ signal, attempt }) => {
         signal.throwIfAborted();
         const inserted = db.run(
           "INSERT OR IGNORE INTO ai_steps(run,step) SELECT id,? FROM ai_runs WHERE id=? AND expires>?",
@@ -111,6 +111,16 @@ function durableCall(
           db.now(),
         );
         if (!inserted.changes) return !!response();
+        if (
+          retrying &&
+          work &&
+          "translationJob" in work &&
+          db.one(
+            "SELECT 1 FROM translation_jobs WHERE run=? AND state='paused'",
+            id,
+          )
+        )
+          return "paused" as const;
         let raw: string;
         try {
           raw = await call(
@@ -123,12 +133,25 @@ function durableCall(
             model,
           );
         } catch (e) {
-          if (!(e instanceof Unclaimed) || attempt >= attempts) return false;
+          if (
+            !(e instanceof PlamoRateLimit) &&
+            !(e instanceof Unclaimed && attempt < attempts)
+          )
+            return false;
           db.run(
             "DELETE FROM ai_steps WHERE run=? AND step=? AND response IS NULL",
             id,
             step,
           );
+          if (e instanceof PlamoRateLimit) {
+            // Never occupy a lane beyond the run deadline for a daily quota.
+            const live = db.one(
+              "SELECT 1 FROM ai_runs WHERE id=? AND expires>?",
+              id,
+              db.now() + e.delayMs,
+            );
+            return live ? e.delayMs : false;
+          }
           throw new Error("bridge unavailable before dispatch");
         }
         if (Buffer.byteLength(raw) > 2 * 1024 * 1024) return false;
@@ -141,8 +164,22 @@ function durableCall(
           ).changes === 1
         );
       });
-      ctx.signal.throwIfAborted();
+    let ok = false;
+    try {
+      // chibitempo journals each occurrence of the step and timer. The
+      // provider call rechecks the profile, article and trial on every retry.
+      for (let n = 1; n <= attempts; n++) {
+        const result = await request(n > 1);
+        ctx.signal.throwIfAborted();
+        if (result === "paused") throw new TranslationPaused();
+        if (typeof result === "boolean") {
+          ok = result;
+          break;
+        }
+        if (n < attempts) await ctx.sleep(step + "-retry-after", result);
+      }
     } catch (cause) {
+      if (cause instanceof TranslationPaused) throw cause;
       throw new Interrupted("workflow interrupted", { cause });
     }
     need(

@@ -8,6 +8,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Store } from "../services/host/store.ts";
 import { configure, ingest } from "../services/host/library.ts";
 import { recoverBriefs } from "../services/ai/brief.ts";
+import { PlamoRateLimit } from "../services/ai/plamo.ts";
 import { Unclaimed } from "../services/ai/attempt.ts";
 import { invoke } from "../services/ai/chat.ts";
 import { aiWorkflows, reserveRun } from "../services/ai/workflows.ts";
@@ -470,3 +471,87 @@ test("upgrading the translation cache preserves encrypted paragraphs and pending
     db.db.close();
   }
 });
+
+test(
+  "a rate limit survives worker restart and never resubmits completed siblings",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const { id } = translationJob(db, manual(db));
+    const calls: number[] = [];
+    let refusedAt = 0;
+    const invokeLimited: typeof invoke = async (...args) => {
+      const p = args[3][0].paragraph;
+      calls.push(p);
+      if (p === 15 && !refusedAt) {
+        refusedAt = Date.now();
+        throw new PlamoRateLimit(1200);
+      }
+      if (p === 15) assert.ok(Date.now() - refusedAt >= 1200);
+      return invoke(...args);
+    };
+    const first = worker(invokeLimited);
+    await first.dispatch("translation");
+    const pending = first.dispatch("translation");
+    const poll = { action: "poll", id };
+    for (
+      let i = 0;
+      i < 250 &&
+      (!refusedAt || !db.one("SELECT 1 FROM translation_parts WHERE first=27"));
+      i++
+    )
+      await sleep(20);
+    assert.equal(translationJob(db, poll).done, 15);
+    await first.worker.shutdown();
+    const second = worker(invokeLimited);
+    await Promise.all([pending, second.dispatch("translation")]);
+    assert.equal(translationJob(db, poll).done, 39);
+    assert.deepEqual(
+      calls.sort((a, b) => a - b),
+      [0, 3, 15, 15, 27],
+    );
+  },
+);
+test(
+  "daily limits and repeated refusals stop without spinning",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const { id } = translationJob(db, manual(db));
+    let calls = 0;
+    const runner = worker(async () => {
+      calls++;
+      throw new PlamoRateLimit(calls === 1 ? 86400000 : 50);
+    });
+    await runner.dispatch("translation");
+    assert.equal(calls, 1);
+    assert.equal(translationJob(db, { id, action: "poll" }).status, "failed");
+    translationJob(db, { id, action: "retry" });
+    await runner.dispatch("translation");
+    assert.equal(calls, 4);
+    assert.equal(translationJob(db, { id, action: "poll" }).status, "failed");
+  },
+);
+
+test(
+  "a pause during Retry-After prevents another provider call",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const { id } = translationJob(db, manual(db));
+    let calls = 0;
+    const runner = worker(async (...args) => {
+      if (++calls === 1) {
+        translationJob(db, { action: "pause", id });
+        throw new PlamoRateLimit(60);
+      }
+      return invoke(...args);
+    });
+    await runner.dispatch("translation");
+    assert.equal(translationJob(db, { action: "poll", id }).status, "paused");
+    assert.equal(calls, 1);
+    translationJob(db, { action: "resume", id });
+    await runner.dispatch("translation");
+    assert.equal(translationJob(db, { action: "poll", id }).done, 3);
+  },
+);

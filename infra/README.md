@@ -65,7 +65,8 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 ### 翻訳用モデル
 
 - Ollama Cloud のログイン済みホストで `ollama pull deepseek-v4.1-flash:1214-cloud` を実行し、モデル一覧が更新されたら翻訳プロファイルでこのタグを選びます。API キー方式の ID は `deepseek-v4.1-flash:1214` です。思考レベルの `none` は `think: false` を送ります。廃止された Flash と版指定のない Flash は選べません。既存の古いプロファイルは編集して12月版に変更してください。
-- PLaMo はホストの `.env` に `PLAMO_API_KEY` と上記の予算2項目を設定し、ホストを再作成します。「記事の翻訳」「RSS の翻訳」に `plamo-3.0-translate` または `plamo-3.0-translate-trial` を割り当てます。[試用版の提供期間](https://docs.plamo.preferredai.jp/ja/pricing) は2027年1月31日までです。試用版も1リクエストごとに予算を予約します。有料版への自動切り替えは行いません。
+- PLaMo 翻訳はホストの `.env` に `PLAMO_API_KEY` を設定し、ホストを再作成します。「記事の翻訳」「RSS の翻訳」で `plamo-3.0-translate-trial` を選べます。[無料期間](https://docs.plamo.preferredai.jp/ja/pricing) は2027年1月31日までです。試用版は予算を消費せず、日本時間で2月1日になると送信を停止します。有料版への自動切り替えはありません。従量制の `plamo-3.0-translate` を利用する場合だけ、予算を設定し、有料版を明示的に選んでください。
+- 試用版で記事・RSS のバックグラウンド翻訳が [利用上限](https://docs.plamo.preferredai.jp/ja/limit) に達したときは、HTTP 429 の `Retry-After` で指定された秒数を待ち、その段落だけ最大2回再試行します。待機がジョブの期限を超える場合や送信結果が不明な場合は自動再送しません。
 - 更新前に処理中の AI タスクが終わったことを確認し、ホストをバックアップします。起動時に手動翻訳の保存領域に思考レベルを追加します。暗号化済みの結果、読書位置、注釈、登録端末を保持します。旧版へ戻すときは更新前のバックアップを新しいボリュームに復元します。
 
 ### 用途ごとのモデル

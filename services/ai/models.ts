@@ -2,7 +2,12 @@ import type { AIProfile } from "../../packages/contracts/api.ts";
 
 export const flash = "deepseek-v4.1-flash:1214";
 export const cloudFlash = flash + "-cloud";
-export const plamoModels = ["plamo-3.0-translate", "plamo-3.0-translate-trial"];
+export const plamoTrial = "plamo-3.0-translate-trial";
+export const plamoModels = [plamoTrial, "plamo-3.0-translate"];
+// PFN lists the translation trial as free through 2027-01-31. Fail closed.
+export function plamoTrialOpen() {
+  return Date.now() < Date.parse("2027-02-01T00:00:00+09:00");
+}
 export const levels = ["none", "low", "high", "max"] as const;
 export type Reasoning = NonNullable<AIProfile["reasoning"]>;
 
