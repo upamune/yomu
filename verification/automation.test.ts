@@ -276,7 +276,7 @@ function manual(db: Store) {
 }
 
 test(
-  "reader can disconnect at 15/65, restart the worker and catch up without another start",
+  "reader can disconnect at 39/65, restart the worker and catch up without another start",
   { timeout: 30000 },
   async (t) => {
     const { db, worker, dir } = await fixture(t);
@@ -294,17 +294,17 @@ test(
     await first.dispatch("translation");
     const poll = { action: "poll", id };
     const partial = translationJob(db, poll);
-    assert.equal(partial.done, 15);
-    assert.equal(partial.paragraphs.length, 15);
+    assert.equal(partial.done, 39);
+    assert.equal(partial.paragraphs.length, 39);
     await first.worker.shutdown();
     const next = worker(call);
     // No client requests at all while the screen is locked.
     while (await next.dispatch("translation")) {}
-    const final = translationJob(db, { ...poll, after: 15 });
+    const final = translationJob(db, { ...poll, after: 39 });
     assert.equal(final.status, "ready");
     assert.equal(final.done, 65);
-    assert.equal(final.start, 15);
-    assert.equal(final.paragraphs.length, 50);
+    assert.equal(final.start, 39);
+    assert.equal(final.paragraphs.length, 26);
     assert.deepEqual(calls, [0, 3, 15, 27, 39, 51, 63]);
     assert.deepEqual(translationJob(db, input).paragraphs, [
       ...partial.paragraphs,
@@ -344,14 +344,15 @@ test(
     await runner.dispatch("translation");
     assert.equal(translationJob(db, input).status, "failed");
     assert.equal(await runner.dispatch("translation"), false);
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
     translationJob(db, { id, action: "retry" });
     await runner.dispatch("translation");
-    assert.equal(translationJob(db, input).done, 15);
+    assert.equal(translationJob(db, input).done, 39);
+    assert.equal(calls, 5);
     db.put("sources", { ...source, blocked: true });
     await runner.dispatch("translation");
     assert.throws(() => translationJob(db, { action: "poll", id }));
-    assert.equal(calls, 3);
+    assert.equal(calls, 5);
   },
 );
 
@@ -389,3 +390,83 @@ test(
     );
   },
 );
+
+test(
+  "three batches finish out of order, streaming only the contiguous prefix",
+  { timeout: 15000 },
+  async (t) => {
+    const { db, worker } = await fixture(t);
+    const input = manual(db);
+    const { id } = translationJob(db, input);
+    const gates = new Map(
+      [3, 15, 27].map((index) => [index, Promise.withResolvers<void>()]),
+    );
+    let active = 0,
+      peak = 0;
+    const runner = worker(async (...args) => {
+      peak = Math.max(peak, ++active);
+      await gates.get(args[3][0].paragraph)?.promise;
+      active--;
+      return invoke(...args);
+    });
+    const read = () => translationJob(db, { id, action: "poll" });
+    async function until(check: () => boolean) {
+      for (let i = 0; i < 150 && !check(); i++) await sleep(20);
+      assert.ok(check());
+    }
+    await runner.dispatch("translation");
+    assert.equal(read().done, 3);
+    const wave = runner.dispatch("translation");
+    await until(() => active === 3);
+    gates.get(27)!.resolve();
+    await until(
+      () => !!db.one("SELECT 1 FROM translation_parts WHERE first=27"),
+    );
+    assert.equal(read().paragraphs.length, 3);
+    gates.get(3)!.resolve();
+    await until(() => read().done === 15);
+    assert.equal(read().paragraphs.length, 15);
+    gates.get(15)!.resolve();
+    await wave;
+    assert.equal(peak, 3);
+    assert.equal(read().done, 39);
+    assert.deepEqual(
+      read().paragraphs,
+      feed.items[0].paragraphs.slice(0, 39).map((p) => "確認訳　" + p),
+    );
+  },
+);
+
+test("upgrading the translation cache preserves encrypted paragraphs and pending work", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "yomu-upgrade-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "cache.sqlite");
+  const old = new DatabaseSync(path);
+  old.exec(
+    readFileSync("db/migrations/001.sql", "utf8")
+      .replace("  reasoning TEXT NOT NULL DEFAULT '',", "")
+      .replace("target,reasoning)", "target)"),
+  );
+  old.exec(
+    "INSERT INTO translation_jobs VALUES('a','article',1,'mock','fast',-1,'queued',3,12,10,42,NULL); INSERT INTO translation_parts VALUES('a',0,'encrypted');",
+  );
+  old.close();
+  const db = new Store(path);
+  try {
+    assert.equal(
+      db.one(
+        "SELECT reasoning FROM translation_jobs WHERE done=3 AND state='queued'",
+      )?.reasoning,
+      "",
+    );
+    assert.equal(
+      db.one("SELECT content FROM translation_parts")?.content,
+      "encrypted",
+    );
+    assert.deepEqual(db.rows("PRAGMA foreign_key_check"), []);
+    db.run("DELETE FROM translation_jobs");
+    assert.equal(db.one("SELECT 1 FROM translation_parts"), undefined);
+  } finally {
+    db.db.close();
+  }
+});

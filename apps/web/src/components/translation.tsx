@@ -1,14 +1,14 @@
 import { Popover } from "@base-ui/react/popover";
 import { Check, ChevronDown, Languages, Pilcrow } from "lucide-react";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
-import type { AIProfile, Article, Settings, Translation } from "../lib/library";
-import {
-  usePreferred,
-  profileFor,
-  providerLabel,
-  providerTitle,
-} from "../lib/provider";
+import type {
+  AIProfile,
+  Article,
+  Settings,
+  TranslationProgress,
+} from "../lib/library";
+import { usePreferred, profileFor, providerTitle } from "../lib/provider";
 import { request } from "../lib/session";
 import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
@@ -23,7 +23,9 @@ function preparedTranslation(article: Article, assigned?: AIProfile) {
   const { rss } = article;
   return rss?.status === "ready" &&
     (!assigned ||
-      (assigned.provider === rss.provider && assigned.model === rss.model))
+      (assigned.provider === rss.provider &&
+        assigned.model === rss.model &&
+        assigned.reasoning === rss.reasoning))
     ? rss
     : undefined;
 }
@@ -31,24 +33,16 @@ function useDestination(settings: Settings, article: Article) {
   const preferred = usePreferred("translation");
   const assigned = profileFor(settings, "translation");
   const prepared = preparedTranslation(article, assigned);
-  const providers = [
-    ...new Set([
-      ...(prepared ? [prepared.provider] : []),
-      ...settings.providers,
-    ]),
-  ];
-  const [choice, setChoice] = useState("");
-  const provider = providers.includes(choice)
-    ? choice
-    : (prepared?.provider ?? preferred);
+  const provider = prepared?.provider ?? preferred;
   const model = assigned?.provider === provider ? assigned.model : "";
   const source = JSON.stringify([
     article.id,
     article.revision,
     provider,
     model,
+    assigned?.reasoning,
   ]);
-  return { provider, providers, prepared, setChoice, source };
+  return { provider, model, prepared, source };
 }
 interface TranslationView {
   showSaved: boolean;
@@ -93,9 +87,21 @@ function savedPassage(article: Article, id?: string, paragraph?: string) {
     };
   }
 }
+function nextAction(
+  status: TranslationProgress["status"],
+  allowRetry: boolean
+) {
+  if (status !== "failed" && status !== "paused") {
+    return "poll";
+  }
+  if (!allowRetry) {
+    throw new Error("翻訳が中断されました");
+  }
+  return status === "failed" ? "retry" : "resume";
+}
 export function useTranslation(article: Article) {
   const { library, notify, place } = useReader();
-  const { provider, providers, prepared, setChoice, source } = useDestination(
+  const { provider, model, prepared, source } = useDestination(
     library.settings,
     article
   );
@@ -110,35 +116,56 @@ export function useTranslation(article: Article) {
   const next = cached ? undefined : cursor;
   const { run, busy, error } = useAction();
 
-  function load(start: number, only: boolean) {
+  const generation = useRef("");
+  useEffect(() => {
+    generation.current = JSON.stringify([source, place.mark]);
+    return () => {
+      generation.current = "";
+    };
+  }, [source, place.mark]);
+  function load(start: number, only: boolean, retry = false) {
     if (!provider) {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
     void run(async () => {
-      const result = await request<Translation>("translate", {
+      const active = generation.current;
+      const first = await request<TranslationProgress>("translation-jobs", {
+        action: "start",
         articleId: article.id,
         revision: article.revision,
         provider,
-        start,
-        single: only,
+        model: model || undefined,
+        paragraph: only ? start : undefined,
       });
-      if (
-        result.paragraphs.every(
-          (line, i) => line === article.paragraphs[result.start + i]
-        )
-      ) {
-        notify("訳文は原文と同じです");
-      }
       const combined = { ...manual };
-      for (const [i, text] of result.paragraphs.entries()) {
-        combined[result.start + i] = text;
+      async function follow(
+        page: TranslationProgress,
+        allowRetry: boolean
+      ): Promise<void> {
+        if (generation.current !== active) {
+          return;
+        }
+        for (const [i, text] of page.paragraphs.entries()) {
+          combined[page.start + i] = text;
+        }
+        const advance = page.status === "ready" ? undefined : page.done;
+        update({ manual: { ...combined }, cursor: only ? cursor : advance });
+        if (page.status === "ready") {
+          return;
+        }
+        const action = nextAction(page.status, allowRetry);
+        const pageAfter = await request<TranslationProgress>(
+          "translation-jobs",
+          { id: page.id, action, after: page.done }
+        );
+        return follow(pageAfter, false);
       }
-      update({ manual: combined, cursor: only ? cursor : result.next });
+      await follow(first, retry);
     });
   }
   function change(value: Mode) {
-    if (value !== "original" && busy) {
+    if (value !== "original" && busy && single !== undefined) {
       return;
     }
     if (!provider && value !== "original") {
@@ -151,7 +178,7 @@ export function useTranslation(article: Article) {
     }
   }
   function toggle(index: number) {
-    if (busy) {
+    if (busy && single !== undefined && single !== index) {
       return;
     }
     if (!provider) {
@@ -176,57 +203,29 @@ export function useTranslation(article: Article) {
     change,
     toggle,
     provider,
-    providers,
-    changeProvider: setChoice,
+    total: article.paragraphs.length,
     busy,
     error,
     next,
-    more: () => load(next ?? 0, false),
+    more: () => load(single ?? next ?? 0, single !== undefined, true),
   };
 }
 type Reading = ReturnType<typeof useTranslation>;
 
 function Destination({ reading }: { reading: Reading }) {
   const { preview, library } = useReader();
-  const { providers, busy, provider, changeProvider } = reading;
+  const { provider } = reading;
   if (preview) {
     return <p>デモ用の訳文です。本文は外部に送信されません。</p>;
   }
-  if (!providers.length) {
-    return <p>翻訳にはサーバーで AI 接続先を設定してください。</p>;
-  }
-  if (reading.prepared && providers.length === 1) {
-    return <p>翻訳済み · {providerLabel(provider)}</p>;
-  }
-  if (provider && providers.length === 1) {
-    return (
-      <p>
-        翻訳時に本文を{" "}
-        {providerTitle(library.settings, "translation", provider)}{" "}
-        に送信します。
-      </p>
-    );
+  if (!provider) {
+    return <p>AI の設定で翻訳プロファイルを選んでください。</p>;
   }
   return (
-    <label>
-      翻訳時の送信先
-      <select
-        disabled={busy}
-        value={provider}
-        onChange={(event) => changeProvider(event.target.value)}
-      >
-        {!provider && (
-          <option disabled value="">
-            接続先を選択
-          </option>
-        )}
-        {providers.map((value) => (
-          <option key={value} value={value}>
-            {providerTitle(library.settings, "translation", value)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <p>
+      {reading.prepared ? "翻訳済み" : "翻訳"} ·{" "}
+      {providerTitle(library.settings, "translation", provider)}
+    </p>
   );
 }
 
@@ -295,7 +294,10 @@ export function TranslationMenu({
                 key={name}
                 type="button"
                 aria-pressed={mode === name && single === undefined}
-                disabled={name !== "original" && (!provider || busy)}
+                disabled={
+                  name !== "original" &&
+                  (!provider || (busy && single !== undefined))
+                }
                 onClick={() => select(name)}
               >
                 <Check />
@@ -306,7 +308,7 @@ export function TranslationMenu({
             <button
               type="button"
               aria-pressed={single !== undefined}
-              disabled={busy || !provider}
+              disabled={!provider}
               onClick={() => select("translate")}
             >
               <Pilcrow />
@@ -321,25 +323,29 @@ export function TranslationMenu({
   );
 }
 export function TranslationStatus({ reading }: { reading: Reading }) {
-  const { mode, busy, error, next } = reading;
+  const { mode, busy, error, next, single } = reading;
+  if (busy) {
+    const progress = single === undefined ? [next ?? 0, reading.total] : [0, 1];
+    return (
+      <output className="translation-status">
+        翻訳中　{progress.join(" / ")}
+      </output>
+    );
+  }
+  if (!error || (mode === "original" && single === undefined)) {
+    return null;
+  }
   return (
-    <>
-      {busy && <output className="translation-status">日本語に翻訳中…</output>}
-      {!busy && error && (
-        <div className="translation-status danger" role="alert">
-          {error}
-        </div>
-      )}
-      {!busy && mode !== "original" && next !== undefined && next > 0 && (
-        <button
-          type="button"
-          className="link-action"
-          onClick={() => reading.more()}
-        >
-          {next + 1} 段落目から続きを翻訳
-        </button>
-      )}
-    </>
+    <div className="translation-status danger" role="alert">
+      {error}
+      <button
+        type="button"
+        className="link-action"
+        onClick={() => reading.more()}
+      >
+        翻訳を再開
+      </button>
+    </div>
   );
 }
 function hasTranslationMark(article: Article, index: number, line: string) {

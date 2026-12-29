@@ -85,6 +85,7 @@ export interface Article {
   };
   rss?: ReadingBrief & {
     // The main route produced the cached translation. A separate route may have summarized the article.
+    reasoning?: Reasoning;
     summaryProvider?: string;
     summaryModel?: string;
     translation?: string[];
@@ -175,7 +176,9 @@ export type AIUse =
   | "article"
   | "library"
   | "wiki";
+export type Reasoning = "none" | "low" | "high" | "max";
 export interface AIProfile {
+  reasoning?: Reasoning;
   id: string;
   name: string;
   provider: string;
@@ -199,6 +202,7 @@ export interface Settings {
   email: Route;
   webhook: Route;
   providers: string[]; // provider ids available for chat
+  reasoningLevels?: Record<string, Reasoning[]>;
   models?: Record<string, string[]>; // suggestions only, never persisted by the host
 }
 export interface Snapshot {

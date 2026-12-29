@@ -23,7 +23,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class ReadingBrief(
     val status: String, val provider: String, val summary: String? = null,
     val questions: List<String> = emptyList(), val topics: List<String> = emptyList(),
-    val translation: List<String>? = null, val model: String? = null
+    val translation: List<String>? = null, val model: String? = null, val reasoning: String? = null
 )
 @Serializable data class Highlight(
     val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
@@ -74,7 +74,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 )
 @Serializable data class Delivery(val id: String, val channel: String, val status: String, val at: Long, val title: String)
 @Serializable data class Route(val enabled: Boolean = false, val mode: String = "edition", val filter: String = "picks")
-@Serializable data class AiProfile(val id: String, val name: String, val provider: String, val model: String) {
+@Serializable data class AiProfile(val id: String, val name: String, val provider: String, val model: String, val reasoning: String? = null) {
     val description get() = "${providerLabel(provider)} · $model"
 }
 @Serializable data class AiConfig(
@@ -90,9 +90,10 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     fun assign(use: String, id: String?) = copy(assignments = if (id == null) assignments - use else assignments + (use to id))
     fun cached(rss: ReadingBrief?): ReadingBrief? {
         val assigned = forUse("translation") ?: return rss
-        return rss?.takeIf { it.provider == assigned.provider && it.model == assigned.model }
+        return rss?.takeIf { it.provider == assigned.provider && it.model == assigned.model && it.reasoning == assigned.reasoning }
     }
 }
+internal val Settings.generalProviders get() = providers.filterNot { it == "plamo" }
 internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.provider in providers }
 
 @Serializable data class Settings(
@@ -100,7 +101,8 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
     val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
     val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions(), val ai: AiConfig = AiConfig(),
-    val models: Map<String, List<String>> = emptyMap()
+    val models: Map<String, List<String>> = emptyMap(),
+    val reasoningLevels: Map<String, List<String>> = emptyMap()
 )
 @Serializable data class Deleted(val kind: String, val id: String)
 @Serializable data class Snapshot(

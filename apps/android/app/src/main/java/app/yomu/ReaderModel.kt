@@ -237,7 +237,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     if (!translation.loading) return@launch
                     action = "poll"
                     backoff = 1000L
-                    delay(1100)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

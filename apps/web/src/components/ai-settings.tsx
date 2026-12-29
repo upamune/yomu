@@ -26,6 +26,13 @@ import { LaterSettings } from "./later";
 import { RssSettings } from "./rss-settings";
 import { Action } from "./ui/controls";
 
+const translationTasks = new Set<AIUse>(["translation", "rssTranslation"]);
+const thinkingLabels = {
+  none: "オフ（none）",
+  low: "低",
+  high: "高",
+  max: "最大",
+};
 const decisionModels = new Set(["clef-2:cloud", "clef:cloud"]);
 const tasks = {
   default: ["デフォルト", Layers],
@@ -287,7 +294,11 @@ function Picker({ ai, usage, edit, save }: { usage: AIUse } & Options) {
         {!current && <Check size={18} />}
       </button>
       {ai.profiles
-        .filter((p) => decisionModels.has(p.model) === (usage === "selection"))
+        .filter(
+          (p) =>
+            decisionModels.has(p.model) === (usage === "selection") &&
+            (p.provider !== "plamo" || translationTasks.has(usage))
+        )
         .map((p) => (
           <button
             disabled={!settings.providers.includes(p.provider)}
@@ -331,6 +342,17 @@ function ModelNote({ provider }: { provider: string }) {
   }
   return <p>接続先で使えるモデル ID を入力してください。</p>;
 }
+function profileProviders(
+  providers: string[],
+  ai: AIConfig,
+  id: string,
+  usage?: AIUse
+) {
+  return (!usage || translationTasks.has(usage)) &&
+    ids.every((key) => ai.assignments[key] !== id || translationTasks.has(key))
+    ? providers
+    : providers.filter((p) => p !== "plamo");
+}
 function Editor({
   ai,
   draft,
@@ -343,6 +365,7 @@ function Editor({
       settings: { providers },
     },
   } = useReader();
+  const allowed = profileProviders(providers, ai, draft.id, usage);
   const affected = uses(ai, draft.id);
   const [confirm, setConfirm] = useState(false);
   const submit = () => {
@@ -375,7 +398,7 @@ function Editor({
       <ModelFields
         draft={draft}
         edit={edit}
-        providers={providers}
+        providers={allowed}
         decision={selectionEditor(usage, ai, draft.id)}
       />
       {affected.length > 0 && (
@@ -388,7 +411,7 @@ function Editor({
         disabled={
           !draft.name.trim() ||
           !draft.model.trim() ||
-          !providers.includes(draft.provider)
+          !allowed.includes(draft.provider)
         }
         onClick={submit}
       >
@@ -533,6 +556,39 @@ function AddProfile({ edit }: { edit: Options["edit"] }) {
   );
 }
 
+function ThinkingField({
+  draft,
+  edit,
+  options,
+}: {
+  draft: AIProfile;
+  edit: Options["edit"];
+  options: (keyof typeof thinkingLabels)[];
+}) {
+  if (!options.length) {
+    return null;
+  }
+  return (
+    <label>
+      思考レベル
+      <select
+        value={draft.reasoning ?? options[0]}
+        onChange={(e) =>
+          edit({
+            ...draft,
+            reasoning: options.find((v) => v === e.target.value),
+          })
+        }
+      >
+        {options.map((level) => (
+          <option key={level} value={level}>
+            {thinkingLabels[level]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 function TextModel({
   draft,
   edit,
@@ -546,9 +602,18 @@ function TextModel({
     Boolean(draft.model) && !models.includes(draft.model)
   );
   const manual = custom || models.length === 0;
+  const levels = (model: string) =>
+    draft.provider === "ollama-cloud"
+      ? (library.settings.reasoningLevels?.[model] ?? [])
+      : [];
+  const options = levels(draft.model);
   const choose = (model: string) => {
     setCustom(model === "*");
-    edit({ ...draft, model: model === "*" ? "" : model });
+    edit({
+      ...draft,
+      model: model === "*" ? "" : model,
+      reasoning: levels(model)[0],
+    });
   };
   return (
     <>
@@ -567,10 +632,13 @@ function TextModel({
                 {model}
               </option>
             ))}
-            <option value="*">その他（ID を入力）</option>
+            {draft.provider !== "plamo" && (
+              <option value="*">その他（ID を入力）</option>
+            )}
           </select>
         </label>
       )}
+      <ThinkingField draft={draft} edit={edit} options={options} />
       {manual && (
         <>
           <label>
@@ -580,7 +648,13 @@ function TextModel({
               autoCapitalize="none"
               spellCheck={false}
               maxLength={160}
-              onChange={(e) => edit({ ...draft, model: e.target.value })}
+              onChange={(e) =>
+                edit({
+                  ...draft,
+                  model: e.target.value,
+                  reasoning: levels(e.target.value)[0],
+                })
+              }
             />
           </label>
           <ModelNote provider={draft.provider} />
@@ -624,7 +698,12 @@ function ModelFields({
         <select
           value={draft.provider}
           onChange={(e) =>
-            edit({ ...draft, provider: e.target.value, model: "" })
+            edit({
+              ...draft,
+              provider: e.target.value,
+              model: "",
+              reasoning: undefined,
+            })
           }
         >
           {!providers.includes(draft.provider) && (

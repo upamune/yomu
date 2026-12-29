@@ -19,7 +19,7 @@ final class Library {
     private var preferredID: String?
 
     var preferredProvider: String {
-        let available = state.settings.providers
+        let available = state.settings.generalProviders
         guard let preferredID else { return available.first ?? "" }
         return available.contains(preferredID) ? preferredID : ""
     }
@@ -36,7 +36,7 @@ final class Library {
     }
 
     func chooseProvider(_ id: String) {
-        guard let session, state.settings.providers.contains(id) else { return }
+        guard let session, state.settings.generalProviders.contains(id) else { return }
         preferredID = id
         UserDefaults.standard.set(id, forKey: "aiProvider." + session.deviceId)
     }
@@ -57,6 +57,7 @@ final class Library {
     func providerLabel(_ provider: String) -> String {
         switch provider {
         case "ollama": isLocalMac ? "この Mac の Ollama" : "Ollama"
+        case "plamo": "PLaMo 翻訳"
         case "ollama-cloud": "Ollama Cloud"
         case "chatgpt": "ChatGPT（Codex）"
         case "claude": "Claude（Claude Code）"

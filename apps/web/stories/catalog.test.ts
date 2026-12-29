@@ -397,3 +397,43 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
   ).toContainText("記事を読む");
   expect(await overflow()).toBe(false);
 });
+
+test("translation profiles pin December Flash, expose none, and restrict PLaMo to translation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await show(page, "screens-workspace--ai-settings&args=mode:worst");
+  const dialog = page.getByRole("dialog");
+  const add = async (usage: RegExp) => {
+    await dialog.getByRole("button", { name: usage }).click();
+    await dialog
+      .getByRole("button", { name: "新しいプロファイル", exact: true })
+      .click();
+  };
+  const field = (name: string) =>
+    dialog.getByRole("combobox", { name, exact: true });
+  await add(/^記事の翻訳/u);
+  await field("プロバイダー").selectOption("ollama-cloud");
+  await field("モデル").selectOption("deepseek-v4.1-flash:1214-cloud");
+
+  await expect(field("思考レベル")).toHaveValue("none");
+
+  await field("思考レベル").selectOption("high");
+  await field("プロバイダー").selectOption("plamo");
+
+  await expect(field("思考レベル")).toHaveCount(0);
+
+  await field("モデル").selectOption("plamo-3.0-translate");
+  await dialog.getByLabel("名前", { exact: true }).fill("英語記事の日本語訳");
+  await dialog.getByRole("button", { name: "作成して選択" }).click();
+
+  await expect(
+    dialog.getByRole("button", { name: /^記事の翻訳/u })
+  ).toContainText("英語記事の日本語訳");
+
+  await add(/^記事への質問/u);
+
+  await expect(
+    field("プロバイダー").locator('option[value="plamo"]')
+  ).toHaveCount(0);
+});

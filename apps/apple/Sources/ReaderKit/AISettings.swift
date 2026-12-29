@@ -5,6 +5,7 @@ struct AIProfile: Codable, Sendable, Equatable, Identifiable {
     var name = ""
     var provider: String
     var model = ""
+    var reasoning: String?
     var isDecision: Bool { ["clef-2:cloud", "clef:cloud"].contains(model) }
 }
 
@@ -28,9 +29,12 @@ struct AIConfig: Codable, Sendable, Equatable {
 extension Preferences {
     func cached(_ rss: ReadingBrief?) -> ReadingBrief? {
         guard let p = ai?.profile("translation") else { return rss }
-        return rss?.provider == p.provider && rss?.model == p.model ? rss : nil
+        return rss?.provider == p.provider && rss?.model == p.model && rss?.reasoning == p.reasoning ? rss : nil
     }
 }
+
+private let translationTasks = ["translation", "rssTranslation"]
+private let reasoningLabels = ["none":"オフ（none）", "low":"低", "high":"高", "max":"最大"]
 
 private struct AIUse: Identifiable {
     let id, title, icon: String
@@ -102,7 +106,7 @@ struct AISettingsView: View {
                         }
                     )) {
                         if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
-                        ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                        ForEach(library.state.settings.generalProviders, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }
                 }
             }
@@ -261,7 +265,7 @@ struct AISettingsView: View {
             Button { save(snapshot.assigned(usage.id, to: nil)) } label: {
                 HStack { Text(resetLabel(usage)); Spacer(); if selected == nil { Image(systemName: "checkmark") } }
             }
-            ForEach(snapshot.profiles.filter { $0.isDecision == (usage.id == "selection") }) { p in
+            ForEach(snapshot.profiles.filter { $0.isDecision == (usage.id == "selection") && ($0.provider != "plamo" || translationTasks.contains(usage.id)) }) { p in
                 Button { save(snapshot.assigned(usage.id, to: p.id)) } label: {
                     HStack { profileLabel(p); Spacer(); if selected?.id == p.id { Image(systemName: "checkmark") } }
                 }.disabled(!providers.contains(p.provider))
@@ -322,7 +326,11 @@ private struct AIProfileEditor: View {
     }
 
     var body: some View {
-        let providers = library.state.settings.providers
+        let settings = library.state.settings
+        let translationOnly = (task.map { translationTasks.contains($0.id) } ?? true) &&
+            !config.assignments.contains { $0.value == draft.id && !translationTasks.contains($0.key) }
+        let providers = translationOnly ? settings.providers : settings.generalProviders
+        let levels = draft.provider == "ollama-cloud" ? settings.reasoningLevels?[draft.model] ?? [] : []
         let uses = config.uses(draft.id)
         let decision = task?.id == "selection" || config.profiles.contains { $0.id == draft.id && $0.isDecision }
         Section {
@@ -341,8 +349,17 @@ private struct AIProfileEditor: View {
                     ForEach(providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                 }.pickerStyle(.menu).onChange(of: draft.provider) { draft.model = "" }
                 if providers.contains(draft.provider) {
-                    ModelPicker(models: library.state.settings.models?[draft.provider] ?? [], model: $draft.model)
+                    ModelPicker(models: settings.models?[draft.provider] ?? [], model: $draft.model, allowCustom: draft.provider != "plamo")
                         .id(draft.provider)
+                        .onChange(of: draft.model) { draft.reasoning = nil }
+                    if let first = levels.first {
+                        Picker("思考レベル", selection: Binding(
+                            get: { draft.reasoning ?? first },
+                            set: { draft.reasoning = $0 }
+                        )) {
+                            ForEach(levels, id: \.self) { Text(reasoningLabels[$0] ?? $0).tag($0) }
+                        }.pickerStyle(.menu)
+                    }
                 } else {
                     Picker("モデル", selection: .constant("")) {
                         Text("選択してください").tag("")
@@ -356,6 +373,7 @@ private struct AIProfileEditor: View {
             var p = draft
             p.name = p.name.trimmed
             p.model = p.model.trimmed
+            p.reasoning = levels.first.flatMap { draft.reasoning ?? $0 }
             if let index = next.profiles.firstIndex(where: { $0.id == p.id }) { next.profiles[index] = p }
             else { p.id = UUID().uuidString; next.profiles.append(p) }
             if let task { next.assignments[task.id] = p.id }
@@ -398,7 +416,7 @@ private struct LaterPreferences: View {
                         let saved = options.provider
                         Text(p.name + " · " + library.providerLabel(p.provider)).tag(saved.isEmpty ? p.provider : saved)
                     } else {
-                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerLabel($0)).tag($0) }
+                        ForEach(library.state.settings.generalProviders, id: \.self) { Text(library.providerLabel($0)).tag($0) }
                     }
                 }
                 if options.provider.isEmpty {
@@ -450,7 +468,7 @@ private struct RssPreferences: View {
         let selected = Set(options.folders)
         let ids = Set(options.feeds)
         let count = feeds.filter { ids.contains($0.id) || !selected.isDisjoint(with: $0.folderNames) }.count
-        let providers = library.state.settings.providers
+        let providers = library.state.settings.generalProviders
         let active = !options.provider.isEmpty
         Form {
             Section {
@@ -510,6 +528,7 @@ private struct RssPreferences: View {
 private struct ModelPicker: View {
     let models: [String]
     @Binding var model: String
+    let allowCustom: Bool
     @State private var manual = false
 
     var body: some View {
@@ -524,7 +543,7 @@ private struct ModelPicker: View {
             )) {
                 Text("選択してください").tag("")
                 ForEach(models, id: \.self) { Text($0).tag($0) }
-                Text("その他（ID を入力）").tag("*")
+                if allowCustom { Text("その他（ID を入力）").tag("*") }
             }
         }
         if models.isEmpty || custom {

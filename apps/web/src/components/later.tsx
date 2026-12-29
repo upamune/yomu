@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { op, title } from "../lib/library";
 import type { Article, Settings } from "../lib/library";
-import { profileFor, providerLabel } from "../lib/provider";
+import { generalProviders, profileFor, providerLabel } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import type { Reader } from "../lib/view";
@@ -40,7 +40,8 @@ export function LaterBar() {
 
 export function LaterSettings({ onSaved }: { onSaved: () => void }) {
   const { library, notify, preview } = useReader();
-  const { providers, later, enabled } = library.settings;
+  const { later, enabled } = library.settings;
+  const providers = generalProviders(library.settings);
   const assigned = profileFor(library.settings, "laterSummary");
   const providerHelp = providers.length
     ? "有効にすると、これから手動・自動で保存する記事の冒頭最大 8,000 文字を選んだ接続先に送ります。利用料が発生する場合があります。"

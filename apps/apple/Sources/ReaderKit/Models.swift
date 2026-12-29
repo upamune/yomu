@@ -11,6 +11,7 @@ struct ReadingBrief: Codable, Sendable {
     var provider: String? = nil
     var translation: [String]? = nil
     var model: String? = nil
+    var reasoning: String? = nil
 }
 struct Highlight: Identifiable, Codable, Sendable {
     let id: String
@@ -162,6 +163,8 @@ struct Preferences: Codable, Equatable, Sendable {
     var providers: [String] = []
     var ai: AIConfig? = nil
     var models: [String: [String]]? = nil
+    var reasoningLevels: [String: [String]]? = nil
+    var generalProviders: [String] { providers.filter { $0 != "plamo" } }
 }
 
 struct Snapshot: Codable, Sendable {

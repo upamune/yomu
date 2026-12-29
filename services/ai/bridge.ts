@@ -1,4 +1,5 @@
 /** Workers own the executable, credentials and default model. */
+import { levels } from "./models.ts";
 import { systemOne } from "./decision.ts";
 import { validateModel } from "./profiles.ts";
 import { readFileSync } from "node:fs";
@@ -42,6 +43,7 @@ async function bridge() {
     need(r.ok);
     return r.json();
   }
+  const running = new Set<Promise<void>>();
   let connected = false;
   let refreshAt = 0;
   while (true) {
@@ -61,49 +63,66 @@ async function bridge() {
           id: z.string(),
           purpose: z.string(),
           model: z.string().optional(),
+          reasoning: z.enum(levels).optional(),
           paragraphs: z.array(z.int().nonnegative()).max(2000),
           prompt: z.object({ system: z.string(), user: z.string() }),
         })
         .partial()
-        .parse(await send("claim", { models }));
+        .parse(await send("claim", { models, wait: true }));
       if (Date.now() >= refreshAt)
         refreshAt = Date.now() + (models ? 120_000 : 30_000);
       if (!connected) console.info("Yomu AI connected:", provider);
       connected = true;
-      if (job.model !== undefined) validateModel(provider, job.model);
-      if (job.purpose === "DECISION") {
-        need(provider === "ollama-cloud" && job.id && job.prompt);
-        let response: string;
+      const {
+        id,
+        model: requested,
+        prompt,
+        paragraphs,
+        purpose,
+        reasoning,
+      } = job;
+      if (!id || !prompt || !purpose || !paragraphs) continue;
+      const handle = async () => {
+        let response = "{}";
         try {
-          response = await systemOne(job.model, job.prompt!.user);
+          if (requested !== undefined) validateModel(provider, requested);
+          if (purpose === "DECISION") {
+            need(provider === "ollama-cloud");
+            response = await systemOne(requested, prompt.user);
+          } else if (provider === "ollama") {
+            response = await localCompletion(
+              requested || model,
+              prompt,
+              purpose,
+              paragraphs,
+            );
+          } else {
+            response = await subscriptionCompletion(
+              provider,
+              prompt,
+              purpose,
+              paragraphs,
+              undefined,
+              requested,
+              reasoning,
+            );
+          }
         } catch {
-          response = "{}";
+          console.error("AI の応答を取得できませんでした");
         }
-        await send("finish", { id: job.id, response });
-      } else if (job.prompt && job.id && job.purpose && job.paragraphs)
-        await send("finish", {
-          id: job.id,
-          response:
-            provider === "ollama"
-              ? await localCompletion(
-                  job.model || model,
-                  job.prompt,
-                  job.purpose,
-                  job.paragraphs,
-                )
-              : await subscriptionCompletion(
-                  provider,
-                  job.prompt,
-                  job.purpose,
-                  job.paragraphs,
-                  undefined,
-                  job.model,
-                ),
-        });
+        await send("finish", { id, response });
+      };
+      if (purpose === "TRANSLATE" && provider !== "ollama") {
+        const task = handle()
+          .catch(() => console.error("翻訳結果の送信に失敗しました"))
+          .finally(() => running.delete(task));
+        running.add(task);
+        if (running.size >= 3) await Promise.race(running);
+      } else await handle();
     } catch {
       console.error("接続を確認してください。別のモデルには転送しません。");
+      await sleep(2500);
     }
-    await sleep(2500);
   }
 }
 await bridge();

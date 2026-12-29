@@ -1,3 +1,12 @@
+import { events, waitFor } from "./notifications.ts";
+import {
+  currentModel,
+  isFlash,
+  flash,
+  think,
+  type Reasoning,
+} from "./models.ts";
+import { translatePlamo } from "./plamo.ts";
 import { Unclaimed } from "./attempt.ts";
 import { systemOne, decisionModels } from "./decision.ts";
 import { currentSelection, type Selection } from "../host/selection.ts";
@@ -25,6 +34,8 @@ import {
   matchingTranslation,
   modelFor,
   providers,
+  generalProviders,
+  profile,
   editionRoute,
 } from "./profiles.ts";
 function usesBridge(provider: string) {
@@ -49,6 +60,8 @@ export function enabled() {
         );
       case "ollama":
         return process.env.YOMU_LOCAL_OLLAMA_MODEL || usesBridge(provider);
+      case "plamo":
+        return !!process.env.PLAMO_API_KEY;
       case "fireworks":
         return process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL;
       case "ollama-cloud":
@@ -57,7 +70,7 @@ export function enabled() {
   });
 }
 export const chatInput = z.object({
-  provider: z.enum(providers),
+  provider: z.enum(generalProviders),
   usage: z.enum(["article", "library"]).optional(),
   question: z.string().trim().min(1).max(6000),
   thread: z.string().max(150).optional(),
@@ -226,7 +239,7 @@ export type AutomaticJob = (
   | { rssJob: string }
   | { translationJob: string }
   | { edition: true }
-) & { run?: string };
+) & { run?: string; offset?: number };
 function checkRequest(
   db: Store,
   provider: string,
@@ -260,7 +273,7 @@ function checkRequest(
         pinned.revision === refs[0].revision &&
         pinned.provider === provider &&
         pinned.model === (model ?? "") &&
-        matchingTranslation(db.settings, provider, model) &&
+        matchingTranslation(db.settings, provider, model, pinned.reasoning) &&
         enabled().some((id) => id === provider),
       "翻訳設定が変更されました",
       409,
@@ -285,6 +298,17 @@ function checkRequest(
   checkCitations(db, refs);
 }
 
+export async function pollBridge(
+  db: Store,
+  provider: string,
+  connected: () => boolean,
+) {
+  const job = bridgeJob(db, provider);
+  if (job.id) return job;
+  await waitFor(provider, 5000);
+  return connected() ? bridgeJob(db, provider) : {};
+}
+
 export async function invoke(
   db: Store,
   provider: string,
@@ -293,6 +317,7 @@ export async function invoke(
   purpose: string,
   work?: AutomaticJob,
   modelId?: string,
+  requestedReasoning?: Reasoning,
 ) {
   if (work) checkRequest(db, provider, refs, work, modelId);
   if (purpose === "DECISION") {
@@ -310,6 +335,38 @@ export async function invoke(
       return systemOne(modelId, prompt.user, apiKey);
     }
   }
+  if (provider === "plamo") {
+    need(purpose === "TRANSLATE" && modelId, "PLaMo は翻訳専用です");
+    checkCitations(db, refs);
+    const raw = await translatePlamo(need(modelId), refs, () => reserve(db));
+    checkCitations(db, refs);
+    return raw;
+  }
+  const rss = work && "rssJob" in work;
+  const use =
+    purpose === "TRANSLATE"
+      ? rss
+        ? "rssTranslation"
+        : "translation"
+      : purpose === "BRIEF"
+        ? rss
+          ? "rssSummary"
+          : "laterSummary"
+        : purpose === "EDITION"
+          ? "edition"
+          : purpose === "WIKI"
+            ? "wiki"
+            : "article";
+  const assigned = profile(db.settings, use);
+  const reasoning =
+    requestedReasoning ??
+    (assigned?.provider === provider && assigned.model === modelId
+      ? assigned.reasoning
+      : undefined) ??
+    (modelId && isFlash(modelId) && purpose === "TRANSLATE"
+      ? "none"
+      : undefined);
+  if (provider === "ollama-cloud" && modelId) need(currentModel(modelId));
   if (provider === "mock" && purpose === "BRIEF")
     return JSON.stringify({
       summary: refs[0].quote.slice(0, 240),
@@ -341,6 +398,7 @@ export async function invoke(
       refs.map((r) => r.paragraph),
       () => checkRequest(db, provider, refs, work, modelId),
       modelId,
+      reasoning,
     );
     checkCitations(db, refs);
     return raw;
@@ -351,17 +409,28 @@ export async function invoke(
       "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
       id,
       provider,
-      db.seal(JSON.stringify({ prompt, refs, purpose, work, model: modelId })),
+      db.seal(
+        JSON.stringify({
+          prompt,
+          refs,
+          purpose,
+          work,
+          model: modelId,
+          reasoning,
+        }),
+      ),
       db.now() + 55000,
     );
+    events.emit(provider);
     try {
-      for (let i = 0; i < 110; i++) {
-        await sleep(500);
+      const deadline = Date.now() + 55000;
+      while (Date.now() < deadline) {
+        await waitFor(id, Math.max(1, deadline - Date.now()));
         const job = need(
           db.one("SELECT response FROM ai_jobs WHERE id=?", id),
           "資料の送信が取り消されました",
         );
-        if (job.response) return job.response;
+        if (job.response) return db.open(job.response);
       }
       // Claim and withdrawal serialize in SQLite. A claimed request may have
       // incurred a charge even if its response never reached us.
@@ -393,6 +462,7 @@ export async function invoke(
       process.env[prefix + "_" + purpose + "_MODEL"] ||
       process.env[prefix + "_MODEL"],
   );
+  if (!fireworks) need(currentModel(model));
   reserve(db);
   const res = await fetch(
     fireworks
@@ -407,7 +477,7 @@ export async function invoke(
       },
       signal: AbortSignal.timeout(40000),
       body: JSON.stringify({
-        model,
+        model: !fireworks && isFlash(model) ? flash : model,
         stream: false,
         messages: [
           { role: "system", content: prompt.system },
@@ -415,7 +485,11 @@ export async function invoke(
         ],
         ...(fireworks
           ? { max_tokens: limit, response_format: { type: "json_object" } }
-          : { format: "json", options: { num_predict: limit } }),
+          : {
+              think: think(reasoning),
+              format: "json",
+              options: { num_predict: limit },
+            }),
       }),
     },
   );
@@ -433,7 +507,7 @@ export function bridgeJob(db: Store, provider: string) {
       db.now(),
     );
     if (!row) return {};
-    const { prompt, refs, purpose, work, model } = JSON.parse(
+    const { prompt, refs, purpose, work, model, reasoning } = JSON.parse(
       db.open(row.request),
     );
     if (!usesBridge(provider)) return {};
@@ -447,6 +521,7 @@ export function bridgeJob(db: Store, provider: string) {
     return {
       id: row.id,
       model,
+      reasoning,
       prompt,
       purpose,
       paragraphs: refs.map((r: Citation) => r.paragraph),
@@ -479,6 +554,7 @@ export async function ask(
             ? "library"
             : "article"));
   const model = modelFor(db.settings, usage, req.provider);
+  const reasoning = profile(db.settings, usage)?.reasoning;
   const work = purpose === "EDITION" ? { edition: true as const } : undefined;
   const thread = req.thread || randomUUID();
   if (purpose === "CHAT")
@@ -510,11 +586,14 @@ export async function ask(
         "INSERT INTO ai_jobs VALUES(?,?,?,?,NULL)",
         id,
         req.provider,
-        db.seal(JSON.stringify({ prompt, refs, purpose, thread, model })),
+        db.seal(
+          JSON.stringify({ prompt, refs, purpose, thread, model, reasoning }),
+        ),
         db.now() + 86400000,
       );
       db.put("messages", pending);
     });
+    events.emit(req.provider);
     // Longer jobs survive a client disconnect, host restart or offline worker.
     for (let i = 0; i < 8; i++) {
       await sleep(500);
@@ -523,7 +602,16 @@ export async function ask(
     }
     return pending;
   }
-  const raw = await call(db, req.provider, prompt, refs, purpose, work, model);
+  const raw = await call(
+    db,
+    req.provider,
+    prompt,
+    refs,
+    purpose,
+    work,
+    model,
+    reasoning,
+  );
   if (work && call === invoke)
     checkRequest(db, req.provider, refs, work, model);
   const result = answerMessage(
@@ -580,6 +668,7 @@ export function closeJob(db: Store, id: string, text: string) {
       db.put("messages", { ...pending, pending: false, text });
     db.run("DELETE FROM ai_jobs WHERE id=?", id);
   });
+  events.emit(id);
 }
 export function completeJob(
   db: Store,
@@ -601,6 +690,7 @@ export function completeJob(
       const message = answerMessage(db, raw, refs, thread, provider, id, model);
       db.put("messages", message);
       db.run("DELETE FROM ai_jobs WHERE id=?", id);
-    } else db.run("UPDATE ai_jobs SET response=? WHERE id=?", raw, id);
+    } else db.run("UPDATE ai_jobs SET response=? WHERE id=?", db.seal(raw), id);
   });
+  events.emit(id);
 }

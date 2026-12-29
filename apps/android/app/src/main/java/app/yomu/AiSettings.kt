@@ -19,6 +19,8 @@ import kotlinx.serialization.json.encodeToJsonElement
 import java.util.UUID
 
 private data class Task(val id: String, val title: String)
+private val translationTasks = setOf("translation", "rssTranslation")
+private val thinkingLabels = mapOf("none" to "オフ（none）", "low" to "低", "high" to "高", "max" to "最大")
 private val decisionModels = listOf("clef-2:cloud" to "Clef 2", "clef:cloud" to "Clef")
 private val rssTasks = listOf(
     Task("rssSummary", "要約"),
@@ -111,7 +113,7 @@ internal fun AiSettings(m: ReaderModel) {
                             if (m.busy == 0) save(ai.assign(task.id, null))
                         }
                     }
-                    ai.profiles.filter { p -> task == null || (task.id == "selection") == decisionModels.any { it.first == p.model } }.forEach { profile ->
+                    ai.profiles.filter { p -> task == null || ((task.id == "selection") == decisionModels.any { it.first == p.model } && (p.provider != "plamo" || task.id in translationTasks)) }.forEach { profile ->
                         val active = task != null && ai.assignments[task.id] == profile.id
                         ListItem(headlineContent = { Text(profile.name) },
                             supportingContent = if (task == null) null else ({ Text(profile.description) }),
@@ -251,7 +253,7 @@ internal fun LaterPreferences(m: ReaderModel) {
             if (assigned != null) {
                 Toggle("保存時に要約", provider.isNotEmpty()) { provider = if (it) assigned.provider else "" }
             } else {
-                ProviderPicker(s.providers, provider, optional = true) { provider = it }
+                ProviderPicker(s.generalProviders, provider, optional = true) { provider = it }
             }
         }
     }
@@ -267,7 +269,13 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
     val uses = ai.uses(initial.id)
     Field("名前", name, { name = it })
     val decision = task?.id == "selection" || decisionModels.any { it.first == initial.model }
-    val allowed = if (decision) providers.filter { it == "ollama-cloud" } else providers
+    val translationOnly = (task == null || task.id in translationTasks) &&
+        ai.assignments.none { (use, id) -> id == initial.id && use !in translationTasks }
+    val allowed = when {
+        decision -> providers.filter { it == "ollama-cloud" }
+        translationOnly -> providers
+        else -> settings.generalProviders
+    }
     ProviderPicker(allowed, provider) {
         if (provider != it) { provider = it; model = "" }
     }
@@ -276,7 +284,7 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
         val models = if (decision) decisionModels else settings.models[provider].orEmpty().map { it to it }
         var custom by rememberSaveable { mutableStateOf(model.isNotEmpty() && models.none { it.first == model }) }
         val other = "その他（ID を入力）"
-        val options = if (decision) models else models + ("" to other)
+        val options = if (decision || provider == "plamo") models else models + ("" to other)
         DropdownField("モデル", if (custom) other else models.find { it.first == model }?.second,
             options, available) { value ->
             if (!custom || value.isNotBlank()) model = value
@@ -284,9 +292,17 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
         }
         if (available && custom) Field("モデル ID", model, { model = it })
     }
+    val levels = if (provider == "ollama-cloud") settings.reasoningLevels[model].orEmpty() else emptyList()
+    var reasoning by rememberSaveable(provider, model) {
+        mutableStateOf(initial.reasoning?.takeIf { provider == initial.provider && model == initial.model && it in levels }
+            ?: levels.firstOrNull())
+    }
+    if (levels.isNotEmpty()) {
+        DropdownField("思考レベル", thinkingLabels[reasoning], levels.map { it to (thinkingLabels[it] ?: it) }, true) { reasoning = it }
+    }
     if (uses > 1) Note("$uses 件の設定に反映されます")
     Button({
-        val profile = AiProfile(initial.id.ifEmpty { UUID.randomUUID().toString() }, name.trim(), provider, model.trim())
+        val profile = AiProfile(initial.id.ifEmpty { UUID.randomUUID().toString() }, name.trim(), provider, model.trim(), reasoning?.takeIf { it in levels })
         val profiles = if (initial.id.isEmpty()) ai.profiles + profile else ai.profiles.map { if (it.id == profile.id) profile else it }
         val next = ai.copy(profiles = profiles)
         save(if (task == null) next else next.assign(task.id, profile.id))

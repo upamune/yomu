@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS translation_jobs (
   state TEXT NOT NULL CHECK(state IN ('queued','running','paused','failed','ready')),
   done INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0,
   updated INTEGER NOT NULL, run TEXT UNIQUE,
-  UNIQUE(article,revision,provider,model,target)
+  reasoning TEXT NOT NULL DEFAULT '',
+  UNIQUE(article,revision,provider,model,target,reasoning)
 );
 CREATE INDEX IF NOT EXISTS translation_pending ON translation_jobs(state,updated);
 CREATE TABLE IF NOT EXISTS translation_parts (

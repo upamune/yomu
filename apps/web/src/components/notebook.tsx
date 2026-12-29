@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Article, Highlight, Citation, Message } from "../lib/library";
 import { op } from "../lib/library";
-import { usePreferred, providerTitle } from "../lib/provider";
+import { generalProviders, usePreferred, providerTitle } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet, useAction, Blank } from "./common";
@@ -386,7 +386,7 @@ function ReviewEvidence({
             接続先を選択
           </option>
         )}
-        {library.settings.providers.map((id) => (
+        {generalProviders(library.settings).map((id) => (
           <option key={id} value={id}>
             {providerTitle(library.settings, "library", id)}
           </option>

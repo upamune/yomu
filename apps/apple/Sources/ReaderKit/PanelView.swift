@@ -270,9 +270,9 @@ private struct ResearchView: View {
                     }
                     Picker("送信先", selection: $provider) {
                         Text("選んでください").tag("")
-                        ForEach(library.state.settings.providers, id: \.self) { Text(library.providerTitle($0, for: "library")).tag($0) }
+                        ForEach(library.state.settings.generalProviders, id: \.self) { Text(library.providerTitle($0, for: "library")).tag($0) }
                     }
-                    Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || !library.state.settings.providers.contains(provider))
+                    Button("選んだ資料で質問") { submit() }.disabled(selected.isEmpty || !library.state.settings.generalProviders.contains(provider))
                 }
             } else {
                 Button("送信前に資料を探す") { submit() }.disabled(question.trimmed.isEmpty)

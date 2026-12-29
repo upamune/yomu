@@ -1,17 +1,18 @@
+import { events, waitFor } from "./notifications.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { TranslationProgress } from "../../packages/contracts/api.ts";
 import { need, type Store } from "../host/store.ts";
-import { chatInput, checkSources, enabled, type invoke } from "./chat.ts";
-import { matchingTranslation } from "./profiles.ts";
-import { translatePart } from "./translate.ts";
+import { checkSources, enabled, type invoke } from "./chat.ts";
+import { profile, providers, matchingTranslation } from "./profiles.ts";
+import { translatePart, translationRanges, together } from "./translate.ts";
 import { Interrupted } from "./attempt.ts";
 
 const startInput = z.strictObject({
   action: z.literal("start"),
   articleId: z.string().min(1),
   revision: z.int().positive(),
-  provider: chatInput.shape.provider,
+  provider: z.enum(providers),
   model: z.string().min(1).max(160).optional(),
   paragraph: z.int().nonnegative().optional(),
 });
@@ -41,6 +42,7 @@ function source(
   target: number,
   provider: string,
   model: string,
+  reasoning: string,
 ) {
   need(
     enabled().some((id) => id === provider),
@@ -48,17 +50,13 @@ function source(
     403,
   );
   need(
-    matchingTranslation(db.settings, provider, model || undefined),
+    matchingTranslation(db.settings, provider, model || undefined, reasoning),
     "翻訳設定が変更されました",
     409,
   );
   const article = db.article(articleId, revision);
   const paragraph = Math.max(0, target);
-  need(
-    article.paragraphs[paragraph],
-    "翻訳する段落がありません",
-    422,
-  );
+  need(article.paragraphs[paragraph], "翻訳する段落がありません", 422);
   checkSources(db, [article.sourceId]);
   return article;
 }
@@ -71,15 +69,25 @@ function start(db: Store, input: z.infer<typeof startInput>) {
     model = "",
     paragraph: target = -1,
   } = input;
-  const article = source(db, articleId, revision, target, provider, model);
+  const reasoning = profile(db.settings, "translation")?.reasoning ?? "";
+  const article = source(
+    db,
+    articleId,
+    revision,
+    target,
+    provider,
+    model,
+    reasoning,
+  );
   pruneTranslations(db);
   const current = db.one(
-    "SELECT id FROM translation_jobs WHERE article=? AND revision=? AND provider=? AND model=? AND target=?",
+    "SELECT id FROM translation_jobs WHERE article=? AND revision=? AND provider=? AND model=? AND target=? AND reasoning=?",
     articleId,
     revision,
     provider,
     model,
     target,
+    reasoning,
   );
   if (current) return current.id;
   // Limit both outstanding requests and storage for encrypted results.
@@ -100,7 +108,7 @@ function start(db: Store, input: z.infer<typeof startInput>) {
   );
   const id = randomUUID();
   db.run(
-    "INSERT INTO translation_jobs(id,article,revision,provider,model,target,state,total,updated) VALUES(?,?,?,?,?,?,'queued',?,?)",
+    "INSERT INTO translation_jobs(id,article,revision,provider,model,target,state,total,updated,reasoning) VALUES(?,?,?,?,?,?,'queued',?,?,?)",
     id,
     articleId,
     revision,
@@ -109,8 +117,28 @@ function start(db: Store, input: z.infer<typeof startInput>) {
     target,
     target < 0 ? article.paragraphs.length : 1,
     db.now(),
+    reasoning,
   );
   return id;
+}
+
+// A sleeping phone can simply reconnect with its last committed cursor.
+// Block only when caught up and revalidate access before returning fresh data.
+export async function followTranslation(
+  db: Store,
+  body: unknown,
+  validate: () => void,
+) {
+  const page = translationJob(db, body);
+  if (
+    (body as { action: string }).action !== "poll" ||
+    page.paragraphs.length ||
+    (page.status !== "running" && page.status !== "queued")
+  )
+    return page;
+  await waitFor(page.id, 5000);
+  validate();
+  return translationJob(db, body);
 }
 
 export function translationJob(db: Store, body: unknown): TranslationProgress {
@@ -132,6 +160,7 @@ export function translationJob(db: Store, body: unknown): TranslationProgress {
         job.target,
         job.provider,
         job.model,
+        job.reasoning,
       );
     let status = job.state;
     if (req.action === "pause" && (status === "queued" || status === "running"))
@@ -141,19 +170,22 @@ export function translationJob(db: Store, body: unknown): TranslationProgress {
       (req.action === "retry" && status === "failed")
     )
       status = job.run ? "running" : "queued";
-    if (status !== job.state)
+    if (status !== job.state) {
+      events.emit(id);
       db.run(
         "UPDATE translation_jobs SET state=?,updated=? WHERE id=?",
         status,
         db.now(),
         id,
       );
+    }
     const paragraphs: string[] = [];
     if (after < job.done) {
       for (const row of db.rows(
-        "SELECT first,content FROM translation_parts WHERE job=? AND first>=? ORDER BY first",
+        "SELECT first,content FROM translation_parts WHERE job=? AND first>=? AND first<? ORDER BY first",
         id,
         after,
+        job.done,
       ))
         paragraphs.push(...JSON.parse(db.open(row.content)));
       need(
@@ -179,20 +211,21 @@ export function claimTranslation(db: Store, run: string) {
   const job = db.one(
     "UPDATE translation_jobs SET state='running', run=? WHERE id=(" +
       nextTranslationSQL +
-      ") RETURNING id",
+      ") RETURNING id,done",
     run,
   );
-  if (job) return { id: job.id };
+  if (job) return { id: job.id, start: job.done };
 }
 
-// A run owns one batch. Resume from the committed prefix, never from a
+// A run owns one window of up to three batches. Resume from the committed prefix, never from a
 // client cursor. A pause takes effect between calls, including during an outage.
 export function failTranslation(db: Store, run: string) {
-  db.run(
-    "UPDATE translation_jobs SET state='failed',run=NULL,updated=? WHERE run=?",
+  const job = db.one(
+    "UPDATE translation_jobs SET state=CASE WHEN done=total THEN 'ready' ELSE 'failed' END,run=NULL,updated=? WHERE run=? RETURNING id",
     db.now(),
     run,
   );
+  if (job) events.emit(job.id);
 }
 
 export async function finishTranslation(
@@ -200,6 +233,7 @@ export async function finishTranslation(
   id: string,
   run: string,
   call: typeof invoke,
+  start: number,
 ) {
   const job = db.one(
     "SELECT * FROM translation_jobs WHERE id=? AND run=?",
@@ -216,42 +250,93 @@ export async function finishTranslation(
         job.target,
         job.provider,
         job.model,
+        job.reasoning,
       );
     const article = check();
-    const start = Math.max(0, job.target) + job.done;
-    const lines = await translatePart(
-      db,
-      article,
-      start,
-      job.target >= 0 ? 1 : job.done === 0 ? 3 : 12,
+    const single = job.target >= 0;
+    const base = Math.max(0, job.target);
+    const ranges = translationRanges(
+      article.paragraphs,
+      base + start,
+      single ? 1 : start === 0 ? 3 : 12,
       job.provider,
-      job.model || undefined,
-      { translationJob: id },
-      call,
+      single || !start ? 1 : 3,
     );
-    const done = job.done + lines.length;
-    const bytes = job.bytes + Buffer.byteLength(JSON.stringify(lines));
-    need(done <= job.total && bytes <= 512 * 1024);
-    db.atomic(() => {
-      check();
-      const updated = db.run(
-        "UPDATE translation_jobs SET run=NULL,done=?,bytes=?,updated=?,state=CASE WHEN ?=total THEN 'ready' WHEN state='paused' THEN 'paused' ELSE 'queued' END WHERE id=? AND run=? AND done=?",
-        done,
-        bytes,
-        db.now(),
-        done,
-        id,
-        run,
-        job.done,
-      );
-      if (updated.changes)
-        db.run(
-          "INSERT INTO translation_parts(job,first,content) VALUES(?,?,?)",
+    // A later batch may already have succeeded before a retry or lease loss.
+    // Never expose it across a hole, and never bill for it a second time.
+    const saved = new Set(
+      db
+        .rows(
+          "SELECT first FROM translation_parts WHERE job=? AND first>=?",
           id,
-          job.done,
-          db.seal(JSON.stringify(lines)),
+          start,
+        )
+        .map((r) => r.first),
+    );
+    await together(
+      ranges.map(async (range) => {
+        const first = range.start - base;
+        if (saved.has(first)) return;
+        const lines = await translatePart(
+          db,
+          article,
+          range,
+          job.provider,
+          job.model || undefined,
+          { translationJob: id },
+          call,
         );
-    });
+        const text = JSON.stringify(lines);
+        db.atomic(() => {
+          check();
+          const live = need(
+            db.one(
+              "SELECT done,bytes FROM translation_jobs WHERE id=? AND run=?",
+              id,
+              run,
+            ),
+          );
+          const bytes = live.bytes + Buffer.byteLength(text);
+          need(bytes <= 512 * 1024);
+          db.run(
+            "INSERT INTO translation_parts(job,first,content) VALUES(?,?,?)",
+            id,
+            first,
+            db.seal(text),
+          );
+          // Only the front of the queue is visible to a reader, even mid-run.
+          let done = live.done;
+          if (first === done) {
+            done += lines.length;
+            for (const row of db.rows(
+              "SELECT first,content FROM translation_parts WHERE job=? AND first>=? ORDER BY first",
+              id,
+              done,
+            )) {
+              if (row.first !== done) break;
+              done += JSON.parse(db.open(row.content)).length;
+            }
+          }
+          need(done <= job.total);
+          db.run(
+            "UPDATE translation_jobs SET done=?,bytes=?,updated=?,state=CASE WHEN total=? THEN 'ready' ELSE state END WHERE id=? AND run=?",
+            done,
+            bytes,
+            db.now(),
+            done,
+            id,
+            run,
+          );
+        });
+        events.emit(id);
+      }),
+    );
+    db.run(
+      "UPDATE translation_jobs SET run=NULL,updated=?,state=CASE WHEN done=total THEN 'ready' WHEN state='paused' THEN 'paused' ELSE 'queued' END WHERE id=? AND run=?",
+      db.now(),
+      id,
+      run,
+    );
   } catch (error) {
     if (error instanceof Interrupted) throw error;
     failTranslation(db, run);

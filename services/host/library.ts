@@ -7,7 +7,12 @@ import {
 import { selectionChanged, allowedSource } from "./selection.ts";
 import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
 import { enabled } from "../ai/chat.ts";
-import { aiPatch, validateAI, providers, profile } from "../ai/profiles.ts";
+import {
+  aiPatch,
+  validateAI,
+  generalProviders,
+  profile,
+} from "../ai/profiles.ts";
 import { z } from "zod";
 import type {
   Article,
@@ -578,14 +583,14 @@ export const settingsPatch = z
     ...schedule,
     ai: aiPatch,
     rss: z.strictObject({
-      provider: z.enum(["", ...providers]),
+      provider: z.enum(["", ...generalProviders]),
       feeds: z.array(z.string().min(1).max(150)).max(1000),
       folders: z.array(z.string().min(1).max(300)).max(500),
     }),
     prepareUnread: z.boolean(),
     later: z.strictObject({
       minimum: z.union([z.literal(0), z.literal(55), z.literal(80)]),
-      provider: z.enum(["", ...providers]),
+      provider: z.enum(["", ...generalProviders]),
     }),
     days: z.union([z.literal(7), z.literal(21), z.literal(60)]),
     enabled: z.boolean(),
@@ -601,7 +606,9 @@ function rssChanged(old: Settings, next: Settings) {
     const before = profile(old, use),
       after = profile(next, use);
     return (
-      before?.provider !== after?.provider || before?.model !== after?.model
+      before?.provider !== after?.provider ||
+      before?.model !== after?.model ||
+      before?.reasoning !== after?.reasoning
     );
   });
 }

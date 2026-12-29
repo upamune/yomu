@@ -452,3 +452,152 @@ test("model lists use one tag lookup, separate local and cloud, and only adverti
   assert.deepEqual(remote.models?.["ollama-cloud"], ["safe:cloud"]);
   assert.equal(remote.models?.ollama, undefined);
 });
+
+test("December Flash uses only the signed-in daemon, with no file arguments or thinking", async (t) => {
+  const { db, article, marker } = fixture(t);
+  const a = await article();
+  const model = "deepseek-v4.1-flash:1214-cloud";
+  const remote_model = "deepseek-v4.1-flash:1214";
+  const provider = "ollama-cloud";
+  const profile = {
+    id: "flash",
+    name: "Flash",
+    provider,
+    model,
+    reasoning: "none",
+  };
+  const ai = {
+    revision: 0,
+    profiles: [profile],
+    assignments: { translation: "flash" },
+  };
+  for (const retired of [
+    "deepseek-v4-flash:cloud",
+    "deepseek-v4.1-flash:cloud",
+    "deepseek-v4.1-flash:1017-cloud",
+  ]) {
+    assert.throws(() =>
+      configure(db, {
+        ai: { ...ai, profiles: [{ ...profile, model: retired }] },
+      }),
+    );
+  }
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/api/tags")) {
+      const tag = {
+        ...cloudTag,
+        capabilities: ["completion", "vision", "thinking"],
+        name: model,
+        remote_model,
+      };
+      return Response.json({
+        models: [
+          tag,
+          { ...tag, name: "deepseek-v4-flash:cloud" },
+          { ...tag, name: "deepseek-v4.1-flash:cloud" },
+        ],
+      });
+    }
+    assert.equal(url, "http://127.0.0.1:11434/api/chat");
+    const b = JSON.parse(String(init.body));
+    assert.equal(b.model, model);
+    assert.equal(b.think, sent === 0 ? false : "high");
+    assert.equal(b.stream, false);
+    assert.equal(b.messages[0].images, undefined);
+    sent++;
+    return Response.json({ message: { content: '{"0":"フェリー"}' } });
+  });
+  const settings = await modelCatalog().withModels(db.settings);
+  assert.deepEqual(settings.models?.[provider], [model]);
+  assert.deepEqual(settings.reasoningLevels?.[model], [
+    "none",
+    "low",
+    "high",
+    "max",
+  ]);
+  for (const reasoning of ["none", "high"]) {
+    configure(db, {
+      ai: { ...ai, revision: sent, profiles: [{ ...profile, reasoning }] },
+    });
+    const result = await translate(db, {
+      provider,
+      articleId: a.id,
+      revision: a.revision,
+    });
+    assert.deepEqual(result.paragraphs, ["フェリー"]);
+  }
+  assert.equal(sent, 2);
+  assert.equal(existsSync(marker), false);
+});
+
+test("PLaMo uses translation-only requests, honors budget and rejects truncation", async (t) => {
+  const { db, article } = fixture(t);
+  const a = await article();
+  const provider = "plamo";
+  const model = "plamo-3.0-translate-trial";
+  const p = { id: "ja", name: "翻訳", provider, model };
+  const ai = {
+    revision: 0,
+    profiles: [p],
+    assignments: { translation: "ja", rssTranslation: "ja" },
+  };
+  delete process.env.PLAMO_API_KEY;
+  assert.throws(() => configure(db, { ai }));
+  process.env.PLAMO_API_KEY = "test";
+  process.env.AI_JOB_MAX_YEN = "1";
+  process.env.AI_MONTHLY_YEN = "2";
+  assert.throws(() =>
+    configure(db, { ai: { ...ai, assignments: { default: "ja" } } }),
+  );
+  assert.throws(() =>
+    configure(db, { ai: { ...ai, profiles: [{ ...p, reasoning: "none" }] } }),
+  );
+  configure(db, { ai });
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(
+      url,
+      "https://api.platform.preferredai.jp/v1/chat/completions",
+    );
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      model,
+      stream: false,
+      messages: [{ role: "user", content: "The ferry" }],
+      chat_template_kwargs: { target_lang: "ja" },
+    });
+    calls++;
+    return Response.json({
+      choices: [
+        {
+          finish_reason: calls === 1 ? "stop" : "length",
+          message: { content: "フェリー" },
+        },
+      ],
+    });
+  });
+  const request = { provider, articleId: a.id, revision: a.revision };
+  const reply = await translate(db, request);
+  assert.deepEqual(reply.paragraphs, ["フェリー"]);
+  const refs = [
+    {
+      articleId: a.id,
+      revision: a.revision,
+      paragraph: 0,
+      quote: a.paragraphs[0],
+    },
+  ];
+  const run = () =>
+    invoke(
+      db,
+      provider,
+      { system: "", user: "" },
+      refs,
+      "TRANSLATE",
+      undefined,
+      model,
+    );
+  await assert.rejects(run(), /完了/);
+  await assert.rejects(run(), /月間上限/);
+  assert.equal(calls, 2);
+});

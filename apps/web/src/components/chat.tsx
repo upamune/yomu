@@ -3,7 +3,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { dateLabel } from "../lib/library";
 import type { Message } from "../lib/library";
-import { usePreferred, providerLabel, providerTitle } from "../lib/provider";
+import {
+  generalProviders,
+  usePreferred,
+  providerLabel,
+  providerTitle,
+} from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
@@ -176,7 +181,7 @@ function Transcript({ messages }: { messages: Message[] }) {
 function useChat(panel: ChatPanel) {
   const reader = useReader();
   const { busy, notice, run } = useAction();
-  const { providers } = reader.library.settings;
+  const providers = generalProviders(reader.library.settings);
   const [thread, setThread] = useState(panel.thread);
   const messages = reader.library.messages
     .filter((row) => row.thread === thread)

@@ -1,4 +1,5 @@
-import { modelFor } from "./profiles.ts";
+import { Interrupted } from "./attempt.ts";
+import { providers, profile, modelFor } from "./profiles.ts";
 import { z } from "zod";
 import { checkRss } from "../host/auto-read.ts";
 import type {
@@ -7,10 +8,10 @@ import type {
   Translation,
 } from "../../packages/contracts/api.ts";
 import { need, Problem, type Store } from "../host/store.ts";
-import { chatInput, checkCitations, enabled, invoke } from "./chat.ts";
+import { checkCitations, enabled, invoke } from "./chat.ts";
 
 export const translationInput = z.object({
-  provider: chatInput.shape.provider,
+  provider: z.enum(providers),
   articleId: z.string().min(1),
   revision: z.int().positive(),
   start: z.int().nonnegative().default(0),
@@ -31,7 +32,11 @@ function batch(db: Store, input: z.infer<typeof translationInput>) {
     paragraph++
   ) {
     const quote = article.paragraphs[paragraph];
-    if (quote.length > remaining || refs.length === (input.limit ?? 80)) break;
+    if (
+      quote.length > remaining ||
+      refs.length === (input.provider === "plamo" ? 1 : (input.limit ?? 80))
+    )
+      break;
     refs.push({ articleId, revision, paragraph, quote });
     remaining -= quote.length;
     if (single) break;
@@ -53,7 +58,9 @@ async function infer(
   provider: string,
   refs: Citation[],
   call: typeof invoke,
-  work?: { rssJob: string } | { translationJob: string },
+  work?: ({ rssJob: string } | { translationJob: string }) & {
+    offset?: number;
+  },
   model?: string,
 ) {
   const prompt = {
@@ -92,10 +99,12 @@ export async function translate(
   const { provider, start } = input;
   need(enabled().includes(provider), "指定された接続先を利用できません", 403);
   const model = modelFor(db.settings, "translation", provider);
+  const reasoning = profile(db.settings, "translation")?.reasoning;
   const prepared = db.article(input.articleId, input.revision).rss;
   if (
     prepared?.provider === provider &&
     prepared.model === model &&
+    prepared.reasoning === reasoning &&
     prepared.status === "ready" &&
     prepared.translation
   ) {
@@ -125,6 +134,7 @@ export async function translate(
   const key = JSON.stringify([
     provider,
     model,
+    reasoning,
     input.articleId,
     input.revision,
     start,
@@ -146,54 +156,79 @@ export async function translate(
   }
 }
 
-// Keep a paragraph intact even when it needs several bounded provider calls.
+// Schedule at most three independent calls. A long paragraph always occupies
+// a range of its own, so that every original paragraph has exactly one anchor.
+export function translationRanges(
+  paragraphs: string[],
+  start: number,
+  limit: number,
+  provider: string,
+  width = 3,
+) {
+  const ranges: { start: number; end: number }[] = [];
+  const count = provider === "plamo" ? 1 : limit;
+  while (start < paragraphs.length && ranges.length < width) {
+    let end = start + 1,
+      remaining = maxCharacters - paragraphs[start].length;
+    while (
+      end < paragraphs.length &&
+      end - start < count &&
+      paragraphs[end].length <= remaining
+    ) {
+      remaining -= paragraphs[end++].length;
+    }
+    ranges.push({ start, end });
+    start = end;
+  }
+  return ranges;
+}
+
 export async function translatePart(
   db: Store,
   article: Article,
-  start: number,
-  limit: number,
+  { start, end }: { start: number; end: number },
   provider: string,
   model: string | undefined,
   work: { rssJob: string } | { translationJob: string },
   call: typeof invoke,
 ) {
   const { id: articleId, revision, paragraphs } = article;
-  let partial = "";
-  let offset = 0;
-  while (true) {
-    const refs: Citation[] = [];
-    let remaining = maxCharacters;
-    let continued = false;
-    for (
-      let paragraph = start;
-      paragraph < paragraphs.length && refs.length < limit && remaining > 0;
-      paragraph++
-    ) {
-      const text = paragraphs[paragraph].slice(offset);
-      if (refs.length && text.length > remaining) break;
-      let quote = text.slice(0, remaining);
+  const lines: string[] = [];
+  for (let offset = 0; ;) {
+    const refs = paragraphs.slice(start, end).map((text, i) => {
+      let quote = text.slice(offset, offset + maxCharacters);
       if (/[\uD800-\uDBFF]$/u.test(quote)) quote = quote.slice(0, -1);
-      need(quote.length);
-      refs.push({ articleId, revision, paragraph, quote });
-      remaining -= quote.length;
-      if (quote.length < text.length) {
-        offset += quote.length;
-        continued = true;
-        break;
-      }
-      offset = 0;
-    }
-    need(refs.length);
+      return { articleId, revision, paragraph: start + i, quote: need(quote) };
+    });
     if ("rssJob" in work)
       checkRss(db, articleId, revision, provider, work.rssJob);
-    const lines = await infer(db, provider, refs, call, work, model);
-    if (!continued) {
-      lines[0] = partial + lines[0];
-      return lines;
-    }
-    partial += lines[0];
-    need(Buffer.byteLength(partial) <= 512 * 1024);
+    const result = await infer(
+      db,
+      provider,
+      refs,
+      call,
+      { ...work, offset },
+      model,
+    );
+    if (!offset) lines.push(...result);
+    else lines[0] += result[0];
+    offset += refs[0].quote.length;
+    if (offset >= paragraphs[start].length) return lines;
+    need(Buffer.byteLength(lines[0]) <= 512 * 1024);
   }
+}
+
+// Settle siblings before releasing a lease. A workflow interruption must
+// be rethrown even if an unrelated call returned an invalid translation.
+export async function together<T>(tasks: Promise<T>[]) {
+  const results = await Promise.allSettled(tasks);
+  for (const r of results)
+    if (r.status === "rejected" && r.reason instanceof Interrupted)
+      throw r.reason;
+  return results.map((r) => {
+    if (r.status === "rejected") throw r.reason;
+    return r.value;
+  });
 }
 
 export async function translateRss(
@@ -206,19 +241,30 @@ export async function translateRss(
   const translated: string[] = [];
   let bytes = 0;
   while (translated.length < article.paragraphs.length) {
-    const lines = await translatePart(
-      db,
-      article,
+    const ranges = translationRanges(
+      article.paragraphs,
       translated.length,
       80,
       provider,
-      article.rss?.model,
-      { rssJob },
-      call,
     );
-    bytes += Buffer.byteLength(lines.join(""));
-    need(bytes <= 512 * 1024);
-    translated.push(...lines);
+    const groups = await together(
+      ranges.map((range) =>
+        translatePart(
+          db,
+          article,
+          range,
+          provider,
+          article.rss?.model,
+          { rssJob },
+          call,
+        ),
+      ),
+    );
+    for (const lines of groups) {
+      bytes += Buffer.byteLength(lines.join(""));
+      need(bytes <= 512 * 1024);
+      translated.push(...lines);
+    }
   }
   return translated;
 }

@@ -633,7 +633,7 @@ test("browser default changes apply to new translations without mixing existing 
 
     await click("翻訳と本文の表示");
 
-    await expect(page.getByLabel("翻訳時の送信先")).toHaveValue("ollama-cloud");
+    await expect(page.getByText(/翻訳 · Ollama Cloud/u)).toBeVisible();
   } finally {
     host.kill();
   }

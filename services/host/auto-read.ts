@@ -42,6 +42,7 @@ export function matchesRss(a: Article, target: RssRoute | undefined) {
     !!target &&
     rss.provider === target.provider &&
     rss.model === target.model &&
+    rss.reasoning === target.reasoning &&
     (rss.summaryProvider ?? rss.provider) === target.summaryProvider &&
     rss.summaryModel === target.summaryModel
   );

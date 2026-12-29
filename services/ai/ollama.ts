@@ -1,3 +1,10 @@
+import {
+  cloudFlash,
+  currentModel,
+  flash,
+  think,
+  type Reasoning,
+} from "./models.ts";
 import { z } from "zod";
 import { need } from "../host/store.ts";
 import { responseSchema, type Prompt } from "./schema.ts";
@@ -37,7 +44,11 @@ function cloudText(tag: Tag) {
     /^https:\/\/ollama\.com(?::443)?\/?$/.test(tag.remote_host ?? "") &&
     Array.isArray(tag.capabilities) &&
     tag.capabilities.includes("completion") &&
-    !tag.capabilities.includes("vision") &&
+    currentModel(tag.name) &&
+    currentModel(tag.remote_model) &&
+    (tag.name === cloudFlash
+      ? tag.remote_model === flash
+      : !tag.capabilities.includes("vision") && tag.remote_model !== flash) &&
     !tag.capabilities.includes("audio")
   );
 }
@@ -71,6 +82,24 @@ export async function verifyCloudModel(model: string) {
     "Ollama Cloud のテキスト専用モデルを登録してください",
     503,
   );
+}
+
+// Use the signed-in daemon directly. The multimodal CLI can interpret
+// filenames embedded in untrusted article text as image attachments.
+export async function cloudCompletion(
+  model: string,
+  content: string,
+  reasoning?: Reasoning,
+) {
+  const data = await post("chat", {
+    model,
+    stream: false,
+    think: think(reasoning),
+    messages: [{ role: "user", content }],
+  });
+  return z
+    .object({ message: z.object({ content: z.string().min(1) }) })
+    .parse(data).message.content;
 }
 
 // A local Ollama daemon can also proxy hosted models. Do not send it a

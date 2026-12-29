@@ -23,11 +23,17 @@ import {
 } from "./library.ts";
 import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
-import { translationJob } from "../ai/translation-jobs.ts";
+import { followTranslation } from "../ai/translation-jobs.ts";
 import { translate } from "../ai/translate.ts";
 import { findEvidence } from "../ai/evidence.ts";
 import { modelCatalog } from "../ai/catalog.ts";
-import { ask, bridgeJob, completeJob, closeJob } from "../ai/chat.ts";
+import {
+  ask,
+  bridgeJob,
+  pollBridge,
+  completeJob,
+  closeJob,
+} from "../ai/chat.ts";
 import { approve, audit, exportWiki, propose, undo } from "../ai/wiki.ts";
 import { mcp } from "../mcp/server.ts";
 import { rss, retry } from "../delivery/jobs.ts";
@@ -177,7 +183,12 @@ export function api(
       );
       if (key === "POST /v1/bridge/claim") {
         if (body.models !== undefined) catalog.report(provider, body.models);
-        return output(res, bridgeJob(db, provider));
+        const job =
+          body.wait === true
+            ? await pollBridge(db, provider, () => !res.destroyed)
+            : bridgeJob(db, provider);
+        if (!res.destroyed) return output(res, job);
+        return;
       }
       need(key === "POST /v1/bridge/finish");
       completeJob(
@@ -307,7 +318,12 @@ export function api(
         closeJob(db, id.parse(body.id), "質問を取り消しました");
         break;
       case "POST /v1/translation-jobs":
-        return output(res, translationJob(db, body));
+        return output(
+          res,
+          await followTranslation(db, body, () =>
+            authorize(db, bearer || cookie || "", bearer ? "device" : "web"),
+          ),
+        );
       case "POST /v1/translate":
         return output(res, await translate(db, body));
       case "POST /v1/evidence":

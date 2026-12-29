@@ -86,12 +86,28 @@ export class Store {
     this.db.exec(
       "PRAGMA busy_timeout=5000;PRAGMA foreign_keys=ON;PRAGMA journal_mode=WAL;PRAGMA synchronous=FULL;",
     );
-    this.db.exec(
-      readFileSync(
-        new URL("../../db/migrations/001.sql", import.meta.url),
-        "utf8",
-      ),
+    const schema = readFileSync(
+      new URL("../../db/migrations/001.sql", import.meta.url),
+      "utf8",
     );
+    this.db.exec(schema);
+    if (
+      !this.one(
+        "SELECT 1 FROM pragma_table_info('translation_jobs') WHERE name='reasoning'",
+      )
+    ) {
+      this.atomic(() => {
+        this.db.exec(`DROP INDEX translation_pending;
+          ALTER TABLE translation_parts RENAME TO previous_parts;
+          ALTER TABLE translation_jobs RENAME TO previous_jobs;`);
+        this.db.exec(schema);
+        this.db
+          .exec(`INSERT INTO translation_jobs SELECT *,'' FROM previous_jobs;
+          INSERT INTO translation_parts SELECT * FROM previous_parts;
+          DROP TABLE previous_parts;
+          DROP TABLE previous_jobs;`);
+      });
+    }
     // The unindexed FTS id column cannot locate a row efficiently. Retain
     // existing rowids once, then replace each document by its stable rowid.
     if (

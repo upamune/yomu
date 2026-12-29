@@ -1,3 +1,5 @@
+import { cloudFlash, type Reasoning } from "./models.ts";
+import { cloudCompletion } from "./ollama.ts";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir, userInfo } from "node:os";
@@ -103,6 +105,7 @@ export async function subscriptionCompletion(
   paragraphs: number[],
   beforeSend?: () => void,
   modelId?: string,
+  reasoning?: Reasoning,
 ): Promise<string> {
   const file = executable(provider);
   const name = clients[provider][1];
@@ -189,6 +192,8 @@ export async function subscriptionCompletion(
         return JSON.stringify(result.structured_output);
       }
       case "ollama-cloud": {
+        if (cloudModel === cloudFlash || reasoning)
+          return unfence(await cloudCompletion(cloudModel, content, reasoning));
         const { stdout } = await run(
           file,
           cwd,

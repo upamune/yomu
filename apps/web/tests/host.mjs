@@ -4,6 +4,7 @@ import { createServer, request } from "node:http";
 import { fileURLToPath } from "node:url";
 
 process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
+delete process.env.PLAMO_API_KEY;
 delete process.env.FIREWORKS_API_KEY;
 delete process.env.OLLAMA_API_KEY;
 delete process.env.YOMU_BRIDGE_PROVIDERS;
@@ -69,6 +70,22 @@ setInterval(() => {
   void collector.expandNext();
   void prepareNext(db);
 }, 150).unref();
+const { claimTranslation, finishTranslation } =
+  await import("../../../services/ai/translation-jobs.ts");
+const { invoke } = await import("../../../services/ai/chat.ts");
+setInterval(() => {
+  const run = crypto.randomUUID();
+  const job = claimTranslation(db, run);
+  if (job) {
+    const mock = (store, provider, prompt, refs, purpose) => {
+      if (provider !== "mock") {
+        throw new Error("only fixture AI allowed");
+      }
+      return invoke(store, provider, prompt, refs, purpose);
+    };
+    void finishTranslation(db, job.id, run, mock, job.start);
+  }
+}, 80).unref();
 const host = api(db, collector);
 host.listen(0, "127.0.0.1", () => {
   const proxy = createServer((req, res) => {

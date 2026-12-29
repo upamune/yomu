@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Settings } from "../lib/library";
 import { folderNames, title } from "../lib/library";
-import { profileFor, providerLabel } from "../lib/provider";
+import { generalProviders, profileFor, providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { useAction } from "./common";
@@ -140,7 +140,8 @@ function invalidSelection(
 
 export function RssSettings({ onSaved }: { onSaved: () => void }) {
   const { library, notify, preview } = useReader();
-  const { rss, providers } = library.settings;
+  const { rss } = library.settings;
+  const providers = generalProviders(library.settings);
   const [options, setOptions] = useState<Options>(
     rss ?? { provider: "", folders: [], feeds: [] }
   );

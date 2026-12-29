@@ -13,7 +13,7 @@ import Markdown from "react-markdown";
 
 import { safeUrl, title } from "../lib/library";
 import type { Citation, Page, Proposal } from "../lib/library";
-import { usePreferred, providerTitle } from "../lib/provider";
+import { generalProviders, usePreferred, providerTitle } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { download, Sheet, useAction } from "./common";
@@ -231,7 +231,7 @@ export function Editor({
       </label>
       <p className="hint">別のページへのリンクは [[ページ名]] と書きます。</p>
       <Citations items={refs} />
-      {library.settings.providers.length > 0 && refs.length > 0 && (
+      {generalProviders(library.settings).length > 0 && refs.length > 0 && (
         <Generate heading={heading} citations={refs} base={base} />
       )}
       {notice}
@@ -332,7 +332,7 @@ function Generate({
               接続先を選択
             </option>
           )}
-          {library.settings.providers.map((item) => (
+          {generalProviders(library.settings).map((item) => (
             <option key={item} value={item}>
               {providerTitle(library.settings, "wiki", item)}
             </option>

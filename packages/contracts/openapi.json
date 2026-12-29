@@ -443,7 +443,8 @@
                           "gemini",
                           "ollama-cloud",
                           "fireworks",
-                          "mock"
+                          "mock",
+                          "plamo"
                         ]
                       },
                       "model": {
@@ -552,7 +553,8 @@
                       "gemini",
                       "ollama-cloud",
                       "fireworks",
-                      "mock"
+                      "mock",
+                      "plamo"
                     ]
                   },
                   "articleId": {
@@ -1010,7 +1012,17 @@
                                 "gemini",
                                 "ollama-cloud",
                                 "fireworks",
-                                "mock"
+                                "mock",
+                                "plamo"
+                              ]
+                            },
+                            "reasoning": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "low",
+                                "high",
+                                "max"
                               ]
                             },
                             "model": {
@@ -1600,6 +1612,9 @@
           "rss": {
             "type": "object",
             "properties": {
+              "reasoning": {
+                "$ref": "#/components/schemas/Reasoning"
+              },
               "summaryProvider": {
                 "type": "string"
               },
@@ -1703,6 +1718,15 @@
           "score",
           "reason",
           "version"
+        ]
+      },
+      "Reasoning": {
+        "type": "string",
+        "enum": [
+          "none",
+          "low",
+          "high",
+          "max"
         ]
       },
       "Source": {
@@ -2020,6 +2044,9 @@
       "AIProfile": {
         "type": "object",
         "properties": {
+          "reasoning": {
+            "$ref": "#/components/schemas/Reasoning"
+          },
           "id": {
             "type": "string"
           },
@@ -2182,6 +2209,15 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "reasoningLevels": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Reasoning"
+              }
             }
           },
           "models": {

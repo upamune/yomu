@@ -92,11 +92,10 @@ function durableCall(
   id: string,
   call: typeof invoke,
 ): typeof invoke {
-  let batch = 0;
   return async (db, provider, prompt, refs, purpose, work, model) => {
     const step =
       purpose === "TRANSLATE"
-        ? "translation-" + batch++
+        ? "translation-" + refs[0].paragraph + "-" + (work?.offset ?? 0)
         : purpose.toLowerCase();
     const response = () =>
       db.one("SELECT response FROM ai_steps WHERE run=? AND step=?", id, step)
@@ -175,7 +174,7 @@ export function aiWorkflows(
       const checkpoint = durableCall(ctx, id, call);
       try {
         if (record.lane === "translation")
-          await finishTranslation(db, job.id, id, checkpoint);
+          await finishTranslation(db, job.id, id, checkpoint, job.start);
         else if (record.lane === "prepare")
           await finishBrief(db, job, checkpoint);
         else await finishSelection(db, job, checkpoint);

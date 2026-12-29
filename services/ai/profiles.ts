@@ -7,14 +7,21 @@ import type {
 } from "../../packages/contracts/api.ts";
 import { need } from "../host/store.ts";
 import { decisionModels } from "./decision.ts";
+import {
+  currentModel,
+  plamoModels,
+  levels,
+  reasoningLevels,
+} from "./models.ts";
 import { subscriptions } from "./subscription.ts";
 
-export const providers = [
+export const generalProviders = [
   "ollama",
   ...subscriptions,
   "fireworks",
   "mock",
 ] as const;
+export const providers = [...generalProviders, "plamo"] as const;
 const uses = [
   "default",
   "selection",
@@ -36,6 +43,7 @@ export const aiPatch = z.strictObject({
         id: key,
         name: z.string().trim().min(1).max(60),
         provider: z.enum(providers),
+        reasoning: z.enum(levels).optional(),
         model: z.string().trim().min(1).max(160),
       }),
     )
@@ -61,6 +69,11 @@ export function validateAI(
   );
   for (const p of next.profiles) {
     validateModel(p.provider, p.model);
+    if (p.reasoning)
+      need(
+        reasoningLevels(p.provider, p.model).includes(p.reasoning),
+        "このモデルは指定した思考レベルに対応していません",
+      );
     if (decisionModels.includes(p.model))
       need(
         p.provider === "ollama-cloud",
@@ -79,6 +92,12 @@ export function validateAI(
     if (id === undefined) continue;
     const item = need(byId.get(id), "プロファイルが見つかりません");
     need(
+      item.provider !== "plamo" ||
+        use === "translation" ||
+        use === "rssTranslation",
+      "PLaMo 翻訳は翻訳専用です",
+    );
+    need(
       (use === "selection") === decisionModels.includes(item.model),
       "記事の選別には Ollama Cloud の Clef 専用プロファイルを選んでください",
     );
@@ -93,6 +112,10 @@ export function validateAI(
 
 // A profile can only choose a model ID. Executables, endpoints and credentials stay on the worker.
 export function validateModel(provider: string, model: string) {
+  if (provider === "ollama-cloud")
+    need(currentModel(model), "DeepSeek Flash は 2026年12月版を選んでください");
+  if (provider === "plamo")
+    need(plamoModels.includes(model), "PLaMo 翻訳モデルを選んでください");
   const basic = /^[A-Za-z0-9][A-Za-z0-9._+:-]*$/;
   const parts = model.split("/");
   need(
@@ -117,7 +140,9 @@ export function profile(settings: Settings, use: AIUse) {
 }
 export function route(settings: Settings, use: AIUse, fallback: string) {
   const p = profile(settings, use);
-  return p ? { provider: p.provider, model: p.model } : { provider: fallback };
+  return p
+    ? { provider: p.provider, model: p.model, reasoning: p.reasoning }
+    : { provider: fallback };
 }
 export function editionRoute(settings: Settings) {
   return route(settings, "edition", process.env.YOMU_EDITION_PROVIDER ?? "");
@@ -134,9 +159,18 @@ export function matchingSaved(
   const target = savedRoute(settings);
   return target?.provider === provider && target.model === model;
 }
-export function matchingTranslation(settings: Settings, provider: string, model?: string) {
+export function matchingTranslation(
+  settings: Settings,
+  provider: string,
+  model?: string,
+  reasoning = "",
+) {
   const target = route(settings, "translation", provider);
-  return target.provider === provider && target.model === model;
+  return (
+    target.provider === provider &&
+    target.model === model &&
+    (target.reasoning ?? "") === reasoning
+  );
 }
 export function modelFor(settings: Settings, use: AIUse, provider: string) {
   const assigned = profile(settings, use);

@@ -1,4 +1,5 @@
 import type { Settings } from "../../packages/contracts/api.ts";
+import { flash, reasoningLevels, plamoModels } from "./models.ts";
 import { enabled } from "./chat.ts";
 import { decisionModels } from "./decision.ts";
 import { ollamaModels } from "./ollama.ts";
@@ -11,6 +12,7 @@ const suggestions: Record<string, string[]> = {
   chatgpt: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"],
   claude: ["sonnet", "opus", "haiku"],
   gemini: ["gemini-4-neon-low", "gemini-4-neon-medium", "gemini-4-neon-high"],
+  plamo: plamoModels,
   mock: ["mock-fast", "mock-long"],
 };
 function configured(provider: string) {
@@ -23,7 +25,7 @@ function configured(provider: string) {
     case "ollama-cloud":
       if (executable("ollama-cloud")) return [env.YOMU_OLLAMA_CLOUD_MODEL];
       if (!env.OLLAMA_API_KEY) return [];
-      return [...apiModels("OLLAMA"), "deepseek-v4.1-flash", "glm-5.2"];
+      return [...apiModels("OLLAMA"), flash, "glm-5.2"];
     case "fireworks":
       return apiModels("FIREWORKS");
     default:
@@ -95,7 +97,13 @@ export function modelCatalog() {
         128,
       );
     }
-    return { ...settings, providers, models };
+    const thinking = Object.fromEntries(
+      (models["ollama-cloud"] ?? []).flatMap((m) => {
+        const supported = reasoningLevels("ollama-cloud", m);
+        return supported.length ? [[m, [...supported]]] : [];
+      }),
+    );
+    return { ...settings, providers, models, reasoningLevels: thinking };
   }
   return { report, withModels };
 }

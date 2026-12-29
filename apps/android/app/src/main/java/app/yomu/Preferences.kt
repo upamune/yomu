@@ -22,6 +22,7 @@ internal fun providerLabel(id: String) = when (id) {
     "claude" -> "Claude（Claude Code）"
     "gemini" -> "Gemini（Antigravity）"
     "ollama" -> "Ollama"
+    "plamo" -> "PLaMo 翻訳"
     "ollama-cloud" -> "Ollama Cloud"
     "fireworks" -> "Fireworks"
     "mock" -> "動作確認用"
@@ -224,7 +225,7 @@ internal fun RssPreferences(m: ReaderModel) {
     val available = feeds.filter { it.id in selected || it.folderNames.any(groups::contains) }
     val active = provider.isNotBlank()
     Screen("要約と翻訳の自動生成", m, {
-        TextButton(enabled = m.busy == 0 && (!active || (available.isNotEmpty() && provider in settings.providers)), onClick = {
+        TextButton(enabled = m.busy == 0 && (!active || (available.isNotEmpty() && provider in settings.generalProviders)), onClick = {
             val options = RssOptions(provider, selected, groups)
             m.settings(json("rss" to wire.encodeToJsonElement(options), "prepareUnread" to (active && unread))) {
                 m.back()
@@ -237,9 +238,9 @@ internal fun RssPreferences(m: ReaderModel) {
         if (summaryProfile != null && translationProfile != null) {
             Toggle("自動生成", active) { provider = if (it) summaryProfile.provider else "" }
         } else {
-            ProviderPicker(settings.providers, provider, optional = true) { provider = it }
+            ProviderPicker(settings.generalProviders, provider, optional = true) { provider = it }
         }
-        if (settings.providers.isEmpty()) Note("サーバーで AI の接続先を有効にしてください。")
+        if (settings.generalProviders.isEmpty()) Note("サーバーで AI の接続先を有効にしてください。")
         if (active) {
             val summary = summaryProfile?.name ?: providerLabel(provider)
             val translation = translationProfile?.name ?: providerLabel(provider)

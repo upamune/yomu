@@ -67,7 +67,7 @@ void loop("expand", 1000, async () => {
 });
 const dispatch = await startAutomation(db);
 void loop("translation", 500, async () => {
-  await dispatch("translation");
+  while (await dispatch("translation")) {}
 });
 void loop("selection", 1500, async () => {
   await dispatch("selection");

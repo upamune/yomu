@@ -1,9 +1,22 @@
 import SwiftUI
 
 private struct TranslationRequest: Encodable, Sendable {
+    let action = "start"
     let provider, articleId: String
-    let revision, start: Int
-    let single: Bool
+    let revision: Int
+    let paragraph: Int?
+    let model: String?
+}
+
+private struct FollowTranslation: Encodable, Sendable {
+    let id, action: String
+    let after: Int
+}
+
+private struct TranslationProgress: Decodable, Sendable {
+    let id, status: String
+    let start, done, total: Int
+    let paragraphs: [String]
 }
 
 struct Translation: Decodable, Sendable {
@@ -20,6 +33,7 @@ struct ReadingText {
     var next: Int? = 0
     var request: UUID?
     var saved = false
+    var interrupted = false
     mutating func usePrepared(_ rss: ReadingBrief?) {
         guard let rss, rss.status == "ready", let text = rss.translation, let source = rss.provider,
             provider.isEmpty || provider == source, next != nil else { return }
@@ -89,15 +103,35 @@ extension Reader {
         else { return }
         let id = UUID()
         translation.request = id
+        translation.interrupted = false
+        let profile = library.state.settings.ai?.profile("translation")
         let input = TranslationRequest(
-            provider: translation.provider, articleId: a.id, revision: a.revision, start: start, single: single)
+            provider: translation.provider, articleId: a.id, revision: a.revision,
+            paragraph: single ? start : nil, model: profile?.model)
         Task {
             defer { if translation.request == id { translation.request = nil } }
             do {
-                let batch: Translation = try await library.api.post("translate", input)
-                if translation.request == id { translation.append(batch, single: single) }
+                var page: TranslationProgress = try await library.api.post("translation-jobs", input)
+                var allowRetry = more
+                while translation.request == id {
+                    translation.append(Translation(start: page.start, paragraphs: page.paragraphs,
+                        next: page.status == "ready" ? nil : page.done), single: single)
+                    if page.status == "ready" { return }
+                    var action = "poll"
+                    if page.status == "failed" || page.status == "paused" {
+                        guard allowRetry else {
+                            translation.interrupted = true
+                            library.notice = "翻訳メニューから再開できます。"
+                            return
+                        }
+                        action = page.status == "failed" ? "retry" : "resume"
+                    }
+                    allowRetry = false
+                    guard translation.request == id else { return }
+                    page = try await library.api.post("translation-jobs", FollowTranslation(id: page.id, action: action, after: page.done))
+                }
             } catch {
-                if translation.request == id { library.notice = error.localizedDescription }
+                if translation.request == id { translation.interrupted = true; library.notice = error.localizedDescription }
             }
         }
     }
@@ -156,10 +190,6 @@ struct TranslationMenu: View {
     @Environment(Library.self) var library
     var body: some View {
         let state = reader.translation
-        let prepared = reader.current.flatMap { article in
-            article.revision == reader.pinned?.revision && library.state.settings.cached(article.rss)?.translation != nil ? article.rss?.provider : nil
-        }
-        let providers = library.state.settings.providers
         Menu {
             ForEach(ReaderCommand.modes) { item in
                 let selected = state.single != nil ? item.id == "T" : state.mode == item.id
@@ -170,22 +200,10 @@ struct TranslationMenu: View {
                     Label(shortcuts ? title + "　" + item.id : title, systemImage: selected ? "checkmark" : "circle")
                 }.accessibilityIdentifier("readMode." + item.id)
             }
-            if let next = state.next, next > 0, state.mode != "1" {
-                Button("続きを翻訳") { reader.translate(state.mode, more: true) }
-            }
-            if !providers.isEmpty {
-                Picker("翻訳に使う接続先", selection: Binding(
-                    get: { state.provider.isEmpty ? (prepared ?? library.preferred("translation")) : state.provider },
-                    set: { reader.translation = ReadingText(provider: $0) }
-                )) {
-                    if library.preferred("translation").isEmpty { Text("選んでください").tag("") }
-                    if let prepared, !providers.contains(prepared) {
-                        Text("翻訳済み · " + library.providerLabel(prepared)).tag(prepared)
-                    }
-                    ForEach(providers, id: \.self) { provider in
-                        Text(provider == "mock" ? "テスト用の翻訳" : library.providerTitle(provider, for: "translation")).tag(provider)
-                    }
-                }
+            if state.interrupted {
+                Button("翻訳を再開") { reader.translate(state.single == nil ? state.mode : "T", more: true, at: state.single) }
+            } else if state.request != nil, let total = reader.pinned?.paragraphs.count {
+                Text("翻訳中　\(state.next ?? 0) / \(total)")
             }
         } label: {
             if state.request != nil {

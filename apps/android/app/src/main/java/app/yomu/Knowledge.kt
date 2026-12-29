@@ -90,7 +90,7 @@ internal fun Composer(m: ReaderModel, context: String) {
     val r = m.reading
     val a = m.article
     val selectedProvider = m.chatProvider(context)
-    val providers = m.data.settings.providers
+    val providers = m.data.settings.generalProviders
     if (providers.isEmpty()) {
         Note("「設定」の「AI の設定」で接続先を確認してください。")
         return
@@ -215,13 +215,13 @@ internal fun WikiEditor(m: ReaderModel) {
         Button({ m.propose(e) }, enabled = e.title.isNotBlank() && e.markdown.isNotBlank() && m.busy == 0 &&
             (existing == null || existing.version == e.base)) { Text("差分を確認") }
         val ids = e.citations.map { it.articleId }.distinct()
-        if (ids.isNotEmpty() && m.data.settings.providers.isNotEmpty()) {
+        if (ids.isNotEmpty() && m.data.settings.generalProviders.isNotEmpty()) {
             Section("AI で統合する")
             Note("出典の最新の本文と既存ページを送信します。編集中の下書きは残ります。")
             val provider = m.preferred("wiki")
             ProfileNote(m, "wiki")
             OutlinedButton({ provider?.let { m.generate(e, it, ids) } },
-                enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider in m.data.settings.providers) {
+                enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider in m.data.settings.generalProviders) {
                 Text("提案を作成（${ids.size} 記事）")
             }
         }
@@ -285,7 +285,7 @@ internal fun Research(m: ReaderModel) {
     val r = m.reading
     val refs = r.evidence
     val provider = m.preferred("library")
-    val providers = m.data.settings.providers
+    val providers = m.data.settings.generalProviders
     var selected by rememberSaveable(refs) { mutableStateOf(refs.orEmpty().map { it.articleId }) }
     Screen("ライブラリに質問",m) {
         Field("質問",r.question,{ m.update(r.copy(question = it,evidence = null,answer = null)) },2)

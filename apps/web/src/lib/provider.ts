@@ -8,12 +8,16 @@ const names = new Map([
   ["chatgpt", "ChatGPT（Codex）"],
   ["claude", "Claude（Claude Code）"],
   ["gemini", "Gemini（Antigravity）"],
+  ["plamo", "PLaMo 翻訳"],
   ["ollama", "Ollama"],
   ["ollama-cloud", "Ollama Cloud"],
   ["fireworks", "Fireworks"],
   ["mock", "動作確認用"],
 ]);
 
+export function generalProviders(settings: Settings) {
+  return settings.providers.filter((id) => id !== "plamo");
+}
 export function providerLabel(id: string) {
   return names.get(id) ?? id;
 }
@@ -26,10 +30,9 @@ export function profileFor(settings: Settings, usage: AIUse) {
 export function useDeviceProvider() {
   const {
     deviceId,
-    library: {
-      settings: { providers },
-    },
+    library: { settings },
   } = useReader();
+  const providers = generalProviders(settings);
   const [id, choose] = useLocalStorage({
     key: `aiProvider.${deviceId}`,
     defaultValue: "",

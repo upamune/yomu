@@ -13,6 +13,14 @@ export function previewLibrary(mode: string, later = false) {
   const data = fixture(mode);
   data.settings.providers = [sample];
   data.settings.models = { [sample]: ["demo-fast", "demo-long"] };
+  if (mode === "worst") {
+    data.settings.providers.push("ollama-cloud", "plamo");
+    data.settings.models["ollama-cloud"] = ["deepseek-v4.1-flash:1214-cloud"];
+    data.settings.models.plamo = ["plamo-3.0-translate"];
+    data.settings.reasoningLevels = {
+      "deepseek-v4.1-flash:1214-cloud": ["none", "low", "high", "max"],
+    };
+  }
   const [, example] = data.articles;
   if (mode === "demo" && example) {
     example.highlights = [
@@ -101,7 +109,7 @@ export function sessionFor(
   };
   function readOrApprove(path: string, body: Input) {
     const article = findArticle(library, body);
-    if (path === "translate" && article) {
+    if (path === "translation-jobs" && article) {
       return translation(article, body);
     }
     if (path === "chat" && article) {
@@ -200,14 +208,21 @@ export function sessionFor(
 }
 
 function translation(article: Snapshot["articles"][number], body: Input) {
-  const start = body.start ?? 0;
+  const start = body.paragraph ?? 0;
   const lines =
     article.paragraphs === source
       ? fixture("demo").articles[0].paragraphs
       : article.paragraphs;
   return {
     start,
-    paragraphs: lines.slice(start, body.single ? start + 1 : undefined),
+    id: "preview",
+    status: "ready",
+    done: lines.length,
+    total: lines.length,
+    paragraphs: lines.slice(
+      start,
+      body.paragraph === undefined ? undefined : start + 1
+    ),
   };
 }
 

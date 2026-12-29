@@ -22,7 +22,7 @@ struct Conversation: View {
         return library.state.messages.filter { $0.role == "user" && seen.insert($0.thread).inserted }.reversed()
     }
     private var usage: String { scope.revision == nil ? "library" : "article" }
-    private var providers: [String] { library.state.settings.providers }
+    private var providers: [String] { library.state.settings.generalProviders }
     private var historyOnly: Bool { scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
 
     var body: some View {
