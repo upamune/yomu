@@ -175,6 +175,7 @@ export function Story({
     ask,
     annotate,
     translate,
+    resetTranslation: reading.reset,
     original: () => reading.change("original"),
     bilingual: () => reading.change("bilingual"),
     translated: () => reading.change("translated"),

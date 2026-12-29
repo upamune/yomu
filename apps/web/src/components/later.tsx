@@ -1,4 +1,11 @@
-import { ArrowRight, Check, Link2, SlidersHorizontal } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  Link2,
+  RefreshCw,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { op, title } from "../lib/library";
@@ -151,6 +158,99 @@ function currentBrief(article: Article) {
   }
 }
 
+type RefreshAction = "extract" | "generate" | "summary";
+function useArticleRefresh(article: Article) {
+  const { notify, navigate, place, open, tools, preview } = useReader();
+  const { run, busy, notice } = useAction();
+  const refresh = (action: RefreshAction) =>
+    run(async () => {
+      const updated = await request<Article>("article-refresh", {
+        action,
+        id: article.id,
+        revision: article.revision,
+      });
+      await sync();
+      if (action === "generate") {
+        tools?.current?.resetTranslation();
+      }
+      if (updated.revision !== article.revision) {
+        navigate(
+          {
+            ...place,
+            item: article.id,
+            revision: String(updated.revision),
+            p: undefined,
+            mark: undefined,
+          },
+          true
+        );
+        notify("本文を更新しました");
+        return;
+      }
+      open();
+      notify(
+        action === "extract" ? "本文に変更はありません" : "生成を開始しました"
+      );
+    });
+  return { refresh, disabled: busy || preview, notice };
+}
+
+export function RefreshArticle({ article }: { article: Article }) {
+  const { refresh, disabled, notice } = useArticleRefresh(article);
+  const pending =
+    article.content === "queued" || article.content === "fetching";
+  const status = currentBrief(article)?.status;
+  return (
+    <>
+      {article.url && (
+        <button
+          type="button"
+          className="row"
+          disabled={disabled || pending}
+          onClick={() => refresh("extract")}
+        >
+          <RefreshCw />
+          本文を再取得
+        </button>
+      )}
+      <button
+        type="button"
+        className="row"
+        disabled={
+          disabled ||
+          pending ||
+          !article.paragraphs.length ||
+          status === "running" ||
+          status === "queued"
+        }
+        onClick={() => refresh("generate")}
+      >
+        <Sparkles />
+        要点と翻訳を再生成
+      </button>
+      {notice}
+    </>
+  );
+}
+
+function RetryBrief({ article }: { article: Article }) {
+  const { refresh, disabled, notice } = useArticleRefresh(article);
+  return (
+    <>
+      <button
+        type="button"
+        className="row"
+        disabled={disabled}
+        onClick={() => refresh(article.rss ? "generate" : "summary")}
+      >
+        <RefreshCw />
+        {article.rss ? "要点と翻訳を再試行" : "要点の作成を再試行"}
+      </button>
+      {notice}
+    </>
+  );
+}
+
 export function Brief({ article }: { article: Article }) {
   const { open } = useReader();
   const brief = currentBrief(article);
@@ -161,6 +261,7 @@ export function Brief({ article }: { article: Article }) {
   return (
     <details className="later-brief" key={article.id}>
       <summary>{briefLabel(brief, Boolean(article.rss?.translation))}</summary>
+      {brief.status === "failed" && <RetryBrief article={article} />}
       {brief.summary ? (
         <>
           <p>{brief.summary}</p>

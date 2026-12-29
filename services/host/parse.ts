@@ -1,8 +1,11 @@
 import type { Article } from "../../packages/contracts/api.ts";
 import { intake, checkedText, checkBatch } from "./intake.ts";
-import { parse } from "parse5";
+import { parse, serialize } from "parse5";
+import { Readability } from "@mozilla/readability";
+import { parseHTML } from "linkedom";
 import { adapter } from "parse5-htmlparser2-tree-adapter";
 import {
+  Text,
   isText,
   isTag,
   type ChildNode,
@@ -70,13 +73,94 @@ function ancestor(node: Tag, names: string[]) {
 function pageTitle(root: ParentNode) {
   return textContent(findAll((n) => n.name === "title", root.children));
 }
-function prune(root: ParentNode, names: string[], hidden = false) {
-  const remove = findAll(
-    (n) =>
-      names.includes(n.name) || (hidden && Object.hasOwn(n.attribs, "hidden")),
-    root.children,
+const omit = new Set([
+  "script",
+  "style",
+  "nav",
+  "aside",
+  "footer",
+  "form",
+  "iframe",
+  "template",
+  "noscript",
+  "svg",
+  "button",
+  "select",
+  "input",
+  "textarea",
+  "dialog",
+  "canvas",
+  "audio",
+  "video",
+]);
+function furniture(name: string, attrs: Record<string, string>) {
+  if (
+    omit.has(name) ||
+    Object.hasOwn(attrs, "hidden") ||
+    attrs["aria-hidden"] === "true" ||
+    /^(button|menu|menubar|navigation|toolbar|dialog|banner|contentinfo|complementary|search)$/i.test(
+      attrs.role ?? "",
+    ) ||
+    /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(
+      attrs.style ?? "",
+    )
+  )
+    return true;
+  if (
+    ["pre", "code", "article", "main"].includes(name) ||
+    attrs.itemprop === "articleBody"
+  )
+    return false;
+  const labels = [attrs.id, attrs.class, attrs["data-testid"]].join(" ");
+  if (
+    name === "a" &&
+    /(?:^|[\s_-])(?:btn|button|cta)(?:$|[\s_-])/i.test(labels)
+  )
+    return true;
+  return (
+    /(?:^|[\s_-])(?:byline|author(?:s|box|info)?|post-meta|breadcrumbs?|social-links|share(?:s|tools|buttons?)?|sharing|newsletter|subscribe|related(?:posts|articles)?|recommended|comments?|cookie-banner|pagination|post-footer|toc|toolbar|copy-button)(?:$|[\s_-])/i.test(
+      labels,
+    ) ||
+    /^(?:author|breadcrumb)$/i.test(attrs.itemprop ?? "") ||
+    attrs.rel === "author"
   );
-  for (const node of remove.reverse()) removeElement(node);
+}
+function linkBar(n: Tag) {
+  if (!["div", "p", "section"].includes(n.name)) return false;
+  let links = 0;
+  for (const child of n.children) {
+    if (isTag(child) && child.name === "a") links++;
+    else if (!isText(child) || /[^\s|·•・/›»]/.test(child.data)) return false;
+  }
+  return links > 1;
+}
+
+function standaloneLabel(n: Tag) {
+  return (
+    ["a", "p", "span", "div", "strong"].includes(n.name) &&
+    n.children.length === 1 &&
+    isText(n.children[0]) &&
+    /^(?:author|graphics by|written by|share this (?:article|post)|記事をシェア|この記事をシェア|シェアする|copy link|リンクをコピー)\s*[:：]?$/i.test(
+      n.children[0].data.trim(),
+    )
+  );
+}
+function cleanArticle(root: ParentNode, code = false, depth = 0) {
+  need(depth <= 256, "記事の階層が深すぎます", 413);
+  // Walk backwards so a removed subtree is never examined again. Syntax
+  // highlighters use names like "comment" on spans inside code.
+  for (let i = root.children.length - 1; i >= 0; i--) {
+    const n = root.children[i];
+    if (!isTag(n)) continue;
+    if (
+      omit.has(n.name) ||
+      (!code &&
+        (furniture(n.name, n.attribs) || linkBar(n) || standaloneLabel(n)))
+    )
+      removeElement(n);
+    else
+      cleanArticle(n, code || n.name === "pre" || n.name === "code", depth + 1);
+  }
 }
 function lines(raw: string, html = false) {
   const paragraphs: string[] = [];
@@ -205,18 +289,74 @@ function htmlParagraphs(roots: ChildNode[], title = "") {
     ...(Object.keys(codeBlocks).length ? { codeBlocks } : {}),
   };
 }
+// Feed fragments already have a publisher-selected boundary. Whole pages
+// also need density/link scoring. Preserve small semantic posts, which a
+// length-based reader can mistake for unrelated navigation.
+function readable(body: ParentNode, page: boolean) {
+  cleanArticle(body);
+  const articles = findAll((n) => n.name === "article", body.children);
+  const structured = findOne(
+    (n) => n.attribs.itemprop === "articleBody",
+    body.children,
+  );
+  const main = first(body, "main") ?? body;
+  const root = articles.length === 1 ? articles[0] : (structured ?? main);
+  if (!page && !articles.length && root === body && !first(body, "div"))
+    return body;
+  const nodes = findAll(() => true, root.children);
+  need(nodes.length <= 30000, "記事の要素が多すぎます", 413);
+  if (
+    (!page || root !== body) &&
+    articles.length <= 1 &&
+    textContent(root).length < 500
+  )
+    return root;
+  // Readability normalizes h1 to h2 and can strip syntax spans named
+  // "comment". Carry ranks and literal source text through scoring.
+  for (const n of nodes) {
+    const rank = headingLevel(n);
+    if (rank) {
+      n.name = "h" + rank;
+      n.attribs["data-yomu-rank"] = String(rank);
+    } else if (n.name === "pre") {
+      n.attribs["data-lang"] = codeLanguage(
+        first(n, "code")?.attribs,
+        n.attribs,
+        n.parent && isTag(n.parent) ? n.parent.attribs : undefined,
+      );
+      n.children = [new Text(codeText(n))];
+    }
+  }
+  try {
+    const html = serialize(root, { treeAdapter: adapter });
+    const { document } = parseHTML("<html><body>" + html + "</body></html>");
+    const result = new Readability(document, {
+      keepClasses: true,
+      charThreshold: 160,
+    }).parse();
+    if (result?.content && result.textContent?.trim()) {
+      const selected = parse(result.content, { treeAdapter: adapter });
+      const article = first(selected, "body");
+      if (article) {
+        for (const n of findAll(
+          (n) => /^h[1-6]$/.test(n.name),
+          article.children,
+        )) {
+          const rank = n.attribs["data-yomu-rank"];
+          if (/^[1-6]$/.test(rank)) n.name = "h" + rank;
+        }
+        cleanArticle(article);
+        return article;
+      }
+    }
+  } catch {
+    // Unsupported markup can still contain a usable semantic article.
+  }
+  return root;
+}
 function content(raw: string, base: string, title?: string) {
   const doc = parse(raw, { treeAdapter: adapter });
-  const body = first(doc, "body") ?? doc;
-  prune(body, [
-    "script",
-    "style",
-    "template",
-    "iframe",
-    "form",
-    "svg",
-    "noscript",
-  ]);
+  const body = readable(first(doc, "body") ?? doc, false);
   return {
     ...(body.children.some(isTag)
       ? htmlParagraphs(body.children, title && clean(title))
@@ -232,61 +372,20 @@ export function articleText(
   "title" | "paragraphs" | "image" | "headings" | "codeBlocks" | "syntax"
 > {
   const doc = parse(raw, { treeAdapter: adapter });
-  prune(
-    doc,
-    [
-      "script",
-      "style",
-      "nav",
-      "aside",
-      "footer",
-      "form",
-      "iframe",
-      "template",
-      "noscript",
-    ],
-    true,
-  );
-  const root =
-    first(doc, "article") ?? first(doc, "main") ?? first(doc, "body");
   const meta = (property: string) =>
     findOne(
       (n) => n.name === "meta" && n.attribs.property === property,
       doc.children,
     )?.attribs.content;
-  const heading = root && first(root, "h1");
-  const title =
-    (heading && textContent(heading).trim()) ||
-    meta("og:title") ||
-    pageTitle(doc).trim();
-  const blocks = [
-    "p",
-    "h1",
-    "h2",
-    "h3",
-    "h4",
-    "h5",
-    "h6",
-    "pre",
-    "li",
-    "blockquote",
-    "figcaption",
-  ];
-  const selected = findAll(
-    (n) => n !== heading && (blocks.includes(n.name) || !!headingLevel(n)),
-    root?.children ?? [],
-  ).filter((n) => {
-    for (
-      let parent = n.parent;
-      parent && isTag(parent) && parent !== root;
-      parent = parent.parent
-    )
-      if (blocks.includes(parent.name) || headingLevel(parent)) return false;
-    return true;
-  });
+  const root = readable(first(doc, "body") ?? doc, true);
+  const heading = findOne((n) => headingLevel(n) === 1, root.children);
+  const title = clean(
+    (heading && textContent(heading)) || meta("og:title") || pageTitle(doc),
+  );
+  if (heading) removeElement(heading);
   return {
     title,
-    ...htmlParagraphs(selected),
+    ...htmlParagraphs(root.children, title),
     image: link(meta("og:image"), url) || undefined,
   };
 }
@@ -328,15 +427,9 @@ function tree(raw: string, base: string, maxDepth = 128) {
       if (outer.xhtml) {
         const tag = current.name;
         if (
-          [
-            "script",
-            "style",
-            "template",
-            "iframe",
-            "form",
-            "svg",
-            "noscript",
-          ].includes(tag)
+          omit.has(tag) ||
+          (!stack.some((n) => n.name === "pre" || n.name === "code") &&
+            furniture(tag, current.attrs))
         )
           continue;
         if (tag === "pre") {

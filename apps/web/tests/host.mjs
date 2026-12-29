@@ -38,14 +38,19 @@ const articles = () =>
     (_, i) =>
       `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>${paragraphs}]]></description><category>旅</category></item>`
   ).join("");
+let fetchedEssay = false;
 const collector = new Collector(db, (url) => {
   if (String(url) === "https://example.org/essay") {
+    const extra = fetchedEssay
+      ? "<h2>客室</h2><button>送信</button><p>朝の到着です。</p>"
+      : "";
+    fetchedEssay = true;
     return Promise.resolve({
       url,
       status: 200,
       headers: {},
       bytes: Buffer.from(
-        "<html><main><h1>船のデッキ</h1><p>夜の港から出発しました。</p></main></html>"
+        `<html><main><h1>船のデッキ</h1><p>夜の港から出発しました。</p>${extra}</main></html>`
       ),
     });
   }

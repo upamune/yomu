@@ -100,6 +100,39 @@ final class Reader {
     var jumping = false
     var jumpTask: Task<Void, Never>?
     var translation = ReadingText()
+    private(set) var refreshingArticle = false
+
+    enum ArticleUpdate: String, Encodable, Sendable {
+        case extract, generate, summary
+    }
+
+    func refreshArticle(_ action: ArticleUpdate) {
+        struct Refresh: Encodable, Sendable {
+            let id: String
+            let revision: Int
+            let action: ArticleUpdate
+        }
+        guard !refreshingArticle, let article = pinned, article.revision == current?.revision else { return }
+        refreshingArticle = true
+        Task {
+            defer { refreshingArticle = false }
+            do {
+                let updated: Article = try await library.api.post("article-refresh",
+                    Refresh(id: article.id, revision: article.revision, action: action))
+                await library.sync()
+                guard pinned?.id == article.id, pinned?.revision == article.revision else { return }
+                if updated.revision != article.revision {
+                    select(updated, exact: true)
+                    library.notice = "本文を更新しました"
+                } else if action == .extract {
+                    library.notice = "本文に変更はありません"
+                } else {
+                    if action == .generate { translation = ReadingText() }
+                    library.notice = "生成を開始しました"
+                }
+            } catch { library.notice = error.localizedDescription }
+        }
+    }
     var panel: Panel?
     var pinned: Article?
     var paragraph: Int?

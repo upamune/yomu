@@ -309,6 +309,8 @@ export function api(
         return output(res, await collector.preview(body));
       case "POST /v1/subscribe":
         return output(res, await collector.subscribe(body));
+      case "POST /v1/article-refresh":
+        return output(res, await collector.refreshArticle(body));
       case "POST /v1/later":
         return output(res, await collector.later(body, user.id));
       case "POST /v1/refresh":

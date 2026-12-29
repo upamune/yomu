@@ -385,7 +385,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
                 if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
                 m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
             }
-            Action(Icons.Outlined.Tune, "スター・強調・タグを変更", shortcut = "R") { m.adjusting = true }
+            ArticleMenu(m, a, latest?.revision == a.revision)
             TooltipBox(
                 positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
                 tooltip = { PlainTooltip { Text("原文を開く") } },
@@ -459,26 +459,38 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
-                    if (a.rss != null && brief.status != "ready") {
-                        Note(if (brief.status == "failed") "自動生成に失敗しました" else if (brief.summary == null) "要約と翻訳を準備中" else "本文を翻訳中")
+                    val failed = brief.status == "failed"
+                    val label = when {
+                        expanded -> "要点を閉じる"
+                        brief.translation != null -> "要点と質問 · 翻訳済み"
+                        brief.status == "running" && a.rss != null -> "要点と質問 · 翻訳中"
+                        else -> "要点と質問"
                     }
-                    when {
-                        brief.summary != null -> {
-                            TextButton({ expanded = !expanded }) { Text(if (expanded) "要点を閉じる" else if (brief.translation != null) "要点と質問 · 翻訳済み" else "要点と質問") }
-                            if (expanded) {
-                                brief.summary?.let { Text(it) }
-                                Note(brief.topics.joinToString(" ・ "))
-                                brief.questions.forEach { q ->
-                                    TextButton({
-                                        if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
-                                        m.chat("article")
-                                    }) { Text(q) }
-                                }
+                    FlowRow(Modifier.fillMaxWidth().heightIn(min = ReaderSize.androidTouch),
+                        verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                        if (brief.summary != null) {
+                            TextButton({ expanded = !expanded }) { Text(label) }
+                        } else if (!failed) {
+                            Note(if (a.rss == null) "要点を準備中" else "要点と翻訳を準備中")
+                        }
+                        if (failed) {
+                            TextButton({ m.refreshArticle(a, if (a.rss == null) "summary" else "generate") },
+                                enabled = m.busy == 0) {
+                                Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(Space.sm))
+                                Text(if (a.rss == null) "要点の作成を再試行" else "要点と翻訳を再試行")
                             }
                         }
-                        brief.status == "failed" && a.rss == null -> Note("要点を作成できませんでした")
-                        a.rss == null -> Note("要点を準備中")
-                        else -> Unit
+                    }
+                    if (expanded && brief.summary != null) {
+                        brief.summary?.let { Text(it) }
+                        Note(brief.topics.joinToString(" ・ "))
+                        brief.questions.forEach { q ->
+                            TextButton({
+                                if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
+                                m.chat("article")
+                            }) { Text(q) }
+                        }
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
@@ -592,6 +604,32 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
             val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
             val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
             m.edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
+        }
+    }
+}
+
+@Composable
+private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
+    var expanded by remember(a.id) { mutableStateOf(false) }
+    val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
+    val preparing = (a.rss ?: a.reading?.brief)?.status in setOf("queued", "running")
+    Box {
+        Action(Icons.Outlined.MoreVert, "記事の操作") { expanded = true }
+        DropdownMenu(expanded, { expanded = false }) {
+            DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
+                leadingIcon = { Icon(Icons.Outlined.Tune, null) },
+                onClick = { expanded = false; m.adjusting = true })
+            if (latest) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text("本文を再取得") },
+                    leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                    enabled = ready && a.url.isNotBlank(),
+                    onClick = { expanded = false; m.refreshArticle(a, "extract") })
+                DropdownMenuItem(text = { Text("要点と翻訳を再生成") },
+                    leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                    enabled = ready && !preparing && a.paragraphs.isNotEmpty(),
+                    onClick = { expanded = false; m.refreshArticle(a, "generate") })
+            }
         }
     }
 }

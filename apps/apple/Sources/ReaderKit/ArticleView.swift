@@ -53,10 +53,14 @@ private struct BriefView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        if brief.status != "ready" {
-            Text(brief.status == "failed" ? "自動生成に失敗しました" : brief.summary == nil ? "要点を準備中" : "本文を翻訳中").foregroundStyle(Ink.dim)
+        if brief.status == "failed" {
+            let rss = reader.current?.rss != nil
+            Button(rss ? "要点と翻訳を再試行" : "要点の作成を再試行", systemImage: "arrow.clockwise") {
+                reader.refreshArticle(rss ? .generate : .summary)
+            }.disabled(reader.refreshingArticle)
+        } else if brief.status != "ready" {
+            Text(brief.summary == nil ? "要点を準備中" : "本文を翻訳中").foregroundStyle(Ink.dim)
                 .task(id: phase) {
-                    guard brief.status != "failed" else { return }
                     while phase == .active && !Task.isCancelled {
                         do { try await Task.sleep(for: .seconds(4)) } catch { return }
                         if library.syncError != nil { return }
@@ -344,6 +348,15 @@ private struct Actions: View {
             if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button("タグを編集") { reader.panel = .tags(current) }
+            if current.revision == article.revision {
+                Section {
+                    if article.url.link != nil {
+                        Button("本文を再取得", systemImage: "arrow.clockwise") { reader.refreshArticle(.extract) }
+                    }
+                    Button("要点と翻訳を再生成", systemImage: "sparkles") { reader.refreshArticle(.generate) }
+                        .disabled(article.paragraphs.isEmpty || ["queued", "running"].contains(current.rss?.status ?? current.reading?.brief?.status ?? ""))
+                }.disabled(reader.refreshingArticle || current.content == "queued" || current.content == "fetching")
+            }
             Button(current.muted ? "ミュートを解除" : "ミュート") { library.update(current, "muted", .flag(!current.muted)) }
             Button("この購読元の記事") { reader.filter(.source(current.sourceId)) }
         } label: {

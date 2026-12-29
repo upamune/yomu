@@ -649,6 +649,27 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             wire.decodeFromJsonElement<List<Link>>(request("/preview", body).getValue("links"))
         }) { if (r.share == reading.share && r.render == reading.render) result(it) }
     }
+    fun refreshArticle(a: Article, action: String) {
+        call(work = {
+            wire.decodeFromJsonElement<Article>(request("/article-refresh",
+                json("id" to a.id, "revision" to a.revision, "action" to action)))
+        }) { updated ->
+            if (reading.articleId != a.id || reading.revision != a.revision) return@call
+            if (updated.revision != a.revision) {
+                open(updated, exact = true)
+                notice = "本文を更新しました"
+            } else if (action == "extract") {
+                notice = "本文に変更はありません"
+            } else {
+                if (action == "generate") {
+                    resetTranslation()
+                    update(reading.copy(translation = null))
+                }
+                notice = "生成を開始しました"
+            }
+        }
+    }
+
     fun saveUrl() {
         val url = reading.share.trim()
         call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url))) }) {

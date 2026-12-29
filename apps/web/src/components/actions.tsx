@@ -16,6 +16,7 @@ import { enqueue, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import { Sheet, useAction } from "./common";
 import { PersonalRss } from "./delivery";
+import { RefreshArticle } from "./later";
 import { Action } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
 
@@ -204,6 +205,7 @@ export function ArticleActions({ article }: { article: Article }) {
     article.revision;
   return (
     <Sheet title="記事の操作">
+      {latest === article.revision && <RefreshArticle article={article} />}
       <button
         type="button"
         className="row"

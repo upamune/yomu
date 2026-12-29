@@ -218,6 +218,10 @@ export function useTranslation(article: Article) {
   }
   return {
     mode,
+    reset: () => {
+      generation.current = crypto.randomUUID();
+      update({ mode: "original", single: undefined, manual: {}, cursor: 0 });
+    },
     prepared: Boolean(cached),
     single,
     lines,

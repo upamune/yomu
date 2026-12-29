@@ -409,3 +409,151 @@ test("bursts leave room for a reader and never switch a queued save to another m
   assert.equal(db.one("SELECT id FROM translation_jobs")!.id, manual.id);
   db.db.close();
 });
+
+test("a shorter new extraction keeps identity, anchors and old citations and survives a feed poll", async () => {
+  const db = translationStore();
+  configure(db, { later: { provider: "mock", minimum: 0 } });
+  const feed = {
+    title: "Feed",
+    items: [
+      {
+        ...item("article"),
+        paragraphs: [
+          "Share this post",
+          "Walk down the pier.",
+          "Related posts",
+          "Unrelated",
+        ],
+      },
+    ],
+  };
+  ingest(db, source, feed);
+  const [a] = db.all("articles");
+  change(db, a, true);
+  const saved = db.article(a.id);
+  saved.position = { revision: 1, paragraph: 1, offset: 3 };
+  saved.highlights = [
+    {
+      id: randomUUID(),
+      revision: 1,
+      paragraph: 1,
+      start: 0,
+      quote: "Walk",
+      note: "remember",
+      tags: [],
+    },
+  ];
+  db.put("articles", saved);
+  await prepareNext(db);
+  let html =
+    "<article><h1>Title</h1><p>Walk down the pier.</p><h2>Wind</h2><button>Like</button></article>";
+  const c = new Collector(db, async (href) => {
+    assert.equal(db.db.isTransaction, false);
+    assert.equal(href, feed.items[0].url);
+    return { url: href, status: 200, headers: {}, bytes: Buffer.from(html) };
+  });
+  const input = { id: a.id, revision: 1, action: "extract" };
+  const result = await c.refreshArticle(input);
+  assert.equal(result.saved, true);
+  assert.equal(result.reading?.at, saved.reading?.at);
+  assert.deepEqual(result.highlights, saved.highlights);
+  assert.deepEqual(result.paragraphs, ["Walk down the pier.", "Wind"]);
+  assert.deepEqual(result.position, { revision: 2, paragraph: 0, offset: 3 });
+  assert.deepEqual(result.headings, { 1: 2 });
+  assert.equal(result.reading?.brief, undefined);
+  assert.equal(db.article(a.id, 1).paragraphs[1], "Walk down the pier.");
+  assert.equal(db.one("SELECT 1 FROM saved_translations"), undefined);
+  await assert.rejects(c.refreshArticle(input), /最新版/);
+  const latest = { ...input, revision: 2 };
+  assert.equal((await c.refreshArticle(latest)).revision, 2);
+  html = "<main><button>Login</button></main>";
+  await assert.rejects(c.refreshArticle(latest), /本文/);
+  ingest(db, source, feed);
+  assert.equal(db.article(a.id).revision, 2);
+  assert.equal(
+    db.one("SELECT count(*) n FROM events WHERE kind='saved'")?.n,
+    1,
+  );
+  assert.equal(db.find("Unrelated").length, 0);
+  assert.equal(db.find("Wind").length, 1);
+});
+
+test("saved article regeneration retries a failed brief and replaces a finished translation only on request", async () => {
+  const db = translationStore();
+  configure(db, { later: { minimum: 0, provider: "mock" } });
+  const c = new Collector(db, async (href) => ({
+    url: href,
+    headers: {},
+    status: 200,
+    bytes: Buffer.from("<article><p>Welcome aboard.</p></article>"),
+  }));
+  const saved = await c.later({ url }, "test");
+  const ref = { id: saved.id, revision: saved.revision };
+  await prepareNext(db, async () => "{}");
+  assert.equal(db.article(saved.id).reading?.brief?.status, "failed");
+  scheduleSavedTranslation(db);
+  const { claimTranslation, finishTranslation } =
+    await import("../services/ai/translation-jobs.ts");
+  const { invoke } = await import("../services/ai/chat.ts");
+  const mock: typeof invoke = (store, provider, prompt, refs, purpose) => {
+    assert.equal(provider, "mock");
+    return invoke(store, provider, prompt, refs, purpose);
+  };
+  const job = claimTranslation(db, "run")!;
+  await finishTranslation(db, job.id, "run", mock, 0);
+  const retry = await c.refreshArticle({ ...ref, action: "summary" });
+  assert.equal(retry.reading?.brief?.status, "queued");
+  await assert.rejects(
+    c.refreshArticle({ ...ref, action: "generate" }),
+    /生成中/,
+  );
+  await prepareNext(db);
+  assert.equal(db.article(saved.id).reading?.brief?.status, "ready");
+  assert.equal(
+    translationJob(db, { id: job.id, action: "poll" }).status,
+    "ready",
+  );
+  const refreshed = await c.refreshArticle({ ...ref, action: "generate" });
+  assert.equal(refreshed.reading?.brief?.status, "queued");
+  assert.equal(refreshed.revision, saved.revision);
+  assert.equal(refreshed.reading?.at, saved.reading?.at);
+  const second = claimTranslation(db, "next")!;
+  assert.ok(second);
+  assert.notEqual(second.id, job.id);
+  await finishTranslation(db, second.id, "next", mock, 0);
+  assert.deepEqual(
+    translationJob(db, { action: "poll", id: second.id }).paragraphs,
+    ["確認訳　Welcome aboard."],
+  );
+  assert.equal(db.all("articles").length, 1);
+});
+
+test("re-extraction rechecks access after fetch and AI regeneration respects RSS scopes", async () => {
+  const db = translationStore();
+  configure(db, { rss: { feeds: [source.id], folders: [], provider: "mock" } });
+  ingest(db, source, { title: "feed", items: [item("hello")] });
+  const [a] = db.all("articles");
+  const c = new Collector(db, async (href) => {
+    db.put("sources", { ...source, blocked: true });
+    return {
+      url: href,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from("<article><p>Update.</p></article>"),
+    };
+  });
+  const input = { id: a.id, revision: 1, action: "generate" };
+  await prepareNext(db);
+  assert.equal(db.article(a.id).rss?.status, "ready");
+  assert.equal((await c.refreshArticle(input)).rss?.status, "queued");
+  await prepareNext(db);
+  await assert.rejects(
+    c.refreshArticle({ ...input, action: "extract" }),
+    /配信元/,
+  );
+  await assert.rejects(c.refreshArticle(input), /配信元/);
+  assert.equal(db.article(a.id).revision, 1);
+  db.put("sources", source);
+  configure(db, { rss: { feeds: [], folders: [], provider: "" } });
+  await assert.rejects(c.refreshArticle(input), /AI の設定/);
+});

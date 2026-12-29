@@ -58,7 +58,13 @@ export type Panel =
         | "review";
     };
 export type ReadingTools = Record<
-  "original" | "bilingual" | "translated" | "translate" | "ask" | "annotate",
+  | "resetTranslation"
+  | "original"
+  | "bilingual"
+  | "translated"
+  | "translate"
+  | "ask"
+  | "annotate",
   () => void
 >;
 export interface Reader {

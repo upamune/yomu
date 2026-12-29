@@ -615,3 +615,60 @@ test("reader keeps heading ranks and paragraph positions across feeds and standa
   assert.deepEqual(rss.headings, { 0: 2, 2: 3, 4: 6 });
   assert.deepEqual(rss.codeBlocks, { 3: "" });
 });
+
+test("the reader scores the main story and retains only its structure and literal code", () => {
+  const prose = "Rain over the islands, a few knots of wind, and a late boat. "
+    .repeat(12)
+    .trim();
+  const html = `<div><h1>Directory</h1><p>Browse</p></div>
+    <div id="post"><h1>Night crossing</h1>
+    <div class="byline"><p>Someone</p></div><p>Author</p><p>Graphics by</p>
+    <p>${prose}<button>Share</button><span aria-hidden="true">#</span></p>
+    <h2>Timetable</h2><p>${prose}</p>
+    <pre><button>Copy</button><code class="language-js"><span class="comment">// sail</span>
+  go(&lt;time&gt;)</code></pre><section class="related-posts"><p>More</p></section>
+    <div><a href="/all">All work</a> · <a href="/text">Markdown</a></div></div>`;
+  const result = articleText(html, url);
+  assert.equal(result.title, "Night crossing");
+  assert.deepEqual(result.paragraphs, [
+    prose,
+    "Timetable",
+    prose,
+    "// sail\n  go(<time>)",
+  ]);
+  assert.deepEqual(result.headings, { 1: 2 });
+  assert.deepEqual(result.codeBlocks, { 3: "js" });
+});
+
+test("RSS, JSON Feed, Atom XHTML and short pages drop controls without stripping inline links", () => {
+  const block = `<div><nav>Archive</nav><div role="button">Follow</div><p>See <a href="/pier">the pier</a>.</p>
+    <aside>Sale</aside><div class="share-buttons">Share</div>
+    <p style="display:none">Hidden</p><h3>Deck</h3><p>Stay<button>Like</button> dry.</p>
+    <footer>Other posts</footer></div>`;
+  for (const result of [
+    articleText("<main>" + block + "</main>", url),
+    parseFeed(
+      "<rss><channel><item><description><![CDATA[" +
+        block +
+        "]]></description></item></channel></rss>",
+      url,
+    ).items[0],
+    parseFeed(
+      '<feed><entry><content type="xhtml">' +
+        block +
+        "</content></entry></feed>",
+      url,
+    ).items[0],
+    parseFeed(
+      JSON.stringify({
+        version: "https://jsonfeed.org/version/1.1",
+        title: "feed",
+        items: [{ id: "one", content_html: block }],
+      }),
+      url,
+    ).items[0],
+  ]) {
+    assert.deepEqual(result.paragraphs, ["See the pier.", "Deck", "Stay dry."]);
+    assert.deepEqual(result.headings, { 1: 3 });
+  }
+});

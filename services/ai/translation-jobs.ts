@@ -156,6 +156,34 @@ export function scheduleSavedTranslation(db: Store) {
   });
 }
 
+// Explicit regeneration only replaces the matching full-text result. A
+// running job is shared, and a paused job stays under the reader's control.
+export function regenerateTranslation(db: Store, a: Article) {
+  const target = profile(db.settings, "translation");
+  if (!target || !needsTranslationToJapanese(a)) return false;
+  const { provider, model, reasoning } = target;
+  db.run(
+    "DELETE FROM translation_jobs WHERE article=? AND revision=? AND provider=? AND model=? AND reasoning=? AND target=-1 AND state IN ('ready','failed') AND run IS NULL",
+    a.id,
+    a.revision,
+    provider,
+    model,
+    reasoning ?? "",
+  );
+  db.run("DELETE FROM saved_translations WHERE article=?", a.id);
+  start(
+    db,
+    startInput.parse({
+      action: "start",
+      articleId: a.id,
+      revision: a.revision,
+      provider,
+      model,
+    }),
+  );
+  return true;
+}
+
 function start(
   db: Store,
   input: z.infer<typeof startInput>,

@@ -1,6 +1,6 @@
 import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
 import { highlightCode } from "./syntax.ts";
-import { checkIntake } from "./intake.ts";
+import { applyPage, regenerate, refreshInput } from "./article-refresh.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { type Article, type Source } from "../../packages/contracts/api.ts";
@@ -97,6 +97,56 @@ export class Collector {
       }
     });
   }
+  private async fetchArticle(url: string) {
+    const response = await this.fetch(publicPage(url));
+    const final = publicPage(response.url);
+    const raw = gate(response);
+    need(html(raw), "記事ページの URL を指定してください", 422);
+    const item = articleText(raw, final);
+    need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
+    return { item, final };
+  }
+  async refreshArticle(input: unknown) {
+    const { id, revision, action } = refreshInput.parse(input);
+    const { db } = this;
+    const current = () => {
+      const a = db.article(id);
+      need(
+        a.revision === revision,
+        "記事が更新されました。最新版を開いてください",
+        409,
+      );
+      const source = db.get("sources", a.sourceId);
+      need(
+        source &&
+          !source.blocked &&
+          !source.url.includes("…") &&
+          source.status !== "停止",
+        "この配信元の記事は更新できません",
+        403,
+      );
+      need(
+        a.content !== "fetching" && a.content !== "queued",
+        "本文を取得中です",
+        409,
+      );
+      return a;
+    };
+    if (action !== "extract")
+      return db.atomic(() => regenerate(db, current(), action));
+    const before = current();
+    need(before.url, "元の記事の URL がありません", 422);
+    const { item } = await this.fetchArticle(before.url);
+    await highlightCode([item]);
+    return db.atomic(() => {
+      const a = current();
+      if (applyPage(db, a, item, true)) {
+        a.version++;
+        db.put("articles", a);
+      }
+      return a;
+    });
+  }
   async expandNext() {
     const { db } = this;
     const job = db.atomic(() => {
@@ -125,10 +175,7 @@ export class Collector {
     let page: ReturnType<typeof articleText> | undefined;
     try {
       need(allowed(job));
-      const response = await this.fetch(publicPage(job.url));
-      const raw = gate(response);
-      need(html(raw));
-      const candidate = articleText(raw, publicPage(response.url));
+      const { item: candidate } = await this.fetchArticle(job.url);
       if (candidate.paragraphs.join("").length > job.paragraphs.join("").length)
         page = candidate;
     } catch {
@@ -146,61 +193,11 @@ export class Collector {
         return;
       a.content = "excerpt";
       if (page && allowed(a)) {
-        const { id, title, url, author, attachments } = a;
-        const body = JSON.stringify({
-          id,
-          title,
-          url,
-          author,
-          attachments,
-          paragraphs: page.paragraphs,
-          headings: page.headings,
-          codeBlocks: page.codeBlocks,
-          syntax: page.syntax,
-          image: page.image || a.image,
-          revision: a.revision + 1,
-        });
         try {
-          checkIntake(db, a.sourceId, 0, 1, Buffer.byteLength(body));
+          applyPage(db, a, page);
         } catch (error) {
           if (!(error instanceof Problem) || error.status !== 413) throw error;
-          a.version++;
-          db.put("articles", a);
-          return;
         }
-        const old = a.revision++;
-        if (a.rss) {
-          const provider = rssProvider(
-            db.settings,
-            db.get("sources", a.sourceId),
-          );
-          a.rss = provider ? { ...provider, status: "queued" } : undefined;
-        }
-        a.paragraphs = page.paragraphs;
-        a.headings = page.headings;
-        a.codeBlocks = page.codeBlocks;
-        a.syntax = page.syntax;
-        a.image = page.image || a.image;
-        a.content = "full";
-        const { paragraphs, revision } = a;
-        // Preserve the feed fingerprint. Polling the same excerpt must not undo expansion.
-        db.run(
-          "INSERT INTO revisions(id,version,digest,body,at) SELECT id,?,digest,?,? FROM revisions WHERE id=? AND version=?",
-          revision,
-          body,
-          db.now(),
-          id,
-          old,
-        );
-        const pos = a.position;
-        if (pos?.revision === old) {
-          const anchor = job.paragraphs[pos.paragraph]?.slice(0, 48);
-          const index = anchor
-            ? paragraphs.findIndex((p) => p.startsWith(anchor))
-            : -1;
-          if (index >= 0) a.position = { ...pos, paragraph: index, revision };
-        }
-        db.index(a);
       }
       a.version++;
       db.put("articles", a);
@@ -232,12 +229,7 @@ export class Collector {
     }
     const known = existing(url);
     if (known) return save(known);
-    const response = await this.fetch(url);
-    const final = publicPage(response.url);
-    const raw = gate(response);
-    need(html(raw), "記事ページの URL を指定してください", 422);
-    const item = articleText(raw, final);
-    need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
+    const { item, final } = await this.fetchArticle(url);
     await highlightCode([item]);
     const site = new URL(final);
     const sourceId = digest("later:" + site.origin);

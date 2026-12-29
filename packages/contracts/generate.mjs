@@ -4,6 +4,7 @@ import { format } from "prettier";
 import { z } from "zod";
 import { operations, articleOperation, sourceOperation } from "./operations.ts";
 import { settingsPatch } from "../../services/host/library.ts";
+import { refreshInput } from "../../services/host/article-refresh.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
 import { translationJobInput } from "../../services/ai/translation-jobs.ts";
@@ -84,6 +85,13 @@ endpoint("article", "get", "articles/{id}", null, ref("Article"), [
   { in: "query", name: "revision", schema: int },
 ]);
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
+endpoint(
+  "article-refresh",
+  "post",
+  "refreshArticle",
+  input(refreshInput),
+  ref("Article"),
+);
 endpoint("later", "post", "later", input(laterInput), ref("Article"));
 endpoint(
   "translationJob",

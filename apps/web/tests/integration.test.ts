@@ -312,6 +312,20 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(page.locator(".later-brief")).toContainText("夜の港から出発");
 
+    await button("記事の操作").click();
+    await button("本文を再取得").click();
+
+    await expect(page.locator(".story")).toContainText("朝の到着です。");
+    await expect(page.locator(".story")).not.toContainText("送信");
+    await expect(page.locator(".later-brief")).toHaveCount(0);
+
+    await button("記事の操作").click();
+    await button("要点と翻訳を再生成").click();
+
+    await expect(page.locator(".later-brief")).toContainText("要点と質問", {
+      timeout: 10_000,
+    });
+
     await page.keyboard.press("e");
 
     await expect(page.locator(".story h1")).not.toContainText("船のデッキ");
