@@ -56,6 +56,8 @@ export interface Highlight {
   note: string;
   tags: string[];
 }
+// UTF-16 offsets, exclusive end. Palette ids follow packages/design/syntax.json.
+export type SyntaxSpan = [start: number, end: number, tone: number];
 export interface Article {
   highlights?: Highlight[];
   duplicateOf?: string;
@@ -74,6 +76,7 @@ export interface Article {
   paragraphs: string[];
   // Zero-based paragraph index to source language. An empty label is untyped code.
   codeBlocks?: Record<string, string>;
+  syntax?: Record<string, SyntaxSpan[]>;
   revision: number;
   tags: string[];
   read: boolean;

@@ -419,12 +419,21 @@ interface ParagraphProps {
 }
 
 export function Paragraph(props: ParagraphProps) {
-  const { article, index } = props;
-  const language = article.codeBlocks?.[index];
-  if (language === undefined) {
-    return <Prose {...props} />;
-  }
-  const { text, cited } = props;
+  const language = props.article.codeBlocks?.[props.index];
+  return language === undefined ? (
+    <Prose {...props} />
+  ) : (
+    <CodeBlock {...props} language={language} />
+  );
+}
+
+function CodeBlock({
+  article,
+  index,
+  text,
+  cited,
+  language,
+}: ParagraphProps & { language: string }) {
   return (
     <div className="passage article-code">
       <div className="code-tools">
@@ -440,7 +449,12 @@ export function Paragraph(props: ParagraphProps) {
         className={cited ? "cited" : ""}
       >
         <code>
-          <MarkedText article={article} index={index} text={text} />
+          <MarkedText
+            article={article}
+            index={index}
+            text={text}
+            spans={article.syntax?.[index]}
+          />
         </code>
       </pre>
     </div>

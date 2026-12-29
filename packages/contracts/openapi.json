@@ -1491,6 +1491,25 @@
           "tags"
         ]
       },
+      "SyntaxSpan": {
+        "type": "array",
+        "minItems": 3,
+        "items": [
+          {
+            "type": "number",
+            "title": "start"
+          },
+          {
+            "type": "number",
+            "title": "end"
+          },
+          {
+            "type": "number",
+            "title": "tone"
+          }
+        ],
+        "maxItems": 3
+      },
       "Article": {
         "type": "object",
         "properties": {
@@ -1575,6 +1594,15 @@
             "type": "object",
             "additionalProperties": {
               "type": "string"
+            }
+          },
+          "syntax": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SyntaxSpan"
+              }
             }
           },
           "revision": {

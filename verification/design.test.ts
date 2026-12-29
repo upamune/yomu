@@ -51,3 +51,19 @@ test("C2 launcher layers match the in-app mark", () => {
     );
   }
 });
+
+test("code colours are distinct and legible on the reader block in each theme", () => {
+  const palette = JSON.parse(source("packages/design/syntax.json"));
+  for (const [i, mode] of ["light", "dark"].entries()) {
+    const colors = palette.map((tone: Record<string, string>) => tone[mode]);
+    assert.equal(new Set(colors).size, palette.length);
+    for (const color of colors) {
+      const a = luminance(color);
+      const b = luminance(tokens.colors.list[i]);
+      assert.ok(
+        (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5,
+        color,
+      );
+    }
+  }
+});

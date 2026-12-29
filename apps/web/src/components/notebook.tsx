@@ -1,6 +1,12 @@
 import { useState } from "react";
 
-import type { Article, Highlight, Citation, Message } from "../lib/library";
+import type {
+  Article,
+  Highlight,
+  Citation,
+  Message,
+  SyntaxSpan,
+} from "../lib/library";
 import { op } from "../lib/library";
 import { generalProviders, usePreferred, providerTitle } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
@@ -13,16 +19,52 @@ interface Entry {
   article: Article;
   mark: Highlight;
 }
+// A reader's annotation may start in the middle of a token. Keep each
+// annotation a single button, and clip the colours at its edges.
+function syntaxText(
+  text: string,
+  spans: SyntaxSpan[] | undefined,
+  start: number,
+  end: number
+) {
+  if (!spans) {
+    return text.slice(start, end);
+  }
+  const nodes = [];
+  let at = start;
+  for (const [left, right, tone] of spans) {
+    if (left >= end) {
+      break;
+    }
+    const from = Math.max(left, at);
+    const to = Math.min(right, end);
+    if (to <= from) {
+      continue;
+    }
+    nodes.push(
+      text.slice(at, from),
+      <span key={from} data-syntax={tone}>
+        {text.slice(from, to)}
+      </span>
+    );
+    at = to;
+  }
+  nodes.push(text.slice(at, end));
+  return nodes;
+}
+
 export function MarkedText({
   article,
   index,
   text,
   translated = false,
+  spans,
 }: {
   article: Article;
   index: number;
   text: string;
   translated?: boolean;
+  spans?: SyntaxSpan[];
 }) {
   const { open } = useReader();
   const marks =
@@ -34,7 +76,7 @@ export function MarkedText({
         text.startsWith(m.quote, m.start)
     ) ?? [];
   if (!marks.length) {
-    return text;
+    return syntaxText(text, spans, 0, text.length);
   }
   const ends = new Set([0, text.length]);
   for (const m of marks) {
@@ -46,7 +88,7 @@ export function MarkedText({
     <>
       {cuts.slice(1).map((end, i) => {
         const start = cuts[i];
-        const piece = text.slice(start, end);
+        const piece = syntaxText(text, spans, start, end);
         const mark = marks.find(
           (m) => m.start <= start && m.start + m.quote.length >= end
         );

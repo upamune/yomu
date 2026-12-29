@@ -96,9 +96,10 @@ team=$(/usr/bin/security find-identity -v -p codesigning | sed -nE 's/^.*"Apple 
 )
 (cd apps/web && YOMU_LOCAL_WEB=1 bun run build)
 stage=$(mktemp -d "$root/runtime.XXXXXXXX")
-mkdir -p "$stage"/{.local,delivery,packages/contracts}
+mkdir -p "$stage"/{.local,delivery,packages/contracts,packages/design}
 cp -R services db package.json bun.lock "$stage/"
 cp packages/contracts/*.ts "$stage/packages/contracts/"
+cp packages/design/syntax.json "$stage/packages/design/"
 cp delivery/worker.py "$stage/delivery/"
 cp .local/yomu-engine .local/chibitempo "$stage/.local/"
 cp -R apps/web/.output "$stage/web"

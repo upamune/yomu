@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { highlightCode } from "../services/host/syntax.ts";
+import type { Entry } from "../services/host/parse.ts";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
 import {
@@ -490,5 +492,73 @@ test("pre blocks retain language, whitespace and paragraph indices without treat
   ]) {
     assert.deepEqual(article.paragraphs, expected);
     assert.deepEqual(article.codeBlocks, { 1: "python", 2: "" });
+  }
+});
+
+test("Shiki colours RSS code by UTF-16 offset without changing text, sync or pinned versions", async () => {
+  const db = new Store();
+  const code = 'const port = "広島 🚢"; // 港\nfunction next() { return 42; }';
+  const raw = feed().replace(
+    "<p>こんばんは</p>",
+    '<p>Intro</p><pre><code class="language-ts">' +
+      code +
+      '</code></pre><pre data-lang="not-real">unaltered</pre>',
+  );
+  let body = raw;
+  const collector = new Collector(db, async () => response(body));
+  const s = await collector.subscribe({ url });
+  const [a] = db.all("articles");
+  assert.deepEqual(a.paragraphs, ["Intro", code, "unaltered"]);
+  assert.deepEqual(Object.keys(a.syntax ?? {}), ["1"]);
+  const tokens = a.syntax!["1"].map(([start, end, tone]) => [
+    code.slice(start, end),
+    tone,
+  ]);
+  assert.ok(tokens.some(([t]) => t === "next"));
+  assert.ok(tokens.some(([t]) => t === "// 港"));
+  assert.ok(tokens.some(([t]) => t === "42"));
+  assert.ok(tokens.some(([t]) => t === '"広島 🚢"'));
+  assert.ok(new Set(tokens.map(([, tone]) => tone)).size >= 5);
+  assert.deepEqual(db.changes(0).articles[0].syntax, a.syntax);
+  assert.equal((await collector.refresh(s.id)).count, 0);
+  body = feed();
+  await collector.refresh(s.id);
+  assert.equal(db.article(a.id).syntax, undefined);
+  assert.deepEqual(db.article(a.id, a.revision).syntax, a.syntax);
+  db.db.close();
+});
+
+test("later extracts shell syntax but does not infer arbitrary preformatted prose", async () => {
+  const db = new Store();
+  const collector = new Collector(db, async () =>
+    response(
+      "<html><article><p>Intro</p><pre>curl https://example.test</pre><pre>text only</pre></article></html>",
+    ),
+  );
+  const article = await collector.later({ url }, "phone");
+  assert.ok(article.syntax?.[1]?.length);
+  assert.equal(article.syntax?.[2], undefined);
+  db.db.close();
+});
+
+test("concurrent syntax batches keep offsets local and never change source text", async () => {
+  const bodies = [
+    "def ferry():\n    return None",
+    "fn ferry() {}",
+    "package ferry\nfunc main() {}",
+    'const port = "🚢";',
+    '{"port": "広島"}',
+  ];
+  const items: Pick<Entry, "paragraphs" | "codeBlocks" | "syntax">[] =
+    bodies.map((text) => ({ paragraphs: [text], codeBlocks: { 0: "" } }));
+  await Promise.all(items.map((item) => highlightCode([item])));
+  for (const [i, item] of items.entries()) {
+    assert.deepEqual(item.paragraphs, [bodies[i]]);
+    assert.ok(item.syntax?.[0].length);
+    let prior = 0;
+    for (const [from, to] of item.syntax[0]) {
+      assert.ok(prior <= from && from < to && to <= bodies[i].length);
+      prior = to;
+    }
   }
 });

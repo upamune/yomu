@@ -1,3 +1,4 @@
+import type { Article } from "../../packages/contracts/api.ts";
 import { intake, checkedText, checkBatch } from "./intake.ts";
 import { parse } from "parse5";
 import { adapter } from "parse5-htmlparser2-tree-adapter";
@@ -19,7 +20,8 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
-  codeBlocks?: Record<string, string>;
+  codeBlocks?: Article["codeBlocks"];
+  syntax?: Article["syntax"];
   published: number;
   tags: string[];
   image?: string;
@@ -201,7 +203,10 @@ function content(raw: string, base: string) {
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
 }
-export function articleText(raw: string, url: string) {
+export function articleText(
+  raw: string,
+  url: string,
+): Pick<Entry, "title" | "paragraphs" | "image" | "codeBlocks" | "syntax"> {
   const doc = parse(raw, { treeAdapter: adapter });
   prune(
     doc,

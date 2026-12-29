@@ -16,10 +16,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+
+internal fun AnnotatedString.Builder.applySyntax(spans: List<List<Int>>, palette: List<Color>) {
+    for (span in spans) {
+        if (span.size != 3) continue
+        val (start, end, tone) = span
+        if (start < 0 || end <= start || end > length) continue
+        val color = palette.getOrNull(tone) ?: continue
+        addStyle(SpanStyle(color = color), start, end)
+    }
+}
 
 @Composable
 internal fun ArticleCode(language: String, source: String, headerHeight: (Int) -> Unit, content: @Composable () -> Unit) {

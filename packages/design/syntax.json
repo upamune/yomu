@@ -1,0 +1,26 @@
+[
+  {
+    "name": "keyword", "light": "#A02F53", "dark": "#FF91AD",
+    "scope": ["keyword", "storage", "entity.name.tag", "punctuation.definition.tag"]
+  },
+  {
+    "name": "function", "light": "#5842AA", "dark": "#C5ACFF",
+    "scope": ["entity.name.function", "support.function", "meta.function-call entity.name", "variable.function"]
+  },
+  {
+    "name": "string", "light": "#096952", "dark": "#85DDB9",
+    "scope": ["string", "markup.inline.raw", "markup.inserted"]
+  },
+  {
+    "name": "constant", "light": "#185DA0", "dark": "#91C6FF",
+    "scope": ["constant", "support.constant", "variable.language", "variable.other.constant", "entity.other.attribute-name", "support.type.property-name"]
+  },
+  {
+    "name": "type", "light": "#89500B", "dark": "#F5C084",
+    "scope": ["entity.name.type", "entity.name.class", "entity.name.namespace", "support.type", "support.class", "variable.parameter"]
+  },
+  {
+    "name": "comment", "light": "#626963", "dark": "#ABB6AC",
+    "scope": ["comment", "punctuation.definition.comment", "markup.quote"]
+  }
+]

@@ -151,13 +151,14 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         "一度に取得する記事の容量が大きすぎます",
         413,
       );
+      // Syntax colours are derived. They must not create a new article revision.
       const hash = digest(encoded);
       if (seen.has(id)) {
         need(seen.get(id) === hash, "記事 ID が衝突しました", 409);
         return [];
       }
       seen.set(id, hash);
-      return [{ id, data, e, hash }];
+      return [{ id, data: { ...data, syntax: e.syntax }, e, hash }];
     });
     const known = new Map(
       db
@@ -204,6 +205,13 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         "記事 ID が衝突しました",
         409,
       );
+      // Give the text of every item priority over optional colour spans.
+      if (data.syntax) {
+        const extra =
+          Buffer.byteLength(JSON.stringify({ syntax: data.syntax })) - 1;
+        if (batchBytes + extra <= intake.batchBytes) batchBytes += extra;
+        else data.syntax = undefined;
+      }
       const old = decision === "update" ? need(previous.get(id)) : undefined;
       const revision = (old?.revision || 0) + 1;
       const a: Article = {

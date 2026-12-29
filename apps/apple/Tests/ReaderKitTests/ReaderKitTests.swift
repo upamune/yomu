@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SwiftUI
 
 @testable import ReaderKit
 
@@ -239,4 +240,17 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(NSRange(range, in: text).location == 4)
     #expect(copy.range(in: text, translated: false) == nil)
     #expect(copy.range(in: text + "。", translated: true) == nil)
+}
+
+@Test func syntaxColoursRespectUTF16AndAnnotations() throws {
+    let text = "広島 🚢 const"
+    let start = (text as NSString).range(of: "const").location
+    let mark = Highlight(id: "m", revision: 1, paragraph: 0, start: start, quote: "const", note: "", tags: [])
+    let body = highlighted(text, translated: false, highlights: [mark], revision: 1, index: 0,
+                           syntax: [[start, text.utf16.count, 0], [-1, 8, 2], [1, 30, 4], [1, 2, 100], []])
+    #expect(String(body.characters) == text)
+    let range = try #require(body.range(of: "const"))
+    #expect(body[range].foregroundColor == Ink.syntax[0])
+    #expect(body[range].backgroundColor != nil)
+    #expect(body[body.startIndex..<range.lowerBound].foregroundColor == nil)
 }

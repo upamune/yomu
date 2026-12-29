@@ -151,7 +151,7 @@ private struct ReaderText: View {
                             Group {
                                 if let language {
                                     ArticleCode(language: language,
-                                                source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i),
+                                                source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i, syntax: article.syntax?[String(i)]),
                                                 size: bodySize)
                                 } else {
                                     VStack(alignment: .leading, spacing: Space.sm) {
@@ -402,8 +402,20 @@ private struct OtherSources: View {
     }
 }
 
-private func highlighted(_ text: String, translated: Bool, highlights: [Highlight]?, revision: Int, index: Int) -> AttributedString {
+func highlighted(_ text: String, translated: Bool, highlights: [Highlight]?, revision: Int,
+                 index: Int, syntax: [[Int]]? = nil) -> AttributedString {
     var body = AttributedString(text)
+    if let syntax {
+        let count = text.utf16.count
+        for span in syntax where span.count == 3 {
+            let start = span[0], end = span[1], tone = span[2]
+            guard start >= 0, end > start, end <= count, Ink.syntax.indices.contains(tone),
+                  let range = Range(NSRange(location: start, length: end - start), in: text),
+                  let lower = AttributedString.Index(range.lowerBound, within: body),
+                  let upper = AttributedString.Index(range.upperBound, within: body) else { continue }
+            body[lower..<upper].foregroundColor = Ink.syntax[tone]
+        }
+    }
     guard let highlights else { return body }
     for h in highlights where h.revision == revision && h.paragraph == index {
         if let range = h.range(in: text, translated: translated),

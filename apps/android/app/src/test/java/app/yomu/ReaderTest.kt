@@ -1,6 +1,7 @@
 package app.yomu
 
 import android.content.res.Configuration
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 import okhttp3.mockwebserver.MockResponse
@@ -9,6 +10,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun syntaxOffsetsSurviveSyncAndUnicode() {
+        val text = "広島 🚢 const"
+        val start = text.indexOf("const")
+        val spans = listOf(listOf(start, text.length, 0), listOf(-1, 9, 1), listOf(1, 30, 3), listOf(1, 2, 100), emptyList())
+        val article = item.copy(paragraphs = listOf(text), codeBlocks = mapOf("0" to "ts"), syntax = mapOf("0" to spans))
+        val saved = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), article))
+        val styled = buildAnnotatedString {
+            append(saved.paragraphs.first())
+            applySyntax(saved.syntax.getValue("0"), CodePalette.dark)
+        }
+        assertEquals(text, styled.text)
+        val token = styled.spanStyles.single()
+        assertEquals("const", text.substring(token.start, token.end))
+        assertEquals(CodePalette.dark[0], token.item.color)
+    }
+
     @Test fun conversationFitsTheAvailableSpaceAndNeverSpansAHinge() {
         assertNull(questionSidebarWidth(390.dp, 1f))
         assertNull(questionSidebarWidth(679.dp, 1f))

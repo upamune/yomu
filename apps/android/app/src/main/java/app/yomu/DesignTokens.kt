@@ -16,6 +16,11 @@ internal object ReaderType {
     val title = 22.sp
 }
 
+internal object CodePalette {
+    val light = listOf(Color(0xFFA02F53), Color(0xFF5842AA), Color(0xFF096952), Color(0xFF185DA0), Color(0xFF89500B), Color(0xFF626963))
+    val dark = listOf(Color(0xFFFF91AD), Color(0xFFC5ACFF), Color(0xFF85DDB9), Color(0xFF91C6FF), Color(0xFFF5C084), Color(0xFFABB6AC))
+}
+
 internal class ReaderPalette(dark: Boolean) {
     val paper = if (dark) Color(0xFF242221) else Color(0xFFFFFFFF)
     val list = if (dark) Color(0xFF1B1A19) else Color(0xFFF9F8F6)

@@ -1,4 +1,5 @@
 import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
+import { highlightCode } from "./syntax.ts";
 import { checkIntake } from "./intake.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -133,6 +134,7 @@ export class Collector {
     } catch {
       // Keep the RSS excerpt. Never surface URLs or private query parameters.
     }
+    if (page) await highlightCode([page]);
     db.atomic(() => {
       const a = db.get("articles", job.id);
       if (
@@ -153,6 +155,7 @@ export class Collector {
           attachments,
           paragraphs: page.paragraphs,
           codeBlocks: page.codeBlocks,
+          syntax: page.syntax,
           image: page.image || a.image,
           revision: a.revision + 1,
         });
@@ -174,6 +177,7 @@ export class Collector {
         }
         a.paragraphs = page.paragraphs;
         a.codeBlocks = page.codeBlocks;
+        a.syntax = page.syntax;
         a.image = page.image || a.image;
         a.content = "full";
         const { paragraphs, revision } = a;
@@ -232,6 +236,7 @@ export class Collector {
     need(html(raw), "記事ページの URL を指定してください", 422);
     const item = articleText(raw, final);
     need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
+    await highlightCode([item]);
     const site = new URL(final);
     const sourceId = digest("later:" + site.origin);
     return db.atomic(() => {
@@ -374,6 +379,7 @@ export class Collector {
         "OPML の記事数が上限に達しました",
         413,
       );
+    await highlightCode(feed.items);
     const registered = this.db.atomic(() => {
       const current = this.db.get("sources", id);
       if (current && !config.sourceId && current.status !== "停止")
@@ -449,6 +455,7 @@ export class Collector {
       if (prior) {
         item.paragraphs = prior.paragraphs;
         item.codeBlocks = prior.codeBlocks;
+        item.syntax = prior.syntax;
         item.image ??= prior.image;
         continue;
       }
@@ -528,6 +535,7 @@ export class Collector {
                 JSON.parse(poll.rule),
               )
             ).feed;
+      if (feed) await highlightCode(feed.items);
       const response = res;
       const result = db.atomic(() => {
         need(valid(), "巡回権限が失効しました", 409);

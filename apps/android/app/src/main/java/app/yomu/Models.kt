@@ -46,7 +46,8 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val level: String, val manual: String, val score: Int, val reason: String, val version: Long,
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
-    val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap()
+    val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
+    val syntax: Map<String, List<List<Int>>> = emptyMap()
 ) {
     fun codeLanguage(index: Int) = codeBlocks[index.toString()]
 }

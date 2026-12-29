@@ -3,7 +3,7 @@ import facade from "../../../../prototype/images/facade.jpg";
 import ferry from "../../../../prototype/images/ferry.jpg";
 import microphone from "../../../../prototype/images/microphone.jpg";
 // Dev-only fixtures. The production build removes the dynamic import and all demo media.
-import type { Article, Snapshot, Source } from "../lib/library";
+import type { Article, Snapshot, Source, SyntaxSpan } from "../lib/library";
 
 const images = [ferry, microphone, undefined, facade, cafe];
 const rows = [
@@ -149,6 +149,25 @@ export const codeExamples = [
   "The results are sorted by departure time.",
 ];
 
+// Host output for the Python and shell examples. Storybook has no host.
+const pythonSpans: SyntaxSpan[] = [
+  [0, 3, 0],
+  [4, 14, 1],
+  [15, 20, 4],
+  [22, 25, 4],
+  [32, 35, 0],
+  [41, 43, 0],
+  [59, 61, 0],
+  [67, 69, 0],
+  [87, 93, 0],
+  [104, 110, 0],
+  [111, 115, 3],
+];
+const shellSpans: SyntaxSpan[] = [
+  [0, 4, 1],
+  [5, 105, 2],
+];
+
 function stress(article: Article, n: number) {
   const headings = [
     "クラウドネイティブ基盤の移行に伴うデータ同期と障害時の復旧方針の見直しについて、開発者コミュニティからのお知らせ（2026 年冬季第 3 回定例会）",
@@ -178,6 +197,7 @@ function stress(article: Article, n: number) {
       ...Array.from({ length: 24 }, () => article.paragraphs[2]),
     ],
     codeBlocks: { 2: "python", 4: "" },
+    syntax: { 2: pythonSpans, 4: shellSpans },
     tags: [
       "customer-feedback-from-enterprise-onboarding",
       ...Array.from({ length: 11 }, (_, i) => `第${i}章`),
@@ -204,6 +224,7 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
       image: undefined,
       paragraphs: codeExamples,
       codeBlocks: { 1: "python", 3: "" },
+      syntax: { 1: pythonSpans, 3: shellSpans },
     };
   }
   return mode === "worst" ? stress(article, n) : article;

@@ -451,6 +451,19 @@ for (const width of [320, 1440]) {
 
     await expect(code).toContainText("def next_ferry");
 
+    const keyword = code.locator("[data-syntax='0']").first();
+    const name = code.locator("[data-syntax='1']").first();
+
+    await expect(keyword).toHaveText("def");
+    await expect(name).toHaveText("next_ferry");
+
+    const day = await keyword.evaluate((node) => getComputedStyle(node).color);
+    const functionColor = await name.evaluate(
+      (node) => getComputedStyle(node).color
+    );
+
+    expect(day).not.toBe(functionColor);
+
     const source = await code.textContent();
 
     expect(source).toContain("\n            return time\n\n    return None");
@@ -486,6 +499,8 @@ for (const width of [320, 1440]) {
       document.documentElement.classList.add("dark");
     });
 
+    await expect(keyword).not.toHaveCSS("color", day);
+    expect(await code.textContent()).toBe(source);
     expect(
       await long.evaluate((block) => {
         block.scrollLeft = 120;

@@ -11,6 +11,14 @@ enum ReaderType {
 }
 
 enum Ink {
+    static let syntax = [
+        adaptiveColor(0xA02F53, 0xFF91AD),
+        adaptiveColor(0x5842AA, 0xC5ACFF),
+        adaptiveColor(0x096952, 0x85DDB9),
+        adaptiveColor(0x185DA0, 0x91C6FF),
+        adaptiveColor(0x89500B, 0xF5C084),
+        adaptiveColor(0x626963, 0xABB6AC),
+    ]
     static let paper = adaptiveColor(0xFFFFFF, 0x242221)
     static let list = adaptiveColor(0xF9F8F6, 0x1B1A19)
     static let rail = adaptiveColor(0xF2F0EC, 0x141313)

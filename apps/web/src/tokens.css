@@ -15,6 +15,12 @@
   --gold: #865000;
   --glow: #ffe6a8;
   --danger: #ab1947;
+  --syntax-keyword: #a02f53;
+  --syntax-function: #5842aa;
+  --syntax-string: #096952;
+  --syntax-constant: #185da0;
+  --syntax-type: #89500b;
+  --syntax-comment: #626963;
   --wordmark-ratio: 202 / 63;
   --type-meta: 0.8125rem;
   --type-summary: 0.875rem;
@@ -57,4 +63,28 @@
   --gold: #ffce78;
   --glow: #614821;
   --danger: #ffa3bc;
+  --syntax-keyword: #ff91ad;
+  --syntax-function: #c5acff;
+  --syntax-string: #85ddb9;
+  --syntax-constant: #91c6ff;
+  --syntax-type: #f5c084;
+  --syntax-comment: #abb6ac;
+}
+.article-code [data-syntax="0"] {
+  color: var(--syntax-keyword);
+}
+.article-code [data-syntax="1"] {
+  color: var(--syntax-function);
+}
+.article-code [data-syntax="2"] {
+  color: var(--syntax-string);
+}
+.article-code [data-syntax="3"] {
+  color: var(--syntax-constant);
+}
+.article-code [data-syntax="4"] {
+  color: var(--syntax-type);
+}
+.article-code [data-syntax="5"] {
+  color: var(--syntax-comment);
 }

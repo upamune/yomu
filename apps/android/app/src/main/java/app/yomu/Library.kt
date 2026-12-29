@@ -487,14 +487,17 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
         }
         itemsIndexed(a.paragraphs) { index, paragraph ->
             val language = a.codeLanguage(index)
+            val spans = if (language == null) null else a.syntax[index.toString()]
+            val palette = if (isSystemInDarkTheme()) CodePalette.dark else CodePalette.light
             val content: @Composable (String?, Boolean) -> Unit = { translated, primary ->
                 val text = translated ?: paragraph
                 val selection = r.selection?.takeIf {
                     it.paragraph == index && it.translation == translated && it.quote(a) != null
                 }
-                val marked = remember(a.highlights, a.revision, index, translated, text) {
+                val marked = remember(a.highlights, a.revision, index, translated, text, spans, palette) {
                     buildAnnotatedString {
                         append(text)
+                        if (spans != null) applySyntax(spans, palette)
                         for (mark in a.highlights) {
                             if (mark.matches(a.revision, index, text, translated != null)) {
                                 addStyle(SpanStyle(background = Color(0x55F7C144)), mark.start, mark.start + mark.quote.length)
