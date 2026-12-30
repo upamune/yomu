@@ -10,6 +10,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun swipeRequiresDistanceOrDeliberateFlickInTheSameDirection() {
+        assertEquals(HeadlineAction.Read, headlineAction(88f, 0f))
+        assertEquals(HeadlineAction.Save, headlineAction(-88f, 0f))
+        assertEquals(HeadlineAction.Read, headlineAction(50f, 950f))
+        assertEquals(HeadlineAction.Save, headlineAction(-50f, -950f))
+        assertNull(headlineAction(50f, -950f))
+        assertNull(headlineAction(-45f, -1500f))
+        assertNull(headlineAction(70f, 100f))
+        assertNull(headlineAction(0f, 0f))
+    }
+
     @Test fun shareUsesOnlyThePublicLink() {
         val url = "https://example.test/story"
         val audio = "https://example.test/episode.mp3"

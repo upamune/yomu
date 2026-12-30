@@ -19,6 +19,7 @@ import { useReader, viewTitle } from "../lib/view";
 import { Blank, SafeImage, Stamp } from "./common";
 import { LaterBar } from "./later";
 import { timeLabel } from "./playback";
+import { SwipeEntry } from "./swipe-entry";
 import { Action, IconButton } from "./ui/controls";
 
 export function ArticleMeta({ article }: { article: Article }) {
@@ -222,11 +223,13 @@ export function ArticleList({
                 ref={virtual.measureElement}
                 style={{ "--start": `${row.start}px` } as CSSProperties}
               >
-                <Entry
-                  article={results[row.index]}
-                  selected={results[row.index].id === current}
-                  onClick={() => select(results[row.index])}
-                />
+                <SwipeEntry article={results[row.index]}>
+                  <Entry
+                    article={results[row.index]}
+                    selected={results[row.index].id === current}
+                    onClick={() => select(results[row.index])}
+                  />
+                </SwipeEntry>
               </div>
             ))}
           </div>

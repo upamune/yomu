@@ -264,3 +264,80 @@ test("URL share sends just the original permalink and copies on desktop", async 
 
   await expect(page.locator("body")).toHaveAttribute("data-copied", url ?? "");
 });
+
+test("swipe a headline to read or save without opening it or blocking scroll", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await page.goto("/?data=demo");
+  const row = page.locator(".entry").first();
+  const saved = row.locator('[aria-label="保存済み"]');
+
+  await expect(row).toBeVisible();
+
+  const unread = await row.getAttribute("data-unread");
+  const before = await saved.count();
+  const box = await row.boundingBox();
+  if (!box) {
+    throw new Error("No headline");
+  }
+  const y = Math.round(box.y + box.height / 2);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchCancel" | "touchEnd",
+    x?: number,
+    top = y
+  ) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y: top }],
+    });
+  const drag = async (end: number) => {
+    await touch("touchStart", 190);
+    await touch("touchMove", end);
+  };
+
+  await drag(220);
+  await touch("touchEnd");
+  await drag(60);
+  await touch("touchCancel");
+
+  await expect(row).toHaveAttribute("data-unread", String(unread));
+  await expect(saved).toHaveCount(before);
+
+  await drag(315);
+
+  await expect(page.locator('.swipe-entry[data-drag="ready"]')).toHaveCount(1);
+
+  await touch("touchEnd");
+
+  await expect(row).toHaveAttribute("data-unread", String(unread !== "true"));
+
+  await drag(60);
+  await touch("touchEnd");
+
+  await expect(saved).toHaveCount(1 - before);
+
+  await drag(315);
+  await touch("touchEnd");
+  await drag(60);
+  await touch("touchEnd");
+
+  await expect(row).toHaveAttribute("data-unread", String(unread));
+  await expect(saved).toHaveCount(before);
+  await expect(row).toBeVisible();
+
+  const after = await row.boundingBox();
+
+  expect(after?.height).toBe(box.height);
+
+  await touch("touchStart", 190, 600);
+  await touch("touchMove", 205, 425);
+  await touch("touchMove", 214, 325);
+  await touch("touchEnd");
+
+  await expect
+    .poll(() => page.locator(".list-scroll").evaluate((node) => node.scrollTop))
+    .toBeGreaterThan(0);
+});

@@ -58,7 +58,6 @@ internal fun OriginalPage(title: String, url: HttpUrl, m: ReaderModel, close: ()
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("元のページを表示できません")
                 TextButton({ attempt++ }) { Text("再読み込み") }
-                TextButton({ externalPage(context, url, m) }) { Text("ブラウザーで開く") }
             }
         } else key(url, attempt) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = {

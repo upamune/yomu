@@ -257,7 +257,9 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             }
             LazyColumn(Modifier.weight(1f), state = scroll) {
                 items(list, key = { it.id }) { a ->
-                    Headline(m, a, sources[a.sourceId], a.id == r.articleId, r.images) { m.open(a) }
+                    SwipeHeadline(m, a) { modifier ->
+                        Headline(m, a, sources[a.sourceId], a.id == r.articleId, r.images, modifier) { m.open(a) }
+                    }
                 }
             }
             HorizontalDivider()
@@ -352,8 +354,8 @@ private fun Article.excerpt(): String? {
 }
 
 @Composable
-private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Boolean, images: Boolean, open: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.row)).background(if (selected) colors.surface else Color.Transparent).clickable(onClick = open)) {
+private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Boolean, images: Boolean, modifier: Modifier, open: () -> Unit) {
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.row)).background(if (selected) colors.surface else Color.Transparent).clickable(onClick = open)) {
         Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
             ArticleMeta(m, a, source, images)
             // Reserve the same three lines for every item, at the user's text size.
@@ -480,8 +482,8 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                 }
             }
             ShareAction(m, a)
-            ArticleMenu(m, a, latest?.revision == a.revision, compact || progress != null)
             Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
+            ArticleMenu(m, a, latest?.revision == a.revision, compact || progress != null)
         }
     }
     TranslationRule(m.translation, a.paragraphs.size)
@@ -745,7 +747,6 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
 
 @Composable
 private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: Boolean = true) {
-    val context = LocalContext.current
     var expanded by remember(a.id) { mutableStateOf(false) }
     var editing by rememberSaveable(a.id) { mutableStateOf(false) }
     val label = when {
@@ -791,11 +792,6 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
                 leadingIcon = { Icon(Glyph.SlidersHorizontal, null) },
                 onClick = { expanded = false; m.adjusting = true })
-            originalUrl(a.url)?.let { url ->
-                DropdownMenuItem(text = { Text("ブラウザーで開く") },
-                    leadingIcon = { Icon(Glyph.ExternalLink, null) },
-                    onClick = { expanded = false; externalPage(context, url, m) })
-            }
             if (latest) {
                 HorizontalDivider()
                 if (a.episode == null) DropdownMenuItem(text = { Text("本文を再取得") },

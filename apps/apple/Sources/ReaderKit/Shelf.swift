@@ -197,13 +197,15 @@ struct Headlines: View {
                 emptyShelf.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(spacing: 1) {
-                            ForEach(rows) { article in
-                                ArticleRow(article: article, icon: sources[article.sourceId]?.icon)
-                            }
-                        }.scrollTargetLayout().padding(.horizontal, Space.md).padding(.bottom, Space.lg)
+                    List(rows) { article in
+                        ArticleRow(article: article, icon: sources[article.sourceId]?.icon)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: Space.md, bottom: 1, trailing: Space.md))
+                            .listRowSeparator(.hidden)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
+                    .contentMargins(.bottom, Space.lg, for: .scrollContent)
                     .scrollPosition(id: $reader.firstRow, anchor: .top)
                     .onChange(of: reader.pinned?.id) { _, id in if let id { proxy.scrollTo(id) } }
                     .refreshable { await library.sync() }
@@ -335,6 +337,18 @@ struct ArticleRow: View {
         if let second = article.played, second > 0 { return timeLabel(second) + " から再開" }
         return episode.duration.map(timeLabel) ?? "ポッドキャスト"
     }
+    private var toggleRead: some View {
+        Button(article.read ? "未読に戻す" : "既読にする", systemImage: article.read ? "circle" : "checkmark.circle") {
+            library.update(article, "read", .flag(!article.read))
+        }
+    }
+
+    private var toggleSaved: some View {
+        Button(article.saved ? "保存を解除" : "あとで読む", systemImage: article.saved ? "bookmark.slash" : "bookmark") {
+            library.update(article, "saved", .flag(!article.saved))
+        }
+    }
+
     var body: some View {
         let selected = reader.pinned?.id == article.id
         let comparing = reader.comparison.contains(article.id)
@@ -367,9 +381,11 @@ struct ArticleRow: View {
                 .overlay(alignment: .bottom) { if !selected { Divider().padding(.horizontal, Space.lg) } }
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(article.title).accessibilityIdentifier("headline." + article.id)
+            .swipeActions(edge: .leading) { toggleRead.tint(Ink.dim) }
+            .swipeActions(edge: .trailing) { toggleSaved.tint(Ink.link) }
             .contextMenu {
-                Button(article.read ? "未読に戻す" : "既読にする") { library.update(article, "read", .flag(!article.read)) }
-                Button(article.saved ? "保存を解除" : "あとで読む") { library.update(article, "saved", .flag(!article.saved)) }
+                toggleRead
+                toggleSaved
                 Button(comparing ? "比較対象を解除" : "比較対象に追加") {
                     if comparing {
                         reader.comparison.remove(article.id)
