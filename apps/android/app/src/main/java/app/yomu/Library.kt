@@ -500,7 +500,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
-                if (r.images && a.image != null && !rows.hasOpeningPhoto) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
+                if (r.images && a.image != null && !rows.hasPhotos) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
                 if (a.paragraphs.isEmpty()) Note("本文は配信元でご確認ください。")
             }
         }

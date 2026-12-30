@@ -472,9 +472,7 @@ export function ArticleCopy({
         <output>本文を取得中…</output>
       )}
       <Brief article={article} />
-      {!article.inserts?.some(
-        (item) => item.before === 0 && item.kind === "photo"
-      ) && (
+      {!article.inserts?.some((item) => item.kind === "photo") && (
         <SafeImage
           target={`article/${encodeURIComponent(article.id)}`}
           className="hero"

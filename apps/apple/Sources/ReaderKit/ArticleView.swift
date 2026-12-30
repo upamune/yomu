@@ -147,7 +147,7 @@ private struct ReaderText: View {
                         BriefView(brief: brief)
                     }
                     let items = Dictionary(grouping: (article.inserts ?? []).enumerated(), by: { $0.element.before })
-                    if items[0]?.contains(where: { $0.element.kind == "photo" }) != true {
+                    if article.inserts?.contains(where: { $0.kind == "photo" }) != true {
                         Media("article", id: article.id, key: article.image, maximum: 1500) { image in
                             if let image {
                                 image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))

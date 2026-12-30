@@ -221,7 +221,7 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
       ...article,
       title: "Crossing the inland sea",
       source: "Passage",
-      image: undefined,
+      image: new URL(ferry, document.baseURI).href,
       paragraphs: [
         "There are two ways to reach the island before noon.",
         "The morning ferry",

@@ -525,6 +525,7 @@ for (const width of [320, 1440]) {
     const caption = page.getByText("港を出る朝の便");
 
     await expect(caption).toBeVisible();
+    await expect(page.locator(".story .hero")).toHaveCount(0);
     await expect(page.locator(".reader-photo img")).toHaveAttribute(
       "alt",
       "朝のフェリー"

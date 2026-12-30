@@ -27,12 +27,12 @@ internal class ArticleRows(article: Article, images: Boolean) {
     private val paragraphs = IntArray(article.paragraphs.size)
     private val slots = mutableMapOf<Int, Int>()
     val size: Int
-    val hasOpeningPhoto: Boolean
+    val hasPhotos: Boolean
 
     init {
         val groups = article.inserts.withIndex().filter { images || it.value.kind != "photo" }
             .groupBy { it.value.before }
-        hasOpeningPhoto = groups[0]?.any { it.value.kind == "photo" } == true
+        hasPhotos = article.inserts.any { it.kind == "photo" }
         var row = 0
         for (i in 0..paragraphs.size) {
             groups[i]?.forEach { inserts[++row] = it.index }
