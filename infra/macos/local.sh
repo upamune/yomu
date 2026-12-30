@@ -102,7 +102,7 @@ cp packages/contracts/*.ts "$stage/packages/contracts/"
 cp packages/design/syntax.json "$stage/packages/design/"
 cp delivery/worker.py "$stage/delivery/"
 python3 -I services/host/youtube.py --install
-cp .local/yt-dlp.whl .local/yomu-engine .local/chibitempo "$stage/.local/"
+cp .local/yt-dlp.whl .local/yomu-engine .local/pulse "$stage/.local/"
 cp -R apps/web/.output "$stage/web"
 (cd "$stage" && bun install --production --frozen-lockfile --ignore-scripts)
 nodePath=$(node -p process.execPath)

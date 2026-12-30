@@ -7,7 +7,6 @@ let
       aarch64-darwin = {
         blood = "macos-arm64";
         bloodHash = "sha256-0FepiXMal11o2jIqXO5Ua3Lf9aBVOumn3wvzzb4r8Cg=";
-        tempoBloodHash = "sha256-8hGHioWeLCMKlSCSoQsHl5eDr8GNaKsyH06pJ8PjQ1U=";
         lean = "darwin_aarch64";
         leanHash = "sha256-7Gi4Q+0bryehkIpR2TDjsnLu20zpyJQUt+rHaSuiNZc=";
         cccc = "aarch64-apple-darwin";
@@ -16,7 +15,6 @@ let
       aarch64-linux = {
         blood = "linux-arm64";
         bloodHash = "sha256-Xft1E8lRuAaqMsr2wr/t79B+UJVxY0Yk9fJwYq0hmHA=";
-        tempoBloodHash = "sha256-2RYk4ArHVg0hOxe24ORL0UdxCXGhWk+9aYW/bvtQbX4=";
         lean = "linux_aarch64";
         leanHash = "sha256-bOlWzi0rm1BAdbuxDjDKHXdrC7iz0rZ7PCj2ZuoSSuI=";
         cccc = "aarch64-unknown-linux-musl";
@@ -25,7 +23,6 @@ let
       x86_64-linux = {
         blood = "linux-x86_64";
         bloodHash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
-        tempoBloodHash = "sha256-Irx7SJZgffwNadq5HbVEFrlDZ7gWRud9EgVPaChm7Jo=";
         lean = "linux";
         leanHash = ci.leanHash;
         cccc = "x86_64-unknown-linux-musl";
@@ -108,14 +105,6 @@ in
     rev = "5e39bf1df33b6f948a10ad29dc8060682bf0233d";
     compilerHash = platform.bloodHash;
     sourceHash = "sha256-NvsgjVi9b4x0nKPVQP0Wo/o5qdUPeEVjUMf+cr8T9qw=";
-  };
-
-  # chibitempo v0.1.2 pins Blood 0.0.23; drop once chibitempo upgrades to 0.0.26.
-  tempoBlood = mkBlood {
-    version = "0.0.23";
-    rev = "f3fc22cb0beab5bef698feaf274a7d472deb61af";
-    compilerHash = platform.tempoBloodHash;
-    sourceHash = "sha256-xgNUliwE9w6KRCwHl37fJE1Tg+LWJkad8CP55PxVtPk=";
   };
 
   lean =

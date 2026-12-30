@@ -3,7 +3,7 @@ node = "24.24.0"
 bun = "1.4.5"
 
 [tasks.setup]
-run = ["bun install --frozen-lockfile", "python3 -I services/host/youtube.py --install", "./engine/build.sh", "./engine/build-tempo.sh", "cd apps/web && bun install --frozen-lockfile"]
+run = ["bun install --frozen-lockfile", "python3 -I services/host/youtube.py --install", "./engine/build.sh", "./engine/build-pulse.sh", "cd apps/web && bun install --frozen-lockfile"]
 
 [tasks.host]
 run = "node services/host/main.ts"

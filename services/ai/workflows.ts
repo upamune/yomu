@@ -7,7 +7,7 @@ import {
   silentLogger,
   Worker,
   type WorkflowContext,
-} from "chibitempo";
+} from "@upamune/pulse";
 import { type Store, need } from "../host/store.ts";
 import { claimSelection } from "../host/selection.ts";
 import {
@@ -89,7 +89,7 @@ function retire(db: Store, id: string, lane: Lane) {
 // Persist a fence BEFORE the provider call. A new lease cannot distinguish a
 // crash during billing from a lost response. Only a proven non-dispatch or explicit rejection may
 // remove the fence. Checkpoint bodies stay encrypted in yomu, never in logs
-// or in chibitempo's run history.
+// or in Pulse's run history.
 function durableCall(
   ctx: WorkflowContext,
   id: string,
@@ -168,7 +168,7 @@ function durableCall(
       });
     let ok = false;
     try {
-      // chibitempo journals each occurrence of the step and timer. The
+      // Pulse journals each occurrence of the step and timer. The
       // provider call rechecks the profile, article and trial on every retry.
       for (let n = 1; n <= attempts; n++) {
         const result = await request(n > 1);
