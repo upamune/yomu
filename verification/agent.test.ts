@@ -157,6 +157,21 @@ test("local selection carries into a follow-up without sending documents and rej
   );
 });
 
+test("a Japanese instruction attached to a URL survives masking", async () => {
+  const { db, fetched } = fixture();
+  for (const task of ["を購読して", "をあとで読むに追加"]) {
+    const url = "https://example.org/essay";
+    const reply = await planAgent(db, {
+      question: url + task,
+      provider: "mock",
+    });
+    assert.equal(reply.agent?.state, "review");
+    assert.equal(reply.agent.details[0], url);
+    assert.match(reply.text, task.includes("購読") ? /購読/ : /あとで読む/);
+  }
+  assert.equal(fetched.length, 0);
+});
+
 test("the previous user link can be clarified, never a generated link", async () => {
   const { plan, decide, db, fetched } = fixture();
   const question = await plan(

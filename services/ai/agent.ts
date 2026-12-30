@@ -308,15 +308,16 @@ function draft(
 }
 
 const link = /https?:\/\/[^\s<>"「」『』、。]+/giu;
-const hideLinks = (s: string) => s.replace(link, "<URL>");
+// Japanese requests often run straight on from the pasted address.
+const trailingRequest =
+  /[をの](?:購読|登録|追加|保存|あとで読む|後で読む)[\p{Script=Hiragana}\p{Script=Han}！？]*$/u;
+const hideLinks = (s: string) =>
+  s.replace(link, (part) => "<URL>" + (part.match(trailingRequest)?.[0] ?? ""));
 function publicLink(question: string) {
   const urls = question.match(link) ?? [];
   if (!urls.length) return;
   need(urls.length === 1, "URL は1件ずつ指定してください。");
-  const raw = need(urls[0]).replace(
-    /(?:を|の)(?:購読|登録|追加|あとで読む|後で読む).*$/u,
-    "",
-  );
+  const raw = need(urls[0]).replace(trailingRequest, "");
   need(URL.canParse(raw), "URL を確認してください。");
   const url = validateURL(raw);
   need(
