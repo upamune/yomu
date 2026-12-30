@@ -5,7 +5,9 @@ import { once } from 'node:events'
 import { Store } from '../../../services/host/store.ts'
 import { api } from '../../../services/host/api.ts'
 import { Collector } from '../../../services/host/collector.ts'
-import { code } from '../../../services/host/auth.ts'
+import { mockTranslations } from '../../../verification/mock-translations.mjs'
+import { listReading } from '../../../services/mcp/reading.ts'
+import { code, issue, authorize } from '../../../services/host/auth.ts'
 import assert from 'node:assert/strict'
 
 delete process.env.FIREWORKS_API_KEY
@@ -13,10 +15,11 @@ delete process.env.OLLAMA_API_KEY
 delete process.env.YOMU_BRIDGE_PROVIDERS
 process.env.YOMU_MOCK = "1"
 const db = new Store()
-const feed = '<rss version="2.0"><channel><title>港の便り</title><item><guid>1</guid><link>/1</link><title>冬のフェリー時刻表</title><description>朝の便は七時から出航します。</description></item></channel></rss>'
+const feed = '<rss version="2.0"><channel><title>港の便り</title><item><guid>1</guid><link>/1</link><title>冬のフェリー時刻表</title><content>Morning ferries leave at seven.</content></item></channel></rss>'
 const url = 'https://example.org/feed'
 const collector = new Collector(db, async () => ({ url, status: 200, headers: {}, bytes: Buffer.from(feed) }))
 await collector.subscribe({url})
+const translations = mockTranslations(db)
 const server = api(db, collector)
 server.listen(0, '127.0.0.1')
 await once(server,'listening')
@@ -33,9 +36,12 @@ try {
   const [exit] = await once(child,'exit')
   assert.equal(exit,0)
   assert.equal(db.all('articles')[0].saved,true)
-  assert.equal(db.all('pages')[0].citations[0].articleId,db.all('articles')[0].id)
+  const token = issue(db, 'notes', 'mcp', ['articles']).token
+  const saved = listReading(db, authorize(db, token, 'mcp'), { collection: 'saved_articles' })
+  assert.deepEqual(saved.items.map(article => article.articleId), [db.all('articles')[0].id])
   console.log('Yomu iOS test passed')
 } finally {
+  clearInterval(translations)
   server.close()
   db.db.close()
   simctl('delete',device)
