@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 root=$PWD/.local
 mkdir -p "$root"
 rev=5209a1d51425cb51c59021ace56a3ff331e2ead5
-sha=fa216698f9861980fd396cf80e08939c919638e66adc25a58862e7e5217127f7
+sha=2378ecf2d659c6e2efe64e7e467bef646c76358ce29e8870be4af645d61202c5
 cache="$root/chibitempo-$rev"
 if ! test -x "$cache"; then
   # chibitempo v0.1.2 pins Blood 0.0.23; share engine/build.sh again once chibitempo upgrades.
@@ -31,7 +31,7 @@ if ! test -x "$cache"; then
   trap 'rm -rf "$work"' EXIT
   (
     cd "$work"
-    curl -fsSL --retry 3 "https://codeload.github.com/upamune/chibitempo/tar.gz/$rev" -o src.tgz
+    curl -fsSL --retry 3 "https://codeload.github.com/upamune/pulse/tar.gz/$rev" -o src.tgz
     echo "$sha  src.tgz" | shasum -a 256 -c -
     tar xzf src.tgz --strip-components=1
     "$compiler" pkg fetch
