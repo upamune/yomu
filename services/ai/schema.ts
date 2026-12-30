@@ -10,11 +10,52 @@ function object(properties: Record<string, unknown>) {
   };
 }
 
+export const agentActions = [
+  "answer",
+  "overview",
+  "search",
+  "read",
+  "unread",
+  "save",
+  "unsave",
+  "star",
+  "unstar",
+  "tag",
+  "untag",
+  "folder",
+  "subscribe",
+  "later",
+  "times",
+  "weekdays",
+  "learning",
+  "days",
+  "saveSearch",
+  "removeSearch",
+  "translationProfile",
+] as const;
+export const agentScopes = [
+  "all",
+  "unread",
+  "read",
+  "saved",
+  "starred",
+  "podcast",
+  "previous",
+] as const;
+
 export function responseSchema(
   purpose: string,
   paragraphs: number[],
   episode = false,
 ) {
+  if (purpose === "AGENT")
+    return object({
+      action: { type: "string", enum: agentActions },
+      scope: { type: "string", enum: agentScopes },
+      query: { type: "string" },
+      value: { type: "string" },
+      text: { type: "string" },
+    });
   if (purpose === "TRANSLATE")
     return object(Object.fromEntries(paragraphs.map((index) => [index, text])));
   if (purpose === "BRIEF")

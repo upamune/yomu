@@ -40,6 +40,7 @@ enum Shelf: Hashable {
 
 struct Discussion {
     var title: String
+    var agent = false
     var ids: [String] = []
     var selection: String?
     var revision: Int?
@@ -90,7 +91,7 @@ enum Panel: Identifiable {
         case .issue: "定時便"
         case .assessment: "おすすめの評価"
         case .keys: "ショートカット"
-        case .chat: "記事に質問"
+        case .chat(let discussion): discussion.agent ? "AI アシスタント" : "記事に質問"
         case .wiki: "Wiki"
         case .note: "Wiki を編集"
         case .tags: "タグを編集"
@@ -147,6 +148,8 @@ final class Reader {
     var comparison: Set<String> = []
     var question = ""
     var thread: String?
+    var agentThread: String?
+    var agentDraft = ""
     var isSearching = false
     var selectedParagraph: Int?
     var searchFocused = false

@@ -178,7 +178,14 @@ export interface Proposal {
   warnings: string[];
   citations: Citation[];
 }
+export interface AgentTurn {
+  state: "request" | "answer" | "review" | "applied" | "declined" | "failed" | "running";
+  details: string[];
+  expires?: number;
+  items?: string[];
+}
 export interface Message {
+  agent?: AgentTurn;
   model?: string;
   pending?: boolean;
   id: string;

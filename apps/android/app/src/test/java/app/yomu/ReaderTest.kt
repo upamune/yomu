@@ -10,6 +10,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun agentDraftIsSeparateFromArticleQuestionsAcrossRestart() {
+        val reading = Reading(context = "agent", draft = "記事の質問").withChatDraft("未読を探して")
+        val loaded = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), reading))
+        assertEquals("未読を探して", loaded.chatDraft())
+        assertEquals("記事の質問", loaded.chatDraft("article"))
+        assertEquals("記事の質問", loaded.withChatDraft("").draft)
+    }
+
     @Test fun swipeRequiresDistanceOrDeliberateFlickInTheSameDirection() {
         assertEquals(HeadlineAction.Read, headlineAction(88f, 0f))
         assertEquals(HeadlineAction.Save, headlineAction(-88f, 0f))

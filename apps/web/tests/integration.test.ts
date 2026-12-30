@@ -773,3 +773,51 @@ test("subscribe from a saved page without losing its permalink, notes or full te
     host.kill();
   }
 });
+
+test("global assistant previews settings and registers a feed after confirmation", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pair(page, data.toString().trim());
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    await button("AI アシスタント").click();
+    const input = page.getByPlaceholder("依頼や URL を入力");
+    const send = async (q: string) => {
+      await input.fill(q);
+      await button("送信").click();
+    };
+    await send("定時便を 08:00 に変更して");
+
+    await expect(page.getByText(/07:30.*→ 08:00/u)).toBeVisible();
+
+    await button("取り消す").click();
+
+    await expect(page.getByText("取り消しました")).toBeVisible();
+
+    await send("いまの設定を教えて");
+
+    await expect(page.getByText(/定時便　07:30/u)).toBeVisible();
+
+    await send("https://example.org/feed を購読して");
+
+    await expect(page.locator(".entry")).toHaveCount(0);
+    await expect(button("実行する")).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("実行する").click();
+
+    await expect(page.getByText("実行済み")).toBeVisible();
+
+    await page.reload();
+
+    await expect(page.locator(".entry")).toHaveCount(3);
+  } finally {
+    host.kill();
+  }
+});

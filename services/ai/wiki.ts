@@ -192,6 +192,7 @@ function write(db: Store, edit: Patch) {
 }
 export function approve(db: Store, id: string, accept: boolean) {
   return db.atomic(() => {
+    need(!id.startsWith("agent:"), "提案がありません", 404);
     const pending = need(
       db.one("SELECT * FROM pending WHERE id=?", id),
       "提案がありません",

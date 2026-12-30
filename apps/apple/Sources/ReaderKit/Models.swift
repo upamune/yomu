@@ -157,7 +157,14 @@ struct Proposal: Identifiable, Codable, Sendable {
     let citations: [Citation]
 }
 
+struct AgentTurn: Codable, Sendable {
+    let state: String
+    let details: [String]
+    let expires: Int64?
+}
+
 struct Message: Identifiable, Codable, Sendable {
+    var agent: AgentTurn? = nil
     let id, thread, provider, role, text: String
     var pending: Bool? = nil
     let citations: [Citation]

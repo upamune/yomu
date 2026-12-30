@@ -147,9 +147,44 @@ private fun Thinking() {
 }
 
 @Composable
+private fun AgentResponse(m: ReaderModel, msg: Message, turn: AgentTurn) {
+    var expanded by rememberSaveable(msg.id) { mutableStateOf(false) }
+    val review = turn.state == "review"
+    val expired = review && (turn.expires ?: 0) <= System.currentTimeMillis()
+    if (turn.details.isEmpty()) return Answer(msg.text)
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
+        .padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
+        Text(msg.text, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 24.sp)
+        val fold = !review && !expanded && turn.details.size > 4
+        for (detail in if (fold) turn.details.take(3) else turn.details) {
+            Text(detail, color = colors.onSurfaceVariant, fontSize = 14.sp, lineHeight = 21.sp)
+        }
+        if (fold) TextButton({ expanded = true }) { Text("残り ${turn.details.size - 3} 件を表示") }
+        if (review && !expired) {
+            HorizontalDivider()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ m.decideAgent(msg.id, false) }, enabled = m.busy == 0) { Text("取り消す") }
+                Button({ m.decideAgent(msg.id, true) }, enabled = m.busy == 0) { Text("実行する") }
+            }
+        } else {
+            val status = when (turn.state) {
+                "review" -> "確認期限が過ぎました"
+                "running" -> "登録中"
+                "applied" -> "実行済み"
+                "declined" -> "取り消しました"
+                "failed" -> "実行できませんでした"
+                else -> null
+            }
+            if (status != null) Note(status)
+        }
+    }
+}
+
+@Composable
 internal fun ChatMessage(m: ReaderModel, msg: Message, docked: Boolean) {
     if (msg.role == "user") return Question(msg.text)
     if (msg.pending) return Thinking()
+    if (msg.agent != null) return AgentResponse(m, msg, msg.agent)
     val refs = remember(msg) { msg.sources }
     val context = LocalContext.current
     var expanded by rememberSaveable(msg.id) { mutableStateOf(false) }
@@ -191,6 +226,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
     val pending = messages.lastOrNull()?.pending == true
     var history by rememberSaveable { mutableStateOf(false) }
     val scope = when (r.context) {
+        "agent" -> "AI アシスタント"
         "article" -> if(m.article?.episode!=null) "番組に質問" else "記事に質問"
         "page" -> "Wiki に質問"
         "issue" -> "定時便に質問"
@@ -204,7 +240,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
             if (full) Action(Glyph.RotateCcwClock, "会話履歴") { history = !history }
             else Action(Glyph.Maximize2, "全画面で開く") { m.update(r.copy(page = "chat")) }
             Action(Glyph.SquarePen, "新しい会話", enabled = outgoing == null) {
-                m.update(r.copy(thread = null, draft = "", selection = null))
+                m.update(r.copy(thread = null, selection = null).withChatDraft(""))
                 history = false
             }
             Action(Glyph.X, "閉じる", onClick = m::back)
@@ -218,7 +254,12 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
                     val first = group.first()
                     LinkRow(Glyph.RotateCcwClock, first.text, first.thread == r.thread) {
                         history = false
-                        m.update(r.copy(thread = first.thread, selection = null))
+                        val context = when {
+                            first.agent != null -> "agent"
+                            r.context == "agent" -> "results"
+                            else -> r.context
+                        }
+                        m.update(r.copy(thread = first.thread, context = context, selection = null).withChatDraft(""))
                     }
                 }
             }
@@ -235,9 +276,16 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
             if (messages.isEmpty() && outgoing == null) {
                 val questions = if (r.context == "article" && r.selection == null)
                     (article?.rss ?: article?.reading?.brief)?.questions.orEmpty() else emptyList()
-                val suggestions = questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
+                if (r.context == "agent") item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        Text("ライブラリを整理する", fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                        Note("記事を探したり、URL を登録したり、設定を変えられます。変更前に内容を確認できます。")
+                    }
+                }
+                val suggestions = if (r.context == "agent") listOf("未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して")
+                else questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
                 items(suggestions.take(3)) { q ->
-                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { m.update(r.copy(draft = q)) }
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { m.update(r.withChatDraft(q)) }
                         .background(colors.surfaceContainer).padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
                         Text(q, Modifier.weight(1f), fontSize = ReaderType.label, lineHeight = 23.sp)
                         Icon(Glyph.ChevronRight, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
@@ -246,11 +294,11 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
             }
             items(messages, key = { it.id }) { ChatMessage(m, it, docked) }
             if (outgoing != null) {
-                item { Question(outgoing.draft.trim()) }
+                item { Question(outgoing.chatDraft().trim()) }
                 item { Thinking() }
             }
         }
-        if (full) ScopePicker(m)
+        if (full && r.context != "agent") ScopePicker(m)
         Composer(m, r.context, pending)
     }
 }
@@ -296,7 +344,10 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
         else -> emptyList()
     }
     val busy = m.sending != null
-    val sendable = r.draft.isNotBlank() && !busy && !pending && (ids.isNotEmpty() || context in listOf("page", "issue"))
+    val agent = context == "agent"
+    val maxLength = if (agent) 3000 else 6000
+    val draft = r.chatDraft(context)
+    val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && (agent || ids.isNotEmpty() || context in listOf("page", "issue"))
     val keyboard = LocalSoftwareKeyboardController.current
     fun send() {
         if (!sendable) return
@@ -319,21 +370,21 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
                 }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                BasicTextField(if (busy) "" else r.draft, { if (it.length <= 6000) m.update(r.copy(draft = it)) },
+                BasicTextField(if (busy) "" else draft, { if (it.length <= maxLength) m.update(r.withChatDraft(it, context)) },
                     Modifier.weight(1f).onPreviewKeyEvent {
                         if (it.key == Key.Enter && (it.isCtrlPressed || it.isMetaPressed)) {
                             if (it.type == KeyEventType.KeyDown) send()
                             true
                         } else false
                     }.heightIn(min = 52.dp).padding(start = Space.lg, top = 15.dp, bottom = 14.dp)
-                        .semantics { contentDescription = "質問を入力" },
+                        .semantics { contentDescription = if (agent) "依頼を入力" else "質問を入力" },
                     enabled = !busy, maxLines = 4, textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp, lineHeight = 23.sp),
                     cursorBrush = SolidColor(colors.primary), decorationBox = { field ->
-                        if (r.draft.isEmpty() || busy) Text("質問する", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                        if (draft.isEmpty() || busy) Text(if (agent) "依頼や URL を入力" else "質問する", color = colors.onSurfaceVariant, fontSize = 16.sp)
                         field()
                     })
                 Box(Modifier.size(52.dp).clickable(enabled = sendable, role = Role.Button) { send() }, contentAlignment = Alignment.Center) {
-                    Icon(Glyph.ArrowUp, "質問を送信", Modifier.size(36.dp).background(
+                    Icon(Glyph.ArrowUp, if (agent) "依頼を送信" else "質問を送信", Modifier.size(36.dp).background(
                         if (sendable) colors.onSurface else colors.outlineVariant, CircleShape).padding(Space.sm),
                         tint = if (sendable) colors.surface else colors.onSurfaceVariant)
                 }

@@ -99,9 +99,10 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val id: String, val kind: String, val title: String, val before: String, val after: String,
     val warnings: List<String>, val citations: List<Citation>
 )
+@Serializable data class AgentTurn(val state: String, val details: List<String>, val expires: Long? = null)
 @Serializable data class Message(
     val id: String, val thread: String, val provider: String, val role: String, val text: String,
-    val citations: List<Citation>, val at: Long, val pending: Boolean = false
+    val citations: List<Citation>, val at: Long, val pending: Boolean = false, val agent: AgentTurn? = null
 )
 @Serializable data class IssueItem(val articleId: String, val revision: Int, val title: String)
 @Serializable data class Issue(
@@ -201,10 +202,15 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
+    val agentDraft: String = "",
     val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
     val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
+
+internal fun Reading.chatDraft(scope: String = context) = if (scope == "agent") agentDraft else draft
+internal fun Reading.withChatDraft(text: String, scope: String = context) =
+    if (scope == "agent") copy(agentDraft = text) else copy(draft = text)
 
 // Only confirmed server state is merged here. Queued edits are overlaid afterwards.
 internal fun Snapshot.merged(delta: Snapshot): Snapshot {

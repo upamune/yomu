@@ -836,13 +836,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var sending by mutableStateOf<Reading?>(null)
         private set
 
+    fun decideAgent(id: String, accept: Boolean) = call(work = {
+        request("/agent/decision", json("id" to id, "accept" to accept))
+    })
+
     fun ask(ids: List<String>) {
         val r = reading
         val a = article
-        val question = r.draft.trim()
+        val question = r.chatDraft().trim()
         val provider = chatProvider(r.context) ?: return
         if (question.isEmpty() || question.length > 6000 || sending != null) return
-        val fields = json(
+        val agent = r.context == "agent"
+        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread)
+        else json(
             "provider" to provider, "question" to question, "thread" to r.thread,
             "usage" to if (r.context == "article") "article" else "library",
             "articleIds" to wire.encodeToJsonElement(ids),
@@ -854,9 +860,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         )
         if (login == null) return
         sending = r
-        call(work = { wire.decodeFromJsonElement<Message>(request("/chat", fields)) }, finished = { sending = null }) {
+        call(work = { wire.decodeFromJsonElement<Message>(request(if (agent) "/agent" else "/chat", fields)) }, finished = { sending = null }) {
             if (reading.thread == r.thread && reading.context == r.context && reading.articleId == r.articleId)
-                update(reading.copy(thread = it.thread, draft = if (reading.draft == r.draft) "" else reading.draft))
+                update(reading.copy(thread = it.thread).withChatDraft(if (reading.chatDraft() == r.chatDraft()) "" else reading.chatDraft()))
         }
     }
     fun quoteInWiki(a: Article) {

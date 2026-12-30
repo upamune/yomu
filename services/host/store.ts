@@ -352,6 +352,7 @@ export class Store {
     q: string,
     folder?: string,
     options: {
+      scope?: "unread" | "read" | "saved" | "starred" | "podcast";
       allowSource?: (source: Source) => boolean;
       include?: (article: Article, source: Source) => boolean;
       limit?: number;
@@ -381,12 +382,22 @@ export class Store {
     const args: SQLInputValue[] = [JSON.stringify([...allowed.keys()])];
     if (text) args.push(fts ? '"' + text.replaceAll('"', '""') + '"' : text);
     const limit = options.limit ?? -1;
+    const scope =
+      options.scope &&
+      {
+        unread: "json_extract(l.body,'$.read')=0",
+        read: "json_extract(l.body,'$.read')=1",
+        saved: "json_extract(l.body,'$.saved')=1",
+        starred: "json_extract(l.body,'$.level')='star'",
+        podcast: "json_extract(l.body,'$.episode') IS NOT NULL",
+      }[options.scope];
     // RSS checks article-level delivery policy. Page the bodies for that
     // case so excluded entries cannot consume its result limit.
     const matches = this.rows<{ id: string }>(
       `SELECT h.id FROM headlines h
         ${text ? "JOIN search ON search.id=h.id" : "INDEXED BY by_date"}
-        WHERE h.source IN (SELECT value FROM json_each(?)) ${match}
+        ${scope ? "JOIN library l ON l.kind='articles' AND l.id=h.id" : ""}
+        WHERE h.source IN (SELECT value FROM json_each(?)) ${match} ${scope ? "AND " + scope : ""}
         ORDER BY h.published DESC,h.id LIMIT ?`,
       ...args,
       options.include ? -1 : limit,

@@ -196,6 +196,11 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
         />
         <Row
           icon={Sparkles}
+          label="AI アシスタント"
+          onClick={() => open({ kind: "chat", agent: true })}
+        />
+        <Row
+          icon={Search}
           shortcut="research"
           label="ライブラリに質問"
           onClick={() => open({ kind: "research" })}

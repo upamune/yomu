@@ -168,7 +168,7 @@ function prepare(db: Store, req: Request) {
     ? db
         .rows(
           `SELECT body FROM library WHERE kind='messages' AND body IS NOT NULL
-    AND json_extract(body,'$.thread')=? AND NOT coalesce(json_extract(body,'$.pending'),0)
+    AND json_extract(body,'$.thread')=? AND json_extract(body,'$.agent') IS NULL AND NOT coalesce(json_extract(body,'$.pending'),0)
     AND ${req.history ? "id IN (SELECT value FROM json_each(?))" : "json_extract(body,'$.provider')=?"}
     ORDER BY seq DESC LIMIT 8`,
           req.thread,
@@ -382,6 +382,25 @@ export async function invoke(
       ? "none"
       : undefined);
   if (provider === "ollama-cloud" && modelId) need(currentModel(modelId));
+  if (provider === "mock" && purpose === "AGENT") {
+    const { question } = JSON.parse(prompt.user);
+    const action = question.includes("購読")
+      ? "subscribe"
+      : question.includes("既読に")
+        ? "read"
+        : question.includes("あとで読むに")
+          ? "later"
+          : question.includes("定時便")
+            ? "times"
+            : question.includes("探して")
+              ? "search"
+              : "overview";
+    return JSON.stringify({
+      action,
+      scope: "unread",
+      value: question.match(/\d{1,2}:\d{2}/)?.[0] ?? "",
+    });
+  }
   if (provider === "mock" && purpose === "BRIEF")
     return JSON.stringify({
       summary: refs[0].quote.slice(0, 240),

@@ -25,7 +25,13 @@ export function Threads() {
           type="button"
           className="row stacked"
           key={row.thread}
-          onClick={() => open({ kind: "chat", thread: row.thread })}
+          onClick={() =>
+            open({
+              kind: "chat",
+              thread: row.thread,
+              agent: Boolean(row.agent),
+            })
+          }
         >
           <small>
             {providerLabel(row.provider)} · {dateLabel(row.at)}
@@ -125,8 +131,74 @@ function Transfer({
     </fieldset>
   );
 }
+const agentStatus = {
+  applied: "実行済み",
+  declined: "取り消しました",
+  failed: "実行できませんでした",
+  review: "確認期限が過ぎました",
+  running: "登録中",
+  answer: "",
+  request: "",
+};
+
+function AgentReply({
+  row,
+  turn,
+}: {
+  row: Message;
+  turn: NonNullable<Message["agent"]>;
+}) {
+  const { busy, run, notice } = useAction();
+  const decide = (accept: boolean) =>
+    run(async () => {
+      await request("agent/decision", { id: row.id, accept });
+      await sync();
+    });
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!turn.expires || turn.expires <= now) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      turn.expires - now
+    );
+    return () => window.clearTimeout(timer);
+  }, [now, turn.expires]);
+  const review = turn.state === "review" && (turn.expires ?? 0) > now;
+  return (
+    <section className="message agent-response">
+      <strong>{row.text}</strong>
+      {turn.details.map((line, index) => (
+        <div key={index}>{line}</div>
+      ))}
+      {review ? (
+        <footer>
+          <button type="button" disabled={busy} onClick={() => decide(false)}>
+            取り消す
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() => decide(true)}
+          >
+            実行する
+          </button>
+        </footer>
+      ) : (
+        <output className="hint">{agentStatus[turn.state]}</output>
+      )}
+      {notice}
+    </section>
+  );
+}
+
 export function Answer({ row }: { row: Message }) {
   const { open, notify } = useReader();
+  if (row.agent) {
+    return <AgentReply row={row} turn={row.agent} />;
+  }
   if (row.pending) {
     return <output className="hint">回答を作成中…</output>;
   }
@@ -256,27 +328,31 @@ function useChat(panel: ChatPanel) {
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
   const switched = Boolean(previous && previous !== provider);
-  const choices = documents(panel, messages, reader);
+  const choices = panel.agent ? [] : documents(panel, messages, reader);
   const source = choices[scope]?.body;
   const send = () =>
     run(async () => {
-      if (!source) {
-        return;
-      }
-      const answer = await request<Message>("chat", {
-        provider,
-        usage,
-        question: question.trim(),
-        thread: switched && !history.length ? undefined : thread,
-        history: switched ? history : undefined,
-        ...source,
-      });
+      const answer = panel.agent
+        ? await request<Message>("agent", {
+            provider,
+            question: question.trim(),
+            thread,
+          })
+        : await request<Message>("chat", {
+            provider,
+            usage,
+            question: question.trim(),
+            thread: switched && !history.length ? undefined : thread,
+            history: switched ? history : undefined,
+            ...source,
+          });
       setQuestion("");
       setThread(answer.thread);
       setHistory([]);
       await sync();
     });
   return {
+    agent: panel.agent,
     providers,
     waiting,
     busy,
@@ -339,18 +415,79 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
   );
 }
 function invalidQuestion({
+  agent,
   source,
   question,
   providers,
   provider,
 }: ReturnType<typeof useChat>) {
   return (
-    !source ||
+    (!agent && !source) ||
     !providers.includes(provider) ||
     !question.trim() ||
-    (source.selection?.length ?? 0) > 8000
+    (source?.selection?.length ?? 0) > 8000
   );
 }
+function chatTitle(panel: ChatPanel) {
+  if (panel.agent) {
+    return "AI アシスタント";
+  }
+  return panel.article ? "記事に質問" : "AI に質問";
+}
+
+function AgentIntro({ chat }: { chat: ReturnType<typeof useChat> }) {
+  if (!chat.providers.includes(chat.provider)) {
+    return <p className="hint">AI の設定でプロファイルを確認してください。</p>;
+  }
+  if (chat.messages.length) {
+    return null;
+  }
+  return (
+    <p className="hint">
+      記事を探したり、URL
+      を登録したり、設定を変えられます。変更前に内容を確認できます。
+    </p>
+  );
+}
+
+function ChatPrompts({
+  chat,
+  focus,
+}: {
+  chat: ReturnType<typeof useChat>;
+  focus: () => void;
+}) {
+  const { busy, question, setQuestion } = chat;
+  return (
+    <>
+      {" "}
+      {!question && !busy && !chat.messages.length && (
+        <div className="chat-prompts">
+          {(chat.agent
+            ? [
+                "未読の記事を探して",
+                "いまの設定を教えて",
+                "定時便の時刻を 08:00 に変更して",
+              ]
+            : ["要点を教えて", "具体例で説明して", "背景を知りたい"]
+          ).map((text) => (
+            <button
+              type="button"
+              key={text}
+              onClick={() => {
+                setQuestion(text);
+                focus();
+              }}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Chat({ panel }: { panel: ChatPanel }) {
   const chat = useChat(panel);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -360,7 +497,7 @@ export function Chat({ panel }: { panel: ChatPanel }) {
   const { busy, question, setQuestion } = chat;
   const invalid = invalidQuestion(chat) || chat.waiting || busy;
   return (
-    <Sheet title={panel.article ? "記事に質問" : "AI に質問"} side>
+    <Sheet title={chatTitle(panel)} side>
       <form
         className="chat-form"
         onSubmit={(event) => {
@@ -370,30 +507,17 @@ export function Chat({ panel }: { panel: ChatPanel }) {
           }
         }}
       >
-        <ContextChooser chat={chat} />
-        {chat.switched && <Transfer {...chat} />}
+        {panel.agent ? (
+          <AgentIntro chat={chat} />
+        ) : (
+          <ContextChooser chat={chat} />
+        )}
+        {!panel.agent && chat.switched && <Transfer {...chat} />}
         <Transcript
           messages={chat.messages}
           sending={busy ? question : undefined}
         />
-        {!question && !busy && !chat.messages.length && (
-          <div className="chat-prompts">
-            {["要点を教えて", "具体例で説明して", "背景を知りたい"].map(
-              (text) => (
-                <button
-                  type="button"
-                  key={text}
-                  onClick={() => {
-                    setQuestion(text);
-                    input.current?.focus();
-                  }}
-                >
-                  {text}
-                </button>
-              )
-            )}
-          </div>
-        )}
+        <ChatPrompts chat={chat} focus={() => input.current?.focus()} />
         {chat.notice}
         <div className="chat-input">
           <textarea
@@ -410,8 +534,8 @@ export function Chat({ panel }: { panel: ChatPanel }) {
               }
             }}
             rows={1}
-            maxLength={6000}
-            placeholder="質問する"
+            maxLength={panel.agent ? 3000 : 6000}
+            placeholder={panel.agent ? "依頼や URL を入力" : "質問する"}
             value={busy ? "" : question}
             disabled={busy}
             onChange={(event) => setQuestion(event.target.value)}

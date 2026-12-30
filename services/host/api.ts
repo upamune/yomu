@@ -1,3 +1,4 @@
+import { planAgent, decideAgent } from "../ai/agent.ts";
 import { searchShows } from "./podcast.ts";
 import { profile } from "../ai/profiles.ts";
 import { intake } from "./intake.ts";
@@ -349,6 +350,10 @@ export function api(
         return output(res, await translate(db, body));
       case "POST /v1/evidence":
         return output(res, findEvidence(db, body));
+      case "POST /v1/agent":
+        return output(res, await planAgent(db, body));
+      case "POST /v1/agent/decision":
+        return output(res, await decideAgent(db, collector, user.id, body));
       case "POST /v1/chat":
         return output(res, await ask(db, body));
       case "POST /v1/wiki/generate": {

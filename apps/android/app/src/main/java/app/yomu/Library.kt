@@ -63,10 +63,10 @@ internal fun Menu(m: ReaderModel) {
     }
     HorizontalDivider(Modifier.padding(vertical = Space.sm))
     LinkRow(Glyph.Highlighter, "ハイライト", shortcut = "N") { m.navigate("notes") }
-    LinkRow(Glyph.Sparkles, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
+    LinkRow(Glyph.Sparkles, "AI アシスタント") { m.chat("agent") }
+    LinkRow(Glyph.Search, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
     LinkRow(Glyph.Clock, "定時便") { m.navigate("issues") }
     LinkRow(Glyph.BookBookmark, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
-    LinkRow(Glyph.Sparkles, "対話") { m.chat(if (m.article == null) "results" else "article") }
     LinkRow(Glyph.Plus, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
     LinkRow(Glyph.Rss, "購読の管理") { m.navigate("sources") }
     LinkRow(Glyph.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }

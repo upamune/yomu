@@ -32,6 +32,7 @@ export type Panel =
   | { kind: "proposal"; proposal: Proposal }
   | {
       kind: "chat";
+      agent?: boolean;
       article?: Article;
       page?: Page;
       selection?: string;

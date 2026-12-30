@@ -15,27 +15,37 @@ struct Conversation: View {
         _excerpt = State(initialValue: scope.selection ?? "")
     }
 
-    private var messages: [Message] { library.state.messages.filter { $0.thread == reader.thread } }
+    private var thread: String? { scope.agent ? reader.agentThread : reader.thread }
+    private var draft: String { scope.agent ? reader.agentDraft : reader.question }
+    private var prompts: [String] {
+        scope.agent ? ["未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して"]
+            : ["要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？"]
+    }
+    private var messages: [Message] {
+        library.state.messages.filter { $0.thread == thread && ($0.agent != nil) == scope.agent }
+            .sorted { $0.at < $1.at }
+    }
     private var threads: [Message] {
         var seen = Set<String>()
-        return library.state.messages.filter { $0.role == "user" && seen.insert($0.thread).inserted }.reversed()
+        return library.state.messages.filter { ($0.agent != nil) == scope.agent && $0.role == "user" && seen.insert($0.thread).inserted }.reversed()
     }
     private var usage: String { scope.revision == nil ? "library" : "article" }
     private var providers: [String] { library.state.settings.generalProviders }
-    private var historyOnly: Bool { scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
+    private var historyOnly: Bool { !scope.agent && scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
 
     private var destination: String { library.preferred(usage) }
     private var waiting: Bool { messages.last?.pending == true }
 
     var body: some View {
         @Bindable var reader = reader
+        let input = scope.agent ? $reader.agentDraft : $reader.question
         VStack(spacing: 0) {
             HStack {
                 Image(systemName: "sparkles").foregroundStyle(Ink.link)
-                Picker("会話", selection: $reader.thread) {
+                Picker("会話", selection: scope.agent ? $reader.agentThread : $reader.thread) {
                     Text("新しい会話").tag(nil as String?)
                     ForEach(threads) { Text(String($0.text.prefix(32))).tag(Optional($0.thread)) }
-                }.labelsHidden().pickerStyle(.menu).lineLimit(1).onChange(of: reader.thread) { carried.removeAll() }
+                }.labelsHidden().pickerStyle(.menu).lineLimit(1).onChange(of: thread) { carried.removeAll() }
                 Spacer()
                 if !historyOnly {
                     Button { reader.panel = .research } label: {
@@ -47,10 +57,15 @@ struct Conversation: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Space.lg) {
-                        if !historyOnly { sources }
+                        if !historyOnly && !scope.agent { sources }
                         if messages.isEmpty && !historyOnly {
-                            ForEach(["要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？"], id: \.self) { prompt in
-                                Button { reader.question = prompt } label: {
+                            if scope.agent {
+                                Text("ライブラリを整理する").font(.title2.bold())
+                                Text("記事を探したり、URL を登録したり、設定を変えられます。変更前に内容を確認できます。")
+                                    .foregroundStyle(.secondary)
+                            }
+                            ForEach(prompts, id: \.self) { prompt in
+                                Button { input.wrappedValue = prompt } label: {
                                     HStack { Text(prompt); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
                                         .padding(Space.md).background(Ink.list, in: RoundedRectangle(cornerRadius: 12))
                                 }.buttonStyle(.plain)
@@ -70,7 +85,7 @@ struct Conversation: View {
             } else {
                 if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
                 HStack(alignment: .bottom) {
-                    TextField("質問する", text: $reader.question, axis: .vertical)
+                    TextField(scope.agent ? "依頼や URL を入力" : "質問する", text: input, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, Space.sm)
                     AsyncButton("送信", icon: "arrow.up.circle.fill") { try await ask() }
                         .buttonStyle(.plain).labelStyle(.iconOnly).font(.title).disabled(!canSend || waiting)
@@ -94,6 +109,8 @@ struct Conversation: View {
                 Text(item.text).textSelection(.enabled).padding(Space.md)
                     .background(Ink.hover, in: RoundedRectangle(cornerRadius: 16))
                     .padding(.leading, Space.xl).frame(maxWidth: .infinity, alignment: .trailing)
+            } else if let agent = item.agent {
+                AgentReply(item: item, turn: agent)
             } else if item.pending == true {
                 ProgressView("回答を作成中")
             } else {
@@ -106,7 +123,7 @@ struct Conversation: View {
                     }.buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            if !historyOnly && item.provider != destination {
+            if !scope.agent && !historyOnly && item.provider != destination {
                 Toggle("この発言を引き継ぐ", isOn: include(item.id, in: $carried))
                     .disabled(!carried.contains(item.id) && carried.count >= 8)
             }
@@ -114,7 +131,8 @@ struct Conversation: View {
     }
 
     private var canSend: Bool {
-        let question = reader.question.trimmed
+        let question = draft.trimmed
+        if scope.agent { return !question.isEmpty && question.utf16.count <= 3000 && providers.contains(destination) }
         return !question.isEmpty && question.utf16.count <= 6000 && providers.contains(destination)
             && (!selected.isEmpty || scope.pageId != nil || scope.issueId != nil)
             && (scope.selection == nil
@@ -153,6 +171,18 @@ struct Conversation: View {
     private func ask() async throws {
         sending = true
         defer { sending = false }
+        if scope.agent {
+            struct Request: Encodable, Sendable {
+                let provider, question: String
+                let thread: String?
+            }
+            let body = Request(provider: destination, question: draft.trimmed, thread: thread)
+            let reply: Message = try await library.api.post("agent", body)
+            reader.agentThread = reply.thread
+            reader.agentDraft = ""
+            await library.sync()
+            return
+        }
         let request = Question(
             usage: usage,
             provider: destination, question: reader.question.trimmed, thread: reader.thread,
@@ -169,6 +199,40 @@ struct Conversation: View {
             await library.sync()
             throw error
         }
+    }
+}
+
+private struct AgentReply: View {
+    @Environment(Library.self) private var library
+    let item: Message
+    let turn: AgentTurn
+    @State private var busy = false
+
+    private func decide(_ accept: Bool) async throws {
+        struct Decision: Encodable, Sendable { let id: String; let accept: Bool }
+        busy = true
+        defer { busy = false }
+        try await library.send("agent/decision", Decision(id: item.id, accept: accept))
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Text(item.text).fontWeight(turn.details.isEmpty ? .regular : .semibold).textSelection(.enabled)
+            ForEach(turn.details.indices, id: \.self) { index in
+                Text(turn.details[index]).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            if turn.state == "review", let expiry = turn.expires, Double(expiry) > Date().timeIntervalSince1970 * 1000 {
+                Divider()
+                HStack {
+                    Spacer()
+                    AsyncButton("取り消す") { try await decide(false) }.buttonStyle(.borderless)
+                    AsyncButton("実行する") { try await decide(true) }.buttonStyle(.borderedProminent)
+                }.disabled(busy)
+            } else if let status = ["review": "確認期限が過ぎました", "running": "登録中", "applied": "実行済み",
+                                    "declined": "取り消しました", "failed": "実行できませんでした"][turn.state] {
+                Text(status).font(.caption).foregroundStyle(.secondary)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(turn.details.isEmpty ? 0 : Space.lg)
+            .background(turn.details.isEmpty ? .clear : Ink.list, in: RoundedRectangle(cornerRadius: Radius.row))
     }
 }
 

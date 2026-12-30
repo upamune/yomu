@@ -1242,6 +1242,33 @@ button.reference {
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
+.agent-response {
+  display: grid;
+  gap: var(--space-sm);
+  background: var(--list);
+  border-radius: var(--radius-row);
+  padding: var(--space-lg);
+}
+.agent-response > div {
+  font-size: var(--type-summary);
+  color: var(--soft);
+}
+.agent-response footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-md);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-md);
+}
+.agent-response footer button {
+  min-height: 44px;
+  padding-inline: var(--space-md);
+  border-radius: var(--radius-control);
+}
+.agent-response footer .primary {
+  color: var(--on-link);
+  background: var(--link);
+}
 .message.question {
   margin-left: auto;
   max-width: 90%;

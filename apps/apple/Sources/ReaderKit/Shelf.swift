@@ -22,6 +22,7 @@ struct Sidebar: View {
                     }
                     if library.state.articles.contains(where: { $0.duplicateOf != nil }) { itemRow(.duplicates) }
                     menuRow("ハイライト", icon: "highlighter", target: .notes, key: "N")
+                    menuRow("AI アシスタント", icon: "sparkles", target: .chat(Discussion(title: "AI アシスタント", agent: true)))
                     menuRow("ライブラリに質問", icon: "text.bubble", target: .research, key: "Q")
                     menuRow("定時便", icon: "newspaper", target: .issue)
                     menuRow("Wiki", icon: "book.closed", target: .wiki, key: "G W")
