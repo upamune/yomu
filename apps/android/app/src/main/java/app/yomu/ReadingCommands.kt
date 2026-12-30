@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 
@@ -84,10 +85,14 @@ internal fun KeyHint(key: String?) {
     }
 }
 
+internal val barCaptionSize = 11.sp
+
 @Composable
 internal fun RowScope.ReadingAction(icon: ImageVector, caption: String, label: String, shortcut: String? = null,
-    enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
-    Box(Modifier.weight(1f)) { BarButton(icon, caption, label, shortcut, enabled, active, onClick) }
+    enabled: Boolean = true, active: Boolean = false, width: Dp? = null, onClick: () -> Unit) {
+    Box(if (width == null) Modifier.weight(1f) else Modifier.width(width)) {
+        BarButton(icon, caption, label, shortcut, enabled, active, onClick)
+    }
 }
 
 @Composable
@@ -95,11 +100,7 @@ private fun BarButton(icon: ImageVector, caption: String, label: String, shortcu
     enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
     val color = if (active) colors.primary else colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else .35f)
     val short = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f
-    val text = if (!short) caption else when (caption) {
-        "蛍光ペン" -> "ペン"
-        "保存済" -> "保存"
-        else -> caption
-    }
+    val text = if (short && caption == "保存済") "保存" else caption
     Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }.heightIn(min = 54.dp), verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -107,7 +108,8 @@ private fun BarButton(icon: ImageVector, caption: String, label: String, shortcu
             Icon(icon, null, Modifier.size(22.dp), tint = color)
             KeyHint(shortcut)
         }
-        Text(text, Modifier.padding(top = Space.xs).clearAndSetSemantics {}, fontSize = 11.sp, letterSpacing = 0.sp, lineHeight = 14.sp, color = color)
+        Text(text, Modifier.padding(top = Space.xs).clearAndSetSemantics {}, fontSize = barCaptionSize,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, letterSpacing = 0.sp, lineHeight = 14.sp, color = color)
     }
 }
 

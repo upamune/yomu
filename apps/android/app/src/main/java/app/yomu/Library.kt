@@ -610,22 +610,38 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null)) }
     }
     HorizontalDivider()
-    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
-        ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
-        ReadingAction(if (a.saved) Glyph.Saved else Glyph.Bookmark, if (a.saved) "保存済" else "保存",
-            if (a.saved) "保存を解除" else "あとで読む", "S", active = a.saved) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
-        ReadingAction(Glyph.Highlighter, "蛍光ペン", "ハイライトを追加", "H") { m.highlight() }
-        ReadingModes(m)
-        val asking = r.page == "ask"
-        ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
-            if (asking) m.back() else m.askHere()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val highlight = "ハイライト"
+        val em = with(LocalDensity.current) { barCaptionSize.toDp() }
+        val labelWidth = em * highlight.length + Space.sm
+        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 6
+        val highlightWidth = maxOf(maxWidth / (if (twoRows) 4 else 7), labelWidth)
+        val navigation: @Composable RowScope.() -> Unit = {
+            ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
+            ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
+            ReadingAction(if (a.saved) Glyph.Saved else Glyph.Bookmark, if (a.saved) "保存済" else "保存",
+                if (a.saved) "保存を解除" else "あとで読む", "S", active = a.saved) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
         }
-        ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存") {
-            val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
-            val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
-            val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
-            m.edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
+        val tools: @Composable RowScope.() -> Unit = {
+            ReadingAction(Glyph.Highlighter, highlight, "ハイライトを追加", "H", width = highlightWidth) { m.highlight() }
+            ReadingModes(m)
+            val asking = r.page == "ask"
+            ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
+                if (asking) m.back() else m.askHere()
+            }
+            ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存") {
+                val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
+                val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
+                val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
+                m.edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            if (twoRows) Row(verticalAlignment = Alignment.CenterVertically, content = navigation)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!twoRows) navigation()
+                tools()
+            }
         }
     }
 }
