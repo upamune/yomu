@@ -144,6 +144,8 @@ function mediaLink(n: Tag) {
   if (!file || !isTag(file) || file.name !== "a") return;
   const image = /\.(avif|gif|jpe?g|png|webp)$/i;
   const path = (a: Tag) => (a.attribs.href ?? "").split(/[?#]/, 1)[0];
+  if (parts.length === 1 && /\.(vtt|srt)$/i.test(path(file)))
+    return { track: true } as const;
   const video = /\.(mp4|webm|mov)$/i.test(path(file));
   const poster = parts
     .slice(1)
@@ -319,6 +321,9 @@ function htmlParagraphs(roots: ChildNode[], base: string, title = "") {
       const block = rank || blockTags.has(node.name);
       if (block) flush();
       const media = mediaLink(node);
+      // A standalone subtitle download can sit between the still and its
+      // transcript. It is not a text paragraph or a new video.
+      if (media && "track" in media) continue;
       if (media?.video) video = media.label;
       else if (block && node.name !== "details") video = "";
       if (node.name === "details") {

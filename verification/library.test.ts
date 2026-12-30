@@ -676,7 +676,8 @@ test("RSS, JSON Feed, Atom XHTML and short pages drop controls without stripping
 test("static galleries, stills, timed transcripts and disclosures preserve paragraph coordinates", () => {
   const body = `<p>Opening <a href="/other.jpg">link</a> in prose.</p>
     <p><a href="/scene.webp">Two sailors</a> · Afternoon aboard</p>
-    <p><a href="/trip.mp4">The crossing</a> · <a href="/still.jpg">Still image</a> · <a href="/trip.vtt">Captions</a></p>
+    <p><a href="/trip.mp4">The crossing</a> · <a href="/still.jpg">Still image</a></p>
+    <p><a href="/trip.vtt?lang=en">Timed captions</a></p>
     <details><summary>Transcript and sound</summary><p>0:00 We leave.</p><p>0:13 A wave.</p></details>
     <h2>At sea</h2><p>Storms</p><figure><img src="/cloud.jpg" alt="Sky"><figcaption>Rain</figcaption></figure>
     <details><summary>Timetable</summary><p>Mon–Fri</p></details>
