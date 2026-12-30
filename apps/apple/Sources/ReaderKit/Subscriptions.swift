@@ -11,6 +11,8 @@ struct SubscriptionView: View {
     @State private var url: String
     @State private var folder: String
     @State private var render: Bool
+    @State private var catalog = false
+    @State private var term = ""
     @State private var result: Discovery?
     @State private var chosen = ""
     @State private var examples: [String] = []
@@ -83,11 +85,11 @@ struct SubscriptionView: View {
                 } catch { library.notice = error.localizedDescription }
             }
         } label: {
-            Text(busy ? "確認中…" : feed ? "フィードを探す" : "あとで読むに追加")
+            Text(busy ? "確認中…" : feed && catalog ? "Apple Podcasts で検索" : feed ? "フィードを探す" : "あとで読むに追加")
                 .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36)
         }
         .buttonStyle(.borderedProminent).tint(Ink.link)
-        .disabled(busy || (!feed && saveNote.utf16.count > 1000) || url.trimmed.link == nil || url.trimmed.utf16.count > (feed ? 4096 : 2048))
+        .disabled(busy || (!feed && saveNote.utf16.count > 1000) || (feed && catalog ? term.trimmed.isEmpty || term.utf16.count > 100 : url.trimmed.link == nil || url.trimmed.utf16.count > (feed ? 4096 : 2048)))
     }
 
     private func discover() async throws {
@@ -96,6 +98,12 @@ struct SubscriptionView: View {
             let render: Bool
         }
         clear()
+        if catalog {
+            let shows: Discovery = try await library.api.post("podcast-search", ["query": term.trimmed])
+            result = shows
+            chosen = shows.feeds.first?.url ?? ""
+            return
+        }
         let request = Request(url: url.trimmed, render: render)
         let discovery: Discovery = try await library.api.post("discover", request)
         guard url.trimmed == request.url, render == request.render else { return }
@@ -109,7 +117,15 @@ struct SubscriptionView: View {
                 if existing == nil {
                     HStack(spacing: 0) { tab(false); tab(true) }
                 }
-                urlField
+                if existing == nil && feed {
+                    Button(catalog ? "RSS の URL で購読" : "ポッドキャストを探す") {
+                        clear()
+                        catalog.toggle()
+                    }.disabled(busy)
+                }
+                if feed && catalog {
+                    TextField("番組名", text: $term).disabled(busy).onChange(of: term) { clear() }
+                } else { urlField }
                 if !feed {
                     TextField("保存メモ（任意）", text: $saveNote, axis: .vertical)
                         .lineLimit(2...5).disabled(busy)
@@ -118,7 +134,7 @@ struct SubscriptionView: View {
                 if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
                     Text("保存すると、\(library.providerLabel(library.state.settings.ai?.profile("laterSummary")?.provider ?? provider)) で要点と質問例を作ります。").font(.caption)
                 }
-                if feed && !library.isLocalMac {
+                if feed && !catalog && !library.isLocalMac {
                     DisclosureGroup(render ? "詳細設定 · JavaScript オン" : "詳細設定", isExpanded: $advanced) {
                         Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
                     }.disabled(busy)

@@ -1,4 +1,4 @@
-export type Prompt = { system: string; user: string };
+export type Prompt = { system: string; user: string; episode?: boolean };
 
 const text = { type: "string", minLength: 1 };
 function object(properties: Record<string, unknown>) {
@@ -10,11 +10,29 @@ function object(properties: Record<string, unknown>) {
   };
 }
 
-export function responseSchema(purpose: string, paragraphs: number[]) {
+export function responseSchema(
+  purpose: string,
+  paragraphs: number[],
+  episode = false,
+) {
   if (purpose === "TRANSLATE")
     return object(Object.fromEntries(paragraphs.map((index) => [index, text])));
   if (purpose === "BRIEF")
     return object({
+      ...(episode
+        ? {
+            chapters: {
+              type: "array",
+              maxItems: 10,
+              items: object({
+                paragraph: { type: "integer", enum: paragraphs },
+                title: text,
+              }),
+            },
+            guests: { type: "array", maxItems: 8, items: text },
+            books: { type: "array", maxItems: 8, items: text },
+          }
+        : {}),
       summary: text,
       topics: { type: "array", items: text, minItems: 1, maxItems: 5 },
       questions: { type: "array", items: text, minItems: 2, maxItems: 2 },

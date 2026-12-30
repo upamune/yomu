@@ -99,6 +99,7 @@ export const labels: Record<string, string> = {
   picks: "ピックアップ",
   stars: "スター",
   saved: "あとで読む",
+  podcasts: "ポッドキャスト",
   archive: "読了",
   duplicates: "重複記事",
   wiki: "Wiki",
@@ -169,6 +170,7 @@ export function articlesIn(
     picks: (row) => row.level !== "off" && !muted(row) && !row.duplicateOf,
     stars: (row) => row.level === "star",
     saved: (row) => row.saved,
+    podcasts: (row) => Boolean(row.episode),
     wiki: () => false,
   };
   const include = Object.hasOwn(filters, view) ? filters[view] : () => true;

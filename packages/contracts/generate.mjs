@@ -4,6 +4,7 @@ import { format } from "prettier";
 import { z } from "zod";
 import { operations, articleOperation, sourceOperation } from "./operations.ts";
 import { settingsPatch } from "../../services/host/library.ts";
+import { podcastQuery } from "../../services/host/podcast.ts";
 import { refreshInput } from "../../services/host/article-refresh.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
 import { patch } from "../../services/ai/wiki.ts";
@@ -99,6 +100,13 @@ endpoint(
   })),
 );
 paths["/v1/" + inline].get.responses[200].content = { "image/*": {} };
+endpoint(
+  "podcastSearch",
+  "post",
+  "podcast-search",
+  input(podcastQuery),
+  ref("PodcastResults"),
+);
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
 endpoint(
   "article-refresh",

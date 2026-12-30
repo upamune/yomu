@@ -77,6 +77,12 @@ const recording = z.object({
 export function transcriptPage(id: string, input: unknown): Page {
   const { title, author, description, cues, language, automatic } =
     recording.parse(input);
+  const {starts,paragraphs}=groupCues(cues);
+  if (!starts.length)
+    paragraphs.push(...description.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean));
+  return {title,author,paragraphs:checkedText(paragraphs),video:{starts,language,automatic},image:"https://i.ytimg.com/vi/"+id+"/hqdefault.jpg"};
+}
+export function groupCues(cues: [number,string][]) {
   const starts: number[] = [],
     paragraphs: string[] = [];
   let current = "",
@@ -111,20 +117,7 @@ export function transcriptPage(id: string, input: unknown): Page {
     last = ms;
   }
   flush();
-  if (!starts.length)
-    paragraphs.push(
-      ...description
-        .split(/\n\s*\n/)
-        .map((s) => s.trim())
-        .filter(Boolean),
-    );
-  return {
-    title,
-    author,
-    paragraphs: checkedText(paragraphs),
-    video: { starts, language, automatic },
-    image: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg",
-  };
+  return {starts,paragraphs};
 }
 
 let readers = 0;

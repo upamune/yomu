@@ -28,8 +28,21 @@ COPY package.json ./
 USER 1000
 CMD ["node","services/render/browser.ts","listen"]
 
+FROM base AS speech
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates build-essential cmake curl
+RUN curl -fsSL --retry 3 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.9.6 -o speech.tgz && \
+    echo "7ab15dc88022d2425ad94dcffd8abbf1b6d7018089b4e48d6b40780738e0b445  speech.tgz" | sha256sum -c - && \
+    tar xzf speech.tgz --strip-components=1 && \
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF && \
+    cmake --build build --target whisper-cli -j 2
+RUN curl -fsSL --retry 3 https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin -o base.bin && \
+    echo "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  base.bin" | sha256sum -c -
+
 FROM base AS host
-RUN apt-get update && apt-get install -y --no-install-recommends python3 socat ca-certificates age && rm -rf /var/lib/apt/lists/* && mkdir -p /data /run/yomu && chown 1000 /data /run/yomu
+RUN apt-get update && apt-get install -y --no-install-recommends python3 socat ca-certificates age ffmpeg libgomp1 && rm -rf /var/lib/apt/lists/* && mkdir -p /data /run/yomu && chown 1000 /data /run/yomu
+COPY --from=speech /app/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=speech /app/base.bin /app/.local/base.bin
+ENV YOMU_WHISPER_MODEL=/app/.local/base.bin
 COPY services/host/youtube.py services/host/youtube.py
 RUN python3 -I services/host/youtube.py --install
 COPY --from=deps /app/node_modules ./node_modules

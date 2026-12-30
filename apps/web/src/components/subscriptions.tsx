@@ -56,13 +56,15 @@ function useDiscovery({ source, later }: AddProps) {
     setFeed("");
     setExamples([]);
   }
-  function discover() {
+  function discover(query?: string) {
     return run(async () => {
       reset();
-      const result = await request<Discovery>("discover", {
-        url: url.trim(),
-        render,
-      });
+      const result = query
+        ? await request<Discovery>("podcast-search", { query })
+        : await request<Discovery>("discover", {
+            url: url.trim(),
+            render,
+          });
       setFound(result);
       setFeed(result.feeds[0]?.url ?? "");
     });
@@ -415,8 +417,50 @@ function FindFeed({ selection }: { selection: Selection }) {
   );
 }
 
+function ShowSearch({ selection }: { selection: Selection }) {
+  const [term, setTerm] = useState("");
+  const { busy, discover, reset } = selection;
+  return (
+    <details onToggle={() => reset()}>
+      <summary>ポッドキャストを探す</summary>
+      <form
+        className="add-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (term.trim()) {
+            void discover(term.trim());
+          }
+        }}
+      >
+        <label>
+          番組名
+          <input
+            type="search"
+            value={term}
+            disabled={busy}
+            maxLength={100}
+            onChange={(e) => {
+              reset();
+              setTerm(e.target.value);
+            }}
+          />
+        </label>
+        <Action type="submit" disabled={!term.trim() || busy}>
+          Apple Podcasts で検索
+        </Action>
+      </form>
+    </details>
+  );
+}
+function creatingFeed({ later, source }: AddProps) {
+  return !later && !source;
+}
+function canDiscover(found?: Discovery) {
+  return !found?.feeds.length && (found?.links.length ?? 0) < 2;
+}
 export function Discover({ source, later: initialLater = false }: AddProps) {
   const [later, setLater] = useState(initialLater);
+  const addingFeed = creatingFeed({ later, source });
   const [saveNote, setSaveNote] = useState("");
   const selection = useDiscovery({ source, later });
   const { busy, url, run, navigate, discover, notice, found } = selection;
@@ -431,7 +475,7 @@ export function Discover({ source, later: initialLater = false }: AddProps) {
         navigate({ view: "saved", item: saved.id });
       });
     }
-    if (!found?.feeds.length && (found?.links.length ?? 0) < 2) {
+    if (canDiscover(found)) {
       return discover();
     }
   }
@@ -479,9 +523,10 @@ export function Discover({ source, later: initialLater = false }: AddProps) {
             <FindFeed selection={selection} />
           )}
         </form>
+        {addingFeed && <ShowSearch selection={selection} />}
         {!later && <Choices selection={selection} />}
         {notice}
-        {!later && !source && <ImportOpml selection={selection} />}
+        {addingFeed && <ImportOpml selection={selection} />}
       </div>
     </Sheet>
   );

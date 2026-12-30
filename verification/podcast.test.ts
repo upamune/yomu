@@ -1,0 +1,240 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { Store } from "../services/host/store.ts";
+import { Collector } from "../services/host/collector.ts";
+import { parseFeed } from "../services/host/parse.ts";
+import { transcript } from "../services/host/podcast.ts";
+import { configure, apply } from "../services/host/library.ts";
+import { operations } from "../packages/contracts/operations.ts";
+import { prepareNext } from "../services/ai/brief.ts";
+import { episodeExcerpts } from "../services/ai/episode.ts";
+
+const base = "https://example.test/show.xml";
+const feed = (published = true) =>
+  `<rss xmlns:podcast="urn:p" xmlns:psc="urn:c" xmlns:itunes="urn:itunes"><channel><title>島ラジオ</title><item><title>船旅</title><guid>one</guid><enclosure type="audio/mpeg" url="https://example.test/audio.mp3"/><itunes:duration>01:03:20</itunes:duration><psc:chapters><psc:chapter start="01:20" title="灯台"/></psc:chapters>${published ? '<podcast:transcript type="text/vtt" url="/show.vtt"/><podcast:chapters url="/chapters.json"/>' : ""}</item></channel></rss>`;
+const captions =
+  "WEBVTT\n\n00:00:00.000 --> 00:00:09.500\nおはようございます。\n\n00:00:30.000 --> 00:00:45.000\n船に乗ります。";
+async function setup(published = true) {
+  const db = new Store();
+  const c = new Collector(db, async (url) => ({
+    status: 200,
+    url,
+    headers: {},
+    bytes: Buffer.from(
+      url.endsWith(".vtt")
+        ? captions
+        : url.endsWith(".json")
+          ? '{"chapters":[{"startTime":30,"title":"桟橋"}]}'
+          : feed(published),
+    ),
+  }));
+  await c.subscribe({ url: base, folder: "音声" });
+  const id = db.all("articles")[0].id;
+  const article = () => db.article(id);
+  const edit = (field: string, value: unknown) =>
+    apply(
+      db,
+      "client",
+      operations.parse([
+        { id: randomUUID(), target: id, base: article().version, field, value },
+      ]),
+    );
+  const request = (action: string) =>
+    c.refreshArticle({ id, revision: article().revision, action });
+  return { db, c, article, edit, request, id };
+}
+test("podcast enclosures, nested chapters, duration, HTTPS and supported caption formats", () => {
+  const a = parseFeed(feed(), base).items[0];
+  assert.equal(a.episode?.duration, 3800);
+  assert.equal(a.episode?.chapters?.[0].start, 80);
+  assert.equal(a.episode?.transcriptUrl, "https://example.test/show.vtt");
+  assert.equal(
+    parseFeed(
+      feed().replace("https://example.test/audio", "http://127.0.0.1/audio"),
+      base,
+    ).items[0].episode,
+    undefined,
+  );
+  assert.equal(
+    transcript("1\n00:01:02,100 --> 00:01:04,000\nHello").starts[0],
+    62,
+  );
+  assert.deepEqual(
+    transcript('{"segments":[{"startTime":20,"speaker":"海","body":"波です"}]}')
+      .starts,
+    [20],
+  );
+  assert.deepEqual(transcript("ひとつ\nふたつ").paragraphs, [
+    "ひとつ",
+    "ふたつ",
+  ]);
+  assert.throws(() => transcript('{"segments":[{"start":-5,"text":"x"}]}'));
+});
+test("transcript survives repoll and progress and clips keep separate clocks", async () => {
+  const { db, c, article, edit, request, id } = await setup();
+  edit("played", 37);
+  assert.equal(article().played, 37);
+  assert.throws(() => edit("played", -1));
+  await request("transcribe");
+  await request("transcribe");
+  assert.equal(await c.transcribeNext(), true);
+  assert.equal(await c.transcribeNext(), false);
+  const a = article();
+  assert.equal(a.revision, 2);
+  assert.equal(a.played, 37);
+  assert.deepEqual(a.episode?.starts, [0, 30]);
+  assert.equal(a.episode?.chapters?.[0].title, "桟橋");
+  edit("annotation", {
+    id: "clip",
+    paragraph: 1,
+    revision: a.revision,
+    start: 0,
+    quote: a.paragraphs[1],
+    seconds: 37,
+    tags: ["クリップ"],
+    note: "",
+  });
+  edit("played", 13);
+  await c.refresh(a.sourceId);
+  assert.equal(article().revision, 2);
+  assert.equal(article().played, 13);
+  assert.equal(article().highlights?.[0].seconds, 37);
+  assert.equal(db.article(id, 1).episode?.starts, undefined);
+});
+test("saving a show fetches published text, never pays for speech automatically", async () => {
+  const { article, c, edit } = await setup();
+  edit("saved", true);
+  await c.expandNext();
+  assert.equal(article().episode?.starts?.length, 2);
+  const local = await setup(false);
+  local.edit("saved", true);
+  assert.equal(await local.c.expandNext(), false);
+  assert.equal(await local.c.transcribeNext(), false);
+});
+test("restart retries local recognition, blocked jobs fail closed and retain the description", async () => {
+  const { db, article, c, request } = await setup(false);
+  c.recognize = async () => transcript(captions);
+  await request("transcribe");
+  db.put("articles", { ...article(), speech: "running" });
+  c.recoverPages();
+  assert.equal(await c.transcribeNext(), true);
+  assert.equal(article().episode?.generated, true);
+  await request("transcribe");
+  db.put("sources", {
+    ...db.get("sources", article().sourceId)!,
+    blocked: true,
+  });
+  await c.transcribeNext();
+  assert.equal(article().speech, "failed");
+  assert.deepEqual(article().paragraphs, transcript(captions).paragraphs);
+});
+test("episode summary uses real cue times and includes late passages", async () => {
+  process.env.YOMU_MOCK = "1";
+  const { db, article, c, request } = await setup();
+  configure(db, {
+    ai: {
+      revision: 0,
+      profiles: [
+        { id: "t", name: "Test", provider: "mock", model: "mock-fast" },
+      ],
+      assignments: { default: "t" },
+    },
+  });
+  await request("transcribe");
+  await c.transcribeNext();
+  await request("summary");
+  await prepareNext(db, async () =>
+    JSON.stringify({
+      summary: "出航",
+      topics: ["船"],
+      questions: ["どこへ？"],
+      chapters: [
+        { paragraph: 1, title: "出発" },
+        { paragraph: 7, title: "架空" },
+      ],
+      guests: ["港さん"],
+      books: [],
+    }),
+  );
+  assert.deepEqual(article().rss?.chapters, [{ start: 30, title: "出発" }]);
+  const a = {
+    ...article(),
+    paragraphs: Array.from({ length: 500 }, (_, i) =>
+      i === 461 ? "滞在先" : String(i),
+    ),
+  };
+  const refs = episodeExcerpts(a, 8000, 80, "滞在先");
+  assert.equal(refs.at(-1)?.paragraph, 499);
+  assert.ok(refs.some((r) => r.paragraph === 461));
+});
+
+test("catalog sends only a submitted term to the fixed directory, filters and deduplicates candidates", async () => {
+  const { searchShows } = await import("../services/host/podcast.ts");
+  const results = await searchShows({ query: "島のラジオ" }, async (url) => {
+    const u = new URL(url);
+    assert.equal(u.origin, "https://itunes.apple.com");
+    assert.equal(u.searchParams.get("term"), "島のラジオ");
+    return {
+      status: 200,
+      url,
+      headers: {},
+      bytes: Buffer.from(
+        JSON.stringify({
+          results: [base, base, "http://localhost/"].map((feedUrl) => ({
+            feedUrl,
+            collectionName: "島ラジオ",
+            artistName: "海",
+          })),
+        }),
+      ),
+    };
+  });
+  assert.deepEqual(results, {
+    feeds: [{ title: "島ラジオ", url: base, headlines: ["海"] }],
+    links: [],
+  });
+  await assert.rejects(searchShows({ query: base }));
+});
+test("offline playback seeks in the same batch retain the last position without a reading conflict", async () => {
+  const { db, id, article } = await setup();
+  const a = article();
+  apply(
+    db,
+    "tablet",
+    operations.parse(
+      [120, 42].map((value) => ({
+        id: randomUUID(),
+        target: id,
+        base: a.version,
+        field: "played",
+        value,
+      })),
+    ),
+  );
+  assert.equal(article().played, 42);
+  assert.equal(article().position, undefined);
+});
+
+test("frequent pauses keep one start per paragraph and invalid captions fall back only on demand", async () => {
+  const { normalizeCues, episodePage } =
+    await import("../services/host/podcast.ts");
+  const text = normalizeCues(
+    Array.from({ length: 1200 }, (_, i) => [i * 8000, "line " + i]),
+  );
+  assert.equal(text.starts.length, text.paragraphs.length);
+  assert.equal(text.starts[1], 24);
+  assert.match(text.paragraphs.at(-1)!, /1199$/);
+  const { article } = await setup();
+  const bad = async (url: string) => ({
+    url,
+    status: 404,
+    headers: {},
+    bytes: Buffer.alloc(0),
+  });
+  await assert.rejects(episodePage(article(), bad));
+  const result = await episodePage(article(), bad, async () =>
+    transcript(captions),
+  );
+  assert.equal(result.episode.generated, true);
+});

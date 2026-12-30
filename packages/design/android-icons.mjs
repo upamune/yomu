@@ -8,7 +8,7 @@ const version = JSON.parse(
   await readFile(resolve(src, "package.json")),
 ).version;
 const names =
-  `Archive ArrowLeft ArrowUp BookBookmark BookPlus Bookmark Captions ChartColumn Check CheckCheck ChevronDown ChevronRight ChevronUp Circle CircleCheck CirclePlay Clock CloudExclamationPoint CloudOff Code Copy Download EllipsisVertical ExternalLink FileText Folder GitCompare Globe Highlighter RotateCcwClock Inbox Keyboard Languages Layers Link Maximize2 Menu MonitorSmartphone Newspaper NotebookPen PanelLeftClose PanelLeftOpen Pause Pencil Plus QrCode RefreshCw Rss Search Settings SlidersHorizontal Sparkles SquarePen Star Tag VolumeOff X`.split(
+  `Headphones Play RotateCcw RotateCw ListMusic Moon AudioLines Archive ArrowLeft ArrowUp BookBookmark BookPlus Bookmark Captions ChartColumn Check CheckCheck ChevronDown ChevronRight ChevronUp Circle CircleCheck CirclePlay Clock CloudExclamationPoint CloudOff Code Copy Download EllipsisVertical ExternalLink FileText Folder GitCompare Globe Highlighter RotateCcwClock Inbox Keyboard Languages Layers Link Maximize2 Menu MonitorSmartphone Newspaper NotebookPen PanelLeftClose PanelLeftOpen Pause Pencil Plus QrCode RefreshCw Rss Search Settings SlidersHorizontal Sparkles SquarePen Star Tag VolumeOff X`.split(
     " ",
   );
 function path([tag, v]) {

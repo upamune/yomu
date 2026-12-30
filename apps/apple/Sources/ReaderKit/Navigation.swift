@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Shelf: Hashable {
-    case all, unread, saved, archive, duplicates, picks, stars, muted
+    case all, unread, saved, podcasts, archive, duplicates, picks, stars, muted
     case source(String)
     case folder(String)
     case tag(String)
@@ -11,6 +11,7 @@ enum Shelf: Hashable {
         case .unread: "未読"
         case .archive: "読了"
         case .duplicates: "重複記事"
+        case .podcasts: "ポッドキャスト"
         case .saved: "あとで読む"
         case .picks: "ピックアップ"
         case .stars: "スター"
@@ -25,6 +26,7 @@ enum Shelf: Hashable {
         case .unread: "circle.fill"
         case .archive: "archivebox"
         case .duplicates: "doc.on.doc"
+        case .podcasts: "headphones"
         case .saved: "bookmark"
         case .picks: "sparkles"
         case .stars: "star"
@@ -103,7 +105,7 @@ final class Reader {
     private(set) var refreshingArticle = false
 
     enum ArticleUpdate: String, Encodable, Sendable {
-        case extract, generate, summary
+        case extract, generate, summary, transcribe
     }
 
     func refreshArticle(_ action: ArticleUpdate) {
@@ -164,6 +166,7 @@ final class Reader {
                 case .duplicates: item.duplicateOf != nil
                 case .all: item.duplicateOf == nil
                 case .unread: (!item.read || item.id == pinned?.id) && !muted && item.duplicateOf == nil
+                case .podcasts: item.episode != nil
                 case .saved: item.saved
                 case .picks: item.level != "off" && !muted && item.duplicateOf == nil
                 case .stars: item.level == "star"
@@ -199,12 +202,12 @@ final class Reader {
         panel = nil
     }
 
-    func highlight(_ index: Int? = nil, translated: Bool = false) {
+    func highlight(_ index: Int? = nil, translated: Bool = false, seconds: Int? = nil) {
         let i = index ?? selectedParagraph ?? paragraph ?? 0
         guard let a = pinned, a.paragraphs.indices.contains(i) else { return }
         let line = a.codeBlocks?[String(i)] == nil && (translated || translation.mode == "3") ? translation.lines[i] : nil
         panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i,
-            start: 0, quote: line ?? a.paragraphs[i], note: "", tags: [], translation: line))
+            seconds: seconds, start: 0, quote: seconds == nil ? (line ?? a.paragraphs[i]) : String((line ?? a.paragraphs[i]).prefix(2000)), note: "", tags: seconds == nil ? [] : ["クリップ"], translation: line))
     }
 
     func select(_ article: Article, at target: Int? = nil, exact: Bool = false) {

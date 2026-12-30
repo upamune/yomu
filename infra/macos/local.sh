@@ -108,6 +108,9 @@ cp -R apps/web/.output "$stage/web"
 nodePath=$(node -p process.execPath)
 [[ $nodePath = /nix/store/*/bin/node ]] || fail "nix develop 内で実行してください。"
 nix-store --realise "${nodePath%/bin/node}" --add-root "$stage/node" >/dev/null
+nix-store --realise "${YOMU_WHISPER_CLI%/bin/whisper-cli}" --add-root "$stage/whisper" >/dev/null
+nix-store --realise "${YOMU_FFMPEG%/bin/ffmpeg}" --add-root "$stage/ffmpeg" >/dev/null
+nix-store --realise "$YOMU_WHISPER_MODEL" --add-root "$stage/speech-model" >/dev/null
 pyPath=$(python3 -c 'import sys;print(sys.prefix)')
 [[ $pyPath = /nix/store/* ]] || fail "Nix の Python を使ってください。"
 nix-store --realise "$pyPath" --add-root "$stage/python" >/dev/null

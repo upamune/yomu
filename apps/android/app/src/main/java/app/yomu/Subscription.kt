@@ -70,12 +70,27 @@ internal fun Subscribe(m: ReaderModel) {
     var preview by remember(d, examples) { mutableStateOf<List<Link>?>(null) }
     val feed = r.repairId != null || r.addFeed
     val idle = m.busy == 0
+    var catalog by rememberSaveable { mutableStateOf(r.filter == "podcasts" && r.repairId == null && r.share.isBlank()) }
+    var query by rememberSaveable { mutableStateOf("") }
     var advanced by rememberSaveable { mutableStateOf(r.render) }
     Screen(if (r.repairId == null) "URL を追加" else "抽出規則を修正", m) {
         if (r.repairId == null) {
             AddTabs(feed, idle) { m.update(r.copy(addFeed = it)) }
         }
-        UrlField(if (feed) "サイトまたはフィードの URL" else "記事の URL", r.share, idle) { m.editUrl(it, r.render) }
+        if (feed && r.repairId == null) {
+            TextButton({
+                catalog = !catalog
+                m.editUrl(r.share,false)
+            }, enabled=idle) {
+                Icon(if (catalog) Glyph.Link else Glyph.Headphones,null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (catalog) "RSS の URL で購読" else "ポッドキャストを探す")
+            }
+        }
+        if (feed && catalog) {
+            OutlinedTextField(query,{query=it; m.editUrl(r.share,false)},Modifier.fillMaxWidth(),
+                enabled=idle,singleLine=true,label={Text("番組名")})
+        } else UrlField(if (feed) "サイトまたはフィードの URL" else "記事の URL", r.share, idle) { m.editUrl(it, r.render) }
         if (!feed) {
             OutlinedTextField(r.saveDraft, { m.update(r.copy(saveDraft = it)) },
                 modifier = Modifier.fillMaxWidth(), enabled = idle, minLines = 2, maxLines = 4,
@@ -87,13 +102,14 @@ internal fun Subscribe(m: ReaderModel) {
             if (r.share.trim().length > 2048) Note("記事の URL は 2,048 文字以内で入力してください。")
             return@Screen
         }
-        TextButton({ advanced = !advanced }) {
+        if (!catalog) TextButton({ advanced = !advanced }) {
             Icon(if (advanced) Glyph.ChevronUp else Glyph.ChevronDown, null)
             Text(if (r.render) "詳細設定 · JavaScript オン" else "詳細設定")
         }
-        if (advanced) Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
+        if (!catalog && advanced) Toggle("JavaScript を実行して確認", r.render) { m.editUrl(r.share, it) }
         if (d == null || (d.feeds.isEmpty() && d.links.isEmpty())) {
-            AddButton("フィードを探す", idle && r.share.isNotBlank(), m::discover)
+            if (catalog) AddButton("Apple Podcasts で検索", idle && query.trim().length in 1..100) { m.findPodcast(query) }
+            else AddButton("フィードを探す", idle && r.share.isNotBlank(), m::discover)
         } else if (r.repairId == null) {
             Field("フォルダ（任意）", r.folder, { m.update(r.copy(folder = it)) })
         }
@@ -103,10 +119,10 @@ internal fun Subscribe(m: ReaderModel) {
         }
         if (d != null) {
             if (d.feeds.isEmpty() && d.links.isEmpty()) Note("記事が見つかりません。URL または描画方法を見直してください。")
-            if (d.feeds.isNotEmpty()) Section("フィード")
+            if (d.feeds.isNotEmpty()) Section(if (catalog) "番組" else "フィード")
             d.feeds.forEach { item ->
                 Text(item.title)
-                Note(item.url)
+                if (!catalog) Note(item.url)
                 item.headlines.forEach { Note("・$it") }
                 if (d.feeds.size == 1) {
                     AddButton("購読する", idle && r.folder.length <= 200) { m.subscribe(item.url) }

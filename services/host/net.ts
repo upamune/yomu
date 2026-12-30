@@ -34,6 +34,7 @@ export async function request(
   raw: string,
   headers: Record<string, string> = {},
   post?: string,
+  media?: (chunk: Buffer) => Promise<void>,
 ): Promise<Reply> {
   const u = validateURL(raw);
   const hostname = u.hostname.replace(/^\[|\]$/g, "");
@@ -56,7 +57,7 @@ export async function request(
         method: post ? "POST" : "GET",
         family,
         lookup: (_name, _opts, done) => done(null, address, family),
-        signal: AbortSignal.timeout(14000),
+        signal: AbortSignal.timeout(media ? 180000 : 14000),
         headers: {
           "user-agent": "Yomu/1.0",
           "accept-encoding": "gzip, deflate, br",
@@ -80,6 +81,12 @@ export async function request(
           let n = 0;
           for await (const chunk of stream) {
             n += chunk.length;
+            if (media && res.statusCode === 200) {
+              if (n > 160 * 1024 * 1024)
+                throw new Problem("音声が160 MiBを超えました", 413);
+              await media(chunk);
+              continue;
+            }
             if (n > 4 * 1024 * 1024) throw new Problem("取得上限を超えました");
             chunks.push(chunk);
           }
@@ -146,12 +153,13 @@ export async function fetchSite(
   raw: string,
   headers: Record<string, string> = {},
   origin?: string,
+  media?: (chunk: Buffer) => Promise<void>,
 ) {
   let url = validateURL(raw);
   for (let i = 0; i < 5; i++) {
     need(!origin || url.origin === origin, "許可外の接続先です");
     await permit(url);
-    const result = await request(url.href, headers);
+    const result = await request(url.href, headers, undefined, media);
     if (![301, 302, 303, 307, 308].includes(result.status)) return result;
     const next = validateURL(new URL(need(result.headers.location), url).href);
     need(next.protocol === "https:" || url.protocol === "http:");

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 struct ArticleView: View {
@@ -14,7 +15,7 @@ struct ArticleView: View {
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
                     .onChange(of: current.revision) {
-                        if current.content == "full", article.content != "full", article.revision + 1 == current.revision {
+                        if current.content == "full", article.content != "full" || current.episode?.starts != nil, article.revision + 1 == current.revision {
                             reader.select(current, exact:true)
                         }
                     }
@@ -124,6 +125,7 @@ private struct ReaderText: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var position: Int?
+    @State private var audio = EpisodeAudio()
     let article, current: Article
     let bodySize: CGFloat
 
@@ -134,6 +136,9 @@ private struct ReaderText: View {
                     header
                     if let note = current.saveNote {
                         Label(note, systemImage: "square.and.pencil").font(.callout).foregroundStyle(Ink.dim).textSelection(.enabled)
+                    }
+                    if let episode = article.episode {
+                        ListeningControls(article: article, current: current, episode: episode, audio: audio)
                     }
                     if let video = article.video {
                         Text(video.starts.isEmpty ? "字幕がないため、動画の説明を表示しています" :
@@ -175,6 +180,11 @@ private struct ReaderText: View {
                                                 size: bodySize)
                                 } else {
                                     VStack(alignment: .leading, spacing: Space.sm) {
+                                        if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
+                                            Button(timeLabel(starts[i]), systemImage: "play.circle") {
+                                                audio.play(episode, at: starts[i])
+                                            }.font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                                        }
                                         if let video = article.video, video.starts.indices.contains(i), let url = article.url.link {
                                             let seconds = video.starts[i]
                                             Link(destination: url.appending(queryItems: [URLQueryItem(name: "t", value: "\(seconds)s")])) {
@@ -229,7 +239,7 @@ private struct ReaderText: View {
                             }
                         }
                     }.scrollTargetLayout()
-                    ForEach(Array((article.attachments ?? []).enumerated()), id: \.offset) { i, attachment in
+                    ForEach(Array((article.attachments ?? []).filter { $0 != article.episode?.audio }.enumerated()), id: \.offset) { i, attachment in
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
                     }
                     if reader.shelf == .saved && current.saved {
@@ -385,7 +395,7 @@ private struct Actions: View {
             Button("タグを編集") { reader.panel = .tags(current) }
             if current.revision == article.revision {
                 Section {
-                    if article.url.link != nil {
+                    if article.episode == nil, article.url.link != nil {
                         Button("本文を再取得", systemImage: "arrow.clockwise") { reader.refreshArticle(.extract) }
                     }
                     let brief = current.rss ?? current.reading?.brief
@@ -512,4 +522,142 @@ func highlighted(_ text: String, translated: Bool, highlights: [Highlight]?, rev
         }
     }
     return body
+}
+
+private func timeLabel(_ seconds: Int) -> String {
+    String(format: "%d:%02d", seconds / 60, seconds % 60)
+}
+
+@MainActor @Observable private final class EpisodeAudio {
+    private let player = AVPlayer()
+    var second = 0
+    var length = 0
+    var speed: Float = 1 {
+        didSet { if active { player.rate = speed } }
+    }
+    var active = false
+    var failed = false
+    var loaded: Bool { player.currentItem != nil }
+    func play(_ episode: Episode, at second: Int) {
+        guard let url = episode.audio.link, url.scheme == "https" else { failed = true; return }
+        if !loaded || failed {
+            player.replaceCurrentItem(with: AVPlayerItem(url: url))
+            failed = false
+        }
+        seek(second)
+        player.rate = speed
+        active = true
+    }
+    func seek(_ value: Int) {
+        second = min(max(0, value), length > 0 ? length : 604800)
+        if loaded { player.seek(to: CMTime(seconds: Double(second), preferredTimescale: 600)) }
+    }
+    func pause() {
+        player.pause()
+        active = false
+    }
+    func tick() {
+        guard let item = player.currentItem else { return }
+        if item.status == .failed { failed = true; pause(); return }
+        guard item.status == .readyToPlay else { return }
+        let t = item.currentTime().seconds, d = item.duration.seconds
+        if d.isFinite, d > 0 { length = Int(min(d, 604800)) }
+        if t.isFinite, t >= 0 { second = Int(min(t, 604800)) }
+        if player.rate == 0 { active = false }
+    }
+}
+
+private struct ListeningControls: View {
+    @Environment(Reader.self) var reader
+    @Environment(Library.self) var library
+    let article, current: Article
+    let episode: Episode
+    @Bindable var audio: EpisodeAudio
+    @State private var lastSent = 0
+    @State private var drag: Double?
+    private var busy: Bool { ["queued", "running"].contains(current.speech ?? "") }
+    private var index: Int { episode.starts?.lastIndex(where: { $0 <= audio.second }) ?? 0 }
+    private func save() {
+        guard audio.second != lastSent, current.episode?.audio == episode.audio else { return }
+        lastSent = audio.second
+        library.update(current, "played", .seconds(lastSent))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            if audio.length > 0 {
+                Slider(value: Binding(get: { drag ?? Double(min(audio.second, audio.length)) }, set: { drag = $0 }),
+                       in: 0...Double(audio.length), onEditingChanged: { editing in
+                    if !editing, let value = drag { audio.seek(Int(value)); drag = nil; save() }
+                }).accessibilityLabel("再生位置")
+            }
+            HStack {
+                Text(timeLabel(drag.map { Int($0) } ?? audio.second))
+                Spacer()
+                if audio.length > 0 { Text(timeLabel(audio.length)) }
+            }.font(.caption.monospacedDigit()).foregroundStyle(Ink.dim)
+            HStack(spacing: Space.md) {
+                Spacer()
+                Button("10秒戻る", systemImage: "gobackward.10") { audio.seek(audio.second - 10); save() }
+                Button(audio.active ? "一時停止" : "再生", systemImage: audio.active ? "pause.circle.fill" : "play.circle.fill") {
+                    if audio.active { audio.pause(); save() }
+                    else { audio.play(episode, at: audio.length > 0 && audio.second >= audio.length ? 0 : audio.second) }
+                }.font(.largeTitle)
+                Button("30秒進む", systemImage: "goforward.30") { audio.seek(audio.second + 30); save() }
+                Spacer()
+            }.font(.title2).labelStyle(.iconOnly).buttonStyle(.plain)
+            if audio.failed { Text("音声を再生できませんでした") }
+            HStack {
+                Menu(String(format: "%g×", audio.speed)) {
+                    ForEach([Float(0.8), 1, 1.25, 1.5, 1.75, 2], id: \.self) { rate in
+                        Button(String(format: "%g×", rate)) { audio.speed = rate }
+                    }
+                }.fixedSize()
+                Button("クリップ") { reader.highlight(index, seconds: audio.second) }
+                Button("ここを質問") {
+                    guard article.paragraphs.indices.contains(index) else { return }
+                    reader.panel = .chat(Discussion(title: article.title, ids: [article.id],
+                        selection: article.paragraphs[index], revision: article.revision, paragraph: index))
+                }.disabled(episode.starts?.isEmpty != false)
+            }.buttonStyle(.borderless)
+            let brief = current.rss ?? current.reading?.brief
+            if let chapters = episode.chapters ?? brief?.chapters, !chapters.isEmpty {
+                DisclosureGroup("チャプター") {
+                    ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
+                        Button(timeLabel(chapter.start) + "　" + chapter.title) { audio.play(episode, at: chapter.start) }
+                    }
+                }
+            }
+            if let text = episode.description { DisclosureGroup("番組説明") { Text(text) } }
+            if busy { ProgressView("書き起こし中") }
+            else if episode.starts == nil {
+                if current.speech == "failed" { Text("書き起こしを取得できませんでした") }
+                Button(episode.transcriptUrl == nil ? "音声を書き起こす" : "書き起こしを取得") {
+                    reader.refreshArticle(.transcribe)
+                }.disabled(reader.refreshingArticle || article.revision != current.revision || ["queued","fetching"].contains(current.content ?? ""))
+            }
+        }.font(.callout).padding(Space.lg)
+            .background(Ink.list, in: .rect(cornerRadius: Radius.row))
+            .onAppear {
+                audio.length = episode.duration ?? 0
+                lastSent = current.played ?? 0
+                audio.second = lastSent
+            }
+            .task(id: busy) {
+                while busy && !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                    await library.sync()
+                }
+            }
+            .task {
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    if audio.active {
+                        audio.tick()
+                        if !audio.active || abs(audio.second - lastSent) >= 30 { save() }
+                    }
+                }
+            }
+            .onDisappear { audio.pause(); save() }
+    }
 }

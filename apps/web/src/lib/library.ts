@@ -97,6 +97,7 @@ function mergeArticle(article: Article, operation: Op): Article {
   switch (field) {
     case "read":
     case "muted":
+    case "played":
     case "position":
     case "tags": {
       return { ...article, [field]: value };

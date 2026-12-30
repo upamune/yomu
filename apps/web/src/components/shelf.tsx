@@ -1,6 +1,7 @@
 import {
   Archive,
   Copy,
+  Headphones,
   Highlighter,
   Sparkles,
   BookOpen,
@@ -166,6 +167,11 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           icon={Bookmark}
           label={labels.saved}
           count={saved}
+        />
+        <Row
+          icon={Headphones}
+          to={{ view: "podcasts" }}
+          label={labels.podcasts}
         />
         <Row
           icon={Link2}

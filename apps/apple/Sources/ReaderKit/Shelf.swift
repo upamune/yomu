@@ -17,7 +17,7 @@ struct Sidebar: View {
                     #if os(macOS)
                         menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
                     #endif
-                    ForEach([Shelf.all, .unread, .saved, .archive, .picks, .stars, .muted], id: \.self) { item in
+                    ForEach([Shelf.all, .unread, .saved, .podcasts, .archive, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
                     if library.state.articles.contains(where: { $0.duplicateOf != nil }) { itemRow(.duplicates) }

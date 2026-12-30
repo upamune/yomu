@@ -9,7 +9,7 @@
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
-// POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"} => Article.
+// POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"|"transcribe"} => Article.
 // Refresh the public body, regenerate configured AI, or regenerate only the summary without changing translations.
 // POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
@@ -22,6 +22,10 @@
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
+export interface PodcastResults {
+  feeds: { title: string; url: string; headlines: string[] }[];
+  links: never[];
+}
 export interface ReadingBrief {
   model?: string;
   provider: string;
@@ -29,6 +33,9 @@ export interface ReadingBrief {
   summary?: string;
   questions?: string[];
   topics?: string[];
+  chapters?: Episode["chapters"];
+  guests?: string[];
+  books?: string[];
 }
 // POST /v1/translation-jobs starts one durable translation or reads its next
 // completed paragraphs. "after" counts delivered paragraphs in this job.
@@ -49,6 +56,7 @@ export type Level = "star" | "highlight" | "off";
 // UTF-16 offsets refer to the saved translation if present, otherwise to the
 // original paragraph. Only the article revision and paragraph identify a source.
 export interface Highlight {
+  seconds?: number;
   translation?: string;
   id: string;
   revision: number;
@@ -66,7 +74,21 @@ export type ArticleInsert = { before: number; label: string } & (
   | { kind: "photo"; url: string; caption: string }
   | { kind: "transcript" | "details"; lines: string[] }
 );
+export interface Episode {
+  audio: string;
+  duration?: number;
+  transcriptUrl?: string;
+  chaptersUrl?: string;
+  chapters?: { start: number; title: string }[];
+  language?: string;
+  starts?: number[];
+  generated?: boolean;
+  description?: string;
+}
 export interface Article {
+  episode?: Episode;
+  played?: number;
+  speech?: "queued" | "running" | "failed";
   // Private, never part of the fetched text or prompts.
   saveNote?: string;
   video?: { starts: number[]; language: string; automatic: boolean };

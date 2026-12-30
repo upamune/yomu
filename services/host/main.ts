@@ -62,6 +62,9 @@ async function loop(name: string, period: number, job: () => Promise<void>) {
     await sleep(period);
   }
 }
+void loop("speech", 3000, async () => {
+  await collector.transcribeNext();
+});
 void loop("expand", 1000, async () => {
   await collector.expandNext();
 });

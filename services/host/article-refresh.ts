@@ -13,7 +13,7 @@ import { need, type Store } from "./store.ts";
 export const refreshInput = z.strictObject({
   id: z.string().min(1).max(150),
   revision: z.int().positive(),
-  action: z.enum(["extract", "generate", "summary"]),
+  action: z.enum(["extract", "generate", "summary", "transcribe"]),
 });
 
 // Called in a write transaction after the network and syntax work. Keep
@@ -34,6 +34,7 @@ export function applyPage(
   const image = page.image || a.image;
   const update = {
     paragraphs,
+    episode: page.episode,
     video,
     inserts,
     headings,

@@ -1,3 +1,4 @@
+import { episodeOf } from "./podcast.ts";
 import type { Article } from "../../packages/contracts/api.ts";
 import { intake, checkedText, checkBatch } from "./intake.ts";
 import { parse, serialize } from "parse5";
@@ -24,6 +25,7 @@ export interface Entry {
   title: string;
   paragraphs: string[];
   video?: Article["video"];
+  episode?: Article["episode"];
   inserts?: Article["inserts"];
   headings?: Article["headings"];
   codeBlocks?: Article["codeBlocks"];
@@ -505,6 +507,7 @@ export function articleText(
   | "image"
   | "inserts"
   | "video"
+  | "episode"
   | "author"
   | "headings"
   | "codeBlocks"
@@ -642,7 +645,15 @@ export function parseFeed(raw: string, base: string): Feed {
             date_published: z.string().optional(),
             tags: z.array(z.string()).optional(),
             image: z.string().optional(),
-            attachments: z.array(z.object({ url: z.string() })).optional(),
+            attachments: z
+              .array(
+                z.object({
+                  url: z.string(),
+                  mime_type: z.string().optional(),
+                  duration_in_seconds: z.number().optional(),
+                }),
+              )
+              .optional(),
           }),
         ),
       })
@@ -669,6 +680,13 @@ export function parseFeed(raw: string, base: string): Feed {
           published: date(a.date_published || ""),
           tags: a.tags || [],
           image: link(a.image, base) || c?.image,
+          episode: episodeOf(
+            a.attachments?.map((x) => ({
+              url: link(x.url, base),
+              type: x.mime_type,
+              duration: x.duration_in_seconds,
+            })) ?? [],
+          ),
           attachments: a.attachments
             ?.map((x) => link(x.url, base))
             .filter(Boolean),
@@ -682,9 +700,23 @@ export function parseFeed(raw: string, base: string): Feed {
       ? root
       : need(child(root, "channel"), "フィードを認識できません");
   need(["feed", "rss", "rdf"].includes(root.name));
-  const entries = (root.name === "rdf" ? root : channel).children.filter((x) =>
+  let entries = (root.name === "rdf" ? root : channel).children.filter((x) =>
     ["item", "entry"].includes(x.name),
   );
+  // Podcasts often publish their complete back catalogue, newest first.
+  if (
+    entries.length > intake.batch &&
+    entries
+      .slice(0, 5)
+      .every((el) =>
+        el.children.some(
+          (x) =>
+            (x.name === "enclosure" || x.attrs.rel === "enclosure") &&
+            x.attrs.type?.startsWith("audio/"),
+        ),
+      )
+  )
+    entries = entries.slice(0, intake.batch);
   checkBatch(entries.length);
   return {
     title: clean(field(channel, "title")) || new URL(base).hostname,
@@ -706,18 +738,38 @@ export function parseFeed(raw: string, base: string): Feed {
           (/^https?:/.test(guid) ? guid : ""),
         ref?.base || el.base,
       );
-      const attachments = el.children
+      const enclosures = el.children
         .filter(
           (x) =>
             x.name === "enclosure" ||
             x.attrs.rel === "enclosure" ||
             (x.name === "content" && x.attrs.url),
         )
-        .map((x) => link(x.attrs.url || x.attrs.href, x.base))
-        .filter(Boolean);
+        .map((x) => ({
+          url: link(x.attrs.url || x.attrs.href, x.base),
+          type: x.attrs.type,
+          duration: x.attrs.duration,
+        }));
+      const attachments = enclosures.map((x) => x.url).filter(Boolean);
+      const extras = el.children
+        .flatMap((x) => (x.name === "chapters" ? [x, ...x.children] : [x]))
+        .filter(
+          (x) =>
+            x.name === "transcript" ||
+            x.name === "chapters" ||
+            x.name === "chapter",
+        )
+        .map((x) => ({
+          name: x.name,
+          ...x.attrs,
+          url: link(x.attrs.url, x.base),
+        }));
+      const episode = episodeOf(enclosures, field(el, "duration"), extras);
       const html = field(el, "encoded", "content", "description", "summary");
       const title = clean(field(el, "title"));
       const c = content(html, url || el.base, title);
+      if (episode && !c.paragraphs.length)
+        c.paragraphs.push(title || "エピソード");
       const picture = el.children.find(
         (x) =>
           x.name === "thumbnail" ||
@@ -725,7 +777,7 @@ export function parseFeed(raw: string, base: string): Feed {
           x.attrs.medium === "image",
       );
       return {
-        guid,
+        guid: guid || (!url ? episode?.audio : undefined) || "",
         url,
         title: title || c.paragraphs[0]?.slice(0, 100) || url,
         ...c,
@@ -733,8 +785,18 @@ export function parseFeed(raw: string, base: string): Feed {
         published: date(field(el, "published", "pubdate", "date", "updated")),
         author: field(el, "author", "creator"),
         attachments,
+        episode,
         image:
-          link(picture?.attrs.url || picture?.attrs.href, el.base) || c.image,
+          link(picture?.attrs.url || picture?.attrs.href, el.base) ||
+          c.image ||
+          (episode
+            ? link(
+                child(el, "image")?.attrs.href ||
+                  child(channel, "image")?.attrs.href ||
+                  field(child(channel, "image") ?? root, "url"),
+                el.base,
+              ) || undefined
+            : undefined),
         tags: el.children
           .filter((x) => x.name === "category")
           .map((x) => clean(x.attrs.term || x.text))

@@ -346,6 +346,18 @@ export function fixture(mode: string): Snapshot {
       reason: "航路の「読みたい」",
       version: 1,
     };
+    if (mode === "podcast" && n === 0) {
+      return {
+        ...article,
+        episode: {
+          audio: "https://example.org/ferry.wav",
+          duration: 80,
+          starts: [0, 20, 40, 60],
+          chapters: [{ start: 40, title: "乗り場" }],
+        },
+        played: 20,
+      };
+    }
     return sampleArticle(article, mode, n);
   });
   return {

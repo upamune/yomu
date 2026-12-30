@@ -304,6 +304,64 @@
         }
       }
     },
+    "/v1/podcast-search": {
+      "post": {
+        "operationId": "podcastSearch",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastResults"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "query": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "pattern": "^[^\\r\\n:/?@]+$"
+                  }
+                },
+                "required": [
+                  "query"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/subscribe": {
       "post": {
         "operationId": "subscribe",
@@ -436,7 +494,8 @@
                     "enum": [
                       "extract",
                       "generate",
-                      "summary"
+                      "summary",
+                      "transcribe"
                     ]
                   }
                 },
@@ -1476,6 +1535,46 @@
       }
     },
     "schemas": {
+      "PodcastResults": {
+        "type": "object",
+        "properties": {
+          "feeds": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                },
+                "headlines": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "title",
+                "url",
+                "headlines"
+              ]
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "not": {}
+            }
+          }
+        },
+        "required": [
+          "feeds",
+          "links"
+        ]
+      },
       "ReadingBrief": {
         "type": "object",
         "properties": {
@@ -1504,6 +1603,36 @@
             }
           },
           "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "title"
+              ]
+            }
+          },
+          "guests": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "books": {
             "type": "array",
             "items": {
               "type": "string"
@@ -1588,6 +1717,9 @@
       "Highlight": {
         "type": "object",
         "properties": {
+          "seconds": {
+            "type": "number"
+          },
           "translation": {
             "type": "string"
           },
@@ -1707,9 +1839,76 @@
           }
         ]
       },
+      "Episode": {
+        "type": "object",
+        "properties": {
+          "audio": {
+            "type": "string"
+          },
+          "duration": {
+            "type": "number"
+          },
+          "transcriptUrl": {
+            "type": "string"
+          },
+          "chaptersUrl": {
+            "type": "string"
+          },
+          "chapters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "number"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "title"
+              ]
+            }
+          },
+          "language": {
+            "type": "string"
+          },
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "audio"
+        ]
+      },
       "Article": {
         "type": "object",
         "properties": {
+          "episode": {
+            "$ref": "#/components/schemas/Episode"
+          },
+          "played": {
+            "type": "number"
+          },
+          "speech": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "failed"
+            ]
+          },
           "saveNote": {
             "type": "string"
           },
@@ -1938,6 +2137,36 @@
                 }
               },
               "topics": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "chapters": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "start": {
+                      "type": "number"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "start",
+                    "title"
+                  ]
+                }
+              },
+              "guests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "books": {
                 "type": "array",
                 "items": {
                   "type": "string"
@@ -2676,6 +2905,43 @@
               },
               "field": {
                 "type": "string",
+                "const": "played"
+              },
+              "value": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 604800
+              }
+            },
+            "required": [
+              "id",
+              "target",
+              "base",
+              "field",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "base": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "field": {
+                "type": "string",
                 "const": "saveNote"
               },
               "value": {
@@ -2954,6 +3220,11 @@
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 9007199254740991
+                      },
+                      "seconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 604800
                       },
                       "quote": {
                         "type": "string",

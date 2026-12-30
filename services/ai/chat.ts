@@ -1,3 +1,4 @@
+import { episodeExcerpts } from "./episode.ts";
 import { events, waitFor } from "./notifications.ts";
 import {
   currentModel,
@@ -115,6 +116,17 @@ function prepare(db: Store, req: Request) {
   let budget = 28000;
   const add = (a: Article, selection?: string) => {
     sourceIds.add(a.sourceId);
+    if (!selection && a.episode?.starts) {
+      const excerpts = episodeExcerpts(
+        a,
+        budget,
+        80 - refs.length,
+        req.question,
+      );
+      refs.push(...excerpts);
+      for (const e of excerpts) budget -= e.quote.length;
+      return;
+    }
     const text = a.paragraphs.join("\n");
     const anchor = req.paragraph ?? 0;
     if (selection)

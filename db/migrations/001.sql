@@ -25,6 +25,7 @@ PRAGMA user_version=1;
 CREATE TABLE IF NOT EXISTS headlines(id TEXT PRIMARY KEY,source TEXT,published INTEGER,title TEXT,url TEXT,story TEXT);
 CREATE INDEX IF NOT EXISTS by_date ON headlines(published DESC,id);
 CREATE INDEX IF NOT EXISTS headlines_url ON headlines(url);
+CREATE INDEX IF NOT EXISTS queued_speech ON library(seq) WHERE kind='articles' AND json_extract(body,'$.speech')='queued';
 CREATE INDEX IF NOT EXISTS queued_fulltext ON library(seq) WHERE kind='articles' AND json_extract(body,'$.content')='queued';
 CREATE INDEX IF NOT EXISTS queued_briefs ON library(seq) WHERE kind='articles' AND json_extract(body,'$.reading.brief.status')='queued';
 CREATE INDEX IF NOT EXISTS due_outbox ON outbox(due) WHERE status='queued';

@@ -1,3 +1,4 @@
+import {searchShows} from "./podcast.ts";
 import { profile } from "../ai/profiles.ts";
 import { intake } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
@@ -135,7 +136,7 @@ export function api(
       res.setHeader("X-Frame-Options", "DENY");
       res.setHeader(
         "Content-Security-Policy",
-        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       );
       await web(req, res);
       return;
@@ -310,6 +311,8 @@ export function api(
         }
         return output(res, { count, failed: entries.size - count });
       }
+      case "POST /v1/podcast-search":
+        return output(res,await searchShows(body));
       case "POST /v1/discover": {
         const input = subscription.parse(body);
         return output(res, await collector.discover(input.url, input.render));

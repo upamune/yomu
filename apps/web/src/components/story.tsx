@@ -30,6 +30,7 @@ import {
 } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
+import { PodcastPlayer, timeLabel, playAt } from "./podcast";
 import {
   useTranslation,
   TranslationMenu,
@@ -78,6 +79,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       url,
       paragraphs,
       video: older.data.video,
+      episode: older.data.episode,
       inserts: older.data.inserts,
       headings: older.data.headings,
       codeBlocks: older.data.codeBlocks,
@@ -496,20 +498,42 @@ export function ArticleCopy({
   reading?: ReturnType<typeof useTranslation>;
 }) {
   const inserts = articleInserts(article);
+  const audio = useRef<HTMLAudioElement>(null);
   return (
     <>
       <ArticleHeading article={article} />
-      <Brief article={article} />
-      {!article.inserts?.some((item) => item.kind === "photo") && (
-        <SafeImage
-          target={`article/${encodeURIComponent(article.id)}`}
-          className="hero"
-          url={article.image}
+      {article.episode && (
+        <PodcastPlayer
+          key={article.id}
+          article={article}
+          audio={audio}
+          episode={article.episode}
         />
       )}
+      <Brief article={article} />
+      {!article.episode &&
+        !article.inserts?.some((item) => item.kind === "photo") && (
+          <SafeImage
+            target={`article/${encodeURIComponent(article.id)}`}
+            className="hero"
+            url={article.image}
+          />
+        )}
       {inserts.get(0)}
       {article.paragraphs.map((body, index) => (
         <Fragment key={index}>
+          {article.episode?.starts?.[index] !== undefined && (
+            <button
+              type="button"
+              className="playback-time"
+              onClick={() =>
+                playAt(audio.current, article.episode?.starts?.[index] ?? 0)
+              }
+            >
+              <CirclePlay size={17} />
+              {timeLabel(article.episode.starts[index])}
+            </button>
+          )}
           {article.video?.starts[index] !== undefined && (
             <Playback article={article} seconds={article.video.starts[index]} />
           )}

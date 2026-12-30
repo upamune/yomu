@@ -44,6 +44,7 @@ internal val destinations = mapOf(
     "archive" to ("読了" to Glyph.Archive),
     "duplicates" to ("重複記事" to Glyph.Copy),
     "later" to ("あとで読む" to Glyph.Bookmark),
+    "podcasts" to ("ポッドキャスト" to Glyph.Headphones),
     "muted" to ("ミュート" to Glyph.VolumeOff)
 )
 private fun title(filter: String, data: Snapshot): String = destinations[filter]?.first
@@ -182,9 +183,10 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             if (showMenu) Action(Glyph.Menu, "ライブラリ") { m.navigate("menu") }
             Text(if (r.filter == "all") "すべて" else title(r.filter, m.data), Modifier.weight(1f).padding(start = if (showMenu) 0.dp else 12.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            if (r.filter == "podcasts") Action(Glyph.Plus, "番組を購読") { m.startSubscribe(feed = true) }
             if (r.filter == "later") Action(Glyph.Plus, "URL を追加", shortcut = "L") { m.startSubscribe() }
             Action(Glyph.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
-            if (r.filter != "later") Action(Glyph.Plus, "購読を追加") { m.startSubscribe(feed = true) }
+            if (r.filter != "later" && r.filter!="podcasts") Action(Glyph.Plus, "購読を追加") { m.startSubscribe(feed = true) }
             SyncAction(m)
         }
         if (search || r.query.isNotEmpty() || m.searchRequested) {
@@ -215,7 +217,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                 Spacer(Modifier.height(50.dp))
                 Icon(Glyph.FileText, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
                 Section(if (r.query.isNotBlank()) "該当する記事はありません" else "記事はありません")
-                if (r.filter == "all" && r.query.isBlank()) TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
+                if (r.filter in setOf("all","podcasts") && r.query.isBlank()) TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
                 else TextButton({ m.select() }) { Text("すべての記事へ") }
             }
         } else key(r.filter, r.query) {
@@ -280,7 +282,7 @@ private fun SyncAction(m: ReaderModel) {
 }
 
 @Composable
-private fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
+internal fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
     var failed by remember(path) { mutableStateOf(false) }
     if (failed) Spacer(modifier) else {
         val request = remember(path, m.deviceId) { m.image(path) }
@@ -333,6 +335,19 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
                     }
                     Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
+                    a.episode?.let { episode ->
+                        val duration=episode.duration
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(Space.sm)) {
+                            Icon(Glyph.Headphones,null,Modifier.size(15.dp),tint=colors.onSurfaceVariant)
+                            Text(when {
+                                a.played>0 -> playbackTime(a.played)+" から再開"
+                                duration!=null -> playbackTime(duration)
+                                else -> "ポッドキャスト"
+                            },style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
+                            if (a.played>0 && duration!=null && duration>0) LinearProgressIndicator(
+                                progress={(a.played.toFloat()/duration).coerceIn(0f,1f)}, modifier=Modifier.width(52.dp))
+                        }
+                    }
                     val excerpt = a.saveNote?.let { "メモ · $it" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }
                     if (excerpt != null || a.paragraphs.isNotEmpty()) {
                         Text(excerpt ?: a.paragraphs.first().take(161), fontSize = ReaderType.summary, lineHeight = 21.sp,
@@ -392,7 +407,7 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
     TranslationRule(m.translation, a.paragraphs.size)
     if (latest != null && latest.revision != a.revision) {
         LaunchedEffect(latest.revision) {
-            if (latest.content == "full" && a.content in setOf("partial","queued","fetching") && latest.revision == a.revision + 1) m.open(latest,exact = true)
+            if (latest.content == "full" && (a.content in setOf("partial","queued","fetching") || (a.episode?.starts == null && latest.episode?.starts != null)) && latest.revision == a.revision + 1) m.open(latest,exact = true)
         }
         Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(start = Space.lg, end = Space.xs),
             verticalAlignment = Alignment.CenterVertically) {
@@ -418,6 +433,21 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     val offset = remember { r.offset }
     val rows = remember(a.inserts, r.images) { ArticleRows(a, r.images) }
     val scroll = remember(rows) { LazyListState(rows.rowFor(anchor)) }
+    if (a.episode != null) {
+        LaunchedEffect(scroll, a.id) {
+            snapshotFlow { if(m.player.follow && m.player.id==a.id) a.episode.at(m.player.elapsed) else -1 }
+                .collect { index -> if (index>=0) scroll.scrollToItem(rows.rowFor(index)) }
+        }
+        LaunchedEffect(scroll, a.id) {
+            scroll.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) m.player.follow=false }
+        }
+        LaunchedEffect(scroll, a.id) {
+            try {
+                snapshotFlow { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < 240 }
+                    .collect { m.player.visibleId = if (it) a.id else null }
+            } finally { if (m.player.visibleId == a.id) m.player.visibleId = null }
+        }
+    }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
     val headers = remember { mutableMapOf<Int, Int>() }
     LaunchedEffect(scroll) {
@@ -455,6 +485,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                         Note(note)
                     }
                 }
+                a.episode?.let { EpisodeControls(m, a, it) }
                 a.video?.let { v ->
                     Note(when {
                         v.starts.isEmpty() -> "字幕がないため、動画の説明を表示しています"
@@ -486,6 +517,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                         if (expanded && brief.summary != null) {
                             Text(brief.summary, Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md),
                                 fontSize = 16.sp, lineHeight = 27.sp)
+                            if (brief.guests.isNotEmpty()) Text("ゲスト　"+brief.guests.joinToString("、"), Modifier.padding(Space.md))
+                            if (brief.books.isNotEmpty()) Text("紹介された本　"+brief.books.joinToString("、"), Modifier.padding(Space.md))
                             brief.questions.forEach { q ->
                                 HorizontalDivider()
                                 Row(Modifier.fillMaxWidth().clickable {
@@ -501,7 +534,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
-                if (r.images && a.image != null && !rows.hasPhotos) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
+                if (a.episode == null && r.images && a.image != null && !rows.hasPhotos) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
                 if (a.paragraphs.isEmpty() && a.inserts.isEmpty() && a.video == null) Note("本文は配信元でご確認ください。")
             }
         }
@@ -561,6 +594,9 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                     }
                     else TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                     readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
+            }
+            a.episode?.starts?.getOrNull(index)?.let { seconds ->
+                Cue(m, a, index, seconds, Modifier.onSizeChanged { headers[index] = it.height })
             }
             a.video?.starts?.getOrNull(index)?.let { seconds ->
                 val context = LocalContext.current
@@ -683,7 +719,7 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
             }
             if (latest) {
                 HorizontalDivider()
-                DropdownMenuItem(text = { Text("本文を再取得") },
+                if (a.episode == null) DropdownMenuItem(text = { Text("本文を再取得") },
                     leadingIcon = { Icon(Glyph.RefreshCw, null) },
                     enabled = ready && a.url.isNotBlank(),
                     onClick = { expanded = false; m.refreshArticle(a, "extract") })

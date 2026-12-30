@@ -117,14 +117,19 @@ export function LaterSettings({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+function pendingState(state?: string) {
+  return state === "queued" || state === "running";
+}
+function pendingSpeech(article: Article) {
+  return article.speech === "running" || article.speech === "queued";
+}
 function useBriefRefresh(article: Article) {
-  const state = article.rss?.status ?? article.reading?.brief?.status;
+  const state = currentBrief(article)?.status;
   const pending =
-    (article.saved || Boolean(article.rss)) &&
-    (article.content === "queued" ||
-      article.content === "fetching" ||
-      state === "queued" ||
-      state === "running");
+    pendingSpeech(article) ||
+    ((article.saved || Boolean(article.rss)) &&
+      (["queued", "fetching"].includes(article.content ?? "") ||
+        pendingState(state)));
   useEffect(() => {
     if (!pending) {
       return;
@@ -159,8 +164,8 @@ function currentBrief(article: Article) {
   }
 }
 
-type RefreshAction = "extract" | "generate" | "summary";
-function useArticleRefresh(article: Article) {
+type RefreshAction = "extract" | "generate" | "summary" | "transcribe";
+export function useArticleRefresh(article: Article) {
   const { notify, navigate, place, open, tools, preview } = useReader();
   const { run, busy, notice } = useAction();
   const refresh = (action: RefreshAction) =>
@@ -199,7 +204,10 @@ function useArticleRefresh(article: Article) {
 function refreshState(article: Article, disabled: boolean) {
   const brief = currentBrief(article);
   const blocked =
-    disabled || article.content === "queued" || article.content === "fetching";
+    disabled ||
+    pendingSpeech(article) ||
+    article.content === "queued" ||
+    article.content === "fetching";
   return {
     brief,
     blocked,
@@ -219,7 +227,7 @@ export function RefreshArticle({ article }: { article: Article }) {
   );
   return (
     <>
-      {article.url && (
+      {article.url && !article.episode && (
         <button
           type="button"
           className="row"

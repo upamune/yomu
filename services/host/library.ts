@@ -141,6 +141,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         url: e.url,
         paragraphs: checkedText(e.paragraphs),
         video: e.video,
+        episode: e.episode,
         inserts: e.inserts,
         headings: e.headings,
         codeBlocks: e.codeBlocks,
@@ -232,17 +233,25 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         published: e.published || db.now(),
         ...old,
         ...data,
-        content:
-          !source.single &&
-          e.url &&
-          ((URL.canParse(e.url) && socialLink(e.url, false)) ||
-            e.paragraphs.length === 0 ||
-            (e.partial !== false &&
-              e.paragraphs.length <= 3 &&
-              e.paragraphs.join("").length < 900) ||
-            /(?:…|\.\.\.|read more|続きを読む)\s*$/i.test(
-              e.paragraphs.at(-1) || "",
-            ))
+        speech: undefined,
+        played:
+          old?.episode?.audio === data.episode?.audio ? old?.played : undefined,
+        content: e.episode
+          ? e.episode.transcriptUrl
+            ? old?.saved
+              ? "queued"
+              : "partial"
+            : "full"
+          : !source.single &&
+              e.url &&
+              ((URL.canParse(e.url) && socialLink(e.url, false)) ||
+                e.paragraphs.length === 0 ||
+                (e.partial !== false &&
+                  e.paragraphs.length <= 3 &&
+                  e.paragraphs.join("").length < 900) ||
+                /(?:…|\.\.\.|read more|続きを読む)\s*$/i.test(
+                  e.paragraphs.at(-1) || "",
+                ))
             ? old?.saved
               ? "queued"
               : "partial"
@@ -334,7 +343,8 @@ function editClocks(db: Store, ops: ArticleOp[]) {
     const map =
       op.field === "archive" ||
       op.field === "annotation" ||
-      op.field === "saveNote"
+      op.field === "saveNote" ||
+      op.field === "played"
         ? initial
         : current;
     return map.get(op.target + "/" + clockField(op)) ?? 0;
@@ -470,6 +480,10 @@ export function apply(db: Store, device: string, ops: Op[]) {
         continue;
       }
       switch (field) {
+        case "played":
+          need(a.episode, "音声がありません");
+          a.played = value;
+          break;
         case "saveNote":
           a.saveNote = value || undefined;
           break;
@@ -479,6 +493,8 @@ export function apply(db: Store, device: string, ops: Op[]) {
             (x) => x.id !== (mark?.id ?? value),
           );
           if (mark) {
+            if (mark.seconds !== undefined)
+              need(read(target, mark.revision).episode, "音声のない記事です");
             const original = read(target, mark.revision).paragraphs[
               mark.paragraph
             ];
@@ -495,6 +511,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
               need(
                 old.revision === mark.revision &&
                   old.start === mark.start &&
+                  old.seconds === mark.seconds &&
                   old.paragraph === mark.paragraph &&
                   old.quote === mark.quote &&
                   old.translation === mark.translation,

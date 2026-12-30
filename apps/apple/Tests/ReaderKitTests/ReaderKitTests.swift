@@ -272,3 +272,15 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(copy.video?.starts == [0, 70])
     #expect(copy.saveNote == article.saveNote)
 }
+
+@Test func podcastProgressRoundTripsWithoutChangingReadingPosition() throws {
+    var episode = story("episode")
+    episode.episode = Episode(audio: "https://example.test/demo.mp3", duration: 81, transcriptUrl: nil,
+                              description: nil, starts: [0, 30], chapters: nil)
+    let progress = Change(target: episode.id, field: "played", value: .seconds(34), base: 1)
+    var state = Snapshot(articles: [episode])
+    state.apply([try JSONDecoder().decode(Change.self, from: JSONEncoder().encode(progress))])
+    #expect(state.articles.first?.played == 34)
+    #expect(state.articles.first?.position == nil)
+    #expect(state.articles.first?.episode?.starts == [0, 30])
+}

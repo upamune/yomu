@@ -130,7 +130,9 @@ export async function localCompletion(
     model,
     stream: false,
     think: false,
-    format: purpose ? responseSchema(purpose, paragraphs) : "json",
+    format: purpose
+      ? responseSchema(purpose, paragraphs, prompt.episode)
+      : "json",
     options: {
       temperature: 0,
       num_ctx: 16384,

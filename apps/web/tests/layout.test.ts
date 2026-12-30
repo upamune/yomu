@@ -119,3 +119,45 @@ test("drawer, IME, dark mode, deep links, changing width, navigation and keyboar
 
   await expect(page.getByText("記事はありません")).toBeVisible();
 });
+
+test("podcast controls fit small screens and keep seek and chapter times", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/?data=podcast");
+  await page.locator(".entry").first().click();
+  const player = page.locator(".listen");
+
+  await expect(player).toBeVisible();
+
+  await boundaries(page);
+  await page.locator("audio").evaluate((el) => {
+    Object.defineProperty(el, "readyState", { value: 4 });
+    Object.defineProperty(el, "currentTime", { value: 20, writable: true });
+    if (el instanceof HTMLAudioElement) {
+      el.play = () => Promise.resolve();
+    }
+  });
+  const time = () =>
+    page
+      .locator("audio")
+      .evaluate((el) => (el instanceof HTMLAudioElement ? el.currentTime : 0));
+  await player.getByText("30秒進む").click();
+
+  expect(await time()).toBe(50);
+
+  await player.getByText("10秒戻る").click();
+
+  expect(await time()).toBe(40);
+
+  await player.getByText("チャプター").click();
+
+  await expect(player.getByText(/乗り場/u)).toBeVisible();
+
+  await page.locator("button.playback-time").last().click();
+
+  expect(await time()).toBe(60);
+
+  await page.setViewportSize({ width: 960, height: 740 });
+  await boundaries(page);
+});

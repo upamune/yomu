@@ -148,7 +148,15 @@ internal fun Notebook(m: ReaderModel) {
         m.data.articles.flatMap { a -> a.highlights.map { a to it } }
     }
     val tags = remember(entries) { entries.flatMap { it.first.tags + it.second.tags }.distinct().sorted() }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val exportClips=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        uri?.let {m.exportClips(it)}
+    }
     Screen("ハイライト", m) {
+        if(entries.any {it.second.seconds!=null}) TextButton({exportClips.launch("yomu-clips.md")}) {
+            Icon(Glyph.Download,null)
+            Text(" クリップを Markdown で書き出す")
+        }
         Field("引用、注釈、記事名、タグで検索",query,{ query = it })
         if (tags.isNotEmpty()) Choices(listOf("" to "すべて") + tags.map { it to "#$it" },tag) { tag = it }
         if (entries.isEmpty()) Note("記事の本文を選んでハイライトを追加できます。")
@@ -158,6 +166,22 @@ internal fun Notebook(m: ReaderModel) {
             if (tag.isNotEmpty() && tag !in names || normalize(query) !in normalize(haystack)) continue
             HorizontalDivider()
             Note(if (h.translation == null) a.title else "訳文 ・ ${a.title}")
+            if (h.seconds!=null && a.episode!=null) {
+                Row {
+                    TextButton({m.player.start(a,h.seconds);m.open(a)}) {
+                        Icon(Glyph.CirclePlay,null)
+                        Text(" ${playbackTime(h.seconds)} から再生")
+                    }
+                    TextButton({
+                        val message=listOf(h.note,h.quote,"${a.title}　${playbackTime(h.seconds)}",a.url).filter { it.isNotBlank() }.joinToString("\n")
+                        val intent=android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                            type="text/plain"
+                            putExtra(android.content.Intent.EXTRA_TEXT,message)
+                        }
+                        context.startActivity(android.content.Intent.createChooser(intent,null))
+                    }) { Text("共有") }
+                }
+            }
             TextButton({ m.cite(a.id,h.revision,h.paragraph, mark = h) }) { Text(h.quote) }
             if (h.note.isNotBlank()) Text(h.note)
             if (names.isNotEmpty()) Note(names.joinToString(" ") { "#$it" })

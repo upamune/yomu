@@ -116,7 +116,9 @@ export async function subscriptionCompletion(
       throw new Problem(name + " に契約アカウントでログインしてください", 503);
     const cloudModel = modelId || process.env.YOMU_OLLAMA_CLOUD_MODEL || "";
     if (provider === "ollama-cloud") await verifyCloudModel(cloudModel);
-    const schema = JSON.stringify(responseSchema(purpose, paragraphs));
+    const schema = JSON.stringify(
+      responseSchema(purpose, paragraphs, prompt.episode),
+    );
     const input =
       prompt.system +
       "\nツールは使用せず、次のデータだけを参照してください。\n" +

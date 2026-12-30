@@ -22,12 +22,13 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
 @Serializable data class Position(val revision: Int, val paragraph: Int, val offset: Int)
 @Serializable data class ReadingBrief(
     val status: String, val provider: String, val summary: String? = null,
+    val chapters: List<Chapter> = emptyList(), val guests: List<String> = emptyList(), val books: List<String> = emptyList(),
     val questions: List<String> = emptyList(), val topics: List<String> = emptyList(),
     val translation: List<String>? = null, val model: String? = null, val reasoning: String? = null
 )
 @Serializable data class Highlight(
     val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
-    val note: String = "", val tags: List<String> = emptyList(), val translation: String? = null
+    val note: String = "", val tags: List<String> = emptyList(), val translation: String? = null, val seconds: Int? = null
 ) {
     fun matches(revision: Int, index: Int, text: String, translated: Boolean) =
         this.revision == revision && paragraph == index &&
@@ -43,6 +44,23 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val before: Int, val kind: String, val label: String, val url: String? = null,
     val caption: String = "", val lines: List<String> = emptyList()
 )
+@Serializable data class Chapter(val start: Int, val title: String)
+@Serializable data class Episode(
+    val audio: String, val duration: Int? = null, val transcriptUrl: String? = null,
+    val chapters: List<Chapter> = emptyList(), val starts: List<Int>? = null,
+    val generated: Boolean = false, val description: String? = null
+) {
+    fun at(second: Int): Int {
+        val times = starts ?: return -1
+        var low = 0
+        var high = times.size
+        while (low < high) {
+            val mid = (low + high) / 2
+            if (times[mid] <= second) low = mid + 1 else high = mid
+        }
+        return low - 1
+    }
+}
 @Serializable data class Video(val starts: List<Int>, val language: String, val automatic: Boolean)
 internal fun playbackTime(seconds: Int) = "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 
@@ -55,6 +73,7 @@ internal fun playbackTime(seconds: Int) = "%d:%02d".format(java.util.Locale.ROOT
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
     val saveNote: String? = null, val video: Video? = null,
+    val episode: Episode? = null, val played: Int = 0, val speech: String? = null,
     val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
     val syntax: Map<String, List<List<Int>>> = emptyMap()
@@ -223,6 +242,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
         val muted = a.muted || source?.muted == true
         val show = when (r.filter) {
             "all" -> a.duplicateOf == null
+            "podcasts" -> a.episode != null && !muted
             "archive" -> a.reading?.archivedAt != null
             "duplicates" -> a.duplicateOf != null
             "unread" -> a.duplicateOf == null && !muted && !a.read
@@ -264,6 +284,7 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
                 "muted" -> row.copy(muted = op.value.jsonPrimitive.boolean)
                 "manual" -> op.value.jsonPrimitive.content.let { row.copy(manual = it, level = if (it == "inherit") a.level else it) }
                 "tags" -> row.copy(tags = wire.decodeFromJsonElement(op.value))
+                "played" -> row.copy(played = op.value.jsonPrimitive.int)
                 "position" -> row.copy(position = wire.decodeFromJsonElement<Position>(op.value))
                 else -> row
             }

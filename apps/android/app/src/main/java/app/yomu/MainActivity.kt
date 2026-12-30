@@ -85,7 +85,7 @@ private fun App(m: ReaderModel) {
             (m.reading.page == "chat" || m.reading.page == "ask") &&
                 m.data.messages.any { it.thread == m.reading.thread && it.pending } ||
                 (m.reading.page == "library" || m.reading.page == "ask") && m.reading.detail &&
-                (m.article?.rss?.status in setOf("queued", "running") || m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
+                (m.article?.speech in setOf("queued","running") || m.article?.rss?.status in setOf("queued", "running") || m.article?.reading?.brief?.status in setOf("queued", "running") || m.article?.content in setOf("queued", "fetching"))
         }
     }
     val interval = if (waiting.value && !m.offline) 4_000L else 60_000L
@@ -98,7 +98,7 @@ private fun App(m: ReaderModel) {
         m.foreground.value = true
         if (m.ready) m.sync()
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.foreground.value = false; m.persist() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { m.foreground.value = false; m.player.persist(); m.persist() }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(m.notice) {
         m.notice?.let {
@@ -137,7 +137,13 @@ private fun App(m: ReaderModel) {
                                 questionSidebarWidth(maxWidth, density.fontScale, start.takeIf { useVertical }, end)
                             }
                             if (r.page == "library" || (asking != null && (!useVertical || chatWidth != null))) {
-                                Library(m, start, end, useVertical, useHorizontal || tabletop, chatWidth)
+                                Column(Modifier.fillMaxSize()) {
+                                    Box(Modifier.weight(1f)) { Library(m, start, end, useVertical, useHorizontal || tabletop, chatWidth) }
+                                    val id = m.player.id
+                                    if (id != null && id != m.player.visibleId) {
+                                        m.data.articles.find { it.id == id }?.let { MiniPlayer(m, it) }
+                                    }
+                                }
                                 if (asking != null && chatWidth == null) ArticleQuestionSheet(m, asking)
                             } else {
                                 val safe = when {

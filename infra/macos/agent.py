@@ -47,6 +47,9 @@ client("chatgpt", "YOMU_CODEX_CLI", "npm-openai-codex/latest/bin/codex")
 client("claude", "YOMU_CLAUDE_CLI", "claude/latest/claude")
 client("gemini", "YOMU_AGY_CLI", "agy/latest/agy")
 client("ollama-cloud", "YOMU_OLLAMA_CLI")
+for variable in ("YOMU_WHISPER_MODEL", "YOMU_WHISPER_CLI", "YOMU_FFMPEG"):
+    if os.environ.get(variable):
+        args.append(f"{variable}={os.environ[variable]}")
 if os.environ.get("YOMU_GEMINI_MODEL"):
     args.append("YOMU_GEMINI_MODEL=" + os.environ["YOMU_GEMINI_MODEL"])
 args.extend([str(stage / "node/bin/node"), "services/host/main.ts"])

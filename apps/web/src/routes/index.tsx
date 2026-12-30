@@ -131,6 +131,13 @@ function useArticle(selection: ReturnType<typeof useSelection>, place: Place) {
     place.view === "archive" ? current?.reading?.revision : pinnedIssue;
   return useRevision(current, versionToRead(current, pinned, place, fallback));
 }
+function expanded(current: Article, pinned?: Article) {
+  return (
+    current.content === "full" &&
+    (pinned?.content !== "full" ||
+      Boolean(current.episode?.starts && !pinned?.episode?.starts))
+  );
+}
 function versionToRead(
   current: Article | undefined,
   pinned: Article | undefined,
@@ -140,7 +147,7 @@ function versionToRead(
   if (!current) {
     return;
   }
-  if (current.content === "full" && pinned?.content !== "full" && !place.p) {
+  if (expanded(current, pinned) && !fallback && !place.p && !place.mark) {
     return current.revision;
   }
   return Number(place.revision) || fallback || pinned?.revision;

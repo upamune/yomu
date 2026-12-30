@@ -52,6 +52,7 @@ type Revision = Pick<
   | "url"
   | "paragraphs"
   | "video"
+  | "episode"
   | "inserts"
   | "headings"
   | "codeBlocks"
@@ -261,6 +262,8 @@ export class Store {
         ...a,
         ...old,
         video: old.video,
+        episode: old.episode,
+        speech: undefined,
         inserts: old.inserts,
         headings: old.headings,
         codeBlocks: old.codeBlocks,

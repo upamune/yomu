@@ -1,3 +1,5 @@
+import { episodePage } from "./podcast.ts";
+import { recognizeSpeech } from "./speech.ts";
 import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
 import { highlightCode } from "./syntax.ts";
 import { applyPage, regenerate, refreshInput } from "./article-refresh.ts";
@@ -67,6 +69,47 @@ function gate(res: Reply) {
   return text;
 }
 export class Collector {
+  recognize = recognizeSpeech;
+  async transcribeNext() {
+    const db = this.db;
+    const a = db.atomic(() => {
+      const row = db.one(
+        "SELECT body FROM library INDEXED BY queued_speech WHERE kind='articles' AND json_extract(body,'$.speech')='queued' ORDER BY seq LIMIT 1",
+      );
+      if (!row) return;
+      const a: Article = JSON.parse(row.body);
+      a.speech = "running";
+      db.put("articles", a);
+      return a;
+    });
+    if (!a) return false;
+    const allowed = () => {
+      const s = db.get("sources", a.sourceId);
+      return s && !s.blocked && !s.url.includes("…") && s.status !== "停止";
+    };
+    const finish = (page?: ReturnType<typeof articleText>) =>
+      db.atomic(() => {
+        const current = db.get("articles", a.id);
+        if (
+          !current ||
+          current.revision !== a.revision ||
+          current.speech !== "running"
+        )
+          return;
+        if (page && allowed()) {
+          if (applyPage(db, current, page, true)) current.version++;
+          delete current.speech;
+        } else current.speech = "failed";
+        db.put("articles", current);
+      });
+    try {
+      need(allowed());
+      finish(await episodePage(a, this.fetch, this.recognize));
+    } catch {
+      finish();
+    }
+    return true;
+  }
   db: Store;
   fetch: typeof fetchSite;
   render: typeof rendered;
@@ -93,6 +136,13 @@ export class Collector {
   recoverPages() {
     const { db } = this;
     db.atomic(() => {
+      for (const { body } of db.rows(
+        "SELECT body FROM library WHERE kind='articles' AND json_extract(body,'$.speech')='running'",
+      )) {
+        const a: Article = JSON.parse(body);
+        a.speech = "queued";
+        db.put("articles", a);
+      }
       for (const { body } of db.rows(
         "SELECT body FROM library WHERE kind='articles' AND json_extract(body,'$.content')='fetching'",
       )) {
@@ -150,9 +200,30 @@ export class Collector {
       );
       return a;
     };
+    if (action === "transcribe")
+      return db.atomic(() => {
+        const a = current();
+        need(a.episode, "音声がありません");
+        if (a.speech === "queued" || a.speech === "running") return a;
+        need(
+          !pendingRss(a) &&
+            !["queued", "running"].includes(a.reading?.brief?.status ?? ""),
+          "要約の完了をお待ちください",
+          409,
+        );
+        a.speech = "queued";
+        db.put("articles", a);
+        return a;
+      });
+    need(
+      !["queued", "running"].includes(current().speech ?? ""),
+      "書き起こし中です",
+      409,
+    );
     if (action !== "extract")
       return db.atomic(() => regenerate(db, current(), action));
     const before = current();
+    need(!before.episode, "エピソードの書き起こしを使ってください", 422);
     need(before.url, "元の記事の URL がありません", 422);
     const { item } = await this.fetchArticle(before.url);
     await highlightCode([item]);
@@ -193,8 +264,11 @@ export class Collector {
     let page: ReturnType<typeof articleText> | undefined;
     try {
       need(allowed(job));
-      const { item: candidate } = await this.fetchArticle(job.url);
+      const candidate: ReturnType<typeof articleText> = job.episode
+        ? await episodePage(job, this.fetch)
+        : (await this.fetchArticle(job.url)).item;
       if (
+        job.episode ||
         candidate.video?.starts.length ||
         (candidate.paragraphs.length && socialLink(job.url, false)) ||
         candidate.paragraphs.join("").length > job.paragraphs.join("").length

@@ -4,10 +4,25 @@ struct ReadingPosition: Codable, Hashable, Sendable {
     let revision, paragraph, offset: Int
 }
 
+struct PodcastChapter: Codable, Sendable {
+    let start: Int
+    let title: String
+}
+
+struct Episode: Codable, Sendable {
+    let audio: String
+    let duration: Int?
+    let transcriptUrl, description: String?
+    let starts: [Int]?
+    let chapters: [PodcastChapter]?
+}
+
 struct ReadingBrief: Codable, Sendable {
     let status: String
     let summary: String?
     let topics, questions: [String]?
+    var chapters: [PodcastChapter]? = nil
+    var books, guests: [String]?
     var provider: String? = nil
     var translation: [String]? = nil
     var model: String? = nil
@@ -16,6 +31,7 @@ struct ReadingBrief: Codable, Sendable {
 struct Highlight: Identifiable, Codable, Sendable {
     let id: String
     let revision, paragraph: Int
+    var seconds: Int? = nil
     var start: Int
     var quote, note: String
     var tags: [String]
@@ -61,6 +77,9 @@ struct VideoTranscript: Codable, Sendable {
 
 struct Article: Identifiable, Codable, Sendable {
     var saveNote: String? = nil
+    var episode: Episode?
+    var played: Int?
+    var speech: String?
     var video: VideoTranscript? = nil
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil
@@ -262,6 +281,7 @@ struct Snapshot: Codable, Sendable {
             case ("annotation", .text(let id)): articles[i].highlights?.removeAll { $0.id == id }
             case ("muted", .flag(let flag)): articles[i].muted = flag
             case ("tags", .tags(let list)): articles[i].tags = list
+            case ("played", .seconds(let p)): articles[i].played = p
             case ("position", .position(let position)): articles[i].position = position
             case ("manual", .text(let level)):
                 articles[i].manual = level
@@ -288,6 +308,7 @@ struct Change: Identifiable, Codable, Sendable {
     var base: Int
 
     enum Value: Codable, Sendable {
+        case seconds(Int)
         case flag(Bool)
         case text(String)
         case tags([String])
@@ -298,6 +319,8 @@ struct Change: Identifiable, Codable, Sendable {
             let single = try decoder.singleValueContainer()
             if let b = try? single.decode(Bool.self) {
                 self = .flag(b)
+            } else if let p = try? single.decode(Int.self) {
+                self = .seconds(p)
             } else if let s = try? single.decode(String.self) {
                 self = .text(s)
             } else if let t = try? single.decode([String].self) {
@@ -312,6 +335,7 @@ struct Change: Identifiable, Codable, Sendable {
         func encode(to encoder: Encoder) throws {
             var single = encoder.singleValueContainer()
             switch self {
+            case .seconds(let p): try single.encode(p)
             case .flag(let b): try single.encode(b)
             case .text(let s): try single.encode(s)
             case .tags(let t): try single.encode(t)

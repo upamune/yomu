@@ -37,6 +37,8 @@
                     pkgs.curl
                     pkgs.clang
                     pkgs.age
+                    pkgs.whisper-cpp
+                    pkgs.ffmpeg-headless
                     tools.blood
                     tools.lean
                     tools.cccc
@@ -44,6 +46,12 @@
                   ++ lib.optionals linux [ pkgs.chromium ]
                   ++ lib.optionals mobile [ pkgs.gh ];
                 buildInputs = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.apple-sdk ];
+                YOMU_WHISPER_MODEL = pkgs.fetchurl {
+                  url = "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin";
+                  sha256 = "422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898";
+                };
+                YOMU_WHISPER_CLI = "${pkgs.whisper-cpp}/bin/whisper-cli";
+                YOMU_FFMPEG = "${pkgs.ffmpeg-headless}/bin/ffmpeg";
                 YOMU_BLOOD_ROOT = tools.blood;
                 YOMU_TEMPO_BLOOD_ROOT = tools.tempoBlood;
                 YOMU_CCCC = "${tools.cccc}/bin/cccc";

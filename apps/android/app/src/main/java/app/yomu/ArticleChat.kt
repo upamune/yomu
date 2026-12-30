@@ -191,7 +191,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
     val pending = messages.lastOrNull()?.pending == true
     var history by rememberSaveable { mutableStateOf(false) }
     val scope = when (r.context) {
-        "article" -> "記事に質問"
+        "article" -> if(m.article?.episode!=null) "番組に質問" else "記事に質問"
         "page" -> "Wiki に質問"
         "issue" -> "定時便に質問"
         "compare" -> "記事を比較"

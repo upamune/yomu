@@ -10,6 +10,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun podcastCuesAndProgressStayAligned() {
+        val episode = Episode("https://example.test/demo.mp3", starts = listOf(2,30,60))
+        val a = item.copy(paragraphs=listOf("こんにちは","乗り場","出航"), episode=episode)
+        assertEquals(-1,episode.at(1))
+        assertEquals(1,episode.at(30))
+        assertEquals(2,episode.at(61))
+        val mark = a.cueAt(42)!!.highlight(a)!!.copy(seconds=42)
+        assertEquals("乗り場",mark.quote)
+        val edit = Op(target=a.id, field="played", value=JsonPrimitive(42), base=a.version)
+        val data = Snapshot(articles=listOf(a,item.copy(id="text"))).overlay(listOf(edit))
+        assertEquals(42,data.filtered(Reading(filter="podcasts")).single().played)
+        assertEquals(a.position,data.articles.first().position)
+        assertEquals(42,wire.decodeFromString<Highlight>(wire.encodeToString(Highlight.serializer(),mark)).seconds)
+    }
+
     @Test fun savingDoesNotReuseAnIdleSocketOrReplayThePost() {
         MockWebServer().use { server ->
             repeat(3) { server.enqueue(MockResponse().setBody("{}")) }

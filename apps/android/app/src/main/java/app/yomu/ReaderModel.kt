@@ -26,6 +26,15 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 internal class ReaderModel(app: Application) : AndroidViewModel(app) {
+    val player = EpisodePlayer(app, viewModelScope, { target -> data.articles.find { it.id==target && it.episode!=null } }, { a, time -> capture(this,a,time) }) { id, seconds ->
+        data.articles.find { it.id == id && it.episode != null && it.played != seconds }?.let {
+            change(it, "played", JsonPrimitive(seconds))
+        }
+    }
+    override fun onCleared() {
+        player.release()
+        super.onCleared()
+    }
     private val vault = Vault(app)
     private val db = Storage(app)
     private val disk = Dispatchers.IO.limitedParallelism(1)
@@ -115,7 +124,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks,
-            video = old.video, inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
+            video = old.video, episode = old.episode, inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,
@@ -437,6 +446,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun forget() {
+        player.reset()
         login = null
         resetTranslation()
         showCommands = false
@@ -564,6 +574,30 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun exportClips(uri: android.net.Uri) {
+        val articles=data.articles
+        runTask {
+            withContext(Dispatchers.IO) {
+                val resolver=getApplication<Application>().contentResolver
+                checkNotNull(resolver.openOutputStream(uri,"wt")).bufferedWriter().use { writer ->
+                    writer.appendLine("# クリップ")
+                    for (a in articles) {
+                        val clips=a.highlights.filter {it.seconds!=null}.sortedBy {it.seconds}
+                        if (clips.isEmpty()) continue
+                        writer.appendLine().appendLine("## ${a.title}").appendLine(a.source).appendLine(a.url)
+                        for (h in clips) {
+                            writer.appendLine().appendLine("### ${playbackTime(checkNotNull(h.seconds))}")
+                            h.quote.lineSequence().forEach {writer.appendLine("> $it")}
+                            if (h.note.isNotBlank()) writer.appendLine().appendLine(h.note)
+                            writer.appendLine(h.tags.joinToString(" ") {"#$it"})
+                        }
+                    }
+                }
+            }
+            notice="クリップを書き出しました"
+        }
+    }
+
     fun change(a: Article, field: String, value: JsonElement) =
         queue(Op(target = a.id, field = field, value = value, base = a.version))
 
@@ -649,6 +683,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         discovery = null
         update(reading.copy(share = url, render = render))
     }
+    fun findPodcast(query: String) {
+        call(refresh = false, work = {
+            wire.decodeFromJsonElement<Discovery>(request("/podcast-search", json("query" to query.trim())))
+        }) { if (reading.page == "subscribe") discovery = it }
+    }
     fun discover() {
         val r = reading
         call(refresh = false, work = {
@@ -671,6 +710,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             if (updated.revision != a.revision) {
                 open(updated, exact = true)
                 notice = "本文を更新しました"
+            } else if (action == "transcribe") {
+                notice = "書き起こしを開始しました。閉じても続きます"
             } else if (action == "extract") {
                 notice = "本文に変更はありません"
             } else {

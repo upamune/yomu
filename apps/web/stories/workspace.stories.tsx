@@ -35,6 +35,7 @@ const meta = {
       options: [
         "demo",
         "video",
+        "podcast",
         "sections",
         "code",
         "english",
@@ -55,6 +56,10 @@ export default meta;
 type Example = StoryObj<typeof meta>;
 
 export const Standard: Example = { name: "記事を読む" };
+export const Listening: Example = {
+  name: "音声プレーヤー・時刻付き書き起こし",
+  args: { mode: "podcast" },
+};
 export const Video: Example = {
   name: "書き起こしと保存メモ",
   args: { mode: "video" },

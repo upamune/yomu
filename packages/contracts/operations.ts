@@ -14,6 +14,7 @@ const annotation = z.strictObject({
   ...location,
   id: markId,
   start: z.int().nonnegative(),
+  seconds: z.int().min(0).max(604800).optional(),
   quote: z.string().min(1).max(8000),
   // A user-saved translated paragraph is annotation data, never evidence.
   translation: z.string().min(1).max(65536).optional(),
@@ -27,6 +28,11 @@ export const articleOperation = z.discriminatedUnion("field", [
     ...article,
     field: z.enum(["read", "saved", "muted"]),
     value: z.boolean(),
+  }),
+  z.strictObject({
+    ...article,
+    field: z.literal("played"),
+    value: z.int().min(0).max(604800),
   }),
   z.strictObject({ ...article, field: z.literal("saveNote"), value: saveNote }),
   z.strictObject({

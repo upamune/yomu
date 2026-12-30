@@ -19,6 +19,13 @@ internal object Glyph {
                 stroke = ink, strokeLineWidth = 1.85f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
             .build()
     }
+    val Headphones by vector("M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3")
+    val Play by vector("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")
+    val RotateCcw by vector("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M0 0M3 3v5h5")
+    val RotateCw by vector("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M0 0M21 3v5h-5")
+    val ListMusic by vector("M16 5H3M0 0M11 12H3M0 0M11 19H3M0 0M21 16V5M0 0M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
+    val Moon by vector("M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401")
+    val AudioLines by vector("M2 10v3M0 0M6 6v11M0 0M10 3v18M0 0M14 8v7M0 0M18 5v13M0 0M22 10v3")
     val Archive by vector("M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1ZM0 0M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M0 0M10 12h4")
     val ArrowLeft by vector("m12 19-7-7 7-7M0 0M19 12H5", mirror = true)
     val ArrowUp by vector("m5 12 7-7 7 7M0 0M12 19V5")
