@@ -25,9 +25,9 @@ export function applyPage(
   manual = false,
 ) {
   const { id, title, url, author, attachments, revision: old } = a;
-  const { paragraphs, headings, codeBlocks, syntax } = page;
+  const { paragraphs, inserts, headings, codeBlocks, syntax } = page;
   const image = page.image || a.image;
-  const update = { paragraphs, headings, codeBlocks, syntax, image };
+  const update = { paragraphs, inserts, headings, codeBlocks, syntax, image };
   if (
     manual &&
     (Object.keys(update) as (keyof typeof update)[]).every((key) =>

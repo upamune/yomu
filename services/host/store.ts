@@ -51,6 +51,7 @@ type Revision = Pick<
   | "title"
   | "url"
   | "paragraphs"
+  | "inserts"
   | "headings"
   | "codeBlocks"
   | "syntax"
@@ -258,6 +259,7 @@ export class Store {
       return {
         ...a,
         ...old,
+        inserts: old.inserts,
         headings: old.headings,
         codeBlocks: old.codeBlocks,
         syntax: old.syntax,

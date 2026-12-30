@@ -1,7 +1,5 @@
 package app.yomu
 
-import android.content.Intent
-import androidx.core.net.toUri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -24,6 +22,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
@@ -370,52 +369,58 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true, listHidden: Boolean? = null) {
-    val latest = m.data.articles.find { it.id == a.id }
-    val context = LocalContext.current
-    Column(Modifier.fillMaxSize().background(colors.surface)) {
-        Header(a.source, if (back) m::back else null, leading = if (listHidden == null) null else ({
-            ListToggle(listHidden) {
-                m.update(m.reading.copy(detail = true, listHidden = !listHidden))
-            }
-        })) {
-            Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
-                if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
-            val star = a.level == "star"
-            Action(if (star) Icons.Filled.Star else Icons.Outlined.StarOutline, if (star) "スターを外す" else "スターを付ける",
-                if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
-                m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
-            }
-            ArticleMenu(m, a, latest?.revision == a.revision)
-            TooltipBox(
-                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-                tooltip = { PlainTooltip { Text("原文を開く") } },
-                state = rememberTooltipState()
-            ) {
-                Action(Icons.AutoMirrored.Outlined.OpenInNew, "原文を開く",
-                    enabled = a.url.startsWith("https://") || a.url.startsWith("http://")) {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, a.url.toUri())) }
-                        .onFailure { m.notice = "ブラウザーが見つかりません" }
-                }
-            }
+    val original = remember(a.url) { originalUrl(a.url) }
+    val title = a.title.ifBlank { "無題" }
+    val web = m.showingOriginal && original != null
+    // Keep the LazyColumn mounted to preserve the exact scroll offset even
+    // inside a photo or an expanded transcript with no paragraph coordinate.
+    Box(Modifier.fillMaxSize()) {
+        val hidden = if (web) Modifier.clearAndSetSemantics {} else Modifier
+        Column(hidden.fillMaxSize().background(colors.surface)) {
+            ReaderContent(m, a, list, title, back, controls, listHidden, original != null)
         }
-        HorizontalDivider()
-        if (latest != null && latest.revision != a.revision) {
-            LaunchedEffect(latest.revision) {
-                if (latest.content == "full" && a.content in setOf("partial","queued","fetching") && latest.revision == a.revision + 1) m.open(latest,exact = true)
-            }
-            TextButton({ m.open(latest,exact = true) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
+        if (web && original != null) Surface(Modifier.fillMaxSize(), color = colors.surface) {
+            OriginalPage(title, original, m) { m.showingOriginal = false }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
-            val scale = LocalDensity.current.fontScale
-            val parallel = m.translation.mode == '2' && maxWidth >= 640.dp * scale.coerceAtLeast(1f)
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (m.translation.visible) TranslationStatus(m, a.paragraphs.size, parallel)
-                key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel) { Body(m, a, parallel) }
-            }
-        }
-        if (controls) ArticleBar(m, a, list)
     }
     if (m.adjusting) Adjust(m, a) { m.adjusting = false }
+}
+
+@Composable
+private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Article>, title: String, back: Boolean,
+                                      controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean) {
+    val latest = m.data.articles.find { it.id == a.id }
+    Header(title, if (back) m::back else null, leading = if (listHidden == null) null else ({
+        ListToggle(listHidden) {
+            m.update(m.reading.copy(detail = true, listHidden = !listHidden))
+        }
+    })) {
+        Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
+            if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
+        val star = a.level == "star"
+        Action(if (star) Icons.Filled.Star else Icons.Outlined.StarOutline, if (star) "スターを外す" else "スターを付ける",
+            if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
+            m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+        }
+        ArticleMenu(m, a, latest?.revision == a.revision)
+        Action(Icons.Outlined.Language, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
+    }
+    HorizontalDivider()
+    if (latest != null && latest.revision != a.revision) {
+        LaunchedEffect(latest.revision) {
+            if (latest.content == "full" && a.content in setOf("partial","queued","fetching") && latest.revision == a.revision + 1) m.open(latest,exact = true)
+        }
+        TextButton({ m.open(latest,exact = true) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
+        val scale = LocalDensity.current.fontScale
+        val parallel = m.translation.mode == '2' && maxWidth >= 640.dp * scale.coerceAtLeast(1f)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (m.translation.visible) TranslationStatus(m, a.paragraphs.size, parallel)
+            key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel) { Body(m, a, parallel) }
+        }
+    }
+    if (controls) ArticleBar(m, a, list)
 }
 
 @Composable
@@ -423,12 +428,13 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     val r = m.reading
     val anchor = remember { r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
     val offset = remember { r.offset }
-    val scroll = remember { LazyListState(anchor + 1) }
+    val rows = remember(a.inserts, r.images) { ArticleRows(a, r.images) }
+    val scroll = remember(rows) { LazyListState(rows.rowFor(anchor)) }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
     val headers = remember { mutableMapOf<Int, Int>() }
     LaunchedEffect(scroll) {
         m.citationJumps.collect { paragraph ->
-            scroll.scrollToItem(paragraph + 1)
+            scroll.scrollToItem(rows.rowFor(paragraph))
             m.progress(a, paragraph, 0)
         }
     }
@@ -436,13 +442,13 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
         if (anchor >= 0 && offset > 0) {
             val layout = snapshotFlow { layouts[anchor] }.filterNotNull().first()
             val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
-            scroll.scrollToItem(anchor + 1, headers.getOrDefault(anchor, 0) + layout.getLineTop(line).toInt())
+            scroll.scrollToItem(rows.rowFor(anchor), headers.getOrDefault(anchor, 0) + layout.getLineTop(line).toInt())
         }
         // Reflow can move the first character within a line. Only actual reading
         // gestures should publish a new position, never the restore itself.
         snapshotFlow {
             if (!scroll.isScrollInProgress) return@snapshotFlow null
-            val p = scroll.firstVisibleItemIndex - 1
+            val p = rows.paragraphAt(scroll.firstVisibleItemIndex) ?: return@snapshotFlow null
             val layout = layouts[p]
             val char = layout?.getLineStart(layout.getLineForVerticalPosition((scroll.firstVisibleItemScrollOffset - headers.getOrDefault(p, 0)).coerceAtLeast(0).toFloat())) ?: 0
             p.coerceAtMost(a.paragraphs.lastIndex) to char
@@ -494,11 +500,19 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
-                if (r.images && a.image != null) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
+                if (r.images && a.image != null && !rows.hasOpeningPhoto) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
                 if (a.paragraphs.isEmpty()) Note("本文は配信元でご確認ください。")
             }
         }
-        itemsIndexed(a.paragraphs) { index, paragraph ->
+        items(rows.size) { slot ->
+            val row = slot + 1
+            val insert = rows.insertAt(row)
+            if (insert != null) {
+                InlineMedia(m, a, insert)
+                return@items
+            }
+            val index = rows.paragraphAt(row) ?: return@items
+            val paragraph = a.paragraphs[index]
             val language = a.codeLanguage(index)
             val rank = a.heading(index)
             val gap = when (rank) {
@@ -610,6 +624,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
 
 @Composable
 private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
+    val context = LocalContext.current
     var expanded by remember(a.id) { mutableStateOf(false) }
     val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
     val preparing = (a.rss ?: a.reading?.brief)?.status in setOf("queued", "running")
@@ -619,6 +634,11 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null) },
                 onClick = { expanded = false; m.adjusting = true })
+            originalUrl(a.url)?.let { url ->
+                DropdownMenuItem(text = { Text("ブラウザーで開く") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
+                    onClick = { expanded = false; externalPage(context, url, m) })
+            }
             if (latest) {
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("本文を再取得") },

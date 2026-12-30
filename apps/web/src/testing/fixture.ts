@@ -232,6 +232,30 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
         "Check the timetable before you leave the harbour.",
       ],
       headings: { 1: 2, 3: 3, 5: 2 },
+      inserts: [
+        {
+          before: 3,
+          kind: "photo",
+          url: new URL(ferry, document.baseURI).href,
+          label: "朝のフェリー",
+          caption: "港を出る朝の便",
+        },
+        {
+          before: 3,
+          kind: "transcript",
+          label: "船内放送",
+          lines: [
+            "0:00 ご乗船ありがとうございます。",
+            "0:07 まもなく出航します。",
+          ],
+        },
+        {
+          before: 7,
+          kind: "details",
+          label: "乗り換えのご案内",
+          lines: ["北側の桟橋をご利用ください。"],
+        },
+      ],
     };
   }
   if (mode === "code" && n === 0) {

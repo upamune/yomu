@@ -245,6 +245,65 @@
         }
       }
     },
+    "/v1/media/inline/{revision}/{index}/{id}": {
+      "get": {
+        "operationId": "inline-photo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "path",
+            "name": "index",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/subscribe": {
       "post": {
         "operationId": "subscribe",
@@ -1582,6 +1641,68 @@
         ],
         "maxItems": 3
       },
+      "ArticleInsert": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "photo"
+              },
+              "url": {
+                "type": "string"
+              },
+              "caption": {
+                "type": "string"
+              },
+              "before": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before",
+              "caption",
+              "kind",
+              "label",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "transcript",
+                  "details"
+                ]
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "before": {
+                "type": "number"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "before",
+              "kind",
+              "label",
+              "lines"
+            ]
+          }
+        ]
+      },
       "Article": {
         "type": "object",
         "properties": {
@@ -1660,6 +1781,12 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "inserts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArticleInsert"
             }
           },
           "codeBlocks": {

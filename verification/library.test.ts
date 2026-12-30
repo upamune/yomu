@@ -672,3 +672,53 @@ test("RSS, JSON Feed, Atom XHTML and short pages drop controls without stripping
     assert.deepEqual(result.headings, { 1: 3 });
   }
 });
+
+test("static galleries, stills, timed transcripts and disclosures preserve paragraph coordinates", () => {
+  const body = `<p>Opening <a href="/other.jpg">link</a> in prose.</p>
+    <p><a href="/scene.webp">Two sailors</a> · Afternoon aboard</p>
+    <p><a href="/trip.mp4">The crossing</a> · <a href="/still.jpg">Still image</a> · <a href="/trip.vtt">Captions</a></p>
+    <details><summary>Transcript and sound</summary><p>0:00 We leave.</p><p>0:13 A wave.</p></details>
+    <h2>At sea</h2><p>Storms</p><figure><img src="/cloud.jpg" alt="Sky"><figcaption>Rain</figcaption></figure>
+    <details><summary>Timetable</summary><p>Mon–Fri</p></details>
+    <img src="file:///private"><img src="/pixel.jpg" width="1"><pre>go()</pre>`;
+  const result = articleText("<article>" + body + "</article>", url);
+  const rss = parseFeed(
+    "<rss><channel><item><title>Story</title><description><![CDATA[" +
+      body +
+      "]]></description></item></channel></rss>",
+    url,
+  ).items[0];
+  for (const a of [result, rss]) {
+    assert.deepEqual(a.paragraphs, [
+      "Opening link in prose.",
+      "At sea",
+      "Storms",
+      "go()",
+    ]);
+    assert.deepEqual(a.headings, { 1: 2 });
+    assert.deepEqual(a.codeBlocks, { 3: "" });
+    assert.deepEqual(
+      a.inserts?.map((i) => [i.before, i.kind, i.label]),
+      [
+        [1, "photo", "Two sailors"],
+        [1, "photo", "The crossing"],
+        [1, "transcript", "The crossing"],
+        [3, "photo", "Sky"],
+        [3, "details", "Timetable"],
+      ],
+    );
+    assert.deepEqual(a.inserts?.[2], {
+      before: 1,
+      kind: "transcript",
+      label: "The crossing",
+      lines: ["0:00 We leave.", "0:13 A wave."],
+    });
+    assert.deepEqual(a.inserts?.[0], {
+      before: 1,
+      kind: "photo",
+      label: "Two sailors",
+      caption: "Afternoon aboard",
+      url: new URL("/scene.webp", url).href,
+    });
+  }
+});

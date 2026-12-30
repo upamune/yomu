@@ -448,6 +448,7 @@ export class Collector {
       const prior = existing.get(digest(s.id + "\0" + item.url));
       if (prior) {
         item.paragraphs = prior.paragraphs;
+        item.inserts = prior.inserts;
         item.headings = prior.headings;
         item.codeBlocks = prior.codeBlocks;
         item.syntax = prior.syntax;
@@ -459,6 +460,7 @@ export class Collector {
         const response = await this.fetch(item.url);
         const page = articleText(gate(response), response.url);
         item.paragraphs = page.paragraphs;
+        item.inserts = page.inserts;
         item.headings = page.headings;
         item.codeBlocks = page.codeBlocks;
         item.image ??= page.image;

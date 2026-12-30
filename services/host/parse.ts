@@ -23,6 +23,7 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
+  inserts?: Article["inserts"];
   headings?: Article["headings"];
   codeBlocks?: Article["codeBlocks"];
   syntax?: Article["syntax"];
@@ -135,6 +136,38 @@ function linkBar(n: Tag) {
   return links > 1;
 }
 
+// A static gallery can use a link to the asset in place of an img.
+function mediaLink(n: Tag) {
+  if (n.name !== "p") return;
+  const parts = n.children.filter((c) => !isText(c) || c.data.trim());
+  const file = parts[0];
+  if (!file || !isTag(file) || file.name !== "a") return;
+  const image = /\.(avif|gif|jpe?g|png|webp)$/i;
+  const path = (a: Tag) => (a.attribs.href ?? "").split(/[?#]/, 1)[0];
+  const video = /\.(mp4|webm|mov)$/i.test(path(file));
+  const poster = parts
+    .slice(1)
+    .find((c): c is Tag => isTag(c) && c.name === "a" && image.test(path(c)));
+  if (!(video || image.test(path(file)) || (poster && linkBar(n)))) return;
+  if (
+    parts.length > 1 &&
+    (!isText(parts[1]) ||
+      !/^\s*[·•・]\s+/.test(parts[1].data) ||
+      (parts.length > 2 && !linkBar(n)))
+  )
+    return;
+  return {
+    href: (poster ?? file).attribs.href,
+    label: clean(textContent(file)),
+    video: video || !!poster,
+    still: !!poster,
+    caption:
+      parts.length === 2
+        ? clean(textContent(parts[1])).replace(/^[·•・]\s*/, "")
+        : "",
+  };
+}
+
 function standaloneLabel(n: Tag) {
   return (
     ["a", "p", "span", "div", "strong"].includes(n.name) &&
@@ -155,7 +188,9 @@ function cleanArticle(root: ParentNode, code = false, depth = 0) {
     if (
       omit.has(n.name) ||
       (!code &&
-        (furniture(n.name, n.attribs) || linkBar(n) || standaloneLabel(n)))
+        (furniture(n.name, n.attribs) ||
+          (linkBar(n) && !mediaLink(n)) ||
+          standaloneLabel(n)))
     )
       removeElement(n);
     else
@@ -176,6 +211,7 @@ function lines(raw: string, html = false) {
 const blockTags = new Set([
   "br",
   "hr",
+  "details",
   "p",
   "div",
   "li",
@@ -234,7 +270,35 @@ function headingLevel(node: Tag) {
   if (rank && /^[1-6]$/.test(rank))
     return Number(rank) as 1 | 2 | 3 | 4 | 5 | 6;
 }
-function htmlParagraphs(roots: ChildNode[], title = "") {
+// Preserve loose text and line breaks as well as paragraphs, without
+// duplicating text when a list item contains its own paragraphs.
+function disclosureLines(node: Tag, summary: Tag | null) {
+  const out: string[] = [];
+  function visit(n: ChildNode) {
+    if (n === summary) return;
+    if (isText(n)) out.push(n.data.replace(/\s+/g, " "));
+    if (!isTag(n)) return;
+    const block = blockTags.has(n.name);
+    if (block) out.push("\n");
+    for (const child of n.children) visit(child);
+    if (block) out.push("\n");
+  }
+  for (const child of node.children) visit(child);
+  return out.join("").split(/\n+/).map(clean).filter(Boolean);
+}
+function htmlParagraphs(roots: ChildNode[], base: string, title = "") {
+  const inserts: NonNullable<Article["inserts"]> = [];
+  let insertBytes = 0;
+  let video = "";
+  function add(item: (typeof inserts)[number]) {
+    // Bound both inline image requests and optional text in the sync payload.
+    if (inserts.length >= 128 || ("lines" in item && item.lines.length > 1000))
+      return;
+    const bytes = Buffer.byteLength(JSON.stringify(item));
+    if (insertBytes + bytes > 128 * 1024) return;
+    insertBytes += bytes;
+    inserts.push(item);
+  }
   const headings: NonNullable<Article["headings"]> = {};
   const codeBlocks: Record<string, string> = {};
   const paragraphs: string[] = [];
@@ -254,7 +318,60 @@ function htmlParagraphs(roots: ChildNode[], title = "") {
       const rank = headingLevel(node);
       const block = rank || blockTags.has(node.name);
       if (block) flush();
-      if (rank) {
+      const media = mediaLink(node);
+      if (media?.video) video = media.label;
+      else if (block && node.name !== "details") video = "";
+      if (node.name === "details") {
+        const summary = first(node, "summary");
+        const label = summary ? clean(textContent(summary)).slice(0, 300) : "";
+        const lines = disclosureLines(node, summary);
+        const timed = lines.some((line) =>
+          /^(?:\d{1,2}:)?\d{1,2}:\d{2}\b/.test(line),
+        );
+        const transcript =
+          timed ||
+          /\btranscript(?:ion|s)?\b|\bcaptions\b|字幕|文字起こし/i.test(label);
+        if (lines.length)
+          add({
+            kind: transcript ? "transcript" : "details",
+            before: paragraphs.length,
+            label: (video || label).slice(0, 300),
+            lines,
+          });
+        video = "";
+      } else if (media?.video && !media.still) {
+        continue;
+      } else if (
+        media ||
+        node.name === "img" ||
+        (node.name === "figure" &&
+          findAll((n) => n.name === "img", node.children).length === 1 &&
+          !first(node, "pre") &&
+          !first(node, "p"))
+      ) {
+        const image = node.name === "img" ? node : first(node, "img");
+        const attrs = image?.attribs;
+        const src = link(
+          media?.href ||
+            attrs?.["data-src"] ||
+            attrs?.["data-lazy-src"] ||
+            attrs?.src,
+          base,
+        );
+        const caption = first(node, "figcaption");
+        if (src && attrs?.width !== "1" && attrs?.height !== "1")
+          add({
+            kind: "photo",
+            before: paragraphs.length,
+            url: src,
+            label: clean(media?.label || attrs?.alt || "").slice(0, 500),
+            caption: (
+              media?.caption ||
+              (caption && clean(textContent(caption))) ||
+              ""
+            ).slice(0, 1000),
+          });
+      } else if (rank) {
         const text = clean(codeText(node));
         // RSS often repeats the entry title in the first heading. Skip it
         // before assigning any paragraph offsets, not on the client.
@@ -285,6 +402,7 @@ function htmlParagraphs(roots: ChildNode[], title = "") {
   flush();
   return {
     paragraphs: checkedText(paragraphs),
+    ...(inserts.length ? { inserts } : {}),
     ...(Object.keys(headings).length ? { headings } : {}),
     ...(Object.keys(codeBlocks).length ? { codeBlocks } : {}),
   };
@@ -359,7 +477,7 @@ function content(raw: string, base: string, title?: string) {
   const body = readable(first(doc, "body") ?? doc, false);
   return {
     ...(body.children.some(isTag)
-      ? htmlParagraphs(body.children, title && clean(title))
+      ? htmlParagraphs(body.children, base, title && clean(title))
       : { paragraphs: lines(textContent(body), true) }),
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
@@ -369,7 +487,13 @@ export function articleText(
   url: string,
 ): Pick<
   Entry,
-  "title" | "paragraphs" | "image" | "headings" | "codeBlocks" | "syntax"
+  | "title"
+  | "paragraphs"
+  | "image"
+  | "inserts"
+  | "headings"
+  | "codeBlocks"
+  | "syntax"
 > {
   const doc = parse(raw, { treeAdapter: adapter });
   const meta = (property: string) =>
@@ -385,7 +509,7 @@ export function articleText(
   if (heading) removeElement(heading);
   return {
     title,
-    ...htmlParagraphs(root.children, title),
+    ...htmlParagraphs(root.children, url, title),
     image: link(meta("og:image"), url) || undefined,
   };
 }
@@ -524,6 +648,7 @@ export function parseFeed(raw: string, base: string): Feed {
           url,
           title: a.title || paragraphs[0]?.slice(0, 100) || url,
           paragraphs,
+          inserts: c?.inserts,
           headings: c?.headings,
           codeBlocks: c?.codeBlocks,
           published: date(a.date_published || ""),

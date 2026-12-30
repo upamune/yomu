@@ -539,3 +539,57 @@ test("an unfiled-only MCP token sees the item but not the private issue title or
     }
   }
 });
+
+test("inline photos are authenticated, revision-bound and resolved only from stored media", async (t) => {
+  const db = new Store();
+  let asset = "boat";
+  const origins: string[] = [];
+  const collector = new Collector(db, async (url) => {
+    const isPhoto = url.endsWith(".jpg");
+    if (isPhoto) origins.push(url);
+    return {
+      url,
+      status: 200,
+      headers: { "content-type": isPhoto ? "image/jpeg" : "text/html" },
+      bytes: Buffer.from(
+        isPhoto
+          ? asset
+          : `<html><article><h1>Port</h1><p>Arrival.</p>
+        <p><a href="/${asset}.jpg">Boat</a></p><details><summary>Notes</summary><p>More.</p></details></article></html>`,
+      ),
+    };
+  });
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const a = await collector.later({ url: "https://example.org/port" }, "phone");
+  assert.equal(a.inserts?.length, 2);
+  asset = "ferry";
+  await collector.refreshArticle({
+    id: a.id,
+    revision: a.revision,
+    action: "extract",
+  });
+  const { token } = issue(db, "phone", "device", []);
+  const base =
+    "http://127.0.0.1:" +
+    (server.address() as AddressInfo).port +
+    "/v1/media/inline/";
+  const get = (part: string, auth = true) =>
+    fetch(base + part + "/" + a.id, {
+      headers: auth ? { Authorization: "Bearer " + token } : {},
+    });
+  assert.equal((await get("1/0", false)).ok, false);
+  assert.equal((await get("1/1")).status, 404);
+  assert.equal((await get("2/3")).status, 404);
+  assert.deepEqual(origins, []);
+  assert.equal((await get("1/0")).status, 200);
+  assert.equal((await get("2/0")).status, 200);
+  assert.deepEqual(origins, [
+    "https://example.org/boat.jpg",
+    "https://example.org/ferry.jpg",
+  ]);
+});

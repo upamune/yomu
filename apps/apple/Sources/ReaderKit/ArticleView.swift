@@ -146,12 +146,18 @@ private struct ReaderText: View {
                     } else if (current.saved && article.revision == current.revision) || current.reading?.revision == article.revision, let brief = current.reading?.brief {
                         BriefView(brief: brief)
                     }
-                    Media("article", id: article.id, key: article.image, maximum: 1500) { image in
-                        if let image {
-                            image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))
-                        }
-                    }.accessibilityHidden(true)
+                    let items = Dictionary(grouping: (article.inserts ?? []).enumerated(), by: { $0.element.before })
+                    if items[0]?.contains(where: { $0.element.kind == "photo" }) != true {
+                        Media("article", id: article.id, key: article.image, maximum: 1500) { image in
+                            if let image {
+                                image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))
+                            }
+                        }.accessibilityHidden(true)
+                    }
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
+                        ForEach(items[0] ?? [], id: \.offset) { index, item in
+                            InlineMedia(article: article, index: index, item: item)
+                        }
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
                             let language = article.codeBlocks?[String(i)]
                             let rank = article.headings?[String(i)].flatMap { (1...6).contains($0) ? $0 : nil }
@@ -204,6 +210,9 @@ private struct ReaderText: View {
                                 }
                                 .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                                 .id(i)
+                            ForEach(items[i+1] ?? [], id: \.offset) { index, item in
+                                InlineMedia(article: article, index: index, item: item)
+                            }
                         }
                     }.scrollTargetLayout()
                     ForEach(Array((article.attachments ?? []).enumerated()), id: \.offset) { i, attachment in

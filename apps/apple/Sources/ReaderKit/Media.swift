@@ -83,3 +83,43 @@ struct Media<Content: View>: View {
             }
     }
 }
+
+struct InlineMedia: View {
+    let article: Article
+    let index: Int
+    let item: ArticleInsert
+
+    var body: some View {
+        if item.kind == "photo" {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                Media("inline/\(article.revision)/\(index)", id: article.id, key: item.url, maximum: 1500) { image in
+                    Color.secondary.opacity(0.06).aspectRatio(1.6, contentMode: .fit)
+                        .overlay { image?.resizable().scaledToFit() }
+                        .clipShape(.rect(cornerRadius: Radius.row))
+                        .accessibilityLabel(item.label)
+                }
+                Text(item.caption?.isEmpty == false ? item.caption ?? "" : item.label)
+                    .font(.caption).foregroundStyle(Ink.dim)
+            }
+        } else {
+            DisclosureGroup {
+                ForEach(Array((item.lines ?? []).enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+                        if item.kind == "transcript", let range = line.range(of: #"^(?:\d{1,2}:)?\d{1,2}:\d{2}\s+"#, options: .regularExpression) {
+                            Text(String(line[range])).monospacedDigit().foregroundStyle(Ink.dim)
+                            Text(String(line[range.upperBound...]))
+                        } else {
+                            Text(line)
+                        }
+                    }.font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, Space.xs)
+                }
+            } label: {
+                if item.kind == "transcript" {
+                    Label(item.label.isEmpty ? "字幕" : "字幕　" + item.label, systemImage: "captions.bubble")
+                } else {
+                    Text(item.label.isEmpty ? "詳細" : item.label)
+                }
+            }
+        }
+    }
+}

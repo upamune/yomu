@@ -10,6 +10,30 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun inlineMediaKeepsTextAnchorsAndOriginalModeStaysOnThePublisher() {
+        val text = item.copy(paragraphs = listOf("Before", "After"), inserts = listOf(
+            ArticleInsert(0, "photo", "Port"),
+            ArticleInsert(1, "photo", "Boat"),
+            ArticleInsert(1, "transcript", "Tour", lines = listOf("0:05 Arrival")),
+            ArticleInsert(2, "details", "Notes")
+        ))
+        val article = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), text))
+        val rows = ArticleRows(article, true)
+        assertEquals(6, rows.size)
+        assertEquals(2, rows.rowFor(0))
+        assertEquals(5, rows.rowFor(1))
+        assertEquals(2, rows.insertAt(4))
+        assertNull(rows.paragraphAt(4))
+        assertEquals(1, rows.paragraphAt(5))
+        assertEquals(3, ArticleRows(article, false).rowFor(1))
+        assertEquals(listOf("原文", "対訳", "日本語訳"), readingModes.values.toList())
+        val origin = originalUrl("https://example.org/story")!!
+        assertTrue(origin.allows("https://example.org/story#intro"))
+        for (url in listOf("https://example.org.test/", "https://example.org:1234/",
+            "https://user@example.org/", "http://example.org/", "intent:open", "file:///test", "javascript:alert(1)"))
+            assertFalse(origin.allows(url))
+    }
+
     @Test fun headingRanksFollowTheParagraphAcrossSync() {
         val article = item.copy(headings = mapOf("1" to 2, "2" to 3, "4" to 9))
         val copy = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), article))

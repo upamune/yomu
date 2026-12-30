@@ -715,6 +715,44 @@ button.entry {
   margin: 0 calc(-1 * var(--outset)) var(--space-xl);
   border-radius: var(--radius-row);
 }
+.reader-photo,
+.reader-details {
+  margin: var(--space-lg) 0;
+  overflow-wrap: anywhere;
+}
+.reader-photo > :first-child {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.6;
+  border-radius: var(--radius-row);
+  background: var(--rail);
+  object-fit: contain;
+}
+.reader-photo figcaption,
+.reader-details summary small {
+  display: block;
+  font-size: 0.85em;
+  color: var(--dim);
+  margin-top: var(--space-xs);
+}
+.reader-details {
+  border-block: 1px solid var(--line);
+  line-height: 1.65;
+}
+.reader-details summary {
+  cursor: pointer;
+  padding: var(--space-md) 0;
+}
+.reader-details > div {
+  display: flex;
+  gap: var(--space-md);
+  padding-bottom: var(--space-md);
+}
+.reader-details > div > span {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  flex: none;
+}
 .story p,
 .story li {
   font-size: var(--size);

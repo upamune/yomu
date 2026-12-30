@@ -39,6 +39,10 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val provider: String = "", val feeds: List<String> = emptyList(), val folders: List<String> = emptyList()
 )
 @Serializable data class LaterOptions(val minimum: Int = 0, val provider: String = "")
+@Serializable data class ArticleInsert(
+    val before: Int, val kind: String, val label: String, val url: String? = null,
+    val caption: String = "", val lines: List<String> = emptyList()
+)
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
@@ -47,6 +51,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
+    val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
     val syntax: Map<String, List<List<Int>>> = emptyMap()
 ) {

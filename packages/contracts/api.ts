@@ -60,6 +60,12 @@ export interface Highlight {
 }
 // UTF-16 offsets, exclusive end. Palette ids follow packages/design/syntax.json.
 export type SyntaxSpan = [start: number, end: number, tone: number];
+// Inserts sit between paragraphs. They never change translation, citation
+// or highlight indices. before === paragraphs.length means after the text.
+export type ArticleInsert = { before: number; label: string } & (
+  | { kind: "photo"; url: string; caption: string }
+  | { kind: "transcript" | "details"; lines: string[] }
+);
 export interface Article {
   highlights?: Highlight[];
   duplicateOf?: string;
@@ -76,6 +82,7 @@ export interface Article {
   published: number;
   position?: { revision: number; paragraph: number; offset: number };
   paragraphs: string[];
+  inserts?: ArticleInsert[];
   // Zero-based paragraph index to source language. An empty label is untyped code.
   codeBlocks?: Record<string, string>;
   // Source heading rank, keyed by the same paragraph index as translation and highlights.

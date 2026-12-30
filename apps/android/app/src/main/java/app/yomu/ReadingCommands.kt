@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,13 +60,13 @@ internal data class TranslatedText(
 
 internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
     "archive" to "G E", "duplicates" to "G D", "picks" to "G P", "star" to "G F", "wiki" to "G W")
-internal val readingModes = mapOf('1' to "原文で読む", '2' to "原文と日本語を並べる", '3' to "日本語だけで読む", 't' to "この段落だけ翻訳")
+internal val readingModes = mapOf('1' to "原文", '2' to "対訳", '3' to "日本語訳")
 private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
     "L" to "URL を追加", "E" to "読み終えて次へ",
     "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "スター・強調・タグを変更",
     "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
-    "A" to "この段落について AI に質問"
+    "A" to "この段落について AI に質問", "T" to "この段落を翻訳"
 ) + readingModes.mapKeys { it.key.uppercase() } +
     jumps.entries.associate { (id, key) -> key to (destinations[id]?.first ?: "Wiki") }
 
@@ -86,28 +87,23 @@ internal fun KeyHint(key: String?) {
 @Composable
 internal fun ReadingModes(m: ReaderModel) {
     val state = m.translation
-    val profile = m.data.settings.ai.forUse("translation")
-    val cached = m.data.settings.ai.cached(m.article?.rss)?.translation != null
     var menu by remember { mutableStateOf(false) }
     Box {
         Action(Icons.Outlined.Translate, "翻訳と本文の表示",
-            tint = if (state.mode != '1' || state.single != null) colors.primary else colors.onSurfaceVariant) { menu = true }
+            tint = if (state.visible) colors.primary else colors.onSurfaceVariant) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             readingModes.forEach { (key, title) ->
-                val selected = if (state.single != null) key == 't' else state.mode == key
+                val selected = state.mode == key && state.single == null
                 DropdownMenuItem(
-                    text = { Text(if (key == 't' && selected) "段落の訳を隠す" else title,
-                        color = if (selected) colors.primary else colors.onSurface) },
-                    trailingIcon = { KeyHint(key.uppercase()) },
-                    onClick = { menu = false; m.translate(key) }
+                    text = { Text(title) },
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (selected) Icon(Icons.Outlined.Check, "選択中", tint = colors.primary)
+                            KeyHint(key.uppercase())
+                        }
+                    },
+                    onClick = { menu = false; if (!selected) m.translate(key) }
                 )
-            }
-            HorizontalDivider()
-            if (cached) {
-                Text("保存済みの訳文を使用", Modifier.padding(Space.lg), fontSize = ReaderType.meta)
-            } else {
-                DropdownMenuItem(text = { Text(profile?.let { "翻訳 · " + it.name } ?: "翻訳プロファイルを設定") },
-                    onClick = { menu = false; m.navigate("aiSettings") })
             }
         }
     }

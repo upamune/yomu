@@ -139,6 +139,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         title: e.title.slice(0, 500) || "無題",
         url: e.url,
         paragraphs: checkedText(e.paragraphs),
+        inserts: e.inserts,
         headings: e.headings,
         codeBlocks: e.codeBlocks,
         image: e.image,

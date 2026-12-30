@@ -522,6 +522,24 @@ for (const width of [320, 1440]) {
     const first = page.locator('[data-paragraph="1"]');
     const second = page.locator('[data-paragraph="3"]');
 
+    const caption = page.getByText("港を出る朝の便");
+
+    await expect(caption).toBeVisible();
+    await expect(page.locator(".reader-photo img")).toHaveAttribute(
+      "alt",
+      "朝のフェリー"
+    );
+
+    const subtitles = page.locator(".reader-details").first();
+
+    await expect(subtitles.getByText("0:07")).toBeHidden();
+
+    await subtitles.locator("summary").click();
+
+    await expect(subtitles.getByText("0:07")).toBeVisible();
+
+    await subtitles.locator("summary").click();
+
     await expect(first).toHaveRole("heading");
     await expect(second).toHaveRole("heading");
 

@@ -84,6 +84,21 @@ endpoint("article", "get", "articles/{id}", null, ref("Article"), [
   { in: "path", name: "id", required: true, schema: string },
   { in: "query", name: "revision", schema: int },
 ]);
+const inline = "media/inline/{revision}/{index}/{id}";
+endpoint(
+  "inline-photo",
+  "get",
+  inline,
+  null,
+  null,
+  ["revision", "index", "id"].map((name) => ({
+    in: "path",
+    name,
+    required: true,
+    schema: name === "id" ? string : int,
+  })),
+);
+paths["/v1/" + inline].get.responses[200].content = { "image/*": {} };
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
 endpoint(
   "article-refresh",

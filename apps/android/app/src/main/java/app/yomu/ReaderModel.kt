@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -114,7 +115,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks,
-            headings = old.headings, syntax = old.syntax, title = old.title,
+            inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,
@@ -305,7 +306,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun shortcut(key: Char, command: Boolean = false): Boolean {
-        if (login == null || editingText || adjusting || showKeys || showCommands) return false
+        if (showingOriginal || login == null || editingText || adjusting || showKeys || showCommands) return false
         if (reading.page != "library" && reading.page != "menu") return false
         if (reading.page == "menu" && !command && !jumping && key.lowercaseChar() !in "gnql?") return false
         if (command) { jumping = false; showCommands = true; return true }
@@ -347,8 +348,14 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    // Presentation state belongs to this revision, across pane and WebView changes.
+    var showingOriginal by mutableStateOf(false)
+    val expandedInserts = mutableStateMapOf<Int, Boolean>()
+
     fun update(value: Reading) {
         val r = if (value.articleId != reading.articleId || value.revision != reading.revision) {
+            showingOriginal = false
+            expandedInserts.clear()
             resetTranslation()
             value.copy(translation = null)
         } else value

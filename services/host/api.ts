@@ -214,11 +214,20 @@ export function api(
         db.article(path.slice(13), integer.parse(q.get("revision") || 0)),
       );
     const media = /^\/v1\/media\/(article|source)\/([\w-]+)$/.exec(path);
-    if (media && method === "GET") {
+    const inline =
+      /^\/v1\/media\/inline\/([1-9]\d{0,8})\/(\d{1,3})\/([\w-]+)$/.exec(path);
+    if ((media || inline) && method === "GET") {
+      const item =
+        inline &&
+        db.article(inline[3], Number(inline[1])).inserts?.[Number(inline[2])];
       const src = need(
-        media[1] === "article"
-          ? db.article(media[2]).image
-          : db.get("sources", media[2])?.icon,
+        item?.kind === "photo"
+          ? item.url
+          : !media
+            ? undefined
+            : media[1] === "article"
+              ? db.article(media[2]).image
+              : db.get("sources", media[2])?.icon,
         "画像がありません",
         404,
       );

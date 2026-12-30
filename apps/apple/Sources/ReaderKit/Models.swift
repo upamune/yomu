@@ -46,6 +46,13 @@ struct LaterOptions: Codable, Equatable, Sendable {
     var provider = ""
 }
 
+struct ArticleInsert: Codable, Sendable {
+    let before: Int
+    let kind, label: String
+    let url, caption: String?
+    let lines: [String]?
+}
+
 struct Article: Identifiable, Codable, Sendable {
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil
@@ -61,6 +68,7 @@ struct Article: Identifiable, Codable, Sendable {
     var position: ReadingPosition?
     var paragraphs: [String]
     var codeBlocks: [String: String]?
+    var inserts: [ArticleInsert]?
     var headings: [String: Int]?
     var syntax: [String: [[Int]]]?
     var revision: Int

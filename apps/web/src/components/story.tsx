@@ -12,10 +12,10 @@ import {
   PanelLeft,
   PanelLeftClose,
 } from "lucide-react";
-import { useImperativeHandle, useRef } from "react";
+import { Fragment, useImperativeHandle, useRef } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
-import type { Article } from "../lib/library";
+import type { Article, ArticleInsert } from "../lib/library";
 import { currentParagraph, selectedPassage } from "../lib/passage";
 import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
@@ -75,6 +75,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       title: heading,
       url,
       paragraphs,
+      inserts: older.data.inserts,
       headings: older.data.headings,
       codeBlocks: older.data.codeBlocks,
       syntax: older.data.syntax,
@@ -388,6 +389,63 @@ export function Tags({ tags }: { tags: string[] }) {
   );
 }
 
+function ArticleMedia({
+  item,
+  article,
+  index,
+}: {
+  item: ArticleInsert;
+  article: Article;
+  index: number;
+}) {
+  if (item.kind === "photo") {
+    return (
+      <figure className="reader-photo">
+        <SafeImage
+          target={`inline/${article.revision}/${index}/${encodeURIComponent(article.id)}`}
+          alt={item.label}
+          url={item.url}
+          fallback={<small>画像を読み込めません</small>}
+        />
+        {(item.caption || item.label) && (
+          <figcaption>{item.caption || item.label}</figcaption>
+        )}
+      </figure>
+    );
+  }
+  const transcript = item.kind === "transcript";
+  return (
+    <details className="reader-details">
+      <summary>
+        {transcript ? "字幕" : item.label || "詳細"}
+        {transcript && item.label && <small>{item.label}</small>}
+      </summary>
+      {item.lines.map((line, i) => {
+        const time =
+          transcript && /^(?:\d{1,2}:)?\d{1,2}:\d{2}(?=\s)/u.exec(line)?.[0];
+        return (
+          <div key={i}>
+            {time && <span>{time}</span>}
+            {time ? line.slice(time.length).trimStart() : line}
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
+function articleInserts(article: Article) {
+  const inserts = new Map<number, React.ReactNode[]>();
+  for (const [index, item] of (article.inserts ?? []).entries()) {
+    const group = inserts.get(item.before) ?? [];
+    group.push(
+      <ArticleMedia key={index} index={index} item={item} article={article} />
+    );
+    inserts.set(item.before, group);
+  }
+  return inserts;
+}
+
 export function ArticleCopy({
   article,
   p,
@@ -397,6 +455,7 @@ export function ArticleCopy({
   p?: string;
   reading?: ReturnType<typeof useTranslation>;
 }) {
+  const inserts = articleInserts(article);
   return (
     <>
       <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>
@@ -413,20 +472,27 @@ export function ArticleCopy({
         <output>本文を取得中…</output>
       )}
       <Brief article={article} />
-      <SafeImage
-        target={`article/${encodeURIComponent(article.id)}`}
-        className="hero"
-        url={article.image}
-      />
-      {article.paragraphs.map((body, index) => (
-        <Paragraph
-          key={index}
-          index={index}
-          article={article}
-          text={body}
-          cited={String(index) === p}
-          reading={reading}
+      {!article.inserts?.some(
+        (item) => item.before === 0 && item.kind === "photo"
+      ) && (
+        <SafeImage
+          target={`article/${encodeURIComponent(article.id)}`}
+          className="hero"
+          url={article.image}
         />
+      )}
+      {inserts.get(0)}
+      {article.paragraphs.map((body, index) => (
+        <Fragment key={index}>
+          <Paragraph
+            index={index}
+            article={article}
+            text={body}
+            cited={String(index) === p}
+            reading={reading}
+          />
+          {inserts.get(index + 1)}
+        </Fragment>
       ))}
       {!article.paragraphs.length && (
         <Blank title="配信元から本文が届いていません。" />
