@@ -10,6 +10,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun savingDoesNotReuseAnIdleSocketOrReplayThePost() {
+        MockWebServer().use { server ->
+            repeat(3) { server.enqueue(MockResponse().setBody("{}")) }
+            server.start()
+            val api = Api(server.url("/").toString().removeSuffix("/"))
+            api.request("/changes")
+            repeat(2) { api.request("/later", json("url" to "https://example.org/boat")) }
+            assertEquals(3, server.requestCount)
+            repeat(3) { assertEquals(0, server.takeRequest().sequenceNumber) }
+        }
+    }
+
+    @Test fun savedVideoAndNoteSurviveOfflineOverlay() {
+        val item = item.copy(video = Video(listOf(91), "en", true))
+        val edit = Op(target = item.id, base = item.version, field = "saveNote", value = JsonPrimitive("  通勤中に気になった  "))
+        val pending = Snapshot(articles = listOf(item)).overlay(listOf(edit))
+        val result = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), pending.articles.first()))
+        assertEquals("通勤中に気になった", result.saveNote)
+        assertEquals("1:31", playbackTime(result.video!!.starts.first()))
+        assertNull(item.saveNote)
+    }
     @Test fun inlineMediaKeepsTextAnchorsAndOriginalModeStaysOnThePublisher() {
         val text = item.copy(paragraphs = listOf("Before", "After"), inserts = listOf(
             ArticleInsert(0, "photo", "Port"),

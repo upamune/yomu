@@ -20,7 +20,12 @@ import { apply, ingest } from "./library.ts";
 import { rules } from "./engine.ts";
 import type { Captures } from "./retention.ts";
 import { rendered } from "./render.ts";
-export const laterInput = z.strictObject({ url: z.url().max(2048) });
+import { saveNote } from "../../packages/contracts/operations.ts";
+import { socialLink, readPost, readVideo } from "./social.ts";
+export const laterInput = z.strictObject({
+  url: z.url().max(2048),
+  saveNote: saveNote.optional(),
+});
 
 function publicPage(raw: string) {
   const u = validateURL(raw);
@@ -97,9 +102,22 @@ export class Collector {
       }
     });
   }
+  post = readPost;
+  video = readVideo;
   private async fetchArticle(url: string) {
-    const response = await this.fetch(publicPage(url));
+    const page = publicPage(url);
+    const target = socialLink(page);
+    const extract = async (resolved: NonNullable<typeof target>) => ({
+      final: resolved.url,
+      item: await (resolved.kind === "x"
+        ? this.post(resolved.id)
+        : this.video(resolved.id)),
+    });
+    if (target) return extract(target);
+    const response = await this.fetch(page);
     const final = publicPage(response.url);
+    const redirect = socialLink(final);
+    if (redirect) return extract(redirect);
     const raw = gate(response);
     need(html(raw), "記事ページの URL を指定してください", 422);
     const item = articleText(raw, final);
@@ -176,7 +194,11 @@ export class Collector {
     try {
       need(allowed(job));
       const { item: candidate } = await this.fetchArticle(job.url);
-      if (candidate.paragraphs.join("").length > job.paragraphs.join("").length)
+      if (
+        candidate.video?.starts.length ||
+        (candidate.paragraphs.length && socialLink(job.url, false)) ||
+        candidate.paragraphs.join("").length > job.paragraphs.join("").length
+      )
         page = candidate;
     } catch {
       // Keep the RSS excerpt. Never surface URLs or private query parameters.
@@ -205,7 +227,10 @@ export class Collector {
     return true;
   }
   async later(input: unknown, device: string) {
-    const url = publicPage(laterInput.parse(input).url);
+    const payload = laterInput.parse(input);
+    const raw = publicPage(payload.url);
+    const url = socialLink(raw)?.url ?? raw;
+    const note = payload.saveNote;
     const { db } = this;
     function existing(href: string) {
       return db.one(
@@ -215,7 +240,12 @@ export class Collector {
     }
     function save(id: string) {
       const a = db.article(id);
-      if (a.saved) return a;
+      if (note && a.saveNote && a.saveNote !== note)
+        throw new Problem(
+          "保存メモがあります。記事を開いて編集してください",
+          409,
+        );
+      if (a.saved && (!note || note === a.saveNote)) return a;
       apply(db, device, [
         {
           id: randomUUID(),
@@ -224,10 +254,21 @@ export class Collector {
           value: true,
           base: a.version,
         },
+        ...(note && !a.saveNote
+          ? [
+              {
+                id: randomUUID(),
+                target: id,
+                field: "saveNote" as const,
+                value: note,
+                base: a.version,
+              },
+            ]
+          : []),
       ]);
       return db.article(id);
     }
-    const known = existing(url);
+    const known = existing(url) ?? (raw !== url ? existing(raw) : undefined);
     if (known) return save(known);
     const { item, final } = await this.fetchArticle(url);
     await highlightCode([item]);
@@ -239,7 +280,12 @@ export class Collector {
       const source: Source = db.get("sources", sourceId) ?? {
         id: sourceId,
         url: site.origin,
-        title: site.hostname,
+        title:
+          site.hostname === "x.com"
+            ? "X"
+            : site.hostname === "www.youtube.com"
+              ? "YouTube"
+              : site.hostname,
         folder: "",
         single: true,
         status: "単体記事",

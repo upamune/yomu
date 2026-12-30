@@ -206,6 +206,7 @@ function stress(article: Article, n: number) {
     level: "star" as const,
     read: false,
     saved: true,
+    saveNote: "設計の検討で気になった。".repeat(90).slice(0, 1000),
   };
 }
 const topics = ["航路", "暮らし", "開発"];
@@ -216,6 +217,22 @@ function level(n: number) {
   return n === 2 ? "highlight" : "off";
 }
 function sampleArticle(article: Article, mode: string, n: number): Article {
+  if (mode === "video" && n === 0) {
+    return {
+      ...article,
+      saved: true,
+      source: "YouTube",
+      title: "島を結ぶ朝の便",
+      url: "https://www.youtube.com/watch?v=example0001",
+      image: undefined,
+      saveNote: "旅行の計画中に気になった。\n来月のダイヤ変更を確認する。",
+      video: { starts: [0, 83], language: "ja", automatic: false },
+      paragraphs: [
+        "朝の一便が出航するまで、港の様子をお伝えします。",
+        "来月からは、通学に間に合うように出発が十分早まります。",
+      ],
+    };
+  }
   if (mode === "sections" && n === 0) {
     return {
       ...article,

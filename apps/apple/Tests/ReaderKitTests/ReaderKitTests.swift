@@ -263,3 +263,12 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(ReaderType.headingScale.count == 6)
     #expect(zip(ReaderType.headingScale, ReaderType.headingScale.dropFirst()).allSatisfy { $0 > $1 })
 }
+
+@Test func savedNoteAndVideoSurviveArticleCache() throws {
+    var article = story("video")
+    article.video = VideoTranscript(starts: [0, 70], language: "ja", automatic: false)
+    article.saveNote = "旅行の計画中に気になった"
+    let copy = try JSONDecoder().decode(Article.self, from: JSONEncoder().encode(article))
+    #expect(copy.video?.starts == [0, 70])
+    #expect(copy.saveNote == article.saveNote)
+}

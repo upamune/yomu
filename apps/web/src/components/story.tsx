@@ -8,6 +8,8 @@ import {
   ChevronLeft,
   ChevronUp,
   Ellipsis,
+  NotebookPen,
+  CirclePlay,
   MessageCircle,
   PanelLeft,
   PanelLeftClose,
@@ -75,6 +77,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       title: heading,
       url,
       paragraphs,
+      video: older.data.video,
       inserts: older.data.inserts,
       headings: older.data.headings,
       codeBlocks: older.data.codeBlocks,
@@ -446,6 +449,41 @@ function articleInserts(article: Article) {
   return inserts;
 }
 
+function ArticleHeading({ article }: { article: Article }) {
+  const subtitleLabel = article.video?.automatic
+    ? "書き起こし · 自動字幕"
+    : "書き起こし · 公開字幕";
+  return (
+    <>
+      <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>
+        {title(article.title)
+          .split(/(?<=、)/u)
+          .map((part, index) => (
+            <span className="phrase" key={index}>
+              {part}
+            </span>
+          ))}
+      </h1>
+      {article.saveNote && (
+        <aside className="save-note" aria-label="保存メモ">
+          <NotebookPen size={18} />
+          <span dir="auto">{article.saveNote}</span>
+        </aside>
+      )}
+      {article.video && (
+        <small>
+          {article.video.starts.length
+            ? subtitleLabel
+            : "字幕がないため、動画の説明を表示しています"}
+        </small>
+      )}
+      {article.content === "excerpt" && <small>抜粋のみ</small>}
+      {(article.content === "queued" || article.content === "fetching") && (
+        <output>本文を取得中…</output>
+      )}
+    </>
+  );
+}
 export function ArticleCopy({
   article,
   p,
@@ -458,19 +496,7 @@ export function ArticleCopy({
   const inserts = articleInserts(article);
   return (
     <>
-      <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>
-        {title(article.title)
-          .split(/(?<=、)/u)
-          .map((part, index) => (
-            <span className="phrase" key={index}>
-              {part}
-            </span>
-          ))}
-      </h1>
-      {article.content === "excerpt" && <small>抜粋のみ</small>}
-      {(article.content === "queued" || article.content === "fetching") && (
-        <output>本文を取得中…</output>
-      )}
+      <ArticleHeading article={article} />
       <Brief article={article} />
       {!article.inserts?.some((item) => item.kind === "photo") && (
         <SafeImage
@@ -482,6 +508,9 @@ export function ArticleCopy({
       {inserts.get(0)}
       {article.paragraphs.map((body, index) => (
         <Fragment key={index}>
+          {article.video?.starts[index] !== undefined && (
+            <Playback article={article} seconds={article.video.starts[index]} />
+          )}
           <Paragraph
             index={index}
             article={article}
@@ -492,9 +521,9 @@ export function ArticleCopy({
           {inserts.get(index + 1)}
         </Fragment>
       ))}
-      {!article.paragraphs.length && (
-        <Blank title="配信元から本文が届いていません。" />
-      )}
+      {!article.paragraphs.length &&
+        !article.inserts?.length &&
+        !article.video && <Blank title="配信元から本文が届いていません。" />}
     </>
   );
 }
@@ -536,5 +565,27 @@ function OtherSources({ article }: { article: Article }) {
         </button>
       ))}
     </section>
+  );
+}
+
+function Playback({ article, seconds }: { article: Article; seconds: number }) {
+  const href = safeUrl(article.url);
+  if (!href) {
+    return null;
+  }
+  const target = new URL(href);
+  target.searchParams.set("t", `${seconds}s`);
+  const stamp = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  return (
+    <a
+      href={target.href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="playback-time"
+      aria-label={`${stamp} から再生`}
+    >
+      <CirclePlay size={17} />
+      {stamp}
+    </a>
   );
 }

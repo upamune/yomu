@@ -21,12 +21,14 @@ const annotation = z.strictObject({
   tags: strings(80, 24),
 });
 
+export const saveNote = z.string().max(1000).trim();
 export const articleOperation = z.discriminatedUnion("field", [
   z.strictObject({
     ...article,
     field: z.enum(["read", "saved", "muted"]),
     value: z.boolean(),
   }),
+  z.strictObject({ ...article, field: z.literal("saveNote"), value: saveNote }),
   z.strictObject({
     ...article,
     field: z.literal("archive"),

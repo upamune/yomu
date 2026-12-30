@@ -179,6 +179,7 @@ export function articleMatcher(search: string) {
       [
         article.source,
         article.title,
+        article.saveNote ?? "",
         ...article.tags,
         ...article.paragraphs,
       ].join(" ")
@@ -266,6 +267,9 @@ function annotate(article: Article, value: Highlight | string): Article {
 function updateReading(article: Article, { field, value }: Op): Article {
   const at = article.reading?.at ?? article.published;
   switch (field) {
+    case "saveNote": {
+      return { ...article, saveNote: value.trim() || undefined };
+    }
     case "saved": {
       return {
         ...article,

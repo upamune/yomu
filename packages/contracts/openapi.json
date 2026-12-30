@@ -497,6 +497,10 @@
                     "type": "string",
                     "maxLength": 2048,
                     "format": "uri"
+                  },
+                  "saveNote": {
+                    "type": "string",
+                    "maxLength": 1000
                   }
                 },
                 "required": [
@@ -1706,6 +1710,31 @@
       "Article": {
         "type": "object",
         "properties": {
+          "saveNote": {
+            "type": "string"
+          },
+          "video": {
+            "type": "object",
+            "properties": {
+              "starts": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "language": {
+                "type": "string"
+              },
+              "automatic": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "starts",
+              "language",
+              "automatic"
+            ]
+          },
           "highlights": {
             "type": "array",
             "items": {
@@ -2609,6 +2638,42 @@
               },
               "value": {
                 "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "target",
+              "base",
+              "field",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "target": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              "base": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "field": {
+                "type": "string",
+                "const": "saveNote"
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 1000
               }
             },
             "required": [

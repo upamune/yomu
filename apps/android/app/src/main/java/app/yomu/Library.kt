@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.*
@@ -353,7 +354,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
                     }
                     Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
-                    val excerpt = remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }
+                    val excerpt = a.saveNote?.let { "メモ · $it" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }
                     if (excerpt != null || a.paragraphs.isNotEmpty()) {
                         Text(excerpt ?: a.paragraphs.first().take(161), fontSize = ReaderType.summary, lineHeight = 21.sp,
                             minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
@@ -461,6 +462,19 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
+                a.saveNote?.let { note ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        Icon(Icons.Outlined.EditNote, "保存メモ", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                        Note(note)
+                    }
+                }
+                a.video?.let { v ->
+                    Note(when {
+                        v.starts.isEmpty() -> "字幕がないため、動画の説明を表示しています"
+                        v.automatic -> "書き起こし · 自動字幕"
+                        else -> "書き起こし · 公開字幕"
+                    })
+                }
                 if (a.content == "excerpt") Note("抜粋のみ")
                 if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
@@ -501,7 +515,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
                 if (r.images && a.image != null && !rows.hasPhotos) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
-                if (a.paragraphs.isEmpty()) Note("本文は配信元でご確認ください。")
+                if (a.paragraphs.isEmpty() && a.inserts.isEmpty() && a.video == null) Note("本文は配信元でご確認ください。")
             }
         }
         items(rows.size) { slot ->
@@ -560,6 +574,16 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                     }
                     else TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                     readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
+            }
+            a.video?.starts?.getOrNull(index)?.let { seconds ->
+                val context = LocalContext.current
+                val url = originalUrl(a.url)?.newBuilder()?.setQueryParameter("t", "${seconds}s")?.build()
+                Row(Modifier.onSizeChanged { headers[index] = it.height }.padding(horizontal = Space.xl)
+                    .heightIn(min = 44.dp).clickable(enabled = url != null) { url?.let { externalPage(context, it, m) } },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+                    Icon(Icons.Outlined.PlayCircleOutline, "ここから再生", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    Text(playbackTime(seconds), fontFamily = FontFamily.Monospace, fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
+                }
             }
             if (language != null) {
                 ArticleCode(language, paragraph, { headers[index] = it }) { content(null, true) }
@@ -626,11 +650,29 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
 private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
     val context = LocalContext.current
     var expanded by remember(a.id) { mutableStateOf(false) }
+    var editing by rememberSaveable(a.id) { mutableStateOf(false) }
+    val label = when {
+        a.saveNote != null -> "保存メモを編集"
+        a.saved || a.reading?.archivedAt != null -> "保存メモを追加"
+        else -> "メモを付けてあとで読む"
+    }
+    if (editing) {
+        var note by rememberSaveable(a.id) { mutableStateOf(a.saveNote.orEmpty()) }
+        AlertDialog(onDismissRequest = { editing = false }, title = { Text(label) }, text = {
+            OutlinedTextField(note, { note = it }, minLines = 3, maxLines = 5, isError = note.length > 1000,
+                placeholder = { Text("どこで、何が気になった？") },
+                supportingText = { Text("${note.length} / 1,000") })
+        }, confirmButton = {
+            TextButton({ m.saveWithNote(a, note); editing = false }, enabled = note.length <= 1000) { Text("保存") }
+        }, dismissButton = { TextButton({ editing = false }) { Text("キャンセル") } })
+    }
     val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
     val preparing = (a.rss ?: a.reading?.brief)?.status in setOf("queued", "running")
     Box {
         Action(Icons.Outlined.MoreVert, "記事の操作") { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
+            DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+                onClick = { expanded = false; editing = true })
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null) },
                 onClick = { expanded = false; m.adjusting = true })

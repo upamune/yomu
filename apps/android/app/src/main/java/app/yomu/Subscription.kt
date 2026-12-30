@@ -79,8 +79,13 @@ internal fun Subscribe(m: ReaderModel) {
         }
         UrlField(if (feed) "サイトまたはフィードの URL" else "記事の URL", r.share, idle) { m.editUrl(it, r.render) }
         if (!feed) {
+            OutlinedTextField(r.saveDraft, { m.update(r.copy(saveDraft = it)) },
+                modifier = Modifier.fillMaxWidth(), enabled = idle, minLines = 2, maxLines = 4,
+                label = { Text("保存メモ（任意）") }, placeholder = { Text("どこで、何が気になった？") },
+                isError = r.saveDraft.length > 1000)
+            if (r.saveDraft.length > 1000) Note("保存メモは 1,000 文字以内で入力してください。")
             m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を ${m.data.settings.ai.forUse("laterSummary")?.description ?: providerLabel(it)} に送ります。") }
-            AddButton("あとで読むに追加", idle && r.share.isNotBlank() && r.share.trim().length <= 2048, m::saveUrl)
+            AddButton("あとで読むに追加", idle && r.saveDraft.length <= 1000 && r.share.isNotBlank() && r.share.trim().length <= 2048, m::saveUrl)
             if (r.share.trim().length > 2048) Note("記事の URL は 2,048 文字以内で入力してください。")
             return@Screen
         }

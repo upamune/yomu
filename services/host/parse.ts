@@ -23,6 +23,7 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
+  video?: Article["video"];
   inserts?: Article["inserts"];
   headings?: Article["headings"];
   codeBlocks?: Article["codeBlocks"];
@@ -503,6 +504,8 @@ export function articleText(
   | "paragraphs"
   | "image"
   | "inserts"
+  | "video"
+  | "author"
   | "headings"
   | "codeBlocks"
   | "syntax"

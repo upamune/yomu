@@ -229,6 +229,8 @@ test("MCP SDK HTTP and stdio enforce scope, cannot approve or send, revocation",
   const { db, collector } = fixture();
   for (const folder of ["allowed", "secret"])
     await collector.subscribe({ folder, url: "https://example.org/" + folder });
+  const allowed = db.find("allowed")[0];
+  db.put("articles", { ...allowed, saveNote: "PRIVATE-MEMO" });
   const server = api(db, collector).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
@@ -270,7 +272,16 @@ test("MCP SDK HTTP and stdio enforce scope, cannot approve or send, revocation",
         arguments: { query: "" },
       });
       assert.match(JSON.stringify(search.content), /allowed/);
-      assert.doesNotMatch(JSON.stringify(search.content), /secret/);
+      assert.doesNotMatch(
+        JSON.stringify(search.content),
+        /secret|PRIVATE-MEMO/,
+      );
+      const detail = await client.callTool({
+        name: "get_article",
+        arguments: { id: allowed.id },
+      });
+      assert.match(JSON.stringify(detail.content), /allowed/);
+      assert.doesNotMatch(JSON.stringify(detail.content), /PRIVATE-MEMO/);
       const hidden = db.find("secret")[0];
       assert.ok(
         (

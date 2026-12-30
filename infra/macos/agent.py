@@ -13,7 +13,7 @@ model = sys.argv[3]
 root = stage.parent
 args = [
     "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", f"HOME={Path.home()}",
-    "NODE_ENV=local", "YOMU_LOCAL_WEB=1", "YOMU_BIND=127.0.0.1",
+    f"YOMU_PYTHON={stage / 'python/bin/python3'}", "NODE_ENV=local", "YOMU_LOCAL_WEB=1", "YOMU_BIND=127.0.0.1",
     "PORT=43189", "YOMU_ORIGIN=http://127.0.0.1:43189",
     f"YOMU_DB={root / 'library.sqlite'}", f"YOMU_LOCAL_OLLAMA_MODEL={model}",
 ]

@@ -174,7 +174,7 @@ final class Reader {
                 case .tag(let tag): item.tags.contains(tag)
                 }
             guard match, !keys.isEmpty else { return match }
-            let text = ([item.title, item.source] + item.tags + item.paragraphs).joined(separator: " ")
+            let text = ([item.title, item.source, item.saveNote ?? ""] + item.tags + item.paragraphs).joined(separator: " ")
                 .precomposedStringWithCompatibilityMapping
             return keys.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }

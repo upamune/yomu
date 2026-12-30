@@ -115,7 +115,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = selectedArticle.value ?: return null
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks,
-            inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
+            video = old.video, inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = current.rss.takeIf { old.revision == current.revision },
             content = if (old.revision == current.revision) current.content else old.content,
@@ -403,7 +403,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (!ready) { shared = url; return }
         shared = null
         discovery = null
-        update(reading.copy(page = "subscribe", share = url, addFeed = false, repairId = null, render = false, folder = ""))
+        update(reading.copy(page = "subscribe", saveDraft = "", share = url, addFeed = false, repairId = null, render = false, folder = ""))
     }
 
     private fun runTask(foreground: Boolean = true, block: suspend () -> Unit) {
@@ -549,6 +549,20 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun markRead(articles: List<Article>) {
         val batch = articles.map { Op(target = it.id, field = "read", value = JsonPrimitive(true), base = it.version) }
+        queueBatch(batch)
+    }
+
+    fun saveWithNote(a: Article, draft: String) {
+        val note = draft.trim()
+        queueBatch(buildList {
+            if (!a.saved && a.reading?.archivedAt == null)
+                add(Op(target = a.id, field = "saved", value = JsonPrimitive(true), base = a.version))
+            if (note != a.saveNote.orEmpty())
+                add(Op(target = a.id, field = "saveNote", value = JsonPrimitive(note), base = a.version))
+        })
+    }
+
+    private fun queueBatch(batch: List<Op>) {
         if (batch.isEmpty()) return
         data = data.overlay(batch)
         pending += batch.size
@@ -636,7 +650,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun startSubscribe(s: Source? = null, feed: Boolean = false) {
         discovery = null
-        update(reading.copy(page = "subscribe", share = s?.url.orEmpty(), folder = s?.folder.orEmpty(),
+        update(reading.copy(page = "subscribe", saveDraft = "", share = s?.url.orEmpty(), folder = s?.folder.orEmpty(),
             repairId = s?.id, addFeed = feed || s != null, render = s?.render == true))
     }
     fun editUrl(url: String, render: Boolean) {
@@ -679,9 +693,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun saveUrl() {
         val url = reading.share.trim()
-        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url))) }) {
+        val note = reading.saveDraft.trim()
+        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url, "saveNote" to note.ifBlank { null }))) }) {
             discovery = null
-            update(reading.copy(share = "", repairId = null, articleId = null, revision = 0))
+            update(reading.copy(share = "", saveDraft = "", repairId = null, articleId = null, revision = 0))
             select("later")
             notice = "あとで読むに追加しました"
         }
@@ -707,7 +722,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 "examples" to examples?.let { wire.encodeToJsonElement(it) })))
         }) {
             discovery = null
-            update(reading.copy(share = "", repairId = null))
+            update(reading.copy(share = "", saveDraft = "", repairId = null))
             select("source:${it.id}")
             notice = "購読を登録しました"
         }

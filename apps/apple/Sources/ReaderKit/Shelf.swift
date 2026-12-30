@@ -345,7 +345,9 @@ struct ArticleRow: View {
                         }
                         Text(article.title).font(.body.weight(article.read ? .medium : .bold))
                             .fixedSize(horizontal: false, vertical: true)
-                        if let intro = article.excerpt {
+                        if let note = article.saveNote {
+                            Text("メモ · \(note)").font(.subheadline).foregroundStyle(Ink.dim).lineLimit(2)
+                        } else if let intro = article.excerpt {
                             Text(intro).font(.subheadline).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
                         }
                     }.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)

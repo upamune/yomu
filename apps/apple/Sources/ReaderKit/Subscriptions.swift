@@ -7,6 +7,7 @@ struct SubscriptionView: View {
     @State private var feed: Bool
     @State private var busy = false
     @State private var advanced: Bool
+    @State private var saveNote = ""
     @State private var url: String
     @State private var folder: String
     @State private var render: Bool
@@ -74,7 +75,7 @@ struct SubscriptionView: View {
                     if feed {
                         try await discover()
                     } else {
-                        let saved: Article = try await library.api.post("later", ["url": url.trimmed])
+                        let saved: Article = try await library.api.post("later", ["url": url.trimmed, "saveNote": saveNote.trimmed])
                         await library.sync()
                         reader.filter(.saved)
                         reader.select(saved)
@@ -86,7 +87,7 @@ struct SubscriptionView: View {
                 .fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 36)
         }
         .buttonStyle(.borderedProminent).tint(Ink.link)
-        .disabled(busy || url.trimmed.link == nil || url.trimmed.utf16.count > (feed ? 4096 : 2048))
+        .disabled(busy || (!feed && saveNote.utf16.count > 1000) || url.trimmed.link == nil || url.trimmed.utf16.count > (feed ? 4096 : 2048))
     }
 
     private func discover() async throws {
@@ -109,6 +110,11 @@ struct SubscriptionView: View {
                     HStack(spacing: 0) { tab(false); tab(true) }
                 }
                 urlField
+                if !feed {
+                    TextField("保存メモ（任意）", text: $saveNote, axis: .vertical)
+                        .lineLimit(2...5).disabled(busy)
+                    if saveNote.utf16.count > 1000 { Text("保存メモは1,000文字以内で入力してください。").foregroundStyle(Ink.link) }
+                }
                 if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
                     Text("保存すると、\(library.providerLabel(library.state.settings.ai?.profile("laterSummary")?.provider ?? provider)) で要点と質問例を作ります。").font(.caption)
                 }

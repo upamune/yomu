@@ -101,12 +101,16 @@ cp -R services db package.json bun.lock "$stage/"
 cp packages/contracts/*.ts "$stage/packages/contracts/"
 cp packages/design/syntax.json "$stage/packages/design/"
 cp delivery/worker.py "$stage/delivery/"
-cp .local/yomu-engine .local/chibitempo "$stage/.local/"
+python3 -I services/host/youtube.py --install
+cp .local/yt-dlp.whl .local/yomu-engine .local/chibitempo "$stage/.local/"
 cp -R apps/web/.output "$stage/web"
 (cd "$stage" && bun install --production --frozen-lockfile --ignore-scripts)
 nodePath=$(node -p process.execPath)
 [[ $nodePath = /nix/store/*/bin/node ]] || fail "nix develop 内で実行してください。"
 nix-store --realise "${nodePath%/bin/node}" --add-root "$stage/node" >/dev/null
+pyPath=$(python3 -c 'import sys;print(sys.prefix)')
+[[ $pyPath = /nix/store/* ]] || fail "Nix の Python を使ってください。"
+nix-store --realise "$pyPath" --add-root "$stage/python" >/dev/null
 /usr/bin/ditto .local/mac-build/Build/Products/Release/YomuMac.app "$stage/yomu.app"
 /usr/bin/codesign --verify --strict --deep "$stage/yomu.app"
 python3 infra/macos/agent.py "$stage" "$stage/$label.plist" "$model"

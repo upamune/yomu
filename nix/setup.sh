@@ -5,6 +5,7 @@ if [[ ! -f engine/workspace.blood || ! -f apps/web/bun.lock ]]; then
 fi
 bun install --frozen-lockfile
 (cd apps/web && bun install --frozen-lockfile)
+python3 -I services/host/youtube.py --install
 ./engine/build.sh
 ./engine/build-tempo.sh
 if [[ -z "${YOMU_CHROMIUM:-}" ]]; then

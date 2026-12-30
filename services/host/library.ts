@@ -27,6 +27,7 @@ import type {
 import { digest, Store, need, normalize, Problem } from "./store.ts";
 import { engine, rules } from "./engine.ts";
 import type { Feed } from "./parse.ts";
+import { socialLink } from "./social.ts";
 import { assignStories } from "./stories.ts";
 import { cancelSavedTranslations, saveLater, selectLater } from "./later.ts";
 import { queue } from "../delivery/jobs.ts";
@@ -139,6 +140,7 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         title: e.title.slice(0, 500) || "無題",
         url: e.url,
         paragraphs: checkedText(e.paragraphs),
+        video: e.video,
         inserts: e.inserts,
         headings: e.headings,
         codeBlocks: e.codeBlocks,
@@ -233,7 +235,8 @@ export function ingest(db: Store, source: Source, feed: Feed) {
         content:
           !source.single &&
           e.url &&
-          (e.paragraphs.length === 0 ||
+          ((URL.canParse(e.url) && socialLink(e.url, false)) ||
+            e.paragraphs.length === 0 ||
             (e.partial !== false &&
               e.paragraphs.length <= 3 &&
               e.paragraphs.join("").length < 900) ||
@@ -329,7 +332,11 @@ function editClocks(db: Store, ops: ArticleOp[]) {
   const initial = new Map(current);
   function clock(op: ArticleOp) {
     const map =
-      op.field === "archive" || op.field === "annotation" ? initial : current;
+      op.field === "archive" ||
+      op.field === "annotation" ||
+      op.field === "saveNote"
+        ? initial
+        : current;
     return map.get(op.target + "/" + clockField(op)) ?? 0;
   }
   const comparison = (op: ArticleOp, high: number) => ({
@@ -337,7 +344,7 @@ function editClocks(db: Store, ops: ArticleOp[]) {
     low: op.base,
     high,
     left: op.field,
-    right: String(op.value),
+    right: op.field === "saveNote" ? "" : String(op.value),
   });
   // One Blood call for stale edits. Recheck only clocks changed by this batch.
   const stale = ops.filter((o) => clock(o) > o.base);
@@ -463,6 +470,9 @@ export function apply(db: Store, device: string, ops: Op[]) {
         continue;
       }
       switch (field) {
+        case "saveNote":
+          a.saveNote = value || undefined;
+          break;
         case "annotation": {
           const mark = typeof value === "string" ? undefined : value;
           const items = (a.highlights ?? []).filter(

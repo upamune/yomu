@@ -43,6 +43,9 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val before: Int, val kind: String, val label: String, val url: String? = null,
     val caption: String = "", val lines: List<String> = emptyList()
 )
+@Serializable data class Video(val starts: List<Int>, val language: String, val automatic: Boolean)
+internal fun playbackTime(seconds: Int) = "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
@@ -51,6 +54,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
+    val saveNote: String? = null, val video: Video? = null,
     val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
     val syntax: Map<String, List<List<Int>>> = emptyMap()
@@ -175,7 +179,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
     val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
-    val share: String = "", val addFeed: Boolean = false, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
+    val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
 
@@ -229,7 +233,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
             else -> r.filter == "source:${a.sourceId}" || source?.folderNames?.any { r.filter == "folder:$it" } == true ||
                 a.tags.any { r.filter == "tag:$it" }
         }
-        show && (query.isEmpty() || (listOf(a.title, a.source) + a.tags + a.paragraphs).any { query in normalize(it) })
+        show && (query.isEmpty() || (listOf(a.title, a.source, a.saveNote.orEmpty()) + a.tags + a.paragraphs).any { query in normalize(it) })
     }
     return if (r.filter == "picks") matches.sortedWith(compareByDescending<Article> { it.score }.thenByDescending { it.published })
     else if (r.filter == "archive") matches.sortedByDescending { it.reading?.archivedAt }
@@ -245,6 +249,7 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
         articles = articles.map { a -> grouped[a.id].orEmpty().fold(a) { row, op ->
             when (op.field) {
                 "read" -> row.copy(read = op.value.jsonPrimitive.boolean)
+                "saveNote" -> row.copy(saveNote = op.value.jsonPrimitive.content.trim().ifBlank { null })
                 "saved" -> {
                     val saved = op.value.jsonPrimitive.boolean
                     row.copy(saved = saved, reading = if (saved) row.reading?.copy(archivedAt = null) else null)

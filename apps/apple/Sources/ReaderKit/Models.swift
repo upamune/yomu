@@ -53,7 +53,15 @@ struct ArticleInsert: Codable, Sendable {
     let lines: [String]?
 }
 
+struct VideoTranscript: Codable, Sendable {
+    let starts: [Int]
+    let language: String
+    let automatic: Bool
+}
+
 struct Article: Identifiable, Codable, Sendable {
+    var saveNote: String? = nil
+    var video: VideoTranscript? = nil
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil
     var rss: ReadingBrief? = nil
@@ -236,6 +244,7 @@ struct Snapshot: Codable, Sendable {
         if let i = article {
             switch (operation.field, operation.value) {
             case ("read", .flag(let flag)): articles[i].read = flag
+            case ("saveNote", .text(let note)): articles[i].saveNote = note.trimmed.isEmpty ? nil : note.trimmed
             case ("saved", .flag(let flag)):
                 articles[i].saved = flag
                 if flag { articles[i].reading?.archivedAt = nil } else { articles[i].reading = nil }

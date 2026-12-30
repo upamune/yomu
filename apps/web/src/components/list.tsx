@@ -48,6 +48,15 @@ function excerpt(text = "") {
   return first && first.length <= 160 ? first : undefined;
 }
 
+function entrySummary(article: Article) {
+  return article.saveNote
+    ? `メモ · ${article.saveNote}`
+    : excerpt(
+        article.rss?.summary ??
+          article.reading?.brief?.summary ??
+          article.paragraphs[0]
+      );
+}
 export function Entry({
   article,
   selected,
@@ -57,11 +66,7 @@ export function Entry({
   selected: boolean;
   onClick: () => void;
 }) {
-  const summary = excerpt(
-    article.rss?.summary ??
-      article.reading?.brief?.summary ??
-      article.paragraphs[0]
-  );
+  const summary = entrySummary(article);
   return (
     <button
       type="button"

@@ -11,7 +11,7 @@
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
 // POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"} => Article.
 // Refresh the public body, regenerate configured AI, or retry only the saved brief.
-// POST /v1/later {url} => Article. Save a public page without subscribing.
+// POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
 // POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
@@ -67,6 +67,9 @@ export type ArticleInsert = { before: number; label: string } & (
   | { kind: "transcript" | "details"; lines: string[] }
 );
 export interface Article {
+  // Private, never part of the fetched text or prompts.
+  saveNote?: string;
+  video?: { starts: number[]; language: string; automatic: boolean };
   highlights?: Highlight[];
   duplicateOf?: string;
   content?: "partial" | "queued" | "fetching" | "full" | "excerpt";

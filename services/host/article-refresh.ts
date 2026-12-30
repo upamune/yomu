@@ -25,9 +25,22 @@ export function applyPage(
   manual = false,
 ) {
   const { id, title, url, author, attachments, revision: old } = a;
-  const { paragraphs, inserts, headings, codeBlocks, syntax } = page;
+  const { paragraphs, inserts, headings, codeBlocks, syntax, video } = page;
+  need(
+    !a.video?.starts.length || video?.starts.length,
+    "書き起こしを取得できなかったため元の本文を残しました",
+    422,
+  );
   const image = page.image || a.image;
-  const update = { paragraphs, inserts, headings, codeBlocks, syntax, image };
+  const update = {
+    paragraphs,
+    video,
+    inserts,
+    headings,
+    codeBlocks,
+    syntax,
+    image,
+  };
   if (
     manual &&
     (Object.keys(update) as (keyof typeof update)[]).every((key) =>

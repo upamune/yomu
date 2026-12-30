@@ -34,6 +34,7 @@ const meta = {
     mode: {
       options: [
         "demo",
+        "video",
         "sections",
         "code",
         "english",
@@ -54,6 +55,10 @@ export default meta;
 type Example = StoryObj<typeof meta>;
 
 export const Standard: Example = { name: "記事を読む" };
+export const Video: Example = {
+  name: "書き起こしと保存メモ",
+  args: { mode: "video" },
+};
 export const Sections: Example = {
   name: "本文と見出し・対訳",
   args: { mode: "sections" },

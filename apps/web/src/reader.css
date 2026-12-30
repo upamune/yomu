@@ -2076,3 +2076,31 @@ dialog:has(.ai-settings, .ai-back) {
     padding-left: calc(17px + var(--space-sm));
   }
 }
+
+.story .save-note,
+.story .playback-time {
+  display: flex;
+  gap: var(--space-sm);
+  color: var(--dim);
+  font-size: var(--type-summary);
+  line-height: 1.6;
+}
+.story .save-note {
+  margin-block: var(--space-lg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.save-note svg {
+  flex: none;
+  margin-top: 0.2em;
+}
+.story .playback-time {
+  width: fit-content;
+  align-items: center;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.playback-time:hover {
+  text-decoration: underline;
+}

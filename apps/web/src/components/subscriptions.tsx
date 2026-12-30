@@ -417,12 +417,16 @@ function FindFeed({ selection }: { selection: Selection }) {
 
 export function Discover({ source, later: initialLater = false }: AddProps) {
   const [later, setLater] = useState(initialLater);
+  const [saveNote, setSaveNote] = useState("");
   const selection = useDiscovery({ source, later });
   const { busy, url, run, navigate, discover, notice, found } = selection;
   function submit() {
     if (later) {
       return run(async () => {
-        const saved = await request<Article>("later", { url: url.trim() });
+        const saved = await request<Article>("later", {
+          url: url.trim(),
+          saveNote: saveNote.trim() || undefined,
+        });
         await sync();
         navigate({ view: "saved", item: saved.id });
       });
@@ -457,7 +461,20 @@ export function Discover({ source, later: initialLater = false }: AddProps) {
         >
           <UrlField selection={selection} later={later} />
           {later ? (
-            <SavePage selection={selection} />
+            <>
+              <label>
+                保存メモ（任意）
+                <textarea
+                  rows={2}
+                  placeholder="どこで、何が気になった？"
+                  maxLength={1000}
+                  disabled={busy}
+                  value={saveNote}
+                  onChange={(e) => setSaveNote(e.target.value)}
+                />
+              </label>
+              <SavePage selection={selection} />
+            </>
           ) : (
             <FindFeed selection={selection} />
           )}

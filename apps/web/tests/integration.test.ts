@@ -273,6 +273,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     ).toBeVisible();
 
     await page.getByLabel("記事の URL").fill("https://example.org/essay");
+    await dialog.getByLabel("保存メモ（任意）").fill("乗り継ぎが気になった");
     const feedTab = dialog.getByRole("tab", { name: "購読" });
     await feedTab.hover();
     const initialTop = await feedTab.evaluate(
@@ -306,6 +307,15 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
       .click();
 
     await expect(page.locator(".story h1")).toContainText("船のデッキ");
+    await expect(page.locator(".story .save-note")).toContainText(
+      "乗り継ぎが気になった"
+    );
+
+    await button("記事の操作").click();
+    await button("保存メモを編集").click();
+    await dialog.getByLabel("保存メモ").fill("行きの時刻を調べる");
+    await dialog.getByRole("button", { name: "保存", exact: true }).click();
+
     await expect(page).toHaveURL(/view=saved/u);
 
     await page.getByText("要点と質問").click({ timeout: 10_000 });
@@ -316,6 +326,9 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await button("本文を再取得").click();
 
     await expect(page.locator(".story")).toContainText("朝の到着です。");
+    await expect(page.locator(".story .save-note")).toContainText(
+      "行きの時刻を調べる"
+    );
     await expect(page.locator(".story")).not.toContainText("送信");
     await expect(page.locator(".later-brief")).toHaveCount(0);
 

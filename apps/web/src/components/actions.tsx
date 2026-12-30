@@ -2,6 +2,7 @@ import {
   Bookmark,
   CheckCheck,
   Highlighter,
+  NotebookPen,
   MessageCircle,
   Settings2,
   SlidersHorizontal,
@@ -12,7 +13,7 @@ import { useState } from "react";
 
 import { normalize, op, suggestions, title } from "../lib/library";
 import type { Article, ArticleEdit } from "../lib/library";
-import { enqueue, request, sync } from "../lib/session";
+import { enqueue, request, sync, persistEdits } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import { Sheet, useAction } from "./common";
 import { PersonalRss } from "./delivery";
@@ -186,6 +187,60 @@ export function Batch() {
     </Sheet>
   );
 }
+function SaveMemo({ article }: { article: Article }) {
+  const { open } = useReader();
+  const [editing, setEditing] = useState(false);
+  const [note, setNote] = useState(article.saveNote ?? "");
+  const save = !article.saved && !article.reading?.archivedAt;
+  const editLabel = article.saveNote ? "保存メモを編集" : "保存メモを追加";
+  const commit = async () => {
+    const edits = [];
+    if (save) {
+      edits.push(op(article, { field: "saved", value: true }));
+    }
+    if (note.trim() !== (article.saveNote ?? "")) {
+      edits.push(op(article, { field: "saveNote", value: note.trim() }));
+    }
+    if (await persistEdits(edits)) {
+      open();
+    }
+  };
+  if (!editing) {
+    return (
+      <button type="button" className="row" onClick={() => setEditing(true)}>
+        <NotebookPen />
+        {save ? "メモを付けてあとで読む" : editLabel}
+      </button>
+    );
+  }
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void commit();
+      }}
+    >
+      <label>
+        保存メモ
+        <textarea
+          rows={3}
+          value={note}
+          placeholder="どこで、何が気になった？"
+          maxLength={1000}
+          onChange={(e) => setNote(e.target.value)}
+        />
+      </label>
+      <div className="actions">
+        <Action type="button" onClick={() => setEditing(false)}>
+          キャンセル
+        </Action>
+        <Action primary type="submit">
+          保存
+        </Action>
+      </div>
+    </form>
+  );
+}
 export function ArticleActions({ article }: { article: Article }) {
   const { library, open, navigate } = useReader();
   const source = library.sources.find((row) => row.id === article.sourceId);
@@ -205,6 +260,7 @@ export function ArticleActions({ article }: { article: Article }) {
     article.revision;
   return (
     <Sheet title="記事の操作">
+      <SaveMemo article={article} />
       {latest === article.revision && <RefreshArticle article={article} />}
       <button
         type="button"

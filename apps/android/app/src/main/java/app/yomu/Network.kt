@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.ConnectionPool
 import okhttp3.Request
 import okhttp3.ResponseBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -63,6 +64,8 @@ internal fun ResponseBody.boundedText(limit: Long, json: Boolean): String {
 internal class Api(private val base: String, private val token: String? = null) {
     companion object {
         private val http = OkHttpClient.Builder()
+            // Retire idle sockets before the local Node host closes them at 5s.
+            .connectionPool(ConnectionPool(5, 4, TimeUnit.SECONDS))
             .callTimeout(90, TimeUnit.SECONDS)
             .readTimeout(80, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
@@ -73,6 +76,11 @@ internal class Api(private val base: String, private val token: String? = null) 
         // After a fold or screen lock a pooled connection can have been closed
         // by the host. Let OkHttp recover reads without replaying writes.
         private val reads = http.newBuilder().retryOnConnectionFailure(true).build()
+
+        // Saving can follow a long pause while the reader types. Open a fresh
+        // connection for these infrequent writes, without replaying a POST.
+        private val saves = http.newBuilder()
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
     }
 
     fun raw(path: String, data: JsonObject? = null, method: String = if (data == null) "GET" else "POST"): String {
@@ -80,7 +88,11 @@ internal class Api(private val base: String, private val token: String? = null) 
         val builder = Request.Builder().url("$base/v1$path")
         if (token != null) builder.header("Authorization", "Bearer $token")
         val body = data?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
-        val client = if (method == "GET") reads else http
+        val client = when {
+            method == "GET" -> reads
+            path == "/later" || path == "/article-refresh" -> saves
+            else -> http
+        }
         client.newCall(builder.method(method, body).build()).execute().use { response ->
             if (!response.isSuccessful) {
                 val msg = runCatching {

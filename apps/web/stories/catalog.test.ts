@@ -579,3 +579,25 @@ for (const width of [320, 1440]) {
     ).toBe(true);
   });
 }
+
+for (const width of [320, 1440]) {
+  test(`save memo and playback positions stay readable at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await show(page, "screens-workspace--video");
+
+    await expect(page.locator(".story .save-note")).toContainText(
+      "来月のダイヤ"
+    );
+    await expect(
+      page.getByRole("link", { name: "1:23 から再生" })
+    ).toHaveAttribute("href", /t=83s/u);
+    await expect(page.locator(".story")).toContainText("書き起こし · 公開字幕");
+    expect(
+      await page
+        .locator(".story")
+        .evaluate((e) => e.scrollWidth <= e.clientWidth + 1)
+    ).toBe(true);
+  });
+}

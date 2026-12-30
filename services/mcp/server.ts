@@ -48,6 +48,7 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
   function article(id: string, revision?: number) {
     const a = db.article(id, revision);
     need(inScope(need(db.get("sources", a.sourceId))), "範囲外です", 403);
+    delete a.saveNote;
     return a;
   }
   function visibleArticles(ids: string[]) {
@@ -63,10 +64,12 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
     };
   }
   function search(q: string) {
-    return db.find(q, user.folder ?? undefined, {
-      allowSource: inScope,
-      limit: 100,
-    });
+    return db
+      .find(q, user.folder ?? undefined, {
+        allowSource: inScope,
+        limit: 100,
+      })
+      .map(({ saveNote, ...article }) => article);
   }
   function wiki() {
     need(

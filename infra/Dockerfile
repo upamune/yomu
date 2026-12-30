@@ -30,6 +30,8 @@ CMD ["node","services/render/browser.ts","listen"]
 
 FROM base AS host
 RUN apt-get update && apt-get install -y --no-install-recommends python3 socat ca-certificates age && rm -rf /var/lib/apt/lists/* && mkdir -p /data /run/yomu && chown 1000 /data /run/yomu
+COPY services/host/youtube.py services/host/youtube.py
+RUN python3 -I services/host/youtube.py --install
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
 COPY services ./services

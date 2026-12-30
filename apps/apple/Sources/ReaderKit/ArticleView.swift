@@ -133,6 +133,14 @@ private struct ReaderText: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     header
+                    if let note = current.saveNote {
+                        Label(note, systemImage: "square.and.pencil").font(.callout).foregroundStyle(Ink.dim).textSelection(.enabled)
+                    }
+                    if let video = article.video {
+                        Text(video.starts.isEmpty ? "字幕がないため、動画の説明を表示しています" :
+                                (video.automatic ? "書き起こし · 自動字幕" : "書き起こし · 公開字幕"))
+                            .font(.callout).foregroundStyle(Ink.dim)
+                    }
                     if current.content == "excerpt" && article.revision == current.revision { Text("抜粋のみ").foregroundStyle(Ink.dim) }
                     if current.content == "queued" || current.content == "fetching" {
                         Text("本文を取得中…").foregroundStyle(Ink.dim).task {
@@ -168,6 +176,13 @@ private struct ReaderText: View {
                                                 size: bodySize)
                                 } else {
                                     VStack(alignment: .leading, spacing: Space.sm) {
+                                        if let video = article.video, video.starts.indices.contains(i), let url = article.url.link {
+                                            let seconds = video.starts[i]
+                                            Link(destination: url.appending(queryItems: [URLQueryItem(name: "t", value: "\(seconds)s")])) {
+                                                Label(String(format: "%d:%02d", seconds / 60, seconds % 60), systemImage: "play.circle")
+                                                    .font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                                            }
+                                        }
                                         let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
                                         Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
                                         if let translated = reader.translation.secondLine(i) {
@@ -271,6 +286,8 @@ private struct Actions: View {
     @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
+    @State private var editingNote = false
+    @State private var note = ""
     @State private var evaluating = false
     let article, current: Article
     private var selected: Citation? {
@@ -356,6 +373,10 @@ private struct Actions: View {
             Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight() }
             if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
+            Button(current.saveNote != nil ? "保存メモを編集" : (current.saved || current.reading?.archivedAt != nil ? "保存メモを追加" : "メモを付けてあとで読む"), systemImage: "square.and.pencil") {
+                note = current.saveNote ?? ""
+                editingNote = true
+            }
             Button("タグを編集") { reader.panel = .tags(current) }
             if current.revision == article.revision {
                 Section {
@@ -372,6 +393,29 @@ private struct Actions: View {
             Image(systemName: "ellipsis.circle").frame(minWidth: minimumTarget, minHeight: minimumTarget)
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("記事の操作")
+        .sheet(isPresented: $editingNote) {
+            VStack(alignment: .leading, spacing: Space.lg) {
+                Text("保存メモ").font(.headline)
+                TextField("どこで、何が気になった？", text: $note, axis: .vertical)
+                    .lineLimit(3...6).textFieldStyle(.roundedBorder)
+                HStack {
+                    Text("\(note.utf16.count) / 1,000").font(.caption).foregroundStyle(Ink.dim)
+                    Spacer()
+                    Button("キャンセル") { editingNote = false }
+                    Button("保存") {
+                        var edits: [Change] = []
+                        if !current.saved && current.reading?.archivedAt == nil {
+                            edits.append(Change(target: current.id, field: "saved", value: .flag(true), base: current.version))
+                        }
+                        if note.trimmed != (current.saveNote ?? "") {
+                            edits.append(Change(target: current.id, field: "saveNote", value: .text(note.trimmed), base: current.version))
+                        }
+                        if !edits.isEmpty { library.enqueue(edits) }
+                        editingNote = false
+                    }.disabled(note.utf16.count > 1000).buttonStyle(.borderedProminent)
+                }
+            }.padding().frame(minWidth: 280).presentationDetents([.medium, .large])
+        }
     }
 }
 
