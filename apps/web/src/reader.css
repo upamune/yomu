@@ -445,7 +445,16 @@ small,
   inset: 0 0 auto;
 }
 button.entry {
-  display: block;
+  --meta-height: max(18px, calc(1.5 * var(--type-meta)));
+  --copy-height: calc(
+    2 * 1.48 * var(--type-headline) + var(--space-xs) + 1.5 *
+      var(--type-summary)
+  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--meta-height) var(--copy-height);
+  row-gap: var(--space-sm);
+  align-items: stretch;
   width: 100%;
   position: relative;
   padding: var(--space-lg);
@@ -537,21 +546,14 @@ button.entry {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.entry .by {
-  height: max(18px, 1.5em);
-}
 .entry .later-label {
   margin: 0;
   white-space: nowrap;
 }
 .extract {
-  --headline: calc(1.48 * var(--type-headline));
-  --preview: calc(1.5 * var(--type-summary));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
-  margin-top: var(--space-sm);
-  height: calc(2 * var(--headline) + var(--space-xs) + var(--preview));
   overflow: hidden;
 }
 .extract img {
@@ -603,6 +605,12 @@ button.entry {
   line-height: 1.48;
   letter-spacing: -0.025em;
   text-wrap: balance;
+}
+@container headlines (width < 22rem) {
+  .entry strong {
+    text-wrap: wrap;
+    word-break: normal;
+  }
 }
 .entry[data-unread="false"]:not([aria-current]) strong {
   font-weight: 500;
