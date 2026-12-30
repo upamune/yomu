@@ -8,7 +8,7 @@
     "test": "node --test verification/*.test.ts verification/*.test.mjs",
     "start": "node services/host/main.ts",
     "admin": "node services/host/admin.ts",
-    "check": "bun run typecheck && node verification/parity.mjs && bun run test && node verification/performance.mjs && node tests/decisions.cjs && (cd delivery && python3 -B -m unittest)",
+    "check": "bun run typecheck && node verification/parity.mjs && bun run test && node verification/performance.mjs && node tests/decisions.cjs && python3 -B verification/ai_runtime_test.py && (cd delivery && python3 -B -m unittest)",
     "design": "node packages/design/generate.mjs"
   },
   "dependencies": {

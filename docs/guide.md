@@ -38,7 +38,7 @@ nix develop -c mise run mac:install
 | Claude | `claude` | `YOMU_CLAUDE_CLI` |
 | Gemini | `agy` | `YOMU_AGY_CLI` |
 
-パスは絶対パス、無効化は空文字を指定します。Gemini の既定モデルは `gemini-4-neon-low` です。`agy models` で利用可能なモデルを確認し、必要なら `YOMU_GEMINI_MODEL` で変更します。CLI を更新した場合も、同じパスなら yomu は再インストール不要です。
+パスは絶対パス、無効化は空文字を指定します。Gemini の既定モデルは `gemini-4-neon-low` です。`agy models` で利用可能なモデルを確認し、必要なら `YOMU_GEMINI_MODEL` で変更します。yomu は実行ファイルの専用コピーを保持します。新しい版を使うときは [CLI の更新手順](../infra/README.md#ai-の実行ファイルを管理する)に従って取り込みます。
 
 [OpenBot の接続先ごとの実装](https://github.com/openbot-hub/openbot/blob/ea6164cf1b11f0a09022cb6771ff7218be637b96/src/backend/agent/provider-runtime.ts)を参考に、yomu は各 CLI を依頼ごとに起動します。選択した範囲や質問、引き継ぐ履歴が提供元に送られます。契約の利用上限と CLI 側の履歴・データ保持設定が適用されます。yomu はログイン情報を読み出したり、エラー時に別の接続先へ転送したりしません。利用できないときは同じ Mac ユーザーで該当の CLI のログインを確認してください。
 

@@ -95,14 +95,32 @@ python3 infra/linux/install-ai.py chatgpt claude gemini ollama-cloud
 systemctl --user status 'yomu-ai@*.service'
 ```
 
-インストーラーは Compose のループバックポートを読み取り、`~/.config/yomu-ai/` に接続先ごとの設定とその接続先専用の認証ファイルを保存します。CLI のログイン情報は Linux 上のユーザーに残り、コンテナにマウントされません。アプリで同期し、「設定」→「AI の設定」→「標準プロファイル」で選びます。保存時の自動要約は同じ画面の「自動保存と要約」で選びます。
+インストーラーは Compose のループバックポートを読み取り、`~/.config/yomu-ai/` に接続先ごとの設定とその接続先専用の認証ファイルを保存します。CLI のログイン情報は Linux 上のユーザーに残り、コンテナにマウントされません。アプリで同期し、「設定」→「AI の設定」→「デフォルト」で選びます。保存時の自動要約は同じ画面の「自動保存と要約」で選びます。
 
-- リポジトリや CLI の場所、ポート、モデルの変更後は同じコマンドを再実行します。認証ファイルは再利用します。
+- リポジトリの場所、ポート、モデルの変更後は同じコマンドを再実行します。認証ファイルは再利用します。
 - `ollama-cloud` は `ollama run` で `glm-5.2:cloud` を使います。`--cloud-model` で変更できます。画像対応の12月版 Flash と思考レベルを明示したモデルでは、ログイン済みの Ollama に JSON のテキストだけを渡し、記事中のファイルパスが添付されるのを防ぎます。ほかの CLI モデルはテキスト専用に限定します。推論前に `127.0.0.1:11434` のモデル一覧で接続先を確認します。API キーは不要です。失敗しても API キー方式やローカル推論に切り替えません。
 - ローカル推論を使う場合だけ、`ollama pull qwen2.5:1.5b` を実行し、設定とインストールコマンドに `ollama` を追加します。ローカルモデルは `--model` で変更できます。ローカルから Cloud へ移行する場合は、処理中の依頼がないことを確認し、下記の停止手順で `ollama` を外してください。保存時の自動要約には新しい接続先を明示的に選びます。
 - 起動時の接続結果は `journalctl --user -u yomu-ai@chatgpt -n 10` などで確認します。接続先の追加だけでは CLI のログイン状態や契約の利用枠は確認できません。
 - 停止するには `systemctl --user disable --now yomu-ai@chatgpt` のように指定します。不要な接続先はホストの設定からも外して反映します。認証情報は「登録端末」で対応する `linux-chatgpt` などを失効させ、再登録する場合は対応する JSON ファイルを退避してから再実行します。
 - 別のマシンから移行するときは、処理中の依頼がないことを確認し、旧サービスを停止してください。同じ接続先を複数のマシンで起動すると、そのうち先に依頼を受け取ったマシンが処理します。
+
+### AI の実行ファイルを管理する
+
+Linux の `install-ai.py` と Mac 単体版のインストーラーは、初回にインストール済みの CLI をコピーします。Linux ではブリッジ用の Node.js も対象です。以降は mise で旧版を削除しても、yomu のコピーを使えます。認証情報は今までのホームディレクトリを参照します。Ollama Cloud は別途、ログイン済みの Ollama サービスが必要です。ローカルモデルの取得やサービスの設定変更は行いません。
+
+```sh
+# 配布元の CLI を更新した後、明示的に取り込む
+python3 infra/ai_runtime.py update chatgpt
+python3 infra/ai_runtime.py update gemini --source "$HOME/.local/bin/agy"
+# 全ファイルの照合と起動検査、直前の版への切り替え
+python3 infra/ai_runtime.py verify chatgpt
+python3 infra/ai_runtime.py rollback chatgpt
+```
+
+- 対象は `chatgpt`、`claude`、`gemini`、`ollama-cloud`、`node` です。`install` で既存の登録を再利用し、起動用ファイルを再配置できます。CLI の更新は次回の起動から有効です。Node.js の変更後は処理中の依頼がないときに各ブリッジを再起動します。
+- Linux は `~/.local/share/yomu/provider-runtimes`、Mac は `~/Library/Application Support/yomu/provider-runtimes` に OS と CPU ごとに現行版と直前の版、それぞれの復旧用コピーを保持します。実行には `/usr/bin/python3` 3.9 以降が必要です。Codex は npm 版のネイティブパッケージと補助ファイルも保管します。
+- 取り込み時にはログイン情報を渡さずにバージョンと必須オプションを確認します。信頼できる配布元から導入してください。SHA-256 は取り込み時の内容との一致を検査するもので、配布元の署名検証は行いません。
+- 起動時にファイルの欠落や変更を検知すると、内容を照合して復旧します。現行版を復旧できない場合は検査に通った旧版を使います。処理開始後のエラーで同じ依頼を再送することはありません。保管先を丸ごと失った場合は公式 CLI を導入して再度 `install` してください。
 
 ### Mac のログインを使う
 
@@ -118,9 +136,9 @@ docker compose exec -T host node services/host/admin.ts bridge my-mac chatgpt,cl
 Mac の `nix develop` 内で `YOMU_ORIGIN` と発行した `YOMU_BRIDGE_TOKEN` を環境変数に設定します。接続先ごとに別のプロセスで起動します。CLI のパスは Mac 側だけで指定します。
 
 ```sh
-YOMU_CODEX_CLI="$(command -v codex)" node services/ai/bridge.ts chatgpt
-YOMU_CLAUDE_CLI="$(command -v claude)" node services/ai/bridge.ts claude
-YOMU_AGY_CLI="$(command -v agy)" node services/ai/bridge.ts gemini
+YOMU_CODEX_CLI="$(python3 infra/ai_runtime.py install chatgpt)" node services/ai/bridge.ts chatgpt
+YOMU_CLAUDE_CLI="$(python3 infra/ai_runtime.py install claude)" node services/ai/bridge.ts claude
+YOMU_AGY_CLI="$(python3 infra/ai_runtime.py install gemini)" node services/ai/bridge.ts gemini
 node services/ai/bridge.ts ollama qwen2.5:1.5b
 ```
 

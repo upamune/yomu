@@ -4,6 +4,9 @@ import os
 import plistlib
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ai_runtime import CLIENTS, location, manage
+
 stage = Path(sys.argv[1])
 agent = Path(sys.argv[2])
 model = sys.argv[3]
@@ -17,9 +20,16 @@ args = [
 
 # Resolve trusted installation locations once. Do not run shims or search a
 # request-controlled working directory. An empty override disables discovery.
-def client(variable, command, mise):
+def client(provider, variable, mise=None):
+    command = CLIENTS[provider][0]
     override = os.environ.get(variable)
     if override == "":
+        return
+    if override:
+        launcher, _, _ = manage(provider, "update", override)
+        args.append(f"{variable}={launcher}")
+        return
+    if not mise:
         return
     paths = [
         Path.home() / ".local/bin" / command,
@@ -27,17 +37,16 @@ def client(variable, command, mise):
         Path("/opt/homebrew/bin") / command,
         Path("/usr/local/bin") / command,
     ]
-    for file in [Path(override)] if override else paths:
-        if file.is_absolute() and file.is_file() and os.access(file, os.X_OK):
-            args.append(f"{variable}={file}")
-            return
-    if override:
-        raise SystemExit(f"{variable} に実行ファイルの絶対パスを指定してください。")
+    source = next((file for file in paths if file.is_file() and os.access(file, os.X_OK)), None)
+    if source or (location(provider) / "versions.json").exists():
+        launcher, _, _ = manage(provider, source=source)
+        args.append(f"{variable}={launcher}")
 
 
-client("YOMU_CODEX_CLI", "codex", "npm-openai-codex/latest/bin/codex")
-client("YOMU_CLAUDE_CLI", "claude", "claude/latest/claude")
-client("YOMU_AGY_CLI", "agy", "agy/latest/agy")
+client("chatgpt", "YOMU_CODEX_CLI", "npm-openai-codex/latest/bin/codex")
+client("claude", "YOMU_CLAUDE_CLI", "claude/latest/claude")
+client("gemini", "YOMU_AGY_CLI", "agy/latest/agy")
+client("ollama-cloud", "YOMU_OLLAMA_CLI")
 if os.environ.get("YOMU_GEMINI_MODEL"):
     args.append("YOMU_GEMINI_MODEL=" + os.environ["YOMU_GEMINI_MODEL"])
 args.extend([str(stage / "node/bin/node"), "services/host/main.ts"])

@@ -4,27 +4,23 @@
 import argparse
 import json
 import os
-import shutil
+import sys
 import subprocess
 import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "infra"))
+from ai_runtime import manage
+
 config = Path.home() / ".config/yomu-ai"
 units = Path.home() / ".config/systemd/user"
 clients = {
-    "chatgpt": ("YOMU_CODEX_CLI", "codex"),
-    "claude": ("YOMU_CLAUDE_CLI", "claude"),
-    "gemini": ("YOMU_AGY_CLI", "agy"),
-    "ollama-cloud": ("YOMU_OLLAMA_CLI", "ollama"),
+    "chatgpt": "YOMU_CODEX_CLI",
+    "claude": "YOMU_CLAUDE_CLI",
+    "gemini": "YOMU_AGY_CLI",
+    "ollama-cloud": "YOMU_OLLAMA_CLI",
 }
-
-
-def binary(name):
-    path = shutil.which(name)
-    if not path:
-        raise SystemExit(f"{name} が見つかりません")
-    return os.path.abspath(path)
 
 
 def write(path, data):
@@ -61,7 +57,7 @@ def install():
     ):
         raise SystemExit("Compose の proxy を 127.0.0.1 で起動してください")
     common = {
-        "YOMU_NODE": binary("node"),
+        "YOMU_NODE": str(manage("node")[0]),
         "YOMU_BRIDGE": str(root / "services/ai/bridge.ts"),
         "YOMU_ORIGIN": "http://" + endpoint,
     }
@@ -81,8 +77,7 @@ def install():
             raise SystemExit(f"{provider} をホストで有効にしてください")
         env = common.copy()
         if provider in clients:
-            key, name = clients[provider]
-            env[key] = binary(name)
+            env[clients[provider]] = str(manage(provider)[0])
         if provider in ("ollama", "ollama-cloud"):
             cloud = provider == "ollama-cloud"
             model = args.cloud_model if cloud else args.model
