@@ -2,7 +2,7 @@ import { z } from "zod";
 import type {
   Article,
   Episode,
-  PodcastResults,
+  FeedDiscovery,
 } from "../../packages/contracts/api.ts";
 import { groupCues } from "./social.ts";
 import { checkedText, intake } from "./intake.ts";
@@ -249,7 +249,7 @@ export const podcastQuery = z.strictObject({
 export async function searchShows(
   input: unknown,
   get = request,
-): Promise<PodcastResults> {
+): Promise<FeedDiscovery> {
   const { query } = podcastQuery.parse(input);
   const params = new URLSearchParams({
     term: query,

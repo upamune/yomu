@@ -4,8 +4,12 @@ import {
   CircleCheck,
   Star,
   ExternalLink,
+  Share2,
 } from "lucide-react";
 
+import { safeUrl } from "../lib/library";
+import type { Article } from "../lib/library";
+import { useReader } from "../lib/view";
 import { IconButton } from "./ui/controls";
 
 interface ToggleProps {
@@ -71,5 +75,57 @@ export function OriginalLink({ href }: { href: string }) {
     >
       <ExternalLink aria-hidden="true" />
     </a>
+  );
+}
+
+function shareLink(article: Pick<Article, "episode" | "url">) {
+  const link = safeUrl(article.url || article.episode?.audio);
+  if (!link) {
+    return;
+  }
+  const parsed = new URL(link);
+  if (!article.url && parsed.search) {
+    return;
+  }
+  for (const key of parsed.searchParams.keys()) {
+    if (/token|password|signature|secret|^key$|^auth|^x-amz-/iu.test(key)) {
+      return;
+    }
+  }
+  return link;
+}
+
+async function nativeShare(url: string) {
+  if (!navigator.share) {
+    return false;
+  }
+  try {
+    await navigator.share({ url });
+    return true;
+  } catch (error) {
+    return error instanceof DOMException && error.name === "AbortError";
+  }
+}
+export function ShareButton({ article }: { article: Article }) {
+  const { notify } = useReader();
+  const link = shareLink(article);
+  if (!link) {
+    return null;
+  }
+  async function share(url: string) {
+    if (await nativeShare(url)) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      notify("URL をコピーしました");
+    } catch {
+      window.prompt("URL をコピー", url);
+    }
+  }
+  return (
+    <IconButton label="URL を共有" onClick={() => share(link)}>
+      <Share2 />
+    </IconButton>
   );
 }

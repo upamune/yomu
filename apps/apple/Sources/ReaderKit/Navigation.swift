@@ -60,7 +60,7 @@ enum Panel: Identifiable {
     case palette
     case feedback(Article)
     case sidebar
-    case subscribe(String, Source? = nil, feed: Bool = true)
+    case subscribe(String, Source? = nil, feed: Bool = true, from: Article? = nil)
     case sources, preferences, devices, issue, conflicts, assessment, keys
     case chat(Discussion)
     case wiki
@@ -68,6 +68,12 @@ enum Panel: Identifiable {
     case tags(Article)
     case proposals
     case review(Proposal)
+    var besideReader: Bool {
+        switch self {
+        case .annotation, .notes, .chat, .wiki, .note, .review, .proposals: true
+        default: false
+        }
+    }
     var id: String {
         switch self {
         case .notes: "ハイライト"
@@ -76,7 +82,7 @@ enum Panel: Identifiable {
         case .palette: "コマンド"
         case .feedback: "スターと強調"
         case .sidebar: "ライブラリ"
-        case .subscribe(_, let source, _): source == nil ? "URL を追加" : "抽出規則を修正"
+        case .subscribe(_, let source, _, let from): from != nil ? "購読先を選ぶ" : source == nil ? "URL を追加" : "抽出規則を修正"
         case .sources: "購読元の管理"
         case .preferences: "設定と配信"
         case .devices: "端末の管理"

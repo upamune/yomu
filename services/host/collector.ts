@@ -1,3 +1,4 @@
+import { attachSelected, singleSource } from "./join-feed.ts";
 import { episodePage } from "./podcast.ts";
 import { recognizeSpeech } from "./speech.ts";
 import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
@@ -5,7 +6,11 @@ import { highlightCode } from "./syntax.ts";
 import { applyPage, regenerate, refreshInput } from "./article-refresh.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { type Article, type Source } from "../../packages/contracts/api.ts";
+import {
+  type Article,
+  type Source,
+  type FeedDiscovery,
+} from "../../packages/contracts/api.ts";
 import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
 import {
   type Extract,
@@ -46,6 +51,7 @@ export const subscription = z.object({
   render: z.boolean().default(false),
   examples: z.array(z.string().max(2048)).length(2).optional(),
   sourceId: z.string().optional(),
+  fromArticleId: z.string().min(1).max(150).optional(),
 });
 const html = (raw: string) =>
   /^\s*(?:<!doctype\s+html|<html|<head|<body|<div|<main|<article|<script|<!--)/i.test(
@@ -347,7 +353,7 @@ export class Collector {
     const { item, final } = await this.fetchArticle(url);
     await highlightCode([item]);
     const site = new URL(final);
-    const sourceId = digest("later:" + site.origin);
+    const sourceId = singleSource(site);
     return db.atomic(() => {
       const prior = existing(final);
       if (prior) return save(prior);
@@ -401,7 +407,11 @@ export class Collector {
       })),
     };
   }
-  async discover(url: string, js = false) {
+  async discover(
+    url: string,
+    js = false,
+    fromArticleId?: string,
+  ): Promise<FeedDiscovery> {
     const response = await this.fetch(url);
     let raw = gate(response);
     if (!html(raw)) {
@@ -422,6 +432,21 @@ export class Collector {
       raw = await this.render(response.url, raw);
     }
     const page = inspect(raw, response.url);
+    if (
+      fromArticleId &&
+      !page.feeds.length &&
+      this.db.article(fromArticleId).url === url
+    ) {
+      const home = new URL("/", response.url).href;
+      if (home !== response.url) {
+        try {
+          const root = await this.fetch(home);
+          page.feeds.push(...inspect(gate(root), root.url).feeds);
+        } catch {
+          /* retain the original page links */
+        }
+      }
+    }
     const feeds = [];
     for (const item of page.feeds.slice(0, 5)) {
       try {
@@ -459,7 +484,13 @@ export class Collector {
         409,
       );
     }
-    if (prior && !config.sourceId && prior.status !== "停止") return prior;
+    need(!(config.fromArticleId && config.sourceId));
+    const join = (s: Source) => {
+      attachSelected(this.db, s, config.fromArticleId);
+      return s;
+    };
+    if (prior && !config.sourceId && prior.status !== "停止")
+      return this.db.atomic(() => join(prior));
     const url =
       prior?.status !== "停止" && config.url === prior?.url
         ? this.db.open(
@@ -497,7 +528,7 @@ export class Collector {
     const registered = this.db.atomic(() => {
       const current = this.db.get("sources", id);
       if (current && !config.sourceId && current.status !== "停止")
-        return current;
+        return join(current);
       if (current)
         Object.assign(source, {
           folder: current.folder,
@@ -521,7 +552,8 @@ export class Collector {
           (this.db.one("SELECT generation FROM polls WHERE id=?", id)
             ?.generation || 0),
       );
-      ingest(this.db, source, feed);
+      join(source);
+      ingest(this.db, source, feed, config.fromArticleId);
       return source;
     });
     if (registered === source) {

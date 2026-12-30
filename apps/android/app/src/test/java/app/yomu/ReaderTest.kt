@@ -10,6 +10,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun shareUsesOnlyThePublicLink() {
+        val url = "https://example.test/story"
+        val audio = "https://example.test/episode.mp3"
+        assertEquals(url, shareLink(url, audio))
+        assertEquals(audio, shareLink("", audio))
+        assertNull(shareLink("", "$audio?expires=123"))
+        assertNull(shareLink("$url?token=private", null))
+        assertNull(shareLink("file:///text", null))
+        assertNull(shareLink("https://user@example.test/story", null))
+    }
+
+    @Test fun annotationDraftKeepsSeparatorsAndPosition() {
+        val state = Reading(page = "annotation", tagDraft = "旅, ", detail = true, paragraph = 7, offset = 12)
+        assertEquals(state, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), state)))
+    }
+
     @Test fun episodePaneAndTranscriptPositionSurviveReopening() {
         val state = Reading(episodePane = EpisodePane.Notes, detail = true, paragraph = 35, offset = 3)
         assertEquals(state, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), state)))
@@ -100,15 +116,15 @@ class ReaderTest {
     }
 
     @Test fun conversationFitsTheAvailableSpaceAndNeverSpansAHinge() {
-        assertNull(questionSidebarWidth(390.dp, 1f))
-        assertNull(questionSidebarWidth(679.dp, 1f))
-        assertEquals(320.dp, questionSidebarWidth(680.dp, 1f))
-        assertEquals(320.dp, questionSidebarWidth(768.dp, 1f))
-        assertNull(questionSidebarWidth(768.dp, 1.25f))
-        assertEquals(420.dp, questionSidebarWidth(1440.dp, 1f))
-        assertEquals(368.dp, questionSidebarWidth(768.dp, 1f, 384.dp, 400.dp))
-        assertNull(questionSidebarWidth(768.dp, 1f, 301.dp, 321.dp))
-        assertNull(questionSidebarWidth(768.dp, 1f, 455.dp, 475.dp))
+        assertNull(articleSidebarWidth(390.dp, 1f))
+        assertNull(articleSidebarWidth(679.dp, 1f))
+        assertEquals(320.dp, articleSidebarWidth(680.dp, 1f))
+        assertEquals(320.dp, articleSidebarWidth(768.dp, 1f))
+        assertNull(articleSidebarWidth(768.dp, 1.25f))
+        assertEquals(420.dp, articleSidebarWidth(1440.dp, 1f))
+        assertEquals(368.dp, articleSidebarWidth(768.dp, 1f, 384.dp, 400.dp))
+        assertNull(articleSidebarWidth(768.dp, 1f, 301.dp, 321.dp))
+        assertNull(articleSidebarWidth(768.dp, 1f, 455.dp, 475.dp))
     }
 
     @Test fun sharedDefaultOnlyAppliesToUnassignedTextUses() {

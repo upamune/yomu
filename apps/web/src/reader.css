@@ -2508,3 +2508,44 @@ dialog:has(.ai-settings, .ai-back) {
 .listen .listen-actions select {
   width: 66px;
 }
+
+/* The reader stays scrollable while its tools are open. */
+:root {
+  --companion-width: clamp(320px, 38vw, 440px);
+}
+.workspace:has(~ dialog.docked[open]) {
+  width: calc(100% - var(--companion-width));
+}
+dialog.docked[open] {
+  margin: 0 0 0 auto;
+  width: var(--companion-width);
+  height: 100dvh;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+  overflow-wrap: anywhere;
+}
+dialog.docked .sheet {
+  max-height: 100%;
+  padding-inline: var(--space-lg);
+}
+dialog.docked:has(~ .mini-player) {
+  height: calc(100dvh - 64px);
+}
+@media (max-width: 1520px) {
+  .workspace:has(~ dialog.docked[open]):not([data-focused="true"]) {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+  .workspace:has(~ dialog.docked[open]) > .shelf {
+    display: none;
+  }
+}
+@media (max-width: 1120px) {
+  .workspace:has(~ dialog.docked[open]):not([data-focused="true"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace:has(~ dialog.docked[open]) > .library-list {
+    display: none;
+  }
+}

@@ -314,7 +314,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PodcastResults"
+                  "$ref": "#/components/schemas/FeedDiscovery"
                 }
               }
             }
@@ -356,6 +356,70 @@
                   "query"
                 ],
                 "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/discover": {
+      "post": {
+        "operationId": "discover",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "maxLength": 4096
+                  },
+                  "render": {
+                    "default": false,
+                    "type": "boolean"
+                  },
+                  "fromArticleId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  }
+                },
+                "required": [
+                  "url"
+                ]
               }
             }
           }
@@ -427,6 +491,11 @@
                   },
                   "sourceId": {
                     "type": "string"
+                  },
+                  "fromArticleId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
                   }
                 },
                 "required": [
@@ -1535,7 +1604,7 @@
       }
     },
     "schemas": {
-      "PodcastResults": {
+      "FeedDiscovery": {
         "type": "object",
         "properties": {
           "feeds": {
@@ -1566,7 +1635,19 @@
           "links": {
             "type": "array",
             "items": {
-              "not": {}
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "url"
+              ]
             }
           }
         },

@@ -519,15 +519,28 @@ export function articleText(
       (n) => n.name === "meta" && n.attribs.property === property,
       doc.children,
     )?.attribs.content;
+  const players = findAll((n) => n.name === "audio", doc.children);
+  const audio = players.length === 1 ? players[0] : undefined;
+  const src =
+    meta("og:audio:secure_url") ||
+    meta("og:audio") ||
+    meta("og:audio:url") ||
+    audio?.attribs.src ||
+    (audio && first(audio, "source")?.attribs.src);
+  const episode = episodeOf([{ url: link(src, url), type: "audio/*" }]);
   const root = readable(first(doc, "body") ?? doc, true);
   const heading = findOne((n) => headingLevel(n) === 1, root.children);
   const title = clean(
     (heading && textContent(heading)) || meta("og:title") || pageTitle(doc),
   );
   if (heading) removeElement(heading);
+  const body = htmlParagraphs(root.children, url, title);
+  if (episode && !body.paragraphs.length)
+    body.paragraphs.push(title || "エピソード");
   return {
     title,
-    ...htmlParagraphs(root.children, url, title),
+    ...body,
+    ...(episode && { episode }),
     image: link(meta("og:image"), url) || undefined,
   };
 }

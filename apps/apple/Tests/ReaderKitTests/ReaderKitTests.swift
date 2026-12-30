@@ -290,3 +290,16 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(timeLabel(3599) == "59:59")
     #expect(timeLabel(3607) == "1:00:07")
 }
+
+@Test func shareOnlyThePublicPermalinkOrUnsignedAudio() {
+    var a = story("link")
+    a.episode = Episode(audio: "https://example.test/demo.mp3", duration: nil, transcriptUrl: nil,
+                        description: nil, starts: nil, chapters: nil)
+    #expect(a.shareURL?.absoluteString == a.url)
+    a.url = ""
+    #expect(a.shareURL?.absoluteString == a.episode?.audio)
+    a.url = "https://example.test/private?Token=value"
+    #expect(a.shareURL == nil)
+    a.url = "file:///private"
+    #expect(a.shareURL == nil)
+}

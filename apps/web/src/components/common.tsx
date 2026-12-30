@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@mantine/hooks";
 import {
   AudioLines,
   Braces,
@@ -106,22 +107,29 @@ export function Sheet({
   side?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { open } = useReader();
+  const { open, active } = useReader();
+  const wide = useMediaQuery("(min-width: 680px)");
+  const docked = Boolean(side && active && wide);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) {
       return;
     }
-    dialog.showModal();
+    if (docked) {
+      dialog.show();
+    } else {
+      dialog.showModal();
+    }
     return () => dialog.close();
-  }, []);
+  }, [docked]);
+  const baseClass = side ? "side-sheet" : "";
   return (
     <dialog
       ref={ref}
       aria-label={title}
-      className={side ? "side-sheet" : ""}
+      className={docked ? "side-sheet docked" : baseClass}
       onCancel={() => open()}
-      closedby="any"
+      closedby={docked ? "closerequest" : "any"}
     >
       <div className="sheet">
         <div className="sheet-head">

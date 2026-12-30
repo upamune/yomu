@@ -1,4 +1,4 @@
-import {searchShows} from "./podcast.ts";
+import { searchShows } from "./podcast.ts";
 import { profile } from "../ai/profiles.ts";
 import { intake } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
@@ -312,10 +312,17 @@ export function api(
         return output(res, { count, failed: entries.size - count });
       }
       case "POST /v1/podcast-search":
-        return output(res,await searchShows(body));
+        return output(res, await searchShows(body));
       case "POST /v1/discover": {
         const input = subscription.parse(body);
-        return output(res, await collector.discover(input.url, input.render));
+        return output(
+          res,
+          await collector.discover(
+            input.url,
+            input.render,
+            input.fromArticleId,
+          ),
+        );
       }
       case "POST /v1/preview":
         return output(res, await collector.preview(body));

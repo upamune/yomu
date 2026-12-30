@@ -40,9 +40,9 @@ internal fun ProfileNote(m: ReaderModel, use: String) {
     }
 }
 
-// Reserve at least 359dp of reading space next to a 320dp conversation.
+// Reserve at least 359dp of reading space next to a 320dp side panel.
 // A separating hinge fixes the two widths, so neither pane may cross it.
-internal fun questionSidebarWidth(width: Dp, fontScale: Float, hingeStart: Dp? = null, hingeEnd: Dp = 0.dp): Dp? {
+internal fun articleSidebarWidth(width: Dp, fontScale: Float, hingeStart: Dp? = null, hingeEnd: Dp = 0.dp): Dp? {
     val scale = fontScale.coerceAtLeast(1f)
     if (hingeStart != null) {
         return (width - hingeEnd).takeIf { hingeStart >= 320.dp * scale && it >= 320.dp * scale }

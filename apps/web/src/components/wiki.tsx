@@ -195,7 +195,7 @@ export function Editor({
       open({ kind: "proposal", proposal });
     });
   return (
-    <Sheet title="Wiki の編集">
+    <Sheet side title="Wiki の編集">
       {!page && (
         <label>
           保存先
@@ -258,7 +258,7 @@ export function Review({ proposal }: { proposal: Proposal }) {
       notify(accept ? "変更を承認しました" : "提案を破棄しました");
     });
   return (
-    <Sheet title="変更の確認">
+    <Sheet side title="変更の確認">
       <h3>{title(proposal.title)}</h3>
       {proposal.warnings.map((warning, index) => (
         <p className="danger" key={index}>

@@ -8,7 +8,7 @@ import { Delivery, Issues } from "./delivery";
 import { Annotation, Notes, Research } from "./notebook";
 import { Devices, Evaluation, Settings } from "./settings";
 import { Shelf } from "./shelf";
-import { Discover, SourceSettings } from "./subscriptions";
+import { Discover, JoinFeed, SourceSettings } from "./subscriptions";
 import { Editor, Review } from "./wiki";
 
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
@@ -65,6 +65,9 @@ function DetailPanel({ panel, dark, toggle }: Parameters<typeof Panels>[0]) {
       return <Chat panel={panel} />;
     }
     case "add": {
+      if (panel.from) {
+        return <JoinFeed from={panel.from} />;
+      }
       return <Discover source={panel.source} later={panel.later} />;
     }
     case "source": {

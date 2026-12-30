@@ -352,6 +352,12 @@ private struct Actions: View {
     }
 
     @ViewBuilder private var compactMarks: some View {
+        if let url = article.shareURL {
+            ShareLink(item: url) {
+                Image(systemName: "square.and.arrow.up")
+                    .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("URL を共有").help("URL を共有")
+        }
         IconButton(current.saved ? "保存を解除" : "あとで読む", current.saved ? "bookmark.fill" : "bookmark", key: "S") {
             reader.perform("s")
         }
@@ -385,7 +391,11 @@ private struct Actions: View {
         }
         Menu {
             Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加", systemImage: "highlighter") { reader.highlight() }
-            if let url = article.url.link { ShareLink(item: url) }
+            if library.state.sources.contains(where: { $0.id == current.sourceId && $0.single == true && !$0.blocked }) {
+                Button(current.episode == nil ? "このサイトを購読" : "この番組を購読", systemImage: "dot.radiowaves.left.and.right") {
+                    reader.panel = .subscribe(current.url, from: current)
+                }
+            }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button(current.saveNote != nil ? "保存メモを編集" : (current.saved || current.reading?.archivedAt != nil ? "保存メモを追加" : "メモを付けてあとで読む"), systemImage: "square.and.pencil") {
                 note = current.saveNote ?? ""
@@ -521,4 +531,18 @@ func highlighted(_ text: String, translated: Bool, highlights: [Highlight]?, rev
         }
     }
     return body
+}
+
+extension Article {
+    var shareURL: URL? {
+        guard let link = (url.isEmpty ? episode?.audio : url)?.link,
+            let parts = URLComponents(url: link, resolvingAgainstBaseURL: false),
+            !url.isEmpty || parts.query == nil
+        else { return nil }
+        let secret = "token|password|signature|secret|^key$|^auth|^x-amz-"
+        if parts.queryItems?.contains(where: { $0.name.range(of: secret, options: [.regularExpression, .caseInsensitive]) != nil }) == true {
+            return nil
+        }
+        return link
+    }
 }

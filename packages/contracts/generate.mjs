@@ -105,7 +105,14 @@ endpoint(
   "post",
   "podcast-search",
   input(podcastQuery),
-  ref("PodcastResults"),
+  ref("FeedDiscovery"),
+);
+endpoint(
+  "discover",
+  "post",
+  "discover",
+  input(subscription.pick({ url: true, render: true, fromArticleId: true })),
+  ref("FeedDiscovery"),
 );
 endpoint("subscribe", "post", "subscribe", input(subscription), ref("Source"));
 endpoint(

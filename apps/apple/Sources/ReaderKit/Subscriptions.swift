@@ -19,7 +19,10 @@ struct SubscriptionView: View {
     @State private var preview: [LinkCandidate] = []
     private let existing: Source?
 
-    init(url: String, source: Source?, feed: Bool) {
+    private let from: Article?
+
+    init(url: String, source: Source?, feed: Bool, from: Article? = nil) {
+        self.from = from
         _feed = State(initialValue: source != nil || feed)
         _advanced = State(initialValue: source?.render ?? false)
         _url = State(initialValue: url)
@@ -96,6 +99,7 @@ struct SubscriptionView: View {
         struct Request: Encodable {
             let url: String
             let render: Bool
+            let fromArticleId: String?
         }
         clear()
         if catalog {
@@ -104,7 +108,7 @@ struct SubscriptionView: View {
             chosen = shows.feeds.first?.url ?? ""
             return
         }
-        let request = Request(url: url.trimmed, render: render)
+        let request = Request(url: url.trimmed, render: render, fromArticleId: from?.id)
         let discovery: Discovery = try await library.api.post("discover", request)
         guard url.trimmed == request.url, render == request.render else { return }
         result = discovery
@@ -114,10 +118,12 @@ struct SubscriptionView: View {
     var body: some View {
         Form {
             Section {
-                if existing == nil {
+                if let from {
+                    Text("「\(from.title)」を選んだ購読先にまとめます。").foregroundStyle(.secondary)
+                } else if existing == nil {
                     HStack(spacing: 0) { tab(false); tab(true) }
                 }
-                if existing == nil && feed {
+                if existing == nil && feed && (from == nil || result?.feeds.isEmpty != false || catalog) {
                     Button(catalog ? "RSS の URL で購読" : "ポッドキャストを探す") {
                         clear()
                         catalog.toggle()
@@ -134,7 +140,7 @@ struct SubscriptionView: View {
                 if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
                     Text("保存すると、\(library.providerLabel(library.state.settings.ai?.profile("laterSummary")?.provider ?? provider)) で要点と質問例を作ります。").font(.caption)
                 }
-                if feed && !catalog && !library.isLocalMac {
+                if feed && !catalog && !library.isLocalMac && (from == nil || result?.feeds.isEmpty != false || advanced) {
                     DisclosureGroup(render ? "詳細設定 · JavaScript オン" : "詳細設定", isExpanded: $advanced) {
                         Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
                     }.disabled(busy)
@@ -201,14 +207,23 @@ struct SubscriptionView: View {
                         let request = Subscription(
                             url: chosen.isEmpty ? url.trimmed : chosen, folder: folder.trimmed,
                             render: chosen.isEmpty && render, examples: chosen.isEmpty ? examples : nil,
-                            sourceId: existing?.id)
+                            sourceId: existing?.id, fromArticleId: from?.id)
                         let source: Source = try await library.api.post("subscribe", request)
                         await library.sync()
                         reader.filter(.source(source.id))
+                        if let from, let joined = library.state.articles.first(where: { $0.id == from.id }) {
+                            reader.select(joined)
+                        }
                     }.disabled((chosen.isEmpty && examples.count != 2) || folder.utf16.count > 200)
                 }
             }
         }.onChange(of: examples) { preview = [] }
+        .task {
+            guard from != nil, result == nil else { return }
+            busy = true
+            defer { busy = false }
+            do { try await discover() } catch { library.notice = error.localizedDescription }
+        }
     }
     private func clear() {
         preview = []

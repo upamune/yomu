@@ -194,7 +194,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 
 @Serializable data class Reading(
     val translation: TranslationSession? = null,
-    val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
+    val annotation: Highlight? = null, val tagDraft: String? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
     val listHidden: Boolean = false, val episodePane: EpisodePane = EpisodePane.Player,
     val page: String = "library", val filter: String = "all", val query: String = "",
@@ -202,7 +202,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
     val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
-    val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
+    val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
 

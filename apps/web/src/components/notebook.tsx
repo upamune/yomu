@@ -139,7 +139,7 @@ export function Annotation({ article, mark }: Entry) {
       }
     });
   return (
-    <Sheet title={exists ? "ハイライトを編集" : "ハイライトを追加"}>
+    <Sheet side title={exists ? "ハイライトを編集" : "ハイライトを追加"}>
       <div className="later-form notebook">
         <small>
           {article.title} · 段落 {mark.paragraph + 1}
@@ -244,7 +244,7 @@ export function Notes() {
     );
   });
   return (
-    <Sheet title="ハイライト">
+    <Sheet side title="ハイライト">
       <div className="later-form notebook">
         <input
           aria-label="ハイライトを検索"

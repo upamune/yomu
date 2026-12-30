@@ -185,3 +185,82 @@ test("podcast controls fit small screens and keep seek and chapter times", async
   await page.setViewportSize({ width: 960, height: 740 });
   await boundaries(page);
 });
+
+for (const [button, field] of [
+  ["ハイライトを追加", "注釈"],
+  ["Wiki にクリップ", "本文（Markdown）"],
+] as const) {
+  test(`keep ${field} beside the article across folding`, async ({ page }) => {
+    await page.setViewportSize({ width: 862, height: 806 });
+    await page.goto("/?data=demo");
+    await page.locator(".entry").first().click();
+    const dialog = page.getByRole("dialog");
+    await page.locator(".tools").getByRole("button", { name: button }).click();
+    const draft = dialog.getByLabel(field);
+    await draft.fill("折りたたむ前のメモ");
+    async function fold(width: number) {
+      await page.setViewportSize({ width, height: 806 });
+
+      await expect(draft).toHaveValue("折りたたむ前のメモ");
+      await expect(page.locator("dialog:modal")).toHaveCount(
+        width === 390 ? 1 : 0
+      );
+
+      if (width >= 680) {
+        const reader = await page.locator(".reader").boundingBox();
+        const side = await dialog.boundingBox();
+
+        expect((reader?.x ?? 0) + (reader?.width ?? 0)).toBeLessThanOrEqual(
+          (side?.x ?? 0) + 1
+        );
+      }
+      await boundaries(page);
+    }
+    await fold(862);
+    await fold(390);
+    await fold(680);
+    await fold(1440);
+    await dialog.getByRole("button", { name: "閉じる" }).click();
+
+    await expect(dialog).toBeHidden();
+  });
+}
+
+test("URL share sends just the original permalink and copies on desktop", async ({
+  page,
+}) => {
+  await page.goto("/?data=demo");
+  await page.locator(".entry").first().click();
+  const share = page.getByRole("button", { name: "URL を共有" });
+  const url = await page
+    .getByRole("link", { name: "原文を開く" })
+    .getAttribute("href");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", {
+      configurable: true,
+      value: (data: ShareData) => {
+        document.body.dataset.shared = JSON.stringify(data);
+      },
+    });
+  });
+  await share.click();
+
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-shared",
+    JSON.stringify({ url })
+  );
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "share", { value: undefined });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await share.click();
+
+  await expect(page.locator("body")).toHaveAttribute("data-copied", url ?? "");
+});

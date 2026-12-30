@@ -24,6 +24,7 @@ import { enqueue, request } from "../lib/session";
 import { citationFor, useReader } from "../lib/view";
 import {
   OriginalLink,
+  ShareButton,
   BookmarkButton,
   UnreadButton,
   StarButton,
@@ -370,6 +371,7 @@ function Byline({ article }: { article: Article }) {
       <time>{dateLabel(article.published)}</time>
       <span className="grow" />
       <span className="rating">
+        <ShareButton article={article} />
         <StarButton
           active={article.level === "star"}
           change={(starred) =>

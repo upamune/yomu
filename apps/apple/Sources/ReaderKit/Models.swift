@@ -358,6 +358,7 @@ struct Subscription: Encodable, Sendable {
     let render: Bool
     let examples: [String]?
     let sourceId: String?
+    var fromArticleId: String? = nil
 }
 struct Question: Encodable, Sendable {
     var usage: String? = nil

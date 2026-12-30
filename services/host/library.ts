@@ -1,3 +1,4 @@
+import { reconcileFeed } from "./join-feed.ts";
 import {
   pendingRss,
   queueRss,
@@ -127,12 +128,17 @@ export function rescore(db: Store, articles = db.all("articles")) {
     });
   }
 }
-export function ingest(db: Store, source: Source, feed: Feed) {
+export function ingest(
+  db: Store,
+  source: Source,
+  feed: Feed,
+  selectedId?: string,
+) {
   return db.atomic(() => {
     checkBatch(feed.items.length);
     let batchBytes = 0;
     const seen = new Map<string, string>();
-    const rows = feed.items.flatMap((e) => {
+    const incoming = feed.items.flatMap((e) => {
       const key = e.guid || e.url || [e.published, e.author, e.title].join("|");
       const id = digest(source.id + "\0" + key);
       const data = {
@@ -165,17 +171,11 @@ export function ingest(db: Store, source: Source, feed: Feed) {
       seen.set(id, hash);
       return [{ id, data: { ...data, syntax: e.syntax }, e, hash }];
     });
-    const known = new Map(
-      db
-        .rows(
-          `
-      SELECT r.id,r.version,r.digest,json_extract(r.body,'$.url') url
-      FROM json_each(?) j JOIN revisions r ON r.id=j.value
-      WHERE r.version=(SELECT max(version) FROM revisions WHERE id=j.value)
-    `,
-          JSON.stringify(rows.map((r) => r.id)),
-        )
-        .map((r) => [r.id, r]),
+    const { known, keep: rows } = reconcileFeed(
+      db,
+      source,
+      incoming,
+      selectedId,
     );
     const actions = rules(
       rows.map(({ id, data, hash }) => {

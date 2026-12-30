@@ -735,3 +735,41 @@ test("Clef is offered only for selection and never enables automatic saves by it
     host.kill();
   }
 });
+
+test("subscribe from a saved page without losing its permalink, notes or full text", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    await click("購読を追加");
+    await page.getByRole("tab", { name: "あとで読む" }).click();
+    await page.getByLabel("記事の URL").fill("https://example.org/posts/0");
+    await page.getByLabel("保存メモ（任意）").fill("次の旅");
+    await click("あとで読むに追加");
+
+    await expect(page.locator(".story h1")).toHaveText("朝の港");
+
+    const id = new URL(page.url()).searchParams.get("item");
+    await click("記事の操作");
+    await click("このサイトを購読");
+
+    await expect(page.getByRole("dialog")).toContainText("航海日誌");
+
+    await click("購読する");
+
+    await expect(page.locator(".entry")).toHaveCount(3);
+    await expect(page.locator(".story .save-note")).toContainText("次の旅");
+    await expect(page.locator(".story")).toContainText(
+      "出航の一時間前から雨。"
+    );
+    expect(new URL(page.url()).searchParams.get("item")).toBe(id);
+  } finally {
+    host.kill();
+  }
+});

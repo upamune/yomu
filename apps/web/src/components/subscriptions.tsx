@@ -1,5 +1,5 @@
 import { Bookmark, Download, Link2, RefreshCw, Rss, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { folderNames, sourceOp, safeUrl } from "../lib/library";
 import type { Article, Source } from "../lib/library";
@@ -22,18 +22,21 @@ interface Discovery {
 interface AddProps {
   source?: Source;
   later?: boolean;
+  from?: Article;
 }
-function useInitialUrl({ source, later }: AddProps) {
+function useInitialUrl({ source, later, from }: AddProps) {
   const { preview, library } = useReader();
   return (
-    source?.url ?? (later && preview ? (library.articles[0]?.url ?? "") : "")
+    from?.url ??
+    source?.url ??
+    (later && preview ? (library.articles[0]?.url ?? "") : "")
   );
 }
 
-function useDiscovery({ source, later }: AddProps) {
+function useDiscovery({ source, later, from }: AddProps) {
   const { library, navigate, notify } = useReader();
   const { busy, run, notice, clearError } = useAction();
-  const [url, setUrl] = useState(useInitialUrl({ source, later }));
+  const [url, setUrl] = useState(useInitialUrl({ source, later, from }));
   const [folder, setFolder] = useState(source?.folder ?? "");
   const [render, setRender] = useState(source?.render ?? false);
   const [found, setFound] = useState<Discovery>();
@@ -63,6 +66,7 @@ function useDiscovery({ source, later }: AddProps) {
         ? await request<Discovery>("podcast-search", { query })
         : await request<Discovery>("discover", {
             url: url.trim(),
+            fromArticleId: from?.id,
             render,
           });
       setFound(result);
@@ -77,9 +81,10 @@ function useDiscovery({ source, later }: AddProps) {
         render: !feed && render,
         examples: feed ? undefined : examples,
         sourceId: source?.id,
+        fromArticleId: from?.id,
       });
       await sync();
-      navigate({ view: "source", filter: result.id });
+      navigate({ view: "source", filter: result.id, item: from?.id });
       notify(source ? "抽出ルールを更新しました" : "購読を追加しました");
     });
   }
@@ -458,6 +463,35 @@ function creatingFeed({ later, source }: AddProps) {
 function canDiscover(found?: Discovery) {
   return !found?.feeds.length && (found?.links.length ?? 0) < 2;
 }
+export function JoinFeed({ from }: { from: Article }) {
+  const selection = useDiscovery({ from });
+  const { discover, notice } = selection;
+  const started = useRef(false);
+  useEffect(() => {
+    if (from && !started.current) {
+      started.current = true;
+      void discover();
+    }
+  }, [from, discover]);
+  return (
+    <Sheet title="購読先を選ぶ">
+      <p>「{from.title}」を選んだ購読先にまとめます。</p>
+      <form
+        className="add-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void discover();
+        }}
+      >
+        <UrlField selection={selection} later={false} />
+        <FindFeed selection={selection} />
+      </form>
+      <Choices selection={selection} />
+      {notice}
+      <ShowSearch selection={selection} />
+    </Sheet>
+  );
+}
 export function Discover({ source, later: initialLater = false }: AddProps) {
   const [later, setLater] = useState(initialLater);
   const addingFeed = creatingFeed({ later, source });
@@ -479,8 +513,9 @@ export function Discover({ source, later: initialLater = false }: AddProps) {
       return discover();
     }
   }
+  const title = source ? "抽出ルールを再設定" : "URL を追加";
   return (
-    <Sheet title={source ? "抽出ルールを再設定" : "URL を追加"}>
+    <Sheet title={title}>
       {!source && (
         <AddTabs
           later={later}

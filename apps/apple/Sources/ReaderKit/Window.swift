@@ -115,34 +115,63 @@ struct Workspace: View {
         self.articleID = articleID
     }
 
-    var body: some View {
-        GeometryReader { size in
-            let narrow = size.size.width < 680 || type.isAccessibilitySize
-            let wide = size.size.width >= 1080 && !type.isAccessibilitySize
-            if narrow {
-                NavigationStack {
-                    Headlines(sidebarButton: true)
-                        .navigationDestination(
-                            isPresented: Binding(
-                                get: { reader.pinned != nil }, set: { if !$0 { reader.pinned = nil } })
-                        ) {
-                            ArticleView()
-                        }
-                }
-            } else {
-                HStack(spacing: 0) {
-                    if wide {
-                        Sidebar().frame(width: min(260, size.size.width * 0.19))
-                        Divider()
-                    }
-                    if reader.library.state.articles.isEmpty && reader.library.state.sources.isEmpty {
-                        Headlines(sidebarButton: !wide)
-                    } else {
-                        Headlines(sidebarButton: !wide).frame(
-                            width: min(415, max(295, size.size.width * (wide ? 0.275 : 0.36))))
-                        Divider()
+    private var companion: Panel? {
+        guard reader.pinned != nil, let panel = reader.panel, panel.besideReader else { return nil }
+        return panel
+    }
+
+    private var modal: Binding<Panel?> {
+        Binding(get: { companion == nil ? reader.panel : nil }, set: {
+            if companion == nil { reader.panel = $0 }
+        })
+    }
+
+    @ViewBuilder private func columns(width: CGFloat, narrow: Bool) -> some View {
+        let wide = width >= 1080 && !type.isAccessibilitySize
+        if narrow {
+            NavigationStack {
+                Headlines(sidebarButton: true)
+                    .navigationDestination(
+                        isPresented: Binding(
+                            get: { reader.pinned != nil }, set: { if !$0 { reader.pinned = nil } })
+                    ) {
                         ArticleView()
                     }
+            }
+        } else {
+            HStack(spacing: 0) {
+                if wide {
+                    Sidebar().frame(width: min(260, width * 0.19))
+                    Divider()
+                }
+                if reader.library.state.articles.isEmpty && reader.library.state.sources.isEmpty {
+                    Headlines(sidebarButton: !wide)
+                } else {
+                    if width >= 680 {
+                        Headlines(sidebarButton: !wide).frame(width: min(415, max(295, width * (wide ? 0.275 : 0.36))))
+                        Divider()
+                    }
+                    ArticleView()
+                }
+            }
+        }
+    }
+
+    var body: some View {
+        GeometryReader { size in
+            let width = size.size.width
+            let narrow = width < 680 || type.isAccessibilitySize
+            let side: CGFloat = companion == nil ? 0 : narrow ? width : min(440, max(320, width * 0.38))
+            ZStack(alignment: .trailing) {
+                columns(width: narrow ? width : width - side, narrow: narrow)
+                    .padding(.trailing, narrow ? 0 : side)
+                    .allowsHitTesting(!narrow || companion == nil)
+                    .accessibilityHidden(narrow && companion != nil)
+                if let panel = companion {
+                    PanelView(panel: panel, inline: true)
+                        .frame(width: side)
+                        .background(.background)
+                        .overlay(alignment: .leading) { Divider() }
                 }
             }
         }
@@ -170,7 +199,7 @@ struct Workspace: View {
             if let articleID { await reader.open(articleID) }
         }
         .onChange(of: phase, initial: true) { _, _ in checkShares() }
-        .sheet(item: $reader.panel, onDismiss: checkShares) { panel in
+        .sheet(item: modal, onDismiss: checkShares) { panel in
             PanelView(panel: panel)
         }
         .environment(reader)

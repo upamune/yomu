@@ -73,11 +73,15 @@ internal fun Subscribe(m: ReaderModel) {
     var catalog by rememberSaveable { mutableStateOf(r.filter == "podcasts" && r.repairId == null && r.share.isBlank()) }
     var query by rememberSaveable { mutableStateOf("") }
     var advanced by rememberSaveable { mutableStateOf(r.render) }
-    Screen(if (r.repairId == null) "URL を追加" else "抽出規則を修正", m) {
-        if (r.repairId == null) {
+    val joining = r.fromArticleId != null
+    Screen(if (joining) "購読先を選ぶ" else if (r.repairId == null) "URL を追加" else "抽出規則を修正", m) {
+        if (joining) {
+            Note("「${m.article?.title.orEmpty()}」を選んだ購読先にまとめます。")
+        } else if (r.repairId == null) {
             AddTabs(feed, idle) { m.update(r.copy(addFeed = it)) }
         }
-        if (feed && r.repairId == null) {
+        val hasFeeds = !d?.feeds.isNullOrEmpty()
+        if (feed && r.repairId == null && (!joining || !hasFeeds || catalog)) {
             TextButton({
                 catalog = !catalog
                 m.editUrl(r.share,false)
@@ -102,7 +106,7 @@ internal fun Subscribe(m: ReaderModel) {
             if (r.share.trim().length > 2048) Note("記事の URL は 2,048 文字以内で入力してください。")
             return@Screen
         }
-        if (!catalog) TextButton({ advanced = !advanced }) {
+        if (!catalog && (!joining || !hasFeeds || advanced)) TextButton({ advanced = !advanced }) {
             Icon(if (advanced) Glyph.ChevronUp else Glyph.ChevronDown, null)
             Text(if (r.render) "詳細設定 · JavaScript オン" else "詳細設定")
         }
@@ -125,12 +129,12 @@ internal fun Subscribe(m: ReaderModel) {
                 if (!catalog) Note(item.url)
                 item.headlines.forEach { Note("・$it") }
                 if (d.feeds.size == 1) {
-                    AddButton("購読する", idle && r.folder.length <= 200) { m.subscribe(item.url) }
+                    AddButton(if (joining) "まとめて購読" else "購読する", idle && r.folder.length <= 200) { m.subscribe(item.url) }
                 } else {
                     OutlinedButton({ m.subscribe(item.url) }, enabled = idle && r.folder.length <= 200) { Text("このフィードを購読") }
                 }
             }
-            if (d.links.isNotEmpty()) {
+            if (d.links.isNotEmpty() && (!joining || d.feeds.isEmpty())) {
                 Section("一覧から記事を 2 件選ぶ")
                 Note("同じ並びの見出しを選びます。次回から共通の規則で取得します。")
                 d.links.distinctBy { it.url }.forEach { item ->

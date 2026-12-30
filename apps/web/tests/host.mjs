@@ -40,6 +40,16 @@ const articles = () =>
   ).join("");
 let fetchedEssay = false;
 const collector = new Collector(db, (url) => {
+  if (String(url) === "https://example.org/posts/0") {
+    return Promise.resolve({
+      url,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from(
+        '<html><head><link rel="alternate" type="application/rss+xml" href="/feed"></head><article><h1>朝の港</h1><p>出航の一時間前から雨。</p></article></html>'
+      ),
+    });
+  }
   if (String(url) === "https://example.org/essay") {
     const extra = fetchedEssay
       ? "<h2>客室</h2><button>送信</button><p>朝の到着です。</p>"

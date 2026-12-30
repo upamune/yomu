@@ -8,11 +8,11 @@
 // POST /v1/operations {operations:Op[]} => {conflicts:ArticleOp[]}. GET changes after sending.
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
-// POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
+// POST /v1/discover {url,render?:boolean,fromArticleId?:string} => {feeds:{url,title}[],links:{url,title}[]}
 // POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"|"transcribe"} => Article.
 // Refresh the public body, regenerate configured AI, or regenerate only the summary without changing translations.
 // POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
-// POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
+// POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string,fromArticleId?:string} => Source; sourceId repairs, fromArticleId joins a single saved page to the selected feed.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
 // POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
 // POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
@@ -22,9 +22,9 @@
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
-export interface PodcastResults {
+export interface FeedDiscovery {
   feeds: { title: string; url: string; headlines: string[] }[];
-  links: never[];
+  links: { title: string; url: string }[];
 }
 export interface ReadingBrief {
   model?: string;

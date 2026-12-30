@@ -97,7 +97,13 @@ internal fun Menu(m: ReaderModel) {
 }
 
 @Composable
-internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean, chatWidth: Dp?) {
+private fun ArticleCompanion(m: ReaderModel, article: Article) {
+    if (m.reading.page == "ask") ArticleChat(m, article, Modifier.fillMaxSize(), docked = true)
+    else KnowledgePanel(m)
+}
+
+@Composable
+internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean, sideWidth: Dp?) {
     val r = m.reading
     val list = remember(m.data.articles, m.data.sources, r.query, r.filter) { m.data.filtered(r) }
     val a = m.article
@@ -105,7 +111,7 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val canSplit = if (verticalFold) start >= 268.dp * scale && maxWidth - end >= 300.dp * scale else maxWidth >= 680.dp * scale
         when {
-            canSplit && !tabletop && r.detail && a?.episode != null && (r.page != "ask" || chatWidth != null) -> {
+            canSplit && !tabletop && r.detail && a?.episode != null && (r.page != "ask" || sideWidth != null) -> {
                 val divider = if (verticalFold) start else (maxWidth * .44f).coerceIn(300.dp, 480.dp)
                 val returnToList = {
                     m.update(r.copy(detail = false, page = "library", episodePane = EpisodePane.Player))
@@ -119,17 +125,17 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                     }
                     if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
                     Box(Modifier.weight(1f)) {
-                        if (r.page == "ask") ArticleChat(m, a, Modifier.fillMaxSize(), docked = true)
+                        if (sideWidth != null) ArticleCompanion(m, a)
                         else ReadingPane(m, a, list, back = false, docked = true)
                     }
                 }
             }
-            chatWidth != null && a != null -> {
+            sideWidth != null && a != null -> {
                 // Replace the list temporarily without changing the saved list preference.
                 Row(Modifier.fillMaxSize().background(colors.surface)) {
                     Box(Modifier.weight(1f)) { ReadingPane(m, a, list, back = false) }
                     if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
-                    ArticleChat(m, a, Modifier.width(chatWidth).fillMaxHeight(), docked = true)
+                    Box(Modifier.width(sideWidth).fillMaxHeight()) { ArticleCompanion(m, a) }
                 }
             }
             tabletop && a != null && r.detail -> {
@@ -456,23 +462,27 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
             EpisodeContents(m, a, a.episode, a.episode.chapters.ifEmpty { (a.rss ?: a.reading?.brief)?.chapters.orEmpty() }) {}
             return
         }
-    } else Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
-        ListToggle(listHidden) {
-            m.update(m.reading.copy(detail = true, listHidden = !listHidden))
-        }
-    })) {
-        if (progress != null) TranslationControls(m)
-        else {
-            Action(if (a.read) Glyph.CircleCheck else Glyph.Circle,
-                if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
-            val star = a.level == "star"
-            Action(if (star) Glyph.Starred else Glyph.Star, if (star) "スターを外す" else "スターを付ける",
-                if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
-                m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+    } else BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 440.dp
+        Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
+            ListToggle(listHidden) {
+                m.update(m.reading.copy(detail = true, listHidden = !listHidden))
             }
+        })) {
+            if (progress != null) TranslationControls(m)
+            else {
+                Action(if (a.read) Glyph.CircleCheck else Glyph.Circle,
+                    if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
+                val star = a.level == "star"
+                if (!compact) Action(if (star) Glyph.Starred else Glyph.Star, if (star) "スターを外す" else "スターを付ける",
+                    if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
+                    m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+                }
+            }
+            ShareAction(m, a)
+            ArticleMenu(m, a, latest?.revision == a.revision, compact || progress != null)
+            Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
         }
-        ArticleMenu(m, a, latest?.revision == a.revision)
-        Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
     }
     TranslationRule(m.translation, a.paragraphs.size)
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
@@ -713,17 +723,14 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
                 if (a.saved) "保存を解除" else "あとで読む", "S", active = a.saved) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
         }
         val tools: @Composable RowScope.() -> Unit = {
-            ReadingAction(Glyph.Highlighter, highlight, "ハイライトを追加", "H", width = highlightWidth) { m.highlight() }
+            ReadingAction(Glyph.Highlighter, highlight, "ハイライトを追加", "H", width = highlightWidth, active = r.page == "annotation") { if (r.page == "annotation") m.back() else m.highlight() }
             ReadingModes(m)
             val asking = r.page == "ask"
             ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
                 if (asking) m.back() else m.askHere()
             }
-            ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存") {
-                val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
-                val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
-                val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
-                m.edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
+            ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存", active = r.page == "edit" || r.page == "wiki") {
+                if (r.page == "edit" || r.page == "wiki") m.back() else m.quoteInWiki(a)
             }
         }
         Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -737,7 +744,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
 }
 
 @Composable
-private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
+private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: Boolean = true) {
     val context = LocalContext.current
     var expanded by remember(a.id) { mutableStateOf(false) }
     var editing by rememberSaveable(a.id) { mutableStateOf(false) }
@@ -761,10 +768,15 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
     Box {
         Action(Glyph.EllipsisVertical, "記事の操作") { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
-            if (a.episode != null) {
+            FeedAction(m, a) { expanded = false }
+            if (showStar) {
                 val star = a.level == "star"
                 DropdownMenuItem(text = { Text(if (star) "スターを外す" else "スターを付ける") }, leadingIcon = { Icon(Glyph.Star, null) },
                     onClick = { expanded = false; m.change(a, "manual", JsonPrimitive(if (star) "off" else "star")) })
+            }
+            if (a.episode != null) {
+                DropdownMenuItem(text = { Text("Wiki に引用を保存") }, leadingIcon = { Icon(Glyph.BookPlus, null) },
+                    onClick = { expanded = false; m.quoteInWiki(a) })
                 DropdownMenuItem(text = { Text(if (a.saved) "保存を解除" else "あとで読む") }, leadingIcon = { Icon(Glyph.Bookmark, null) },
                     onClick = { expanded = false; m.change(a, "saved", JsonPrimitive(!a.saved)) })
                 DropdownMenuItem(text = { Text(if (a.read) "未読に戻す" else "既読にする") }, leadingIcon = { Icon(Glyph.CircleCheck, null) },

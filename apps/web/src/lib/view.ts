@@ -25,7 +25,7 @@ export interface Place {
 export type Panel =
   | { kind: "aiSettings"; section?: "later" | "rss" }
   | { kind: "annotation"; article: Article; mark: Highlight }
-  | { kind: "add"; source?: Source; later?: boolean }
+  | { kind: "add"; source?: Source; later?: boolean; from?: Article }
   | { kind: "source"; source: Source }
   | { kind: "taste" | "article"; article: Article }
   | { kind: "wiki"; page?: Page; citations?: Citation[]; text?: string }

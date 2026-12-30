@@ -44,6 +44,7 @@ internal fun EpisodePlayerScreen(m: ReaderModel, a: Article, ep: Episode, docked
             }) { Text("再生中に戻る") }
             Spacer(Modifier.weight(1f))
             if (!docked) Action(Glyph.ListMusic, "再生キュー・チャプター・クリップ") { openIndex() }
+            ShareAction(m, a)
             EpisodeOptions(m, a)
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = Space.xl), contentAlignment = Alignment.Center) {
@@ -242,6 +243,7 @@ private fun EpisodeOptions(m: ReaderModel, a: Article) {
     Box {
         Action(Glyph.EllipsisVertical, "音声の操作") { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
+            FeedAction(m, a) { expanded = false }
             fun close(action: () -> Unit) { expanded = false; action() }
             DropdownMenuItem(text = { Text("書き起こしと詳細") }, leadingIcon = { Icon(Glyph.Captions, null) },
                 onClick = { close { m.episodePane(EpisodePane.Notes) } })

@@ -4,6 +4,7 @@ import {
   Highlighter,
   NotebookPen,
   Sparkles,
+  Rss,
   Settings2,
   SlidersHorizontal,
   Star,
@@ -110,7 +111,7 @@ export function Batch() {
   const saved = query && searches.includes(query);
   return (
     <Sheet title={viewTitle(library, place)}>
-      {source && (
+      {source && !source.single && (
         <button
           type="button"
           className="row"
@@ -241,9 +242,35 @@ function SaveMemo({ article }: { article: Article }) {
     </form>
   );
 }
+function FeedAction({ article }: { article: Article }) {
+  const { sourcesById, open } = useReader();
+  const source = sourcesById.get(article.sourceId)?.source;
+  return (
+    <>
+      {" "}
+      {source?.single && !source.blocked && (
+        <button
+          type="button"
+          className="row"
+          onClick={() => open({ kind: "add", from: article })}
+        >
+          <Rss /> {article.episode ? "この番組を購読" : "このサイトを購読"}
+        </button>
+      )}
+      {source && !source.single && (
+        <button
+          type="button"
+          className="row"
+          onClick={() => open({ kind: "source", source })}
+        >
+          購読元を管理 <Settings2 />
+        </button>
+      )}
+    </>
+  );
+}
 export function ArticleActions({ article }: { article: Article }) {
   const { library, open, navigate } = useReader();
-  const source = library.sources.find((row) => row.id === article.sourceId);
   const [tags, setTags] = useState(article.tags.join(", "));
   const values = [
     ...new Set(
@@ -260,6 +287,7 @@ export function ArticleActions({ article }: { article: Article }) {
     article.revision;
   return (
     <Sheet title="記事の操作">
+      <FeedAction article={article} />
       <SaveMemo article={article} />
       {latest === article.revision && <RefreshArticle article={article} />}
       <button
@@ -269,15 +297,6 @@ export function ArticleActions({ article }: { article: Article }) {
       >
         <SlidersHorizontal /> 関心を調整 <KeyHint name="taste" />
       </button>
-      {source && (
-        <button
-          type="button"
-          className="row"
-          onClick={() => open({ kind: "source", source })}
-        >
-          購読元を管理 <Settings2 />
-        </button>
-      )}
       <button
         type="button"
         className="row"

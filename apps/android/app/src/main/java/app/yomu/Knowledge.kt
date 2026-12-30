@@ -185,7 +185,7 @@ internal fun Notebook(m: ReaderModel) {
             TextButton({ m.cite(a.id,h.revision,h.paragraph, mark = h) }) { Text(h.quote) }
             if (h.note.isNotBlank()) Text(h.note)
             if (names.isNotEmpty()) Note(names.joinToString(" ") { "#$it" })
-            TextButton({ m.update(m.reading.copy(page = "annotation", annotation = h, markTarget = a.id,returnTo="notes")) }) {
+            TextButton({ m.update(m.reading.copy(page = "annotation", annotation = h, tagDraft = null, markTarget = a.id,returnTo="notes")) }) {
                 Text("注釈とタグを編集")
             }
         }
@@ -193,17 +193,27 @@ internal fun Notebook(m: ReaderModel) {
 }
 
 @Composable
-internal fun AnnotationEditor(m: ReaderModel) {
+internal fun KnowledgePanel(m: ReaderModel) {
+    when (m.reading.page) {
+        "notes" -> Notebook(m)
+        "annotation" -> AnnotationEditor(m)
+        "wiki" -> Wiki(m)
+        "edit" -> WikiEditor(m)
+    }
+}
+
+@Composable
+private fun AnnotationEditor(m: ReaderModel) {
     val h = m.reading.annotation ?: return
     val article = m.data.articles.find { it.id == m.reading.markTarget } ?: return
-    var note by rememberSaveable(h.id) { mutableStateOf(h.note) }
-    var tags by rememberSaveable(h.id) { mutableStateOf(h.tags.joinToString(" ")) }
+    val note = h.note
+    val tags = m.reading.tagDraft ?: h.tags.joinToString(" ")
     val names = tags.split(Regex("[\\s,、　]+")).filter { it.isNotEmpty() }.distinct()
     Screen("ハイライトと注釈",m) {
         Note(if (h.translation == null) article.title else "訳文 ・ ${article.title}")
         Text(h.quote)
-        Field("注釈",note,{ note = it },3)
-        Field("タグをスペースで区切る",tags,{ tags = it })
+        Field("注釈", note, { m.update(m.reading.copy(annotation = h.copy(note = it))) }, 3)
+        Field("タグをスペースで区切る", tags, { m.update(m.reading.copy(tagDraft = it)) })
         val valid = note.length <= 4000 && names.size <= 24 && names.all { it.length <= 80 }
         if (!valid) Note("注釈は4,000文字、タグは各80文字で24個までです。")
         Button({ m.saveMark(h.copy(note = note, tags = names)) },enabled = valid) { Text("ハイライトを保存") }

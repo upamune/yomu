@@ -132,19 +132,23 @@ private fun App(m: ReaderModel) {
                             }
                             val useVertical = fold != null && !horizontal && start > 0.dp && end < maxWidth
                             val useHorizontal = fold != null && horizontal && start > 0.dp && end < maxHeight
-                            val asking = if (r.page == "ask" && !useHorizontal && !tabletop) m.article else null
-                            val chatWidth = asking?.let {
-                                questionSidebarWidth(maxWidth, density.fontScale, start.takeIf { useVertical }, end)
+                            val companion = when (r.page) {
+                                "ask", "notes", "annotation", "wiki", "edit" -> if (!useHorizontal && !tabletop) m.article else null
+                                else -> null
                             }
-                            if (r.page == "library" || (asking != null && (!useVertical || chatWidth != null))) {
+                            val asking = companion?.takeIf { r.page == "ask" }
+                            val sideWidth = companion?.let {
+                                articleSidebarWidth(maxWidth, density.fontScale, start.takeIf { useVertical }, end)
+                            }
+                            if (r.page == "library" || sideWidth != null || (asking != null && !useVertical)) {
                                 Column(Modifier.fillMaxSize()) {
-                                    Box(Modifier.weight(1f)) { Library(m, start, end, useVertical, useHorizontal || tabletop, chatWidth) }
+                                    Box(Modifier.weight(1f)) { Library(m, start, end, useVertical, useHorizontal || tabletop, sideWidth) }
                                     val id = m.player.id
                                     if (id != null && m.player.visibleId == null) {
                                         m.data.articles.find { it.id == id }?.let { MiniPlayer(m, it) }
                                     }
                                 }
-                                if (asking != null && chatWidth == null) ArticleQuestionSheet(m, asking)
+                                if (asking != null && sideWidth == null) ArticleQuestionSheet(m, asking)
                             } else {
                                 val safe = when {
                                     useVertical && start > maxWidth - end -> Modifier.padding(end = maxWidth - start)
@@ -159,12 +163,9 @@ private fun App(m: ReaderModel) {
                                             "subscribe" -> Subscribe(m)
                                             "sources" -> Sources(m)
                                             "issues" -> Issues(m)
-                                            "notes" -> Notebook(m)
-                                            "annotation" -> AnnotationEditor(m)
+                                            "notes", "annotation", "wiki", "edit" -> KnowledgePanel(m)
                                             "research" -> Research(m)
                                             "chat", "ask" -> Chat(m)
-                                            "wiki" -> Wiki(m)
-                                            "edit" -> WikiEditor(m)
                                             "aiSettings" -> AiSettings(m)
                                             "laterAI" -> LaterPreferences(m)
                                             "rssAI" -> RssPreferences(m)

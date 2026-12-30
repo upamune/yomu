@@ -47,8 +47,9 @@ export function checkIntake(
   fresh: number,
   versions: number,
   bytes: number,
+  adopted = 0,
 ) {
-  if (!versions) return;
+  if (!versions && !adopted) return;
   const counts = db.one(
     `SELECT
     (SELECT count(*) FROM headlines) AS total,
@@ -57,9 +58,9 @@ export function checkIntake(
     FROM revisions INDEXED BY revision_size`,
     sourceId,
   );
-  if (fresh) {
+  if (fresh || adopted) {
     need(
-      counts.perSource + fresh <= intake.sourceArticles,
+      counts.perSource + fresh + adopted <= intake.sourceArticles,
       "配信元の記事数が上限に達しました",
       413,
     );

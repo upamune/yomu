@@ -4,6 +4,7 @@ struct PanelView: View {
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     let panel: Panel
+    var inline = false
 
     var body: some View {
         @Bindable var library = library
@@ -21,7 +22,7 @@ struct PanelView: View {
         }
         .formStyle(.grouped)
         #if os(macOS)
-            .frame(minWidth: 490, idealWidth: 620, minHeight: 450, idealHeight: 620)
+            .frame(minWidth: inline ? nil : 490, idealWidth: inline ? nil : 620, minHeight: inline ? nil : 450, idealHeight: inline ? nil : 620)
         #endif
         .alert("yomu", isPresented: Binding(get: { library.notice != nil }, set: { if !$0 { library.notice = nil } }))
         {
@@ -37,7 +38,7 @@ struct PanelView: View {
         case .research: ResearchView()
         case .annotation(let article, let mark): AnnotationView(article: article, mark: mark)
         case .sidebar: Sidebar()
-        case .subscribe(let url, let source, let feed): SubscriptionView(url: url, source: source, feed: feed)
+        case .subscribe(let url, let source, let feed, let from): SubscriptionView(url: url, source: source, feed: feed, from: from)
         case .sources: SourcesView()
         case .preferences: SettingsView(initial: library.state.settings)
         case .devices: DeviceList()
