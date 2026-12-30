@@ -1,38 +1,27 @@
-import { Highlighter, Sparkles } from "lucide-react";
-import { useRef, useEffect } from "react";
-import type { RefObject } from "react";
+import { Highlighter, Sparkles, Headphones } from "lucide-react";
 
 import { op, safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue } from "../lib/session";
 import { useReader } from "../lib/view";
+import { SafeImage } from "./common";
 import { useArticleRefresh } from "./later";
+import { Transport, useTransport, usePlayback, timeLabel } from "./playback";
 
-export function timeLabel(n: number) {
-  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
-}
-export function playAt(player: HTMLAudioElement | null, seconds: number) {
-  if (!player) {
-    return;
-  }
-  player.currentTime = Math.max(0, seconds);
-  void player.play().catch(() => player.pause());
-}
 interface Props {
   article: Article;
   episode: NonNullable<Article["episode"]>;
-  audio: RefObject<HTMLAudioElement | null>;
 }
-export function PodcastPlayer({ article, episode, audio }: Props) {
+export function PodcastPlayer({ article, episode }: Props) {
   const { notify, open, preview } = useReader();
   const url = safeUrl(episode.audio);
-  const { restore, checkpoint, position, current } = useAudioProgress({
-    article,
-    episode,
-    audio,
-  });
+  const player = useTransport();
+  const position = () => player.position(article);
+  const duration = player.length(article);
+  const current = () =>
+    Math.max(0, episode.starts?.findLastIndex((t) => t <= position()) ?? 0);
   if (!url?.startsWith("https:")) {
-    return null;
+    return <h1 dir="auto">{article.title}</h1>;
   }
   function clip() {
     const paragraph = current();
@@ -55,41 +44,39 @@ export function PodcastPlayer({ article, episode, audio }: Props) {
   }
   return (
     <section className="listen" aria-label="ポッドキャスト">
-      <audio
-        aria-label={article.title}
-        ref={audio}
-        controls
-        preload="none"
-        src={url}
-        onPlay={(e) => restore(e.currentTarget)}
-        onPause={(e) => checkpoint(e.currentTarget, true)}
-        onEnded={(e) => checkpoint(e.currentTarget, true)}
-        onTimeUpdate={(e) => checkpoint(e.currentTarget, false)}
-        onError={() => notify("音声を再生できませんでした")}
-      >
-        <track kind="captions" label="書き起こし" />
-      </audio>
+      <div className="listen-art">
+        <SafeImage
+          target={`article/${encodeURIComponent(article.id)}`}
+          url={article.image}
+          fallback={<Headphones size={52} strokeWidth={1.25} />}
+        />
+      </div>
+      <h1 dir="auto">{article.title}</h1>
+      <div className="listen-show">{article.source}</div>
+      <input
+        aria-label="再生位置"
+        type="range"
+        min="0"
+        max={duration || 1}
+        value={duration ? Math.min(duration, position()) : 0}
+        aria-valuetext={timeLabel(position())}
+        disabled={!duration}
+        onChange={(e) => player.play(article, Number(e.target.value))}
+      />
+      <div className="listen-clock">
+        <span>{timeLabel(position())}</span>
+        <span>
+          {duration
+            ? `−${timeLabel(Math.max(0, duration - position()))}`
+            : "–:––"}
+        </span>
+      </div>
+      <Transport article={article} />
       <div className="listen-actions">
-        <button
-          type="button"
-          onClick={() => playAt(audio.current, position() - 10)}
-        >
-          10秒戻る
-        </button>
-        <button
-          type="button"
-          onClick={() => playAt(audio.current, position() + 30)}
-        >
-          30秒進む
-        </button>
         <select
           aria-label="再生速度"
-          defaultValue="1"
-          onChange={(e) => {
-            if (audio.current) {
-              audio.current.playbackRate = Number(e.target.value);
-            }
-          }}
+          value={player.speed}
+          onChange={(e) => player.setRate(Number(e.target.value))}
         >
           {[0.75, 1, 1.25, 1.5, 1.75, 2].map((r) => (
             <option key={r} value={r}>
@@ -121,13 +108,14 @@ export function PodcastPlayer({ article, episode, audio }: Props) {
             ここを質問
           </button>
         ) : null}
-        <SpeechAction article={article} />
-      </div>{" "}
-      <EpisodeIndex article={article} episode={episode} audio={audio} />
+      </div>
+      <SpeechAction article={article} />
+      <EpisodeIndex article={article} episode={episode} />
     </section>
   );
 }
-function EpisodeIndex({ article, episode, audio }: Props) {
+function EpisodeIndex({ article, episode }: Props) {
+  const player = usePlayback();
   const brief = article.rss ?? article.reading?.brief;
   const chapters = episode.chapters ?? brief?.chapters ?? [];
   return (
@@ -139,14 +127,14 @@ function EpisodeIndex({ article, episode, audio }: Props) {
             <button
               type="button"
               key={c.start + c.title}
-              onClick={() => playAt(audio.current, c.start)}
+              onClick={() => player.play(article, c.start)}
             >
               {timeLabel(c.start)}　{c.title}
             </button>
           ))}
         </details>
       )}
-      <Clips article={article} audio={audio} />
+      <Clips article={article} />
       {episode.description && (
         <details>
           <summary>番組説明</summary>
@@ -158,58 +146,8 @@ function EpisodeIndex({ article, episode, audio }: Props) {
   );
 }
 
-function useAudioProgress({ article, episode, audio }: Props) {
-  const { preview } = useReader();
-  const resume = useRef(article.played ?? 0);
-  const saved = useRef(article.played ?? 0);
-  const now = () =>
-    Math.min(604_800, Math.max(0, Math.floor(audio.current?.currentTime ?? 0)));
-  function position() {
-    return audio.current?.readyState ? now() : resume.current;
-  }
-  const current = () =>
-    Math.max(0, episode.starts?.findLastIndex((n) => n <= position()) ?? 0);
-  const checkpoint = (el: HTMLAudioElement, force: boolean) => {
-    const value = el.ended ? 0 : Math.floor(el.currentTime);
-    if (
-      preview ||
-      !el.readyState ||
-      value < 0 ||
-      value > 604_800 ||
-      saved.current === value ||
-      (!force && Math.abs(saved.current - value) < 30)
-    ) {
-      return;
-    }
-    saved.current = value;
-    void enqueue(op(article, { field: "played", value }));
-  };
-  function restore(el: HTMLAudioElement) {
-    if (!el.currentTime && resume.current > 0) {
-      el.currentTime = resume.current;
-    }
-    resume.current = 0;
-  }
-  const saveRef = useRef(checkpoint);
-  useEffect(() => {
-    saveRef.current = checkpoint;
-  });
-  useEffect(() => {
-    const el = audio.current;
-    if (!el) {
-      return;
-    }
-    const leave = () => saveRef.current(el, true);
-    window.addEventListener("pagehide", leave);
-    return () => {
-      leave();
-      el.pause();
-      window.removeEventListener("pagehide", leave);
-    };
-  }, [audio]);
-  return { restore, checkpoint, position, current };
-}
-function Clips({ article, audio }: Pick<Props, "article" | "audio">) {
+function Clips({ article }: Pick<Props, "article">) {
+  const player = usePlayback();
   if (!article.highlights?.some((h) => h.seconds !== undefined)) {
     return null;
   }
@@ -222,7 +160,7 @@ function Clips({ article, audio }: Pick<Props, "article" | "audio">) {
             <button
               type="button"
               key={h.id}
-              onClick={() => playAt(audio.current, h.seconds ?? 0)}
+              onClick={() => player.play(article, h.seconds ?? 0)}
             >
               {timeLabel(h.seconds)}　{h.note || h.quote}
             </button>

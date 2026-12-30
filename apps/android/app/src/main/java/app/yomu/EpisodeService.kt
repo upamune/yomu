@@ -146,7 +146,7 @@ internal class EpisodePlayer(private val app: Context, scope: CoroutineScope, pr
         loading = p.playbackState == Player.STATE_BUFFERING && p.playWhenReady
         if (p.duration > 0) duration = (p.duration / 1000).toInt()
         elapsed = if (ended) 0 else (p.currentPosition / 1000).toInt().coerceAtLeast(0)
-        if ((wasPlaying && !playing) || ended || (playing && SystemClock.elapsedRealtime() - savedAt > 60000)) persist()
+        if ((wasPlaying && !playing) || ended || (playing && SystemClock.elapsedRealtime() - savedAt > 30000)) persist()
         if (sleepUntil > 0 && SystemClock.elapsedRealtime() >= sleepUntil) { sleepUntil = 0; p.pause(); return }
         if (ended && !finishing && p.playWhenReady) {
             finishing = true
@@ -164,6 +164,14 @@ internal class EpisodePlayer(private val app: Context, scope: CoroutineScope, pr
             lastSaved = elapsed
             savedAt = SystemClock.elapsedRealtime()
         }
+    }
+    // Another device can advance or rewind a paused episode. Never seek under an active listener.
+    fun receivePosition() {
+        val a = id?.let(lookup) ?: return
+        if (playing || loading || error || lastSaved == -1 || a.played == lastSaved) return
+        elapsed = a.played
+        lastSaved = a.played
+        controller?.seekTo(elapsed * 1000L)
     }
     fun position(a: Article): Int {
         if(id==a.id)return elapsed

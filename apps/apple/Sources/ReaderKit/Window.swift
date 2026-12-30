@@ -29,6 +29,9 @@ public struct ReaderWindow: View {
         #if os(macOS)
             .task { await library.connectLocalIfRequested() }
         #endif
+        .onChange(of: phase) { _, phase in
+            if phase != .active { library.audio.save(in: library) }
+        }
         .task(id: phase) {
             while phase == .active && !Task.isCancelled {
                 await library.sync()
@@ -143,6 +146,7 @@ struct Workspace: View {
                 }
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { EpisodeMiniPlayer() }
         .focusable().focused($active).focusEffectDisabled()
         .onKeyPress(phases: .down) { press in
             guard shortcuts, reader.panel == nil, !reader.searchFocused else { return .ignored }

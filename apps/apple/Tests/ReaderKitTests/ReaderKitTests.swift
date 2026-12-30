@@ -284,3 +284,9 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(state.articles.first?.position == nil)
     #expect(state.articles.first?.episode?.starts == [0, 30])
 }
+
+@Test func playbackTimeDistinguishesHours() {
+    #expect(timeLabel(0) == "0:00")
+    #expect(timeLabel(3599) == "59:59")
+    #expect(timeLabel(3607) == "1:00:07")
+}

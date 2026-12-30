@@ -161,6 +161,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             update(reading.copy(translation = null))
         }
         data = result.first
+        player.receivePosition()
         pending = result.second
         conflicts = result.third
     }
@@ -380,10 +381,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (page == "sample") loadSample()
         if (page == "delivery") loadSeries()
     }
+    fun episodePane(pane: EpisodePane) {
+        if (pane != EpisodePane.Notes) player.follow = false
+        update(reading.copy(episodePane = pane, page = "library", detail = true))
+    }
+
     fun back() {
         val r = reading
         when (r.page) {
-            "library" -> if (r.detail) update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library")) else select("all")
+            "library" -> when {
+                r.detail && r.episodePane != EpisodePane.Player && article?.episode != null -> episodePane(EpisodePane.Player)
+                r.detail -> update(r.copy(detail = false, page = r.articleReturn, articleReturn = "library"))
+                else -> select("all")
+            }
             "chat" -> navigate(r.returnTo)
             "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
             "devices", "sample", "delivery", "conflicts", "aiSettings" -> navigate("settings")
@@ -624,6 +634,12 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         pinned = a
         viewModelScope.launch(disk) { db.pin(a) }
         update(reading.copy(page = "library", articleId = a.id, revision = a.revision, detail = true,
+            episodePane = when {
+                a.episode == null -> EpisodePane.Player
+                citation || paragraph != null -> EpisodePane.Notes
+                exact -> reading.episodePane
+                else -> EpisodePane.Player
+            },
             articleReturn = if (citation) reading.page else "library",
             paragraph = if (same) reading.paragraph else paragraph ?: previous?.paragraph ?: -1,
             offset = if (same) reading.offset else if (paragraph == null) previous?.offset ?: 0 else 0,
@@ -640,7 +656,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (reading.page == "ask" && current != null && current.id == id && current.revision == revision &&
             paragraph in current.paragraphs.indices) {
             if (!keepChat) back()
-            citationJumps.tryEmit(paragraph)
+            if (current.episode != null) {
+                update(reading.copy(episodePane = EpisodePane.Notes, paragraph = paragraph, offset = 0))
+            } else citationJumps.tryEmit(paragraph)
             return
         }
         val cached = listOfNotNull(article, data.articles.find { it.id == id })

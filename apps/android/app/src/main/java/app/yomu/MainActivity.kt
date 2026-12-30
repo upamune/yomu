@@ -140,7 +140,7 @@ private fun App(m: ReaderModel) {
                                 Column(Modifier.fillMaxSize()) {
                                     Box(Modifier.weight(1f)) { Library(m, start, end, useVertical, useHorizontal || tabletop, chatWidth) }
                                     val id = m.player.id
-                                    if (id != null && id != m.player.visibleId) {
+                                    if (id != null && m.player.visibleId == null) {
                                         m.data.articles.find { it.id == id }?.let { MiniPlayer(m, it) }
                                     }
                                 }

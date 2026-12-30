@@ -30,7 +30,8 @@ import {
 } from "./article-buttons";
 import { Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
-import { PodcastPlayer, timeLabel, playAt } from "./podcast";
+import { timeLabel, usePlayback } from "./playback";
+import { PodcastPlayer } from "./podcast";
 import {
   useTranslation,
   TranslationMenu,
@@ -288,26 +289,35 @@ export function Story({
               </button>
             </div>
           )}
-          <Byline article={article} />
-          <ArticleCopy article={article} p={place.p} reading={reading} />
-          <Tags tags={article.tags} />
-
-          <footer>
-            <Feedback article={article} />
-            <button
-              className="clip-link"
-              type="button"
-              onPointerDown={grab}
-              onClick={write}
-            >
-              <BookPlus />
-              Wiki にクリップ
-            </button>
-          </footer>
-          {place.view === "saved" && article.saved && (
-            <FinishLater article={article} />
+          {article.episode && (
+            <PodcastPlayer
+              key={article.id}
+              article={article}
+              episode={article.episode}
+            />
           )}
-          <OtherSources article={article} />
+          <div className={article.episode ? "episode-notes" : undefined}>
+            <Byline article={article} />
+            <ArticleCopy article={article} p={place.p} reading={reading} />
+            <Tags tags={article.tags} />
+
+            <footer>
+              <Feedback article={article} />
+              <button
+                className="clip-link"
+                type="button"
+                onPointerDown={grab}
+                onClick={write}
+              >
+                <BookPlus />
+                Wiki にクリップ
+              </button>
+            </footer>
+            {place.view === "saved" && article.saved && (
+              <FinishLater article={article} />
+            )}
+            <OtherSources article={article} />
+          </div>
         </article>
       </div>
       <div className="bottom-nav single">{move}</div>
@@ -453,34 +463,42 @@ function articleInserts(article: Article) {
   return inserts;
 }
 
-function ArticleHeading({ article }: { article: Article }) {
-  const subtitleLabel = article.video?.automatic
+function VideoCaption({ video }: { video: NonNullable<Article["video"]> }) {
+  const subtitleLabel = video.automatic
     ? "書き起こし · 自動字幕"
     : "書き起こし · 公開字幕";
   return (
+    <small>
+      {video.starts.length
+        ? subtitleLabel
+        : "字幕がないため、動画の説明を表示しています"}
+    </small>
+  );
+}
+function ArticleHeading({ article }: { article: Article }) {
+  return (
     <>
-      <h1 dir="auto" className={article.level === "highlight" ? "marked" : ""}>
-        {title(article.title)
-          .split(/(?<=、)/u)
-          .map((part, index) => (
-            <span className="phrase" key={index}>
-              {part}
-            </span>
-          ))}
-      </h1>
+      {!article.episode && (
+        <h1
+          dir="auto"
+          className={article.level === "highlight" ? "marked" : ""}
+        >
+          {title(article.title)
+            .split(/(?<=、)/u)
+            .map((part, index) => (
+              <span className="phrase" key={index}>
+                {part}
+              </span>
+            ))}
+        </h1>
+      )}
       {article.saveNote && (
         <aside className="save-note" aria-label="保存メモ">
           <NotebookPen size={18} />
           <span dir="auto">{article.saveNote}</span>
         </aside>
       )}
-      {article.video && (
-        <small>
-          {article.video.starts.length
-            ? subtitleLabel
-            : "字幕がないため、動画の説明を表示しています"}
-        </small>
-      )}
+      {article.video && <VideoCaption video={article.video} />}
       {article.content === "excerpt" && <small>抜粋のみ</small>}
       {(article.content === "queued" || article.content === "fetching") && (
         <output>本文を取得中…</output>
@@ -498,18 +516,11 @@ export function ArticleCopy({
   reading?: ReturnType<typeof useTranslation>;
 }) {
   const inserts = articleInserts(article);
-  const audio = useRef<HTMLAudioElement>(null);
+  const player = usePlayback();
   return (
     <>
       <ArticleHeading article={article} />
-      {article.episode && (
-        <PodcastPlayer
-          key={article.id}
-          article={article}
-          audio={audio}
-          episode={article.episode}
-        />
-      )}
+
       <Brief article={article} />
       {!article.episode &&
         !article.inserts?.some((item) => item.kind === "photo") && (
@@ -527,7 +538,7 @@ export function ArticleCopy({
               type="button"
               className="playback-time"
               onClick={() =>
-                playAt(audio.current, article.episode?.starts?.[index] ?? 0)
+                player.play(article, article.episode?.starts?.[index] ?? 0)
               }
             >
               <CirclePlay size={17} />

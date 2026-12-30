@@ -142,7 +142,7 @@ test("translate, ask about the original paragraph and save with citations", asyn
 test.describe("foldable reader", () => {
   test.use({ hasTouch: true, viewport: { width: 750, height: 720 } });
 
-  test("shows the whole headline and a sentence beside the thumbnail", async ({
+  test("keeps equal rows with full preview lines beside the thumbnail", async ({
     page,
   }) => {
     await show(page, "screens-workspace--podcast");
@@ -165,7 +165,7 @@ test.describe("foldable reader", () => {
     expect(await timestamp.boundingBox()).toStrictEqual(point);
 
     const clipped = await page
-      .locator(".library-list h2, .entry strong, .entry .summary, .tools")
+      .locator(".library-list h2, .entry strong, .tools")
       .evaluateAll((elements) =>
         elements
           .filter(
@@ -177,6 +177,30 @@ test.describe("foldable reader", () => {
       );
 
     expect(clipped).toStrictEqual([]);
+
+    const metrics = await page.locator(".entry").evaluateAll((rows) =>
+      rows.map((row) => {
+        const box = row.getBoundingClientRect();
+        const preview = row.querySelector(".summary");
+        const height = preview?.getBoundingClientRect().height ?? 0;
+        const line = preview
+          ? Number(getComputedStyle(preview).lineHeight.replace("px", ""))
+          : 1;
+        return {
+          height: box.height,
+          lines: height / line,
+          fits: height <= (preview?.parentElement?.clientHeight ?? 0) + 1,
+        };
+      })
+    );
+
+    expect(new Set(metrics.map((m) => m.height)).size).toBe(1);
+
+    for (const m of metrics) {
+      expect(m.fits).toBe(true);
+      expect(m.lines).toBeCloseTo(Math.round(m.lines), 1);
+      expect(m.lines).toBeLessThanOrEqual(2.05);
+    }
 
     const gutters = await page.locator(".paper").evaluate((el) => {
       const { right } = el.getBoundingClientRect();

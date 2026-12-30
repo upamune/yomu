@@ -62,7 +62,9 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     }
 }
 @Serializable data class Video(val starts: List<Int>, val language: String, val automatic: Boolean)
-internal fun playbackTime(seconds: Int) = "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+internal fun playbackTime(seconds: Int) = if (seconds >= 3600)
+    "%d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
+else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
@@ -188,11 +190,13 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     fun matches(profile: AiProfile?) = profile != null && provider == profile.provider &&
         model == profile.model && reasoning == profile.reasoning
 }
+@Serializable enum class EpisodePane { Player, Notes, Chapters, Summary }
+
 @Serializable data class Reading(
     val translation: TranslationSession? = null,
     val annotation: Highlight? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
-    val listHidden: Boolean = false,
+    val listHidden: Boolean = false, val episodePane: EpisodePane = EpisodePane.Player,
     val page: String = "library", val filter: String = "all", val query: String = "",
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,

@@ -105,6 +105,25 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val canSplit = if (verticalFold) start >= 268.dp * scale && maxWidth - end >= 300.dp * scale else maxWidth >= 680.dp * scale
         when {
+            canSplit && !tabletop && r.detail && a?.episode != null && (r.page != "ask" || chatWidth != null) -> {
+                val divider = if (verticalFold) start else (maxWidth * .44f).coerceIn(300.dp, 480.dp)
+                val returnToList = {
+                    m.update(r.copy(detail = false, page = "library", episodePane = EpisodePane.Player))
+                }
+                androidx.activity.compose.BackHandler(r.page == "library", returnToList)
+                Row(Modifier.fillMaxSize().background(colors.surface)) {
+                    Box(Modifier.width(divider)) {
+                        EpisodePlayerScreen(m, a, a.episode, docked = true) {
+                            Action(Glyph.PanelLeftOpen, "一覧に戻る") { returnToList() }
+                        }
+                    }
+                    if (verticalFold) Spacer(Modifier.width(end - start)) else VerticalDivider()
+                    Box(Modifier.weight(1f)) {
+                        if (r.page == "ask") ArticleChat(m, a, Modifier.fillMaxSize(), docked = true)
+                        else ReadingPane(m, a, list, back = false, docked = true)
+                    }
+                }
+            }
             chatWidth != null && a != null -> {
                 // Replace the list temporarily without changing the saved list preference.
                 Row(Modifier.fillMaxSize().background(colors.surface)) {
@@ -293,7 +312,7 @@ internal fun Photo(m: ReaderModel, path: String, modifier: Modifier) {
 
 @Composable
 private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
+    Row(Modifier.height(maxOf(20.dp, 21.dp * LocalDensity.current.fontScale)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
         Box(Modifier.size(7.dp)) {
             if (!a.read) Box(Modifier.fillMaxSize().background(colors.primary, CircleShape))
         }
@@ -311,7 +330,10 @@ private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boo
         if (a.level == "star") Icon(Glyph.Starred, "スター", Modifier.size(16.dp), tint = colors.tertiary)
         if (a.level == "highlight") Icon(Glyph.Highlighter, "強調", Modifier.size(16.dp), tint = colors.tertiary)
         if (a.saved) Icon(Glyph.Saved, "保存済み", Modifier.size(16.dp), tint = colors.primary)
-        Text(stamp(a.published, true), fontSize = 12.sp, color = colors.onSurfaceVariant)
+        a.reading?.score?.takeIf { a.saved }?.let {
+            Text("${it}点", fontSize = 12.sp, color = colors.primary, maxLines = 1)
+        }
+        Text(stamp(a.published, true), fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1)
     }
 }
 
@@ -328,30 +350,34 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.row)).background(if (selected) colors.surface else Color.Transparent).clickable(onClick = open)) {
         Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
             ArticleMeta(m, a, source, images)
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
-                    a.reading?.score?.takeIf { a.saved }?.let {
-                        Text("自動で追加 · ${it}点", color = colors.primary, fontSize = ReaderType.meta)
-                    }
-                    Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = ReaderType.headline, lineHeight = 23.sp,
+            // Reserve the same three lines for every item, at the user's text size.
+            val height = 74.dp * LocalDensity.current.fontScale + Space.tight
+            Row(Modifier.height(maxOf(height, 68.dp)), horizontalArrangement = Arrangement.spacedBy(Space.md),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Space.tight)) {
+                    Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
+                        fontSize = ReaderType.headline, lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (a.read) FontWeight.Medium else FontWeight.Bold)
-                    a.episode?.let { episode ->
-                        val duration=episode.duration
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(Space.sm)) {
-                            Icon(Glyph.Headphones,null,Modifier.size(15.dp),tint=colors.onSurfaceVariant)
+                    if (a.episode != null) {
+                        val duration = a.episode.duration
+                        val largeText = LocalDensity.current.fontScale > 1.2f
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            Icon(Glyph.Headphones, null, Modifier.size(15.dp), tint = colors.onSurfaceVariant)
                             Text(when {
-                                a.played>0 -> playbackTime(a.played)+" から再開"
-                                duration!=null -> playbackTime(duration)
+                                a.played > 0 -> playbackTime(a.played) + " から再開"
+                                duration != null -> playbackTime(duration)
                                 else -> "ポッドキャスト"
-                            },style=MaterialTheme.typography.labelMedium,color=colors.onSurfaceVariant)
-                            if (a.played>0 && duration!=null && duration>0) LinearProgressIndicator(
-                                progress={(a.played.toFloat()/duration).coerceIn(0f,1f)}, modifier=Modifier.width(52.dp))
+                            }, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurfaceVariant)
+                            if (!largeText && a.played > 0 && duration != null && duration > 0) LinearProgressIndicator(
+                                progress = { (a.played.toFloat() / duration).coerceIn(0f, 1f) }, modifier = Modifier.width(44.dp))
                         }
-                    }
-                    val excerpt = a.saveNote?.let { "メモ · $it" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) { a.excerpt() }
-                    if (excerpt != null || a.paragraphs.isNotEmpty()) {
-                        Text(excerpt ?: a.paragraphs.first().take(161), fontSize = ReaderType.summary, lineHeight = 21.sp,
-                            minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
+                    } else {
+                        val excerpt = a.saveNote?.let { "メモ · $it" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) {
+                            a.excerpt() ?: a.paragraphs.firstOrNull()?.take(161)
+                        }
+                        if (excerpt != null) Text(excerpt, fontSize = ReaderType.summary, lineHeight = 21.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                     }
                 }
                 if (images && a.image != null) Photo(m, "article/${a.id}", Modifier.size(68.dp).clip(RoundedCornerShape(Radius.control)))
@@ -363,7 +389,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true, listHidden: Boolean? = null) {
+private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: Boolean, controls: Boolean = true, listHidden: Boolean? = null, docked: Boolean = false) {
     val original = remember(a.url) { originalUrl(a.url) }
     val title = a.title.ifBlank { "無題" }
     val web = m.showingOriginal && original != null
@@ -372,7 +398,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
     Box(Modifier.fillMaxSize()) {
         val hidden = if (web) Modifier.clearAndSetSemantics {} else Modifier
         Column(hidden.fillMaxSize().background(colors.surface)) {
-            ReaderContent(m, a, list, title, back, controls, listHidden, original != null)
+            ReaderContent(m, a, list, title, back, controls, listHidden, original != null, docked)
         }
         if (web) Surface(Modifier.fillMaxSize(), color = colors.surface) {
             OriginalPage(title, original, m) { m.showingOriginal = false }
@@ -383,10 +409,54 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
 
 @Composable
 private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Article>, title: String, back: Boolean,
-                                      controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean) {
+                                      controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean, docked: Boolean) {
     val latest = m.data.articles.find { it.id == a.id }
     val progress = m.translation.progressLabel(a.paragraphs.size)
-    Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
+    if (latest != null && latest.revision != a.revision) {
+        LaunchedEffect(latest.revision) {
+            if (latest.content == "full" && (a.content in setOf("partial","queued","fetching") || (a.episode?.starts == null && latest.episode?.starts != null)) && latest.revision == a.revision + 1) m.open(latest,exact = true)
+        }
+        Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(start = Space.lg, end = Space.xs),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Note("記事が更新されました") }
+            TextButton({ m.open(latest, exact = true) }) { Text("最新版を開く") }
+        }
+    }
+    val pane = m.reading.episodePane
+    if (!docked && a.episode != null && (pane == EpisodePane.Player || pane == EpisodePane.Chapters)) {
+        EpisodePlayerScreen(m, a, a.episode) {
+            if (listHidden != null) ListToggle(listHidden) {
+                m.update(m.reading.copy(detail = true, listHidden = !listHidden))
+            } else if (back) Action(Glyph.ChevronDown, "一覧に戻る") { m.back() }
+        }
+        return
+    }
+    if (a.episode != null) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (!docked) Action(Glyph.ArrowLeft, "プレーヤーに戻る") { m.episodePane(EpisodePane.Player) }
+            if (progress != null) {
+                Text(progress, Modifier.weight(1f), fontSize = ReaderType.meta)
+                TranslationControls(m)
+            } else if (docked) {
+                val index = pane == EpisodePane.Chapters
+                EpisodeTab(if (a.episode.starts == null) "詳細" else "書き起こし", !index) { m.episodePane(EpisodePane.Notes) }
+                EpisodeTab("目次", index) { m.episodePane(EpisodePane.Chapters) }
+                Spacer(Modifier.weight(1f))
+                ReadingModes(m, compact = true)
+            } else {
+                Text("詳細", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                ReadingModes(m, compact = true)
+            }
+            Action(Glyph.Sparkles, "番組に質問") { m.askHere() }
+            ArticleMenu(m, a, latest?.revision == a.revision)
+        }
+        if (docked && pane == EpisodePane.Chapters) {
+            HorizontalDivider()
+            EpisodeContents(m, a, a.episode, a.episode.chapters.ifEmpty { (a.rss ?: a.reading?.brief)?.chapters.orEmpty() }) {}
+            return
+        }
+    } else Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
         ListToggle(listHidden) {
             m.update(m.reading.copy(detail = true, listHidden = !listHidden))
         }
@@ -405,31 +475,21 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
         Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
     }
     TranslationRule(m.translation, a.paragraphs.size)
-    if (latest != null && latest.revision != a.revision) {
-        LaunchedEffect(latest.revision) {
-            if (latest.content == "full" && (a.content in setOf("partial","queued","fetching") || (a.episode?.starts == null && latest.episode?.starts != null)) && latest.revision == a.revision + 1) m.open(latest,exact = true)
-        }
-        Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(start = Space.lg, end = Space.xs),
-            verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { Note("記事が更新されました") }
-            TextButton({ m.open(latest, exact = true) }) { Text("最新版を開く") }
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
         val scale = LocalDensity.current.fontScale
         val parallel = m.translation.mode == '2' && maxWidth >= 640.dp * scale.coerceAtLeast(1f)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (parallel) TranslationLabels()
-            key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel) { Body(m, a, parallel) }
+            key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel, pane == EpisodePane.Summary) { Body(m, a, parallel, docked) }
         }
     }
-    if (controls) ArticleBar(m, a, list)
+    if (controls && (a.episode == null || m.reading.selection != null)) ArticleBar(m, a, list)
 }
 
 @Composable
-private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
+private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean) {
     val r = m.reading
-    val anchor = remember { r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
+    val anchor = remember { if (r.episodePane == EpisodePane.Summary) -1 else r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
     val offset = remember { r.offset }
     val rows = remember(a.inserts, r.images) { ArticleRows(a, r.images) }
     val scroll = remember(rows) { LazyListState(rows.rowFor(anchor)) }
@@ -440,12 +500,6 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
         }
         LaunchedEffect(scroll, a.id) {
             scroll.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) m.player.follow=false }
-        }
-        LaunchedEffect(scroll, a.id) {
-            try {
-                snapshotFlow { scroll.firstVisibleItemIndex == 0 && scroll.firstVisibleItemScrollOffset < 240 }
-                    .collect { m.player.visibleId = if (it) a.id else null }
-            } finally { if (m.player.visibleId == a.id) m.player.visibleId = null }
         }
     }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
@@ -475,8 +529,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
     LazyColumn(Modifier.widthIn(max = if (parallel) 1080.dp else 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.xl, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
-                Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
-                Note("${a.source}  ·  ${stamp(a.published)}")
+                if (!docked) Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
+                if (!docked) Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
                 a.saveNote?.let { note ->
@@ -485,7 +539,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                         Note(note)
                     }
                 }
-                a.episode?.let { EpisodeControls(m, a, it) }
+                a.episode?.let { EpisodeNotes(m, a, it, docked) }
                 a.video?.let { v ->
                     Note(when {
                         v.starts.isEmpty() -> "字幕がないため、動画の説明を表示しています"
@@ -496,7 +550,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 if (a.content == "excerpt") Note("抜粋のみ")
                 if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
-                    var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
+                    var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(r.episodePane == EpisodePane.Summary) }
                     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)) {
                         Row(Modifier.fillMaxWidth().clickable(enabled = brief.summary != null) { expanded = !expanded }
                             .heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.md),
@@ -707,6 +761,19 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
     Box {
         Action(Glyph.EllipsisVertical, "記事の操作") { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
+            if (a.episode != null) {
+                val star = a.level == "star"
+                DropdownMenuItem(text = { Text(if (star) "スターを外す" else "スターを付ける") }, leadingIcon = { Icon(Glyph.Star, null) },
+                    onClick = { expanded = false; m.change(a, "manual", JsonPrimitive(if (star) "off" else "star")) })
+                DropdownMenuItem(text = { Text(if (a.saved) "保存を解除" else "あとで読む") }, leadingIcon = { Icon(Glyph.Bookmark, null) },
+                    onClick = { expanded = false; m.change(a, "saved", JsonPrimitive(!a.saved)) })
+                DropdownMenuItem(text = { Text(if (a.read) "未読に戻す" else "既読にする") }, leadingIcon = { Icon(Glyph.CircleCheck, null) },
+                    onClick = { expanded = false; m.change(a, "read", JsonPrimitive(!a.read)) })
+                DropdownMenuItem(text = { Text("ハイライトを追加") }, leadingIcon = { Icon(Glyph.Highlighter, null) },
+                    onClick = { expanded = false; m.highlight() })
+                if (originalUrl(a.url) != null) DropdownMenuItem(text = { Text("元のページを表示") }, leadingIcon = { Icon(Glyph.Globe, null) },
+                    onClick = { expanded = false; m.showingOriginal = true })
+            }
             DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Glyph.NotebookPen, null) },
                 onClick = { expanded = false; editing = true })
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },

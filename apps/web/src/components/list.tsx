@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   Bookmark,
   BookOpen,
+  Headphones,
   ListChecks,
   Highlighter,
   PanelLeft,
@@ -17,6 +18,7 @@ import type { Article } from "../lib/library";
 import { useReader, viewTitle } from "../lib/view";
 import { Blank, SafeImage, Stamp } from "./common";
 import { LaterBar } from "./later";
+import { timeLabel } from "./playback";
 import { Action, IconButton } from "./ui/controls";
 
 export function ArticleMeta({ article }: { article: Article }) {
@@ -33,6 +35,11 @@ export function ArticleMeta({ article }: { article: Article }) {
         <Highlighter aria-label="強調" className="highlight" />
       )}
       {article.saved && <Bookmark aria-label="保存済み" fill="currentColor" />}
+      {article.reading?.score !== undefined && (
+        <small className="later-label" title="自動で追加">
+          {article.reading.score}点
+        </small>
+      )}
       <time title={dateLabel(article.published)}>
         {dateLabel(article.published, true)}
       </time>
@@ -57,6 +64,14 @@ function entrySummary(article: Article) {
           article.paragraphs[0]
       );
 }
+function episodeStatus(article: Article) {
+  if (article.played) {
+    return `${timeLabel(article.played)} から再開`;
+  }
+  return article.episode?.duration
+    ? timeLabel(article.episode.duration)
+    : "ポッドキャスト";
+}
 export function Entry({
   article,
   selected,
@@ -66,21 +81,19 @@ export function Entry({
   selected: boolean;
   onClick: () => void;
 }) {
-  const summary = entrySummary(article);
+  const summary = article.episode
+    ? episodeStatus(article)
+    : entrySummary(article);
   return (
     <button
       type="button"
       className="entry"
+      title={article.title}
       aria-current={selected ? "true" : undefined}
       data-unread={!article.read}
       onClick={onClick}
     >
       <ArticleMeta article={article} />
-      {article.reading?.score !== undefined && (
-        <small className="later-label">
-          自動で追加 · {article.reading.score}点
-        </small>
-      )}
       <span className="extract">
         <SafeImage
           target={`article/${encodeURIComponent(article.id)}`}
@@ -88,8 +101,10 @@ export function Entry({
         />
         <strong dir="auto">{title(article.title)}</strong>
         {summary && (
-          <span dir="auto" className="summary">
-            {summary}
+          <span className="preview-lines">
+            <span dir="auto" className="summary">
+              {article.episode && <Headphones size={14} />} {summary}
+            </span>
           </span>
         )}
       </span>
@@ -175,6 +190,7 @@ export function ArticleList({
             <button
               type="button"
               className="entry"
+              title={page.title}
               key={page.id}
               aria-current={page.id === current ? "true" : undefined}
               onClick={() => navigate({ ...place, item: page.id })}
@@ -184,8 +200,8 @@ export function ArticleList({
                 Wiki · 第{page.version}版
               </span>
               <span className="extract">
-                <span>
-                  <strong>{title(page.title)}</strong>
+                <strong>{title(page.title)}</strong>
+                <span className="preview-lines">
                   <span className="summary">{excerpt(page.markdown)}</span>
                 </span>
               </span>

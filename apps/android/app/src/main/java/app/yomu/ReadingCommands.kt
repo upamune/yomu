@@ -114,11 +114,12 @@ private fun BarButton(icon: ImageVector, caption: String, label: String, shortcu
 }
 
 @Composable
-internal fun RowScope.ReadingModes(m: ReaderModel) {
+internal fun RowScope.ReadingModes(m: ReaderModel, compact: Boolean = false) {
     val state = m.translation
     var menu by remember { mutableStateOf(false) }
-    Box(Modifier.weight(1f)) {
-        BarButton(Glyph.Languages, "翻訳", "翻訳と本文の表示", active = state.visible) { menu = true }
+    Box(if (compact) Modifier else Modifier.weight(1f)) {
+        if (compact) Action(Glyph.Languages, "翻訳と本文の表示", tint = if (state.visible) colors.primary else colors.onSurfaceVariant) { menu = true }
+        else BarButton(Glyph.Languages, "翻訳", "翻訳と本文の表示", active = state.visible) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             readingModes.forEach { (key, title) ->
                 val selected = state.mode == key && state.single == null

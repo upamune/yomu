@@ -10,6 +10,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun episodePaneAndTranscriptPositionSurviveReopening() {
+        val state = Reading(episodePane = EpisodePane.Notes, detail = true, paragraph = 35, offset = 3)
+        assertEquals(state, wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), state)))
+        assertEquals("59:59", playbackTime(3599))
+        assertEquals("1:00:07", playbackTime(3607))
+    }
+
     @Test fun podcastCuesAndProgressStayAligned() {
         val episode = Episode("https://example.test/demo.mp3", starts = listOf(2,30,60))
         val a = item.copy(paragraphs=listOf("こんにちは","乗り場","出航"), episode=episode)

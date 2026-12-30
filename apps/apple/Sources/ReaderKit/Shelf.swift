@@ -307,6 +307,7 @@ private struct ArticleMeta: View {
                 title: article.source, id: article.sourceId,
                 url: icon)
             Text(article.source).lineLimit(1)
+            if article.saved, let score = article.reading?.score { Text("\(score)点").foregroundStyle(Ink.link).lineLimit(1) }
             if comparing { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
             if article.saved {
                 Image(systemName: "bookmark.fill").foregroundStyle(Ink.link).accessibilityLabel("保存済み")
@@ -330,6 +331,10 @@ struct ArticleRow: View {
     @Environment(\.openWindow) var openWindow
     let article: Article
     let icon: String?
+    private func episodeStatus(_ episode: Episode) -> String {
+        if let second = article.played, second > 0 { return timeLabel(second) + " から再開" }
+        return episode.duration.map(timeLabel) ?? "ポッドキャスト"
+    }
     var body: some View {
         let selected = reader.pinned?.id == article.id
         let comparing = reader.comparison.contains(article.id)
@@ -340,16 +345,15 @@ struct ArticleRow: View {
                 ArticleMeta(article: article, icon: icon, comparing: comparing)
                 HStack(alignment: .top, spacing: Space.md) {
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        if article.saved, let score = article.reading?.score {
-                            Text("自動で追加 · \(score)点").font(.caption).foregroundStyle(Ink.link)
-                        }
                         Text(article.title).font(.body.weight(article.read ? .medium : .bold))
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let note = article.saveNote {
-                            Text("メモ · \(note)").font(.subheadline).foregroundStyle(Ink.dim).lineLimit(2)
-                        } else if let intro = article.excerpt {
-                            Text(intro).font(.subheadline).foregroundStyle(Ink.dim).fixedSize(horizontal: false, vertical: true)
-                        }
+                            .lineLimit(2, reservesSpace: true)
+                        Group {
+                            if let episode = article.episode {
+                                Label(episodeStatus(episode), systemImage: "headphones")
+                            } else {
+                                Text(article.saveNote.map { "メモ · " + $0 } ?? article.excerpt ?? "")
+                            }
+                        }.font(.subheadline).foregroundStyle(Ink.dim).lineLimit(1, reservesSpace: true)
                     }.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
                     Media("article", id: article.id, key: article.image, maximum: 160) { image in
                         if let image {
@@ -357,7 +361,7 @@ struct ArticleRow: View {
                                 .rect(cornerRadius: Radius.control))
                         }
                     }.accessibilityHidden(true)
-                }
+                }.frame(minHeight: 68, alignment: .top)
             }.multilineTextAlignment(.leading).padding(Space.lg)
                 .background(selected ? Ink.paper : .clear, in: .rect(cornerRadius: Radius.row))
                 .overlay(alignment: .bottom) { if !selected { Divider().padding(.horizontal, Space.lg) } }

@@ -68,7 +68,7 @@ for (const name of names) {
   // Relative moves start at the SVG origin for each separate element.
   const data = icon.node.map(path).join("M0 0");
   if (/undefined|NaN|[\n"]/.test(data)) throw Error(name);
-  kotlin += `    val ${name} by vector("${data}"${["ArrowLeft", "ChevronRight"].includes(name) ? ", mirror = true" : ""})\n`;
+  kotlin += `    val ${name} by vector("${data}"${["ArrowLeft", "ChevronRight"].includes(name) ? ", mirror = true" : ["Play", "Pause"].includes(name) ? ", filled = true" : ""})\n`;
   if (["Bookmark", "Star"].includes(name))
     kotlin += `    val ${name === "Bookmark" ? "Saved" : "Starred"} by vector("${data}", filled = true)\n`;
 }

@@ -6,6 +6,7 @@ import Observation
 final class Library {
     static let shared = Library()
     let images = ReaderImages()
+    let audio = EpisodeAudio()
     private var cache: Cache?
     private var committed = Snapshot()
     private(set) var state = Snapshot()
@@ -145,6 +146,7 @@ final class Library {
 
     private func forget() {
         session = nil
+        audio.stop()
         images.removeAllObjects()
         state = Snapshot()
         committed = Snapshot()
@@ -212,6 +214,9 @@ final class Library {
     private func rebuild() {
         state = committed
         state.apply(pending)
+        if let id = audio.item?.id {
+            audio.receive(state.articles.first { $0.id == id })
+        }
     }
 
     func sync() async {

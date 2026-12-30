@@ -13,6 +13,7 @@ import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
 import { ArticleList } from "../src/components/list";
 import { Annotation, Notes, Research } from "../src/components/notebook";
+import { AudioWorkspace } from "../src/components/playback";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
 import { Discover } from "../src/components/subscriptions";
@@ -204,7 +205,7 @@ export function ExampleReader({
   const { reader, notice } = usePreview(mode, initial, workspace, initialPanel);
   return (
     <ReaderContext value={reader}>
-      {children}
+      <AudioWorkspace>{children}</AudioWorkspace>
       {reader.panel && <PreviewPanel panel={reader.panel} />}
       {notice && <output className="toast">{notice}</output>}
     </ReaderContext>

@@ -37,6 +37,12 @@ for (const width of [320, 680, 1440, 2560]) {
       if (mode === "huge") {
         expect(await rows.count()).toBeLessThan(30);
       }
+      const heights = await rows.evaluateAll((items) =>
+        items.map((item) => item.getBoundingClientRect().height)
+      );
+
+      expect(new Set(heights).size).toBeLessThanOrEqual(1);
+
       await boundaries(page);
       if (!["demo", "worst"].includes(mode)) {
         return;
@@ -142,11 +148,11 @@ test("podcast controls fit small screens and keep seek and chapter times", async
     page
       .locator("audio")
       .evaluate((el) => (el instanceof HTMLAudioElement ? el.currentTime : 0));
-  await player.getByText("30秒進む").click();
+  await player.getByRole("button", { name: "30秒進む" }).click();
 
   expect(await time()).toBe(50);
 
-  await player.getByText("10秒戻る").click();
+  await player.getByRole("button", { name: "10秒戻る" }).click();
 
   expect(await time()).toBe(40);
 
@@ -157,6 +163,24 @@ test("podcast controls fit small screens and keep seek and chapter times", async
   await page.locator("button.playback-time").last().click();
 
   expect(await time()).toBe(60);
+
+  await player.getByLabel("再生速度").selectOption("1.5");
+  await page.getByRole("button", { name: "一覧に戻る" }).first().click();
+  await page.locator(".entry").nth(1).click();
+  const mini = page.getByRole("region", { name: "ミニプレーヤー" });
+
+  await expect(mini).toBeVisible();
+  expect(await time()).toBe(60);
+
+  await mini.getByRole("button", { name: "10秒戻る" }).click();
+
+  expect(await time()).toBe(50);
+
+  await mini.locator(".mini-return").click();
+
+  await expect(player).toBeVisible();
+  await expect(mini).toHaveCount(0);
+  await expect(player.getByLabel("再生速度")).toHaveValue("1.5");
 
   await page.setViewportSize({ width: 960, height: 740 });
   await boundaries(page);

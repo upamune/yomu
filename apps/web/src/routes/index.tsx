@@ -8,6 +8,7 @@ import { Blank, useAction } from "../components/common";
 import { Connection, PairForm, SyncNotice } from "../components/connection";
 import { ArticleList } from "../components/list";
 import { Panels } from "../components/panels";
+import { AudioWorkspace } from "../components/playback";
 import { Shelf } from "../components/shelf";
 import { Story, useRevision } from "../components/story";
 import { Action } from "../components/ui/controls";
@@ -385,35 +386,37 @@ function Workspace({
   );
   return (
     <ReaderContext.Provider value={reader}>
-      <Commands
-        move={move}
-        back={() => (focus ? nav.setFocus(false) : nav.back())}
-      />
-      <div
-        className="workspace"
-        data-focused={focus}
-        data-open={Boolean(place.item)}
-        data-font={font}
-      >
-        <Shelf dark={dark} toggle={toggle} />
-        <ArticleList
-          key={JSON.stringify([place.view, place.filter, place.q])}
-          current={currentPage?.id ?? current?.id}
-          select={select}
+      <AudioWorkspace>
+        <Commands
+          move={move}
+          back={() => (focus ? nav.setFocus(false) : nav.back())}
         />
-        <main className="reader">
-          <ReadingPane nav={nav} />
-        </main>
-      </div>
-      {panel && (
-        <Panels key={panel.kind} panel={panel} dark={dark} toggle={toggle} />
-      )}
-      <Status toast={toast} session={session} />
-      {FixtureSwitch && place.data && (
-        <Suspense>
-          <FixtureSwitch />
-        </Suspense>
-      )}
+        <div
+          className="workspace"
+          data-focused={focus}
+          data-open={Boolean(place.item)}
+          data-font={font}
+        >
+          <Shelf dark={dark} toggle={toggle} />
+          <ArticleList
+            key={JSON.stringify([place.view, place.filter, place.q])}
+            current={currentPage?.id ?? current?.id}
+            select={select}
+          />
+          <main className="reader">
+            <ReadingPane nav={nav} />
+          </main>
+        </div>
+        {panel && (
+          <Panels key={panel.kind} panel={panel} dark={dark} toggle={toggle} />
+        )}
+        <Status toast={toast} session={session} />
+        {FixtureSwitch && place.data && (
+          <Suspense>
+            <FixtureSwitch />
+          </Suspense>
+        )}
+      </AudioWorkspace>
     </ReaderContext.Provider>
   );
 }

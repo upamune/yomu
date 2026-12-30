@@ -20,7 +20,7 @@ internal object Glyph {
             .build()
     }
     val Headphones by vector("M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3")
-    val Play by vector("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z")
+    val Play by vector("M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z", filled = true)
     val RotateCcw by vector("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M0 0M3 3v5h5")
     val RotateCw by vector("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M0 0M21 3v5h-5")
     val ListMusic by vector("M16 5H3M0 0M11 12H3M0 0M11 19H3M0 0M21 16V5M0 0M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0")
@@ -69,7 +69,7 @@ internal object Glyph {
     val NotebookPen by vector("M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4M0 0M2 6h4M0 0M2 10h4M0 0M2 14h4M0 0M2 18h4M0 0M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z")
     val PanelLeftClose by vector("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2ZM0 0M9 3v18M0 0m16 15-3-3 3-3")
     val PanelLeftOpen by vector("M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2ZM0 0M9 3v18M0 0m14 9 3 3-3 3")
-    val Pause by vector("M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1ZM0 0M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1Z")
+    val Pause by vector("M15 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1ZM0 0M6 3h3a1 1 0 0 1 1 1v16a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1Z", filled = true)
     val Pencil by vector("M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM0 0m15 5 4 4")
     val Plus by vector("M5 12h14M0 0M12 5v14")
     val QrCode by vector("M4 3h3a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1ZM0 0M17 3h3a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1ZM0 0M4 16h3a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-3a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1ZM0 0M21 16h-3a2 2 0 0 0-2 2v3M0 0M21 21v.01M0 0M12 7v3a2 2 0 0 1-2 2H7M0 0M3 12h.01M0 0M12 3h.01M0 0M12 16v.01M0 0M16 12h1M0 0M21 12v.01M0 0M12 21v-1")
