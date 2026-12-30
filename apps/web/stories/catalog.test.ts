@@ -91,7 +91,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-test("translate, ask about the original paragraph and save with citations", async ({
+test("translate, ask about the original paragraph and expand citations", async ({
   page,
 }) => {
   await show(page, "screens-workspace--bilingual");
@@ -123,20 +123,6 @@ test("translate, ask about the original paragraph and save with citations", asyn
   await dialog.getByText("出典 2 件").click();
 
   await expect(dialog.locator(".reference")).toHaveCount(2);
-
-  await dialog.getByRole("button", { name: "Wiki に保存" }).click();
-  await dialog.getByLabel("ページ名").fill("北欧の通勤");
-  await dialog.getByRole("button", { name: "差分を確認" }).click();
-
-  await expect(dialog.locator("ins")).toContainText("6時15分");
-
-  await dialog.getByRole("button", { name: "承認して反映" }).click();
-  await page.keyboard.press("g");
-  await page.keyboard.press("w");
-  await page.getByText("北欧の通勤").first().click();
-
-  await expect(page.locator(".reader")).toContainText("乗り継ぐ");
-  await expect(page.locator(".reference").first()).toBeVisible();
 });
 
 test.describe("foldable reader", () => {
@@ -224,12 +210,6 @@ test.describe("foldable reader", () => {
     await more.click();
 
     await expect(more).toHaveAttribute("aria-pressed", "false");
-
-    await page.locator("footer .clip-link").click();
-
-    await expect(page.getByLabel("ページ名")).toHaveValue(
-      "ポッドキャストの無音をどこまで詰めるか"
-    );
   });
 
   test("chooses translation from the toolbar without moving it", async ({
@@ -391,7 +371,7 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
     );
 
   await expect(dialog).toHaveAccessibleName("AI の設定");
-  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(10);
+  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(9);
   expect(await overflow()).toBe(false);
 
   await action("要約と翻訳の自動生成").click();

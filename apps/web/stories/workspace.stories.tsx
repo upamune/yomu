@@ -73,7 +73,7 @@ export const Code: Example = {
   args: { mode: "code" },
 };
 export const Podcast: Example = {
-  name: "ポッドキャスト・記事末尾の評価とクリップ",
+  name: "ポッドキャスト・記事末尾の評価",
   args: { mode: "english", article: "a1" },
 };
 export const Later: Example = {

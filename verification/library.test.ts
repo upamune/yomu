@@ -271,11 +271,7 @@ test("expire ordinary text and its index without losing citations, saves, or ded
     paragraph: 0,
     quote: "こんばんは",
   };
-  db.run(
-    "INSERT INTO edits VALUES('wiki',1,?,?)",
-    JSON.stringify({ citations: [citation] }),
-    now,
-  );
+  db.put("messages", {id:"msg",thread:"t",provider:"mock",role:"user",text:"出航",citations:[citation],at:now});
   title = "改版";
   await c.refresh(s.id);
   const saved = await c.subscribe({ url: "https://example.org/other" });

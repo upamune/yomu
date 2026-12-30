@@ -6,7 +6,6 @@ import type { Article, Source } from "../lib/library";
 import { profileFor, providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { wikiArchive } from "../lib/wiki-archive";
 import { download, Sheet, useAction } from "./common";
 import { Action, IconButton } from "./ui/controls";
 
@@ -688,20 +687,6 @@ export function Archive() {
         >
           <Download />
           購読先（OPML）
-        </Action>
-        <Action
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              const { files } = await request<{
-                files: Record<string, string>;
-              }>("export");
-              download("yomu-wiki.zip", await wikiArchive(files));
-            })
-          }
-        >
-          <Download />
-          Wiki（ZIP）
         </Action>
       </div>
       {notice}

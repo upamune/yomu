@@ -45,15 +45,7 @@ struct Discussion {
     var selection: String?
     var revision: Int?
     var paragraph: Int?
-    var pageId: String?
     var issueId: String?
-}
-
-struct Note {
-    var title = ""
-    var markdown = ""
-    var citations: [Citation] = []
-    var page: Page?
 }
 
 enum Panel: Identifiable {
@@ -64,14 +56,12 @@ enum Panel: Identifiable {
     case subscribe(String, Source? = nil, feed: Bool = true, from: Article? = nil)
     case sources, preferences, devices, issue, conflicts, assessment, keys
     case chat(Discussion)
-    case wiki
-    case note(Note)
     case tags(Article)
     case proposals
     case review(Proposal)
     var besideReader: Bool {
         switch self {
-        case .annotation, .notes, .chat, .wiki, .note, .review, .proposals: true
+        case .annotation, .notes, .chat, .review, .proposals: true
         default: false
         }
     }
@@ -92,8 +82,6 @@ enum Panel: Identifiable {
         case .assessment: "おすすめの評価"
         case .keys: "ショートカット"
         case .chat(let discussion): discussion.agent ? "AI アシスタント" : "記事に質問"
-        case .wiki: "Wiki"
-        case .note: "Wiki を編集"
         case .tags: "タグを編集"
         case .proposals: "変更案"
         case .review: "変更案を確認"
@@ -316,7 +304,6 @@ final class Reader {
             await open(id, revision: value("revision").flatMap(Int.init), at: value("paragraph").flatMap(Int.init))
         case "subscribe":
             if let link = value("url") { panel = .subscribe(link) }
-        case "wiki": panel = .wiki
         case "issues": panel = .issue
         default: break
         }

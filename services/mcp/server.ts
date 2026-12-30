@@ -1,3 +1,10 @@
+import {
+  collections,
+  pagination,
+  inScope as visible,
+  listReading,
+  readingArticle,
+} from "./reading.ts";
 import type { Source } from "../../packages/contracts/api.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -6,13 +13,8 @@ import { z } from "zod";
 import type { Identity } from "../host/auth.ts";
 import type { Collector } from "../host/collector.ts";
 import { apply, schedulePatch } from "../host/library.ts";
-import { need, normalize, Store } from "../host/store.ts";
-import {
-  patch,
-  propose,
-  proposeFeedback,
-  proposeSchedule,
-} from "../ai/wiki.ts";
+import { need, Store } from "../host/store.ts";
+import { proposeFeedback, proposeSchedule } from "../ai/proposals.ts";
 const id = z.string().min(1).max(150);
 const version = z.int().positive();
 const query = { query: z.string().max(500) };
@@ -20,8 +22,6 @@ const tools = {
   search_articles: ["articles", query],
   get_article: ["articles", { id, revision: version.optional() }],
   get_issue: ["articles", { id }],
-  search_wiki: ["wiki", query],
-  get_page: ["wiki", { id }],
   discover_feed: ["subscribe", { url: z.string().max(4096) }],
   subscribe: [
     "subscribe",
@@ -33,24 +33,50 @@ const tools = {
   propose_feedback: ["propose", { id, value: z.enum(["more", "less"]) }],
   preview_issue: ["articles", query],
   propose_schedule: ["propose", schedulePatch.shape],
-  propose_wiki_patch: ["propose", patch.shape],
 } as const;
 const counts = new Map<string, { at: number; n: number }>();
 export function mcpServer(db: Store, user: Identity, collector: Collector) {
   const server = new McpServer({ name: "yomu", version: "1.0.0" });
-  const inScope = (source: Source) =>
-    !source.blocked &&
-    source.status !== "停止" &&
-    !source.url.includes("…") &&
-    (user.folder === null ||
-      source.folder === user.folder ||
-      source.extraFolders?.includes(user.folder) === true);
-  function article(id: string, revision?: number) {
-    const a = db.article(id, revision);
-    need(inScope(need(db.get("sources", a.sourceId))), "範囲外です", 403);
-    delete a.saveNote;
-    return a;
-  }
+  const inScope = (s: Source) => visible(user, s);
+  const article = (id: string, revision?: number) =>
+    readingArticle(db, user, { id, revision });
+  if (user.scopes.includes("articles"))
+    for (const collection of collections) {
+      if (
+        collection === "conversations" &&
+        (user.folder !== null || !user.scopes.includes("conversations"))
+      )
+        continue;
+      server.registerTool(
+        "list_" + collection,
+        {
+          inputSchema: pagination,
+          description:
+            "Read " +
+            collection +
+            " in change order. since is Unix milliseconds. Pass cursor for the next page or a later sync. Only list_changes includes removals.",
+          annotations: { readOnlyHint: true },
+        },
+        async (args) => {
+          try {
+            const page = listReading(db, user, { ...args, collection });
+            return {
+              content: [{ type: "text" as const, text: JSON.stringify(page) }],
+            };
+          } catch {
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: "取得できません。権限とカーソルを確認してください",
+                },
+              ],
+              isError: true,
+            };
+          }
+        },
+      );
+    }
   function visibleArticles(ids: string[]) {
     const articles = db.many("articles", ids);
     const sources = db.many(
@@ -71,23 +97,9 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
       })
       .map(({ saveNote, ...article }) => article);
   }
-  function wiki() {
-    need(
-      user.scopes.includes("wiki") && user.folder === null,
-      "Wiki には専用の範囲指定が必要です",
-      403,
-    );
-    const pages = db.all("pages");
-    const visible = visibleArticles(
-      pages.flatMap((p) => p.citations.map((c) => c.articleId)),
-    );
-    return pages.filter((p) => p.citations.every((c) => visible(c.articleId)));
-  }
   for (const [name, [scope, shape]] of Object.entries(tools)) {
     if (!user.scopes.includes(scope)) continue;
     if (name === "propose_feedback" && !user.scopes.includes("articles"))
-      continue;
-    if (name === "propose_wiki_patch" && !user.scopes.includes("wiki"))
       continue;
     const schema = z.strictObject(shape);
     server.registerTool(
@@ -120,14 +132,6 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
                       : "",
                 };
               }
-              case "search_wiki":
-                return wiki().filter((x) =>
-                  normalize(x.title + " " + x.markdown).includes(
-                    normalize(p.query),
-                  ),
-                );
-              case "get_page":
-                return need(wiki().find((x) => x.id === p.id));
               case "discover_feed":
               case "subscribe": {
                 const usage = counts.get(user.id);
@@ -175,17 +179,6 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
               case "propose_schedule":
                 need(user.folder === null);
                 return proposeSchedule(db, p);
-              case "propose_wiki_patch": {
-                const allowed = wiki();
-                need(!p.pageId || allowed.some((x) => x.id === p.pageId));
-                const existing = db
-                  .all("pages")
-                  .find((x) => normalize(x.title) === normalize(p.title));
-                need(!existing || allowed.some((x) => x.id === existing.id));
-                need(!p.citations.length || user.scopes.includes("articles"));
-                for (const c of p.citations) article(c.articleId, c.revision);
-                return propose(db, p);
-              }
             }
           };
           const result = await run();

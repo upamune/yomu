@@ -1,4 +1,4 @@
-import type { Citation, Message, Proposal, Snapshot } from "../src/lib/library";
+import type { Citation, Message, Snapshot } from "../src/lib/library";
 import { citationFor } from "../src/lib/view";
 import { fixture, codeExamples } from "../src/testing/fixture";
 
@@ -76,12 +76,8 @@ interface Input {
   paragraph?: number;
   question?: string;
   thread?: string;
-  title?: string;
-  markdown?: string;
   citations?: Citation[];
-  accept?: boolean;
   id?: string;
-  pageId?: string;
 }
 export function sessionFor(
   library: Snapshot,
@@ -98,16 +94,13 @@ export function sessionFor(
       case "evidence": {
         return evidence(library, body);
       }
-      case "wiki": {
-        return propose(body);
-      }
       default: {
         break;
       }
     }
-    return readOrApprove(path, body);
+    return readArticle(path, body);
   };
-  function readOrApprove(path: string, body: Input) {
+  function readArticle(path: string, body: Input) {
     const article = findArticle(library, body);
     if (path === "translation-jobs" && article) {
       return translation(article, body);
@@ -116,10 +109,6 @@ export function sessionFor(
       return respond(article, body);
     }
 
-    const proposal = library.proposals.find((row) => row.id === body.id);
-    if (path === "approve" && proposal) {
-      return approve(proposal, body);
-    }
     throw new Error("この操作はアプリで利用できます。");
   }
   function saveSettings(body: Input) {
@@ -166,44 +155,13 @@ export function sessionFor(
       text:
         article.paragraphs === source
           ? "冬の始発は6時15分です。35分で対岸に着くため、7時発のバスに乗り継ぐ余裕が10分あります。"
-          : "サンプル回答です。選んだ箇所を出典として Wiki に保存できます。",
+          : "サンプル回答です。出典から引用箇所に戻れます。",
     };
     if (article.paragraphs === source) {
       answer.citations = [citationFor(article, 2), citationFor(article, 3)];
     }
     update({ ...library, messages: [...library.messages, user, answer] });
     return answer;
-  }
-  function propose(body: Input) {
-    const proposal: Proposal = {
-      kind: "wiki",
-      id: body.pageId ?? crypto.randomUUID(),
-      before:
-        library.pages.find((row) => row.id === body.pageId)?.markdown ?? "",
-      after: body.markdown ?? "",
-      title: body.title ?? "",
-      citations: body.citations ?? [],
-      warnings: [],
-    };
-    update({ ...library, proposals: [...library.proposals, proposal] });
-    return proposal;
-  }
-  function approve(proposal: Proposal, body: Input) {
-    const page = {
-      ...proposal,
-      markdown: proposal.after,
-      version: 1,
-      backlinks: [],
-    };
-    const pages = body.accept
-      ? [page, ...library.pages.filter((row) => row.id !== page.id)]
-      : library.pages;
-    update({
-      ...library,
-      pages,
-      proposals: library.proposals.filter((row) => row.id !== body.id),
-    });
-    return {};
   }
 }
 

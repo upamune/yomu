@@ -1187,9 +1187,6 @@
                     "exclusiveMinimum": 0,
                     "maximum": 9007199254740991
                   },
-                  "pageId": {
-                    "type": "string"
-                  },
                   "issueId": {
                     "type": "string"
                   },
@@ -1205,113 +1202,6 @@
                   "provider",
                   "question"
                 ]
-              }
-            }
-          }
-        }
-      }
-    },
-    "/v1/wiki": {
-      "post": {
-        "operationId": "suggest",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Proposal"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Request failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error"
-                  ]
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "properties": {
-                  "pageId": {
-                    "type": "string"
-                  },
-                  "title": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 150,
-                    "pattern": "^[^/\\\\:\\x00-\\x1f]+$"
-                  },
-                  "markdown": {
-                    "type": "string",
-                    "maxLength": 300000
-                  },
-                  "base": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "citations": {
-                    "maxItems": 300,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "articleId": {
-                          "type": "string"
-                        },
-                        "revision": {
-                          "type": "integer",
-                          "exclusiveMinimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        "paragraph": {
-                          "type": "integer",
-                          "minimum": 0,
-                          "maximum": 9007199254740991
-                        },
-                        "quote": {
-                          "type": "string",
-                          "minLength": 1,
-                          "maxLength": 8000
-                        }
-                      },
-                      "required": [
-                        "articleId",
-                        "revision",
-                        "paragraph",
-                        "quote"
-                      ],
-                      "additionalProperties": false
-                    }
-                  }
-                },
-                "required": [
-                  "title",
-                  "markdown",
-                  "base",
-                  "citations"
-                ],
-                "additionalProperties": false
               }
             }
           }
@@ -1453,8 +1343,7 @@
                             "edition",
                             "translation",
                             "article",
-                            "library",
-                            "wiki"
+                            "library"
                           ]
                         },
                         "additionalProperties": {
@@ -1712,6 +1601,157 @@
           }
         }
       }
+    },
+    "/v1/reading": {
+      "post": {
+        "operationId": "listReading",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "cursor": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "pattern": "^\\d+\\.\\d+\\.[a-f0-9]{24}$"
+                  },
+                  "since": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "collection": {
+                    "type": "string",
+                    "enum": [
+                      "highlights",
+                      "clips",
+                      "saved_articles",
+                      "starred_articles",
+                      "read_articles",
+                      "changes",
+                      "conversations"
+                    ]
+                  }
+                },
+                "required": [
+                  "collection"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "mcp": []
+          }
+        ]
+      }
+    },
+    "/v1/reading/article": {
+      "post": {
+        "operationId": "readingArticle",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Article"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 150
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "mcp": []
+          }
+        ]
+      }
     }
   },
   "security": [
@@ -1725,6 +1765,10 @@
   ],
   "components": {
     "securitySchemes": {
+      "mcp": {
+        "type": "http",
+        "scheme": "bearer"
+      },
       "device": {
         "type": "http",
         "scheme": "bearer"
@@ -2533,43 +2577,6 @@
           "quote"
         ]
       },
-      "Page": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "markdown": {
-            "type": "string"
-          },
-          "version": {
-            "type": "number"
-          },
-          "citations": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Citation"
-            }
-          },
-          "backlinks": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "markdown",
-          "version",
-          "citations",
-          "backlinks"
-        ]
-      },
       "Proposal": {
         "type": "object",
         "properties": {
@@ -2806,8 +2813,7 @@
           "edition",
           "translation",
           "article",
-          "library",
-          "wiki"
+          "library"
         ]
       },
       "AIProfile": {
@@ -2876,9 +2882,6 @@
                 "type": "string"
               },
               "library": {
-                "type": "string"
-              },
-              "wiki": {
                 "type": "string"
               }
             }
@@ -3056,12 +3059,6 @@
               "$ref": "#/components/schemas/Source"
             }
           },
-          "pages": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Page"
-            }
-          },
           "proposals": {
             "type": "array",
             "items": {
@@ -3094,11 +3091,178 @@
           "settings",
           "articles",
           "sources",
-          "pages",
           "proposals",
           "messages",
           "issues",
           "deliveries"
+        ]
+      },
+      "ReadingSource": {
+        "type": "object",
+        "properties": {
+          "articleId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "articleId",
+          "revision",
+          "title",
+          "url"
+        ]
+      },
+      "ReadingItem": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "article"
+              },
+              "saved": {
+                "type": "boolean"
+              },
+              "starred": {
+                "type": "boolean"
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "articleId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "articleId",
+              "kind",
+              "read",
+              "revision",
+              "saved",
+              "starred",
+              "tags",
+              "title",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "highlight"
+              },
+              "mark": {
+                "$ref": "#/components/schemas/Highlight"
+              },
+              "original": {
+                "type": "string"
+              },
+              "articleId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "articleId",
+              "kind",
+              "mark",
+              "original",
+              "revision",
+              "title",
+              "url"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "deleted"
+              },
+              "articleId": {
+                "type": "string"
+              },
+              "markId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "articleId",
+              "markId"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "message"
+              },
+              "message": {
+                "$ref": "#/components/schemas/Message"
+              }
+            },
+            "required": [
+              "kind",
+              "message"
+            ]
+          }
+        ]
+      },
+      "ReadingPage": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "more": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReadingItem"
+            }
+          }
+        },
+        "required": [
+          "cursor",
+          "more",
+          "items"
         ]
       },
       "ArticleOp": {

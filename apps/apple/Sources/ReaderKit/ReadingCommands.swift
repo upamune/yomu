@@ -65,7 +65,7 @@ struct ReaderCommand: Identifiable {
     static let jumps: [ReaderCommand] = [
         .init("G A", "すべての記事", .all), .init("G U", "未読", .unread), .init("G S", "あとで読む", .saved),
         .init("G E", "読了", .archive), .init("G D", "重複記事", .duplicates),
-        .init("G P", "ピックアップ", .picks), .init("G F", "スター", .stars), .init("G W", "Wiki"),
+        .init("G P", "ピックアップ", .picks), .init("G F", "スター", .stars),
     ]
     static let all: [ReaderCommand] =
         [
@@ -158,7 +158,6 @@ extension Reader {
             return
         }
         switch command.id {
-        case "G W": panel = .wiki
         case "1", "2", "3", "T": translate(command.id)
         case "H": highlight()
         case "N": panel = .notes

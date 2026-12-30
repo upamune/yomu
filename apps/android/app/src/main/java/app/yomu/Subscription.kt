@@ -164,7 +164,7 @@ internal fun Subscribe(m: ReaderModel) {
 @Composable
 internal fun Sources(m: ReaderModel) {
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(m::importOpml) }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { it?.let { m.export(it, false) } }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/xml")) { it?.let { m.exportOpml(it) } }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var stop by remember { mutableStateOf<Source?>(null) }
     Screen("購読の管理", m, { Action(Glyph.Plus, "購読を追加") { m.startSubscribe(feed = true) } }) {

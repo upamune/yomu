@@ -73,7 +73,7 @@ test("command search, key hints and G sequences stay in sync", async ({
   await query.press("ArrowUp");
 
   await expect(page.getByRole("option", { selected: true })).toContainText(
-    "Wiki"
+    "スター"
   );
 
   await query.press("ArrowDown");

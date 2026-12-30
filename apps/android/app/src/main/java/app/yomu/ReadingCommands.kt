@@ -60,7 +60,7 @@ internal data class TranslatedText(
 }
 
 internal val jumps = mapOf("all" to "G A", "unread" to "G U", "later" to "G S",
-    "archive" to "G E", "duplicates" to "G D", "picks" to "G P", "star" to "G F", "wiki" to "G W")
+    "archive" to "G E", "duplicates" to "G D", "picks" to "G P", "star" to "G F")
 internal val readingModes = mapOf('1' to "原文", '2' to "対訳", '3' to "日本語訳")
 private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
@@ -69,7 +69,7 @@ private val commands = mapOf(
     "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
     "A" to "記事や選択範囲を AI に質問", "T" to "この段落を翻訳"
 ) + readingModes.mapKeys { it.key.uppercase() } +
-    jumps.entries.associate { (id, key) -> key to (destinations[id]?.first ?: "Wiki") }
+    jumps.entries.associate { (id, key) -> key to destinations.getValue(id).first }
 
 internal fun keyboardAvailable(type: Int, hidden: Int) =
     type == Configuration.KEYBOARD_QWERTY && hidden != Configuration.HARDKEYBOARDHIDDEN_YES

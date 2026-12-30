@@ -35,7 +35,6 @@ private val manualTasks = listOf(
     Task("translation", "記事の翻訳"),
     Task("article", "記事への質問"),
     Task("library", "ライブラリへの質問"),
-    Task("wiki", "Wiki の編集")
 )
 private val defaultTasks = listOf(Task("default", "デフォルト"))
 private val tasks = defaultTasks + manualTasks + rssTasks + laterTasks + editionTasks

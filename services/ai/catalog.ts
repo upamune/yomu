@@ -39,7 +39,7 @@ function configured(provider: string) {
   }
 }
 function apiModels(prefix: string) {
-  return ["", "CHAT_", "TRANSLATE_", "BRIEF_", "WIKI_", "EDITION_"].map(
+  return ["", "CHAT_", "TRANSLATE_", "BRIEF_", "EDITION_"].map(
     (s) => process.env[prefix + "_" + s + "MODEL"],
   );
 }

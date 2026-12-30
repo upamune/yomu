@@ -12,7 +12,6 @@ import { AudioWorkspace } from "../components/playback";
 import { Shelf } from "../components/shelf";
 import { Story, useRevision } from "../components/story";
 import { Action } from "../components/ui/controls";
-import { WikiPage } from "../components/wiki";
 import { op } from "../lib/library";
 import type { Article, Snapshot } from "../lib/library";
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
@@ -105,14 +104,6 @@ function useSelection(library: Snapshot, place: Place) {
   const issue = library.issues.find(
     (row) => view === "issue" && row.id === filter
   );
-  if (view === "wiki") {
-    return {
-      results,
-      currentPage: item
-        ? library.pages.find((page) => page.id === item)
-        : library.pages[0],
-    };
-  }
   const current = item
     ? library.articles.find((article) => article.id === item)
     : results[0];
@@ -227,7 +218,6 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
 type Navigation = ReturnType<typeof useNavigation>;
 function ReadingPane({ nav }: { nav: Navigation }) {
   const {
-    currentPage,
     active,
     current,
     place,
@@ -239,9 +229,6 @@ function ReadingPane({ nav }: { nav: Navigation }) {
     setFocus,
     back,
   } = nav;
-  if (currentPage) {
-    return <WikiPage page={currentPage} back={back} />;
-  }
   if (!active) {
     return <Missing nav={nav} />;
   }
@@ -268,10 +255,7 @@ function ReadingPane({ nav }: { nav: Navigation }) {
 }
 function Missing({ nav }: { nav: Navigation }) {
   const { error, place, back } = nav;
-  const empty =
-    place.view === "wiki"
-      ? "ページを選んでください。"
-      : "読みたい記事を選んでください。";
+  const empty = "読みたい記事を選んでください。";
   const label = place.item ? "この記事は見つかりません。" : empty;
   return (
     <Blank title={error || label}>
@@ -333,16 +317,7 @@ function Workspace({
     defaultValue: "normal",
   });
   const nav = useNavigation(library, open);
-  const {
-    place,
-    results,
-    active,
-    navigate,
-    select,
-    currentPage,
-    current,
-    focus,
-  } = nav;
+  const { place, results, active, navigate, select, current, focus } = nav;
   const tight = useMediaQuery("(max-width: 679px)");
   const move = (delta: number) => {
     if (tight && !place.item && results.length) {
@@ -416,7 +391,7 @@ function Workspace({
           <Shelf dark={dark} toggle={toggle} />
           <ArticleList
             key={JSON.stringify([place.view, place.filter, place.q])}
-            current={currentPage?.id ?? current?.id}
+            current={current?.id}
             select={select}
           />
           <main className="reader">

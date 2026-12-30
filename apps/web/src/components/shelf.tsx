@@ -4,7 +4,6 @@ import {
   Headphones,
   Highlighter,
   Sparkles,
-  BookOpen,
   Bookmark,
   CheckCheck,
   Clock3,
@@ -110,7 +109,7 @@ function totals({
 }
 export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
   const { open, library } = useReader();
-  const { articles, pages, issues, proposals, settings } = library;
+  const { articles, issues, proposals, settings } = library;
   const sources = library.sources.filter((s) => !s.single);
   const { unread, unreadCount, picks, saved } = totals(library);
   const tags = new Set(articles.flatMap((article) => article.tags));
@@ -213,13 +212,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
             to={{ view: "duplicates" }}
           />
         )}
-        <Row
-          shortcut="wiki"
-          to={{ view: "wiki" }}
-          icon={BookOpen}
-          label="Wiki"
-          count={pages.length}
-        />
         {proposals.length > 0 && (
           <Row
             icon={CheckCheck}

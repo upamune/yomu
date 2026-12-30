@@ -13,7 +13,7 @@ fn weight(kind: str) -> f64 {
     if kind == "more" { 42.0 } else if kind == "less" { -48.0 }
     else if kind == "star" { 23.0 } else if kind == "off" { -14.0 }
     else if kind == "highlight" || kind == "saved" { 12.0 }
-    else if kind == "wiki" { 16.0 } else { 0.0 }
+    else { 0.0 }
 }
 fn choose(score: i64, manual: str, enabled: bool) -> str {
     if manual != "inherit" { manual.clone() }

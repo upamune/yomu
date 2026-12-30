@@ -198,7 +198,6 @@ internal fun ChatMessage(m: ReaderModel, msg: Message, docked: Boolean) {
                     Note("出典 ${refs.size} 件")
                     Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                 }
-                Action(Glyph.BookPlus, "回答と出典を Wiki に保存") { m.edit(text = msg.text, citations = msg.citations) }
             } else Spacer(Modifier.weight(1f))
             Action(Glyph.Copy, "回答をコピー") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("回答", msg.text))
@@ -228,7 +227,6 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
     val scope = when (r.context) {
         "agent" -> "AI アシスタント"
         "article" -> if(m.article?.episode!=null) "番組に質問" else "記事に質問"
-        "page" -> "Wiki に質問"
         "issue" -> "定時便に質問"
         "compare" -> "記事を比較"
         else -> "一覧に質問"
@@ -312,7 +310,6 @@ private fun ScopePicker(m: ReaderModel) {
         if (a != null && r.compareId != null) add("compare" to "前の記事と比較")
         add("results" to "現在の一覧（最大50件）")
         if (r.issueId != null) add("issue" to "定時便")
-        if (r.editor?.pageId != null) add("page" to "Wiki")
     }
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = Space.lg)) {
@@ -347,7 +344,7 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
     val agent = context == "agent"
     val maxLength = if (agent) 3000 else 6000
     val draft = r.chatDraft(context)
-    val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && (agent || ids.isNotEmpty() || context in listOf("page", "issue"))
+    val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && (agent || ids.isNotEmpty() || context == "issue")
     val keyboard = LocalSoftwareKeyboardController.current
     fun send() {
         if (!sendable) return

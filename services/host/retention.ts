@@ -67,8 +67,7 @@ export function expireBodies(db: Store) {
     const cutoff = db.now() - 90 * day;
     const candidates = db.rows(
       `WITH refs AS (
-      SELECT body FROM edits
-      UNION ALL SELECT body FROM library WHERE kind IN ('pages','messages','proposals') AND body IS NOT NULL
+      SELECT body FROM library WHERE kind IN ('messages','proposals') AND body IS NOT NULL
     ), pinned AS (
       SELECT json_extract(ref.value,'$.articleId') id, json_extract(ref.value,'$.revision') version
       FROM refs, json_each(refs.body,'$.citations') AS ref

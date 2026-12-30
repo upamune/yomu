@@ -45,7 +45,7 @@ final class ReadingTests: XCTestCase {
         app.buttons["閉じる"].tap()
     }
 
-    func testReadApproveAndResume() async throws {
+    func testReadAndResume() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let origin = env["YOMU_TEST_SERVER"], origin.hasPrefix("http://127.0.0.1:"),
             let code = env["YOMU_TEST_CODE"]
@@ -77,14 +77,6 @@ final class ReadingTests: XCTestCase {
         app.buttons["reading.translation"].tap()
         app.buttons["readMode.1"].tap()
         save.tap()
-        XCTAssertTrue(app.buttons["保存を解除"].waitForExistence(timeout: 12))
-        app.buttons["Wiki に追加"].tap()
-        let review = app.buttons["変更案を確認"]
-        XCTAssertTrue(review.waitForExistence(timeout: 12))
-        review.tap()
-        let accept = app.buttons["承認して反映"]
-        XCTAssertTrue(accept.waitForExistence(timeout: 12))
-        accept.tap()
         XCTAssertTrue(app.buttons["保存を解除"].waitForExistence(timeout: 12))
         app.terminate()
         app.launch()

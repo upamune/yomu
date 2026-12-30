@@ -32,7 +32,6 @@ const uses = [
   "translation",
   "article",
   "library",
-  "wiki",
 ] as const satisfies readonly AIUse[];
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 export const aiPatch = z.strictObject({

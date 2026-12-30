@@ -173,16 +173,9 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(dialog).toContainText("確認用");
 
-    await dialog.getByRole("button", { name: "Wiki に保存" }).click();
-    await page.getByLabel("ページ名").fill("旅の予定");
-    await button("差分を確認").click();
-
-    await expect(dialog.locator("ins")).toContainText("明日の始発");
-
-    await button("承認して反映").click();
-    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
-
-    await expect(story).toContainText("旅の予定");
+    await dialog.locator(".answer summary").first().click();
+    await dialog.locator(".reference").first().click();
+    const citationUrl = page.url();
 
     await page.locator(".shelf").getByRole("button", { name: /紀行/u }).click();
     await button("一覧の操作").click();
@@ -192,8 +185,8 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(page.locator(".entry").first()).toContainText("第2版");
 
     await button("閉じる").click();
-    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
-    await story.locator(".reference").first().click();
+
+    await page.goto(citationUrl);
 
     await expect(story).toContainText("第1版");
     await expect(story.locator(".cited")).toContainText("明日の始発");

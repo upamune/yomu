@@ -1,4 +1,4 @@
-import { ArrowUp, BookPlus, Copy } from "lucide-react";
+import { ArrowUp, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
@@ -9,7 +9,7 @@ import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
 import { Blank, Sheet, useAction } from "./common";
-import { Citations } from "./wiki";
+import { Citations } from "./proposals";
 
 export function Threads() {
   const { open, library } = useReader();
@@ -50,7 +50,6 @@ interface SourceOption {
     selection?: string;
     paragraph?: number;
     revision?: number;
-    pageId?: string;
     issueId?: string;
   };
 }
@@ -58,7 +57,7 @@ function passageName(index?: number) {
   return index === undefined ? "選択した範囲" : `段落 ${index + 1} の原文`;
 }
 function documents(
-  { article, selection, page, thread, paragraph }: ChatPanel,
+  { article, selection, thread, paragraph }: ChatPanel,
   messages: Message[],
   { library, results, place }: Reader
 ) {
@@ -75,12 +74,6 @@ function documents(
       });
     }
     choices.push({ name: article.title, body });
-  }
-  if (page) {
-    choices.push({
-      name: page.title,
-      body: { pageId: page.id, articleIds: [] },
-    });
   }
   if (place.view === "issue") {
     choices.push({
@@ -195,7 +188,7 @@ function AgentReply({
 }
 
 export function Answer({ row }: { row: Message }) {
-  const { open, notify } = useReader();
+  const { notify } = useReader();
   if (row.agent) {
     return <AgentReply row={row} turn={row.agent} />;
   }
@@ -226,22 +219,10 @@ export function Answer({ row }: { row: Message }) {
       </Markdown>
       <div className="answer-tools">
         {row.citations.length > 0 && (
-          <>
-            <details>
-              <summary>出典 {row.citations.length} 件</summary>
-              <Citations items={row.citations} />
-            </details>
-            <button
-              type="button"
-              aria-label="Wiki に保存"
-              title="Wiki に保存"
-              onClick={() =>
-                open({ kind: "wiki", text: row.text, citations: row.citations })
-              }
-            >
-              <BookPlus />
-            </button>
-          </>
+          <details>
+            <summary>出典 {row.citations.length} 件</summary>
+            <Citations items={row.citations} />
+          </details>
         )}
         <button
           type="button"
@@ -399,9 +380,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
         ))}
       </select>
       {!source && (
-        <p>
-          出典がありません。記事または Wiki から新規の質問を開始してください。
-        </p>
+        <p>出典がありません。記事から新規の質問を開始してください。</p>
       )}
       {source?.selection && (
         <blockquote>

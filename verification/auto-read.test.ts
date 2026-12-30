@@ -243,7 +243,6 @@ test("use-specific routing shares profiles, pins both RSS targets and keys trans
       translation: "reader",
       article: "fast",
       library: "long",
-      wiki: "reader",
       edition: "long",
       laterSummary: "fast",
     },
@@ -263,15 +262,13 @@ test("use-specific routing shares profiles, pins both RSS targets and keys trans
   const question = { provider, question: "質問", articleIds: [a.id] };
   for (const usage of ["article", "library"])
     await ask(db, { ...question, usage }, "CHAT", call);
-  for (const purpose of ["WIKI", "EDITION"])
-    await ask(db, question, purpose, call);
+  await ask(db, question, "EDITION", call);
   assert.deepEqual(calls, [
     "BRIEF/fast",
     "TRANSLATE/long",
     "TRANSLATE/reader",
     "CHAT/fast",
     "CHAT/long",
-    "WIKI/reader",
     "EDITION/long",
   ]);
   assert.equal(db.all("messages").length, 4);
@@ -393,7 +390,6 @@ test("default routes unassigned text uses but never starts delivery, selection o
   assert.equal(modelFor(settings, "article", "ollama"), undefined);
   for (const use of [
     "library",
-    "wiki",
     "translation",
     "rssSummary",
     "rssTranslation",

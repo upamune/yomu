@@ -3,7 +3,7 @@ const m = YomuModel
 const topics = ['旅','音声制作','アプリ開発','建築','旅','気象','データ基盤','デザイン','旅','アプリ開発','カフェ','音声制作']
 const prefsKey = 'yomu.preview.4'
 const levelLabel = {star:'スター',highlight:'強調',off:'なし',inherit:'自動'}
-const reactions = {more:'読みたい',less:'今は違う',saved:'あとで読む',wiki:'Wiki 保存',star:'スター',highlight:'手動の強調',off:'手動で解除'}
+const reactions = {more:'読みたい',less:'今は違う',saved:'あとで読む',star:'スター',highlight:'手動の強調',off:'手動で解除'}
 const channels = ['email','webhook']
 const labels = { email:'メール', webhook:'Webhook' }
 let interests, routes, previewSlot=0, channel='email', picksOnly=false, previewEvent, previewIndex=0, channelDraft
@@ -27,7 +27,6 @@ function startPrefs(){
   times=last.times
   week=last.week
   saved=new Set(last.saved)
-  if(last.wiki)wiki=new Map(last.wiki)
   if(!m.inWindow(articles[cur][1],times,0))slot=Math.max(0,times.findIndex(t=>t>=articles[cur][1]))
   if(!m.inWindow(articles[cur][1],times,slot)){cur=list()[0]??-1;opened=cur>=0}
  }else{
@@ -41,7 +40,7 @@ function persistPrefs(){
  const fixed={...interests,settings:Object.fromEntries(Object.entries(interests.settings).filter(([id])=>stable(id))),
   history:interests.history.filter(e=>(stable(e.id)||e.action==='example')&&Date.now()-e.at<=m.day*180)}
  try{localStorage.setItem(prefsKey,JSON.stringify({version:4,interests:fixed,routes,times,week,
-   saved:[...saved].filter(i=>i<12),wiki:[...wiki].filter(([i])=>i<12)}))}catch{}
+   saved:[...saved].filter(i=>i<12)}))}catch{}
 }
 const decision=i=>m.decide(describe(i),interests,Date.now())
 const isPick=i=>m.accepts(decision(i).level,picksOnly?'stars':'picks')

@@ -10,7 +10,6 @@ import {
   ListFilter,
   Layers,
   Sparkles,
-  NotebookPen,
   Plus,
   Rss,
   TextAlignStart,
@@ -44,7 +43,6 @@ const tasks = {
   translation: ["記事の翻訳", BookOpen],
   article: ["記事への質問", Sparkles],
   library: ["ライブラリへの質問", Library],
-  wiki: ["Wiki の編集", NotebookPen],
 } as const;
 const ids = Object.keys(tasks) as AIUse[];
 const sections = { rss: "要約と翻訳の自動生成", later: "自動保存と要約" };
@@ -76,7 +74,7 @@ function rssHint(settings: Settings) {
 }
 function hint(settings: Settings, usage: AIUse) {
   if (usage === "default") {
-    return "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。";
+    return "個別に指定していない翻訳・質問 と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。";
   }
   if (usage === "selection") {
     return selectionHint(settings);
@@ -239,7 +237,6 @@ function ProfileList({
       {row("translation")}
       {row("article")}
       {row("library")}
-      {row("wiki")}
       <h3>RSS</h3>
       <AutomationRow section="rss" open={() => configure("rss")} />
       {row("rssSummary")}

@@ -59,11 +59,10 @@ private struct AIUse: Identifiable {
         AIUse("translation", "記事の翻訳", "book"),
         AIUse("article", "記事への質問", "sparkles"),
         AIUse("library", "ライブラリへの質問", "books.vertical"),
-        AIUse("wiki", "Wiki の編集", "square.and.pencil")
     ]
     var help: String {
         switch id {
-        case "default": "個別に指定していない翻訳・質問・Wiki と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
+        case "default": "個別に指定していない翻訳・質問 と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。"
         case "selection": "デフォルトではサーバー内で選別します。自動保存と関心の学習が有効な間、Clef は取得ごとに最大 12 件の見出し・抜粋・関心スコア・同じ話題の既読有無を Ollama Cloud に送ります。利用料が発生する場合があります。"
         case "edition": "選ぶと定時便の発行時に先頭の記事を送信して要約します。デフォルトではサーバーの設定に従います。"
         case "rssSummary", "rssTranslation": "「要約と翻訳の自動生成」で有効にした配信元の新着記事に使います。"

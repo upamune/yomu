@@ -366,7 +366,6 @@ export function fixture(mode: string): Snapshot {
     deleted: [],
     sources,
     articles,
-    pages: [],
     messages: [],
     deliveries: [],
     proposals: [],

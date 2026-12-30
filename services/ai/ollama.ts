@@ -150,7 +150,7 @@ export async function localCompletion(
       {
         role: "user",
         content:
-          purpose === "CHAT" || purpose === "EDITION" || purpose === "WIKI"
+          purpose === "CHAT" || purpose === "EDITION"
             ? prompt.user +
               "\n回答の text は必ず日本語の文章で書いてください。資料が英語でも日本語で答えてください。"
             : prompt.user,

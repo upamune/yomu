@@ -22,13 +22,33 @@ switch (cmd) {
     db.run("DELETE FROM devices WHERE id=?", need(name));
     break;
   case "mcp":
-  case "bridge":
+  case "bridge": {
+    if (cmd === "mcp") {
+      const list = need(scopes).split(",");
+      need(
+        list.every((s) =>
+          [
+            "articles",
+            "write",
+            "subscribe",
+            "propose",
+            "conversations",
+          ].includes(s),
+        ),
+      );
+      if (list.includes("conversations"))
+        need(
+          list.includes("articles") && folder === undefined,
+          "会話には全体の記事権限が必要です",
+        );
+    }
     console.log(
       JSON.stringify(
         issue(db, need(name), cmd, need(scopes).split(","), folder),
       ),
     );
     break;
+  }
   case "backup":
     await backup(db.db, need(name));
     break;

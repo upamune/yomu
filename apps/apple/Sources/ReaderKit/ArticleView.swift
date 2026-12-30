@@ -219,12 +219,6 @@ private struct ReaderText: View {
                                     }
                                     Button("この段落に質問") { reader.askHere(i) }
                                     if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
-                                    Button("この段落を Wiki に追加") {
-                                        reader.panel = .note(
-                                            Note(
-                                                title: article.title, markdown: paragraph,
-                                                citations: [article.cite(i)].compactMap { $0 }))
-                                    }
                                 }
                                 .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                                 .id(i)
@@ -378,18 +372,6 @@ private struct Actions: View {
     @ViewBuilder private var tools: some View {
         TranslationMenu()
         IconButton("AI に質問", "sparkles", key: "A") { reader.askHere() }
-        Button {
-            reader.panel = .note(
-                Note(
-                    title: article.title, markdown: selected?.quote ?? article.title,
-                    citations: [selected ?? article.cite(0)].compactMap { $0 }))
-        } label: {
-            VStack(spacing: 1) {
-                Image(systemName: "book.closed").font(.body.weight(.medium))
-                Text("Wiki").font(.caption2)
-            }
-            .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Wiki に追加").accessibilityLabel("Wiki に追加")
         if let url = article.url.link {
             Link(destination: url) {
                 Image(systemName: "arrow.up.right.square")
