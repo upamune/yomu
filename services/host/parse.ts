@@ -336,11 +336,18 @@ function htmlParagraphs(roots: ChildNode[], base: string, title = "") {
         const transcript =
           timed ||
           /\btranscript(?:ion|s)?\b|\bcaptions\b|字幕|文字起こし/i.test(label);
+        const previous = inserts.at(-1);
+        const title = transcript && video ? video : label;
+        const captioned =
+          transcript &&
+          previous?.kind === "photo" &&
+          previous.before === paragraphs.length &&
+          (previous.caption || previous.label) === title;
         if (lines.length)
           add({
             kind: transcript ? "transcript" : "details",
             before: paragraphs.length,
-            label: (video || label).slice(0, 300),
+            label: captioned ? "" : title.slice(0, 300),
             lines,
           });
         video = "";

@@ -703,7 +703,7 @@ test("static galleries, stills, timed transcripts and disclosures preserve parag
       [
         [1, "photo", "Two sailors"],
         [1, "photo", "The crossing"],
-        [1, "transcript", "The crossing"],
+        [1, "transcript", ""],
         [3, "photo", "Sky"],
         [3, "details", "Timetable"],
       ],
@@ -711,7 +711,7 @@ test("static galleries, stills, timed transcripts and disclosures preserve parag
     assert.deepEqual(a.inserts?.[2], {
       before: 1,
       kind: "transcript",
-      label: "The crossing",
+      label: "",
       lines: ["0:00 We leave.", "0:13 A wave."],
     });
     assert.deepEqual(a.inserts?.[0], {
