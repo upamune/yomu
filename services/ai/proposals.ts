@@ -1,23 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
-import type { Citation, Proposal } from "../../packages/contracts/api.ts";
+import type { z } from "zod";
+import type { Proposal } from "../../packages/contracts/api.ts";
 import { need, Store } from "../host/store.ts";
 import { apply, schedulePatch, configure } from "../host/library.ts";
-export const citation = z.strictObject({
-  articleId: z.string(),
-  revision: z.int().positive(),
-  paragraph: z.int().nonnegative(),
-  quote: z.string().trim().min(1).max(8000),
-});
-export function verify(read: ReturnType<Store["articles"]>, c: Citation) {
-  const a = read(c.articleId, c.revision);
-  need(
-    a.paragraphs[c.paragraph]?.includes(c.quote),
-    "引用が本文と一致しません",
-    409,
-  );
-  return a;
-}
 type Action =
   | { kind: "schedule"; settings: z.infer<typeof schedulePatch>; base: string }
   | { kind: "feedback"; target: string; value: "more" | "less"; base: number };

@@ -21,7 +21,6 @@ import type {
 } from "../../packages/contracts/api.ts";
 import { Store, need, Problem } from "../host/store.ts";
 import { localCompletion } from "./ollama.ts";
-import { verify, citation } from "./proposals.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   executable,
@@ -70,17 +69,28 @@ export function enabled() {
     }
   });
 }
+const citation = z.strictObject({
+  articleId: z.string(),
+  revision: z.int().positive(),
+  paragraph: z.int().nonnegative(),
+  quote: z.string().trim().min(1).max(600),
+});
+function verify(read: ReturnType<Store["articles"]>, c: Citation) {
+  const a = read(c.articleId, c.revision);
+  need(
+    a.paragraphs[c.paragraph]?.includes(c.quote),
+    "引用が本文と一致しません",
+    409,
+  );
+  return a;
+}
 export const chatInput = z.object({
   provider: z.enum(generalProviders),
   usage: z.enum(["article", "library"]).optional(),
   question: z.string().trim().min(1).max(6000),
   thread: z.string().max(150).optional(),
   articleIds: z.array(z.string()).max(50).default([]),
-  evidence: z
-    .array(citation.extend({ quote: z.string().trim().min(1).max(600) }))
-    .min(1)
-    .max(6)
-    .optional(),
+  evidence: z.array(citation).min(1).max(6).optional(),
   selection: z.string().max(8000).optional(),
   paragraph: z.int().nonnegative().optional(),
   revision: z.int().positive().optional(),
