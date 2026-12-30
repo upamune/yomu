@@ -185,6 +185,83 @@ test("one page fetch before AI, earlier highlights, archive pins and restore", a
   edit({ field: "annotation", value: mark.id });
   assert.deepEqual(article().highlights, []);
 });
+test("opening a short RSS description expands only the selected story, once, without saving or AI", async () => {
+  const { db, id, article, edit } = fixture();
+  const paragraphs = ["最初の段落です。", "次の段落です。"];
+  const feed = { ...rss, items: [{ ...rss.items[0], paragraphs }] };
+  ingest(db, source, feed);
+  const revision = article().revision;
+  const open = { action: "expand", id, revision };
+  const calls: string[] = [];
+  const collector = new Collector(db, async (target) => {
+    assert.equal(db.db.isTransaction, false);
+    calls.push(target);
+    return {
+      status: 200,
+      url: target,
+      headers: {},
+      bytes: Buffer.from(
+        '<html><head><meta property="og:image" content="/card.png"></head><body><article><p>最初の段落です。</p><p>次の段落です。</p><h2>終章</h2><img src="/shore.jpg"><p>終点に到着しました。</p></article></body></html>',
+      ),
+    };
+  });
+  edit({ field: "read", value: true });
+  edit({ field: "position", value: { revision, paragraph: 1, offset: 2 } });
+  assert.equal(await collector.expandNext(), false);
+  await collector.refreshArticle({ ...open, revision: revision - 1 });
+  assert.equal(article().content, "partial");
+  await Promise.all([
+    collector.refreshArticle(open),
+    collector.refreshArticle(open),
+  ]);
+  assert.equal(article().content, "queued");
+  await Promise.all([collector.expandNext(), collector.expandNext()]);
+  assert.equal(article().content, "full");
+  assert.equal(article().headings?.[2], 2);
+  assert.equal(article().image, undefined);
+  assert.equal(article().inserts?.[0].kind, "photo");
+  assert.equal(article().paragraphs.at(-1), "終点に到着しました。");
+  assert.deepEqual(article().position, {
+    revision: revision + 1,
+    paragraph: 1,
+    offset: 2,
+  });
+  assert.deepEqual(db.article(id, revision).paragraphs, paragraphs);
+  assert.equal(article().saved, false);
+  assert.equal(article().rss, undefined);
+  assert.equal(article().reading, undefined);
+  ingest(db, source, feed);
+  await collector.refreshArticle({ ...open, revision: article().revision });
+  assert.equal(await collector.expandNext(), false);
+  assert.equal(article().revision, revision + 1);
+  assert.deepEqual(calls, [url]);
+});
+test("opening checks source permission before and after fetching and keeps a failed excerpt", async () => {
+  const { db, id, article } = fixture();
+  const input = { id, revision: 1, action: "expand" };
+  const collector = new Collector(db, async (target) => {
+    db.put("sources", { ...source, blocked: true });
+    return {
+      status: 200,
+      url: target,
+      headers: {},
+      bytes: Buffer.from(
+        "<article><p>配信元による制限が有効になりました。</p></article>",
+      ),
+    };
+  });
+  db.put("sources", { ...source, blocked: true });
+  await collector.refreshArticle(input);
+  assert.equal(await collector.expandNext(), false);
+  db.put("sources", source);
+  await collector.refreshArticle(input);
+  assert.equal(await collector.expandNext(), true);
+  assert.equal(article().content, "excerpt");
+  assert.equal(article().revision, 1);
+  db.put("sources", source);
+  await collector.refreshArticle(input);
+  assert.equal(await collector.expandNext(), false);
+});
 test("failed or revoked expansion keeps the excerpt and does not retry in the background", async () => {
   const { db, edit, article } = fixture();
   const c = new Collector(db, async () => {

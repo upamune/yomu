@@ -774,6 +774,61 @@ test("subscribe from a saved page without losing its permalink, notes or full te
   }
 });
 
+test("opening an RSS excerpt loads the full story without adding it to read later", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs", "--excerpt"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    await pair(page, data.toString().trim());
+    await button("購読を追加").click();
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await button("フィードを探す").click();
+    await button("購読する").click();
+
+    await expect(page.locator(".entry")).toHaveCount(1);
+
+    await page.setViewportSize({ width: 390, height: 840 });
+    const expansions: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().endsWith("/article-refresh")) {
+        expansions.push(req.postDataJSON().action);
+      }
+    });
+    await page.locator(".entry").click();
+    const first = page.locator("[data-paragraph]").first();
+
+    await expect(first).toHaveText("朝の港に着きました。");
+
+    const y = await first.evaluate((el) => el.getBoundingClientRect().top);
+
+    await expect(page.locator("article.story")).toContainText(
+      "対岸に着きました。"
+    );
+    await expect(page.locator("[data-paragraph]").nth(2)).toHaveText(
+      "航路の共有"
+    );
+    expect(await first.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+      y
+    );
+
+    await page.reload();
+
+    await expect(page.locator("article.story")).toContainText(
+      "対岸に着きました。"
+    );
+    expect(expansions).toEqual(["expand"]);
+  } finally {
+    host.kill();
+  }
+});
+
 test("global assistant previews settings and registers a feed after confirmation", async ({
   page,
 }) => {

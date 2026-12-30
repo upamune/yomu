@@ -561,6 +561,7 @@
                   "action": {
                     "type": "string",
                     "enum": [
+                      "expand",
                       "extract",
                       "generate",
                       "summary",

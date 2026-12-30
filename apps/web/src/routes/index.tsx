@@ -153,6 +153,17 @@ function versionToRead(
   }
   return Number(place.revision) || fallback || pinned?.revision;
 }
+// Pin explicit references, but let an ordinary excerpt follow its full
+// version even if the tab is reloaded after expansion.
+function revisionForUrl(row: Article, pinned?: number) {
+  if (pinned !== undefined) {
+    return String(pinned);
+  }
+  if (["partial", "queued", "fetching"].includes(row.content ?? "")) {
+    return;
+  }
+  return String(row.revision);
+}
 function useMarkRead(place: Place, current?: Article) {
   const lastOpened = useRef<string | undefined>(undefined);
   const { item } = place;
@@ -181,11 +192,16 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
   };
   const { view, filter, q } = place;
   const select = (row: Article) => {
-    const revision =
+    const pinned =
       issue?.items.find((entry) => entry.articleId === row.id)?.revision ??
-      (view === "archive" ? row.reading?.revision : undefined) ??
-      row.revision;
-    navigate({ view, filter, q, item: row.id, revision: String(revision) });
+      (view === "archive" ? row.reading?.revision : undefined);
+    navigate({
+      view,
+      filter,
+      q,
+      item: row.id,
+      revision: revisionForUrl(row, pinned),
+    });
   };
   const back = () => navigate({ view, filter, q }, true);
   const step = (delta: number) => {

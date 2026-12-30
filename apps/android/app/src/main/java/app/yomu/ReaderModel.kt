@@ -720,6 +720,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             wire.decodeFromJsonElement<List<Link>>(request("/preview", body).getValue("links"))
         }) { if (r.share == reading.share && r.render == reading.render) result(it) }
     }
+    suspend fun expandExcerpt(a: Article) {
+        val session = login ?: return
+        try {
+            withContext(Dispatchers.IO) {
+                Api(session.origin, session.token).raw("/article-refresh",
+                    json("id" to a.id, "revision" to a.revision, "action" to "expand"))
+            }
+            if (login == session) sync()
+        } catch (_: IOException) {
+            // Keep the cached excerpt usable offline. The next open can retry.
+        }
+    }
+
     fun refreshArticle(a: Article, action: String) {
         call(work = {
             wire.decodeFromJsonElement<Article>(request("/article-refresh",

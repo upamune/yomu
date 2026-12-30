@@ -123,24 +123,58 @@ function pendingState(state?: string) {
 function pendingSpeech(article: Article) {
   return article.speech === "running" || article.speech === "queued";
 }
+function useExpandExcerpt(article: Article) {
+  const { preview, place, articlesById } = useReader();
+  const { id, revision } = article;
+  const expand =
+    !preview &&
+    place.item === id &&
+    !article.episode &&
+    article.content === "partial" &&
+    articlesById.get(id)?.revision === revision;
+  useEffect(() => {
+    if (!expand) {
+      return;
+    }
+    const load = () => {
+      if (navigator.onLine) {
+        void request("article-refresh", { id, revision, action: "expand" })
+          .then(() => sync())
+          .catch(() => {
+            // The excerpt stays readable when offline.
+          });
+      }
+    };
+    const timer = window.setTimeout(load, 300);
+    window.addEventListener("online", load);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", load);
+    };
+  }, [expand, id, revision]);
+}
 function useBriefRefresh(article: Article) {
   const state = currentBrief(article)?.status;
+  const fetching =
+    article.content === "queued" || article.content === "fetching";
   const pending =
     pendingSpeech(article) ||
-    ((article.saved || Boolean(article.rss)) &&
-      (["queued", "fetching"].includes(article.content ?? "") ||
-        pendingState(state)));
+    fetching ||
+    ((article.saved || Boolean(article.rss)) && pendingState(state));
   useEffect(() => {
     if (!pending) {
       return;
     }
-    const timer = window.setInterval(() => {
-      if (!document.hidden) {
-        void sync();
-      }
-    }, 4000);
+    const timer = window.setInterval(
+      () => {
+        if (!document.hidden) {
+          void sync();
+        }
+      },
+      fetching ? 1500 : 4000
+    );
     return () => window.clearInterval(timer);
-  }, [pending]);
+  }, [pending, fetching]);
 }
 
 function briefLabel(brief: NonNullable<Article["rss"]>, translated: boolean) {
@@ -284,6 +318,7 @@ function RetryBrief({ article }: { article: Article }) {
 export function Brief({ article }: { article: Article }) {
   const { open } = useReader();
   const brief = currentBrief(article);
+  useExpandExcerpt(article);
   useBriefRefresh(article);
   if (!brief) {
     return null;

@@ -29,6 +29,7 @@ import type { Captures } from "./retention.ts";
 import { rendered } from "./render.ts";
 import { saveNote } from "../../packages/contracts/operations.ts";
 import { socialLink, readPost, readVideo } from "./social.ts";
+import { allowedSource } from "./selection.ts";
 export const laterInput = z.strictObject({
   url: z.url().max(2048),
   saveNote: saveNote.optional(),
@@ -183,6 +184,26 @@ export class Collector {
   async refreshArticle(input: unknown) {
     const { id, revision, action } = refreshInput.parse(input);
     const { db } = this;
+    // Only opening the reader requests the rest of an excerpt. Marking an
+    // entire folder read must never trigger a fan-out to publisher sites.
+    if (action === "expand")
+      return db.atomic(() => {
+        const a = db.article(id);
+        if (
+          a.revision === revision &&
+          a.content === "partial" &&
+          !a.episode &&
+          !a.saved &&
+          !a.rss &&
+          !a.muted &&
+          a.url &&
+          allowedSource(db.get("sources", a.sourceId))
+        ) {
+          a.content = "queued";
+          db.put("articles", a);
+        }
+        return a;
+      });
     const current = () => {
       const a = db.article(id);
       need(
@@ -255,8 +276,11 @@ export class Collector {
       return a;
     });
     if (!job) return false;
+    const opened = !job.saved && !pendingRss(job) && !job.episode;
     const allowed = (a: Article) => {
-      const source = db.get("sources", job.sourceId);
+      const source = db.get("sources", a.sourceId);
+      if (opened && !a.saved && !pendingRss(a))
+        return !a.muted && a.sourceId === job.sourceId && allowedSource(source);
       return (
         source &&
         (a.saved ||
@@ -289,14 +313,17 @@ export class Collector {
       if (
         !a ||
         a.content !== "fetching" ||
-        (!pendingRss(a) && a.reading?.at !== job.reading?.at) ||
+        (!opened && !pendingRss(a) && a.reading?.at !== job.reading?.at) ||
         a.revision !== job.revision
       )
         return;
       a.content = "excerpt";
       if (page && allowed(a)) {
         try {
-          applyPage(db, a, page);
+          // Keep the cover that the reader is already showing. A newly
+          // discovered social preview would push the first paragraph down.
+          // Inline photos and their captions remain part of the page.
+          applyPage(db, a, opened ? { ...page, image: a.image } : page);
         } catch (error) {
           if (!(error instanceof Problem) || error.status !== 413) throw error;
         }

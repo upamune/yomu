@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -420,6 +421,12 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                                       controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean, docked: Boolean) {
     val latest = m.data.articles.find { it.id == a.id }
     val progress = m.translation.progressLabel(a.paragraphs.size)
+    if (a.content == "partial" && a.episode == null && latest?.revision == a.revision && !m.offline) {
+        LaunchedEffect(a.id, a.revision) {
+            delay(300)
+            m.expandExcerpt(a)
+        }
+    }
     if (latest != null && latest.revision != a.revision) {
         LaunchedEffect(latest.revision) {
             if (latest.content == "full" && (a.content in setOf("partial","queued","fetching") || (a.episode?.starts == null && latest.episode?.starts != null)) && latest.revision == a.revision + 1) m.open(latest,exact = true)
@@ -559,8 +566,6 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                         else -> "書き起こし · 公開字幕"
                     })
                 }
-                if (a.content == "excerpt") Note("抜粋のみ")
-                if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(r.episodePane == EpisodePane.Summary) }
                     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)) {
@@ -678,6 +683,11 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                 ArticleCode(language, paragraph, { headers[index] = it }) { content(null, true) }
             } else TranslationPair(index, m.translation, parallel, gap, content)
             DisposableEffect(index) { onDispose { layouts.remove(index); headers.remove(index) } }
+        }
+        if (a.content in setOf("excerpt", "queued", "fetching") || (a.content == "partial" && a.episode == null)) item {
+            Box(Modifier.padding(horizontal = Space.xl, vertical = Space.md)) {
+                Note(if (a.content == "queued" || a.content == "fetching") "本文を取得中…" else "抜粋のみ")
+            }
         }
         if (r.filter == "later" && a.saved) item {
             Button({ m.finishLater(a) }, Modifier.fillMaxWidth().padding(Space.xl)) {

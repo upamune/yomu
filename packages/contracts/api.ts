@@ -9,7 +9,7 @@
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean,fromArticleId?:string} => {feeds:{url,title}[],links:{url,title}[]}
-// POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"|"transcribe"} => Article.
+// POST /v1/article-refresh {id,revision,action:"expand"|"extract"|"generate"|"summary"|"transcribe"} => Article.
 // Refresh the public body, regenerate configured AI, or regenerate only the summary without changing translations.
 // POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string,fromArticleId?:string} => Source; sourceId repairs, fromArticleId joins a single saved page to the selected feed.

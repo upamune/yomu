@@ -501,10 +501,6 @@ function ArticleHeading({ article }: { article: Article }) {
         </aside>
       )}
       {article.video && <VideoCaption video={article.video} />}
-      {article.content === "excerpt" && <small>抜粋のみ</small>}
-      {(article.content === "queued" || article.content === "fetching") && (
-        <output>本文を取得中…</output>
-      )}
     </>
   );
 }
@@ -560,11 +556,29 @@ export function ArticleCopy({
           {inserts.get(index + 1)}
         </Fragment>
       ))}
-      {!article.paragraphs.length &&
-        !article.inserts?.length &&
-        !article.video && <Blank title="配信元から本文が届いていません。" />}
+      <ArticleEnd article={article} />
     </>
   );
+}
+
+function ArticleEnd({ article }: { article: Article }) {
+  if (article.content === "queued" || article.content === "fetching") {
+    return <output>本文を取得中…</output>;
+  }
+  if (
+    article.content === "excerpt" ||
+    (article.content === "partial" && !article.episode)
+  ) {
+    return <small>抜粋のみ</small>;
+  }
+  if (
+    !article.paragraphs.length &&
+    !article.inserts?.length &&
+    !article.video
+  ) {
+    return <Blank title="配信元から本文が届いていません。" />;
+  }
+  return null;
 }
 
 function OtherSources({ article }: { article: Article }) {

@@ -39,7 +39,20 @@ const articles = () =>
       `<item><guid>${i}</guid><link>/posts/${i}</link><title>航海日誌 ${i}（第${version}版）</title><description><![CDATA[<p>明日の始発は 6 時です。</p><p>気温は ${12 + version} 度です。</p>${paragraphs}]]></description><category>旅</category></item>`
   ).join("");
 let fetchedEssay = false;
-const collector = new Collector(db, (url) => {
+function excerpt(url) {
+  const lead = "<p>朝の港に着きました。</p><p>ここから船に乗ります。</p>";
+  return Promise.resolve({
+    url,
+    status: 200,
+    headers: {},
+    bytes: Buffer.from(
+      String(url).endsWith("/feed")
+        ? `<rss version="2.0"><channel><title>紀行</title><item><guid>trip</guid><link>/trip</link><title>潮風の旅</title><description><![CDATA[${lead}]]></description></item></channel></rss>`
+        : `<html><head><meta property="og:image" content="/card.png"></head><body><article>${lead}<h2 id="share-trips">航路の共有 <a href="#share-trips">#</a></h2><p>対岸に着きました。</p></article></body></html>`
+    ),
+  });
+}
+function fetchFixture(url) {
   if (String(url) === "https://example.org/posts/0") {
     return Promise.resolve({
       url,
@@ -79,7 +92,11 @@ const collector = new Collector(db, (url) => {
         : `<html><head><title>新聞</title></head><body>${Array.from({ length: 5 }, (_, i) => `<article><h2><a href="/stories/${i}">記事タイトル ${i}</a></h2></article>`).join("")}</body></html>`
     ),
   });
-});
+}
+const collector = new Collector(
+  db,
+  process.argv.includes("--excerpt") ? excerpt : fetchFixture
+);
 const { prepareNext } = await import("../../../services/ai/brief.ts");
 setInterval(() => {
   void collector.expandNext();

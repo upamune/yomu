@@ -190,6 +190,22 @@ function cleanArticle(root: ParentNode, code = false, depth = 0) {
   for (let i = root.children.length - 1; i >= 0; i--) {
     const n = root.children[i];
     if (!isTag(n)) continue;
+    if (!code && headingLevel(n)) {
+      // Heading IDs are usually slugs. Words like "share" in them can
+      // mislead both furniture filtering and Readability's link scoring.
+      delete n.attribs.id;
+      for (const child of [...n.children]) {
+        if (
+          isTag(child) &&
+          child.name === "a" &&
+          child.attribs.href?.startsWith("#") &&
+          /^[#¶§🔗]$/u.test(textContent(child).trim())
+        )
+          removeElement(child);
+      }
+    }
+    if (!code && n.name === "aside" && n.attribs.role === "note")
+      n.name = "blockquote";
     if (
       omit.has(n.name) ||
       (!code &&

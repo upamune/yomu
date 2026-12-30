@@ -112,15 +112,27 @@ final class Reader {
     private(set) var refreshingArticle = false
 
     enum ArticleUpdate: String, Encodable, Sendable {
-        case extract, generate, summary, transcribe
+        case expand, extract, generate, summary, transcribe
+    }
+
+    private struct Refresh: Encodable, Sendable {
+        let id: String
+        let revision: Int
+        let action: ArticleUpdate
+    }
+
+    func expandExcerpt(_ article: Article) async {
+        guard article.episode == nil, article.content == "partial", library.syncError == nil else { return }
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            guard pinned?.id == article.id, current?.revision == article.revision else { return }
+            let _: Article = try await library.api.post("article-refresh",
+                Refresh(id: article.id, revision: article.revision, action: .expand))
+            await library.sync()
+        } catch { /* The cached excerpt remains available offline. */ }
     }
 
     func refreshArticle(_ action: ArticleUpdate) {
-        struct Refresh: Encodable, Sendable {
-            let id: String
-            let revision: Int
-            let action: ArticleUpdate
-        }
         guard !refreshingArticle, let article = pinned, article.revision == current?.revision else { return }
         refreshingArticle = true
         Task {
