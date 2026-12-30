@@ -195,7 +195,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (a.paragraphs.isEmpty()) { notice = "翻訳する本文がありません"; return }
         val display = if (single == null) mode else '1'
         val cached = data.settings.ai.cached(a.rss)
-        if (cached?.status == "ready" && cached.translation != null) {
+        if (cached?.translation != null) {
             resetTranslation()
             update(reading.copy(translation = null))
             translation = TranslatedText(display, single).prepared(cached)
@@ -283,19 +283,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Scrolling changes the reading position, never the scope of a question.
     fun askHere() {
-        val a = article ?: return
-        // Looking up a citation must not replace the current conversation with a new quote.
-        if (reading.context == "article" && (reading.thread != null || reading.draft.isNotBlank())) {
-            chat("article")
-            return
-        }
-        val index = reading.paragraph.coerceAtLeast(0)
-        val selected = reading.selection?.takeIf { it.quote(a) != null }
-        val text = a.paragraphs.getOrNull(index)
-        val source = selected ?: if (reading.paragraph >= 0 && text != null) Passage(index, 0, text.length) else null
-        update(reading.copy(selection = source, thread = reading.thread.takeIf { source == reading.selection }))
-        chat("article")
+        if (article != null) chat("article")
     }
 
     fun jump(key: String): Boolean {
@@ -491,17 +481,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun <T> call(refresh: Boolean = true, work: Api.() -> T, then: suspend (T) -> Unit = {}) {
+    private fun <T> call(refresh: Boolean = true, work: Api.() -> T, finished: () -> Unit = {}, then: suspend (T) -> Unit = {}) {
         val session = login ?: return
         runTask {
-            remote.withLock {
-                if (session != login) return@withLock
-                val result = withContext(Dispatchers.IO) { Api(session.origin, session.token).work() }
-                if (session != login) return@withLock
-                offline = false
-                then(result)
-                if (refresh) sync()
-            }
+            try {
+                remote.withLock {
+                    if (session != login) return@withLock
+                    val result = withContext(Dispatchers.IO) { Api(session.origin, session.token).work() }
+                    if (session != login) return@withLock
+                    offline = false
+                    then(result)
+                    if (refresh) sync()
+                }
+            } finally { finished() }
         }
     }
 
@@ -686,7 +678,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                     resetTranslation()
                     update(reading.copy(translation = null))
                 }
-                notice = "生成を開始しました"
+                notice = if (action == "summary") "要約を作成中です。記事の先頭で確認できます" else "生成を開始しました"
             }
         }
     }
@@ -780,12 +772,15 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var sending by mutableStateOf<Reading?>(null)
+        private set
+
     fun ask(ids: List<String>) {
         val r = reading
         val a = article
         val question = r.draft.trim()
         val provider = chatProvider(r.context) ?: return
-        if (question.isEmpty()) return
+        if (question.isEmpty() || question.length > 6000 || sending != null) return
         val fields = json(
             "provider" to provider, "question" to question, "thread" to r.thread,
             "usage" to if (r.context == "article") "article" else "library",
@@ -796,7 +791,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "pageId" to if (r.context == "page") r.editor?.pageId else null,
             "issueId" to if (r.context == "issue") r.issueId else null
         )
-        call(work = { wire.decodeFromJsonElement<Message>(request("/chat", fields)) }) {
+        if (login == null) return
+        sending = r
+        call(work = { wire.decodeFromJsonElement<Message>(request("/chat", fields)) }, finished = { sending = null }) {
             if (reading.thread == r.thread && reading.context == r.context && reading.articleId == r.articleId)
                 update(reading.copy(thread = it.thread, draft = if (reading.draft == r.draft) "" else reading.draft))
         }

@@ -3,8 +3,6 @@ package app.yomu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,39 +13,44 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-@Composable
-internal fun TranslationStatus(m: ReaderModel, total: Int, parallel: Boolean) {
-    val state = m.translation
-    val index = state.single
-    val done = if (index == null) state.lines.size else if (index in state.lines) 1 else 0
-    val count = if (index == null) total else 1
-    val label = when (state.phase) {
+internal fun TranslatedText.progressLabel(total: Int): String? {
+    if (!visible || phase == TranslationPhase.Idle) return null
+    val label = when (phase) {
         TranslationPhase.Loading -> "翻訳中"
         TranslationPhase.Connecting -> "再接続中"
         TranslationPhase.Failed -> "翻訳を中断"
         TranslationPhase.Paused -> "一時停止"
-        TranslationPhase.Idle -> "翻訳済み"
+        TranslationPhase.Idle -> return null
     }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).background(colors.surfaceContainer)
-        .padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-        if (state.loading) {
-            CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(Space.sm))
+    return if (single == null) "$label  ${lines.size} / $total" else "$label  段落 ${single + 1}"
+}
+
+@Composable
+internal fun TranslationRule(state: TranslatedText, total: Int) {
+    // The progress track occupies the same slot as the toolbar divider.
+    val fraction = if (state.phase == TranslationPhase.Idle) 1f else state.lines.size.toFloat() / total.coerceAtLeast(1)
+    Box(Modifier.fillMaxWidth().height(2.dp)) {
+        HorizontalDivider(Modifier.align(Alignment.BottomStart))
+        androidx.compose.animation.AnimatedVisibility(state.visible && state.phase != TranslationPhase.Idle,
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(2.dp).background(colors.primary))
         }
-        val detail = if (index == null) "$done / $count 段落" else "第 ${index + 1} 段落"
-        Text("$label  $detail", Modifier.weight(1f), fontSize = ReaderType.meta,
-            color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
-        if (state.loading) Action(Icons.Outlined.Pause, "翻訳を一時停止", enabled = m.reading.translation?.id != null, onClick = m::pauseTranslation)
-        else if (done < count) TextButton({ m.translate(if (index != null) 't' else state.mode, resume = true) }) {
-            Text(if (state.phase == TranslationPhase.Failed) "再試行" else "再開")
-        }
-        Action(Icons.Outlined.Close, "原文に戻す") { m.translate('1') }
     }
-    Box(Modifier.fillMaxWidth().height(2.dp).background(colors.outlineVariant)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth((done.toFloat() / count.coerceAtLeast(1)).coerceIn(0f, 1f))
-            .background(colors.primary))
+}
+
+@Composable
+internal fun TranslationControls(m: ReaderModel) {
+    val state = m.translation
+    if (state.loading) Action(Glyph.Pause, "翻訳を一時停止", enabled = m.reading.translation?.id != null, onClick = m::pauseTranslation)
+    else TextButton({ m.translate(if (state.single != null) 't' else state.mode, resume = true) }) {
+        Text(if (state.phase == TranslationPhase.Failed) "再試行" else "再開")
     }
-    if (parallel) Row(Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
+    Action(Glyph.X, "原文に戻す") { m.translate('1') }
+}
+
+@Composable
+internal fun TranslationLabels() {
+    Row(Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm),
         horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
         Text("原文", Modifier.weight(1f), fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
         Text("日本語訳", Modifier.weight(1f).padding(start = Space.md), fontSize = ReaderType.meta,

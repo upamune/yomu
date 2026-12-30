@@ -10,7 +10,7 @@ import {
   Ellipsis,
   NotebookPen,
   CirclePlay,
-  MessageCircle,
+  Sparkles,
   PanelLeft,
   PanelLeftClose,
 } from "lucide-react";
@@ -139,14 +139,16 @@ export function Story({
   const current = () =>
     selectedPassage(ref.current, article)?.paragraph ??
     currentParagraph(ref.current);
-  const ask = () => {
+  const ask = (paragraphShortcut = true) => {
     const pickedNow = selectedPassage(ref.current, article) ?? picked.current;
     const paragraph = pickedNow?.paragraph ?? currentParagraph(ref.current);
     open({
       kind: "chat",
       article,
       paragraph,
-      selection: pickedNow?.value ?? article.paragraphs[paragraph],
+      selection:
+        pickedNow?.value ??
+        (paragraphShortcut ? article.paragraphs[paragraph] : undefined),
     });
     picked.current = undefined;
   };
@@ -267,9 +269,9 @@ export function Story({
           label="AI に質問"
           shortcut="ask"
           onPointerDown={grab}
-          onClick={ask}
+          onClick={() => ask(false)}
         >
-          <MessageCircle />
+          <Sparkles />
         </IconButton>
         {url && <OriginalLink href={url} />}
       </div>
@@ -278,7 +280,7 @@ export function Story({
         <article className="story">
           {article.revision !== latest && (
             <div className="notice">
-              第{article.revision}版を表示中{" "}
+              記事が更新されました{" "}
               <button type="button" onClick={onLatest}>
                 最新版を開く
               </button>

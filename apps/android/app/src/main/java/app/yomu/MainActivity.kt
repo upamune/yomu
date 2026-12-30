@@ -13,8 +13,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.collectFoldingFeaturesAsState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -203,7 +201,7 @@ private fun PairDevice(m: ReaderModel) {
                 placeholder = { Text("https://yomu.example.test") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
             OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("登録コード") }, singleLine = true,
-                trailingIcon = { Action(Icons.Outlined.QrCodeScanner, "QR を読み取る") {
+                trailingIcon = { Action(Glyph.QrCode, "QR を読み取る") {
                     scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("登録コードをかざしてください").setBeepEnabled(false))
                 } })
             Field("端末名", name, { name = it })

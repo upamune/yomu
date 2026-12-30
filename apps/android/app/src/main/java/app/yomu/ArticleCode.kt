@@ -8,8 +8,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -46,10 +44,10 @@ internal fun ArticleCode(language: String, source: String, headerHeight: (Int) -
         .clip(shape).background(colors.surfaceContainer).border(1.dp, colors.outlineVariant, shape)) {
         Row(Modifier.fillMaxWidth().onSizeChanged { headerHeight(it.height) }
             .padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Code, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(Glyph.Code, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
             Text(language.ifEmpty { "コード" }, Modifier.weight(1f).padding(horizontal = Space.sm),
                 fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
-            Action(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+            Action(if (copied) Glyph.Check else Glyph.Copy,
                 if (copied) "コピーしました" else "コードをコピー") {
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("コード", source))

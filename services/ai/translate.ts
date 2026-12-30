@@ -110,7 +110,6 @@ export async function translate(
     prepared?.provider === provider &&
     prepared.model === model &&
     prepared.reasoning === reasoning &&
-    prepared.status === "ready" &&
     prepared.translation
   ) {
     need(start < prepared.translation.length);

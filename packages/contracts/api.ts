@@ -10,7 +10,7 @@
 // POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
 // POST /v1/discover {url,render?:boolean} => {feeds:{url,title}[],links:{url,title}[]}
 // POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"} => Article.
-// Refresh the public body, regenerate configured AI, or retry only the saved brief.
+// Refresh the public body, regenerate configured AI, or regenerate only the summary without changing translations.
 // POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string} => Source; examples are two link URLs; sourceId repairs.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
@@ -105,6 +105,8 @@ export interface Article {
   rss?: ReadingBrief & {
     // The main route produced the cached translation. A separate route may have summarized the article.
     reasoning?: Reasoning;
+    // Only set during a manual summary job. The translation and its route stay intact.
+    summaryOnly?: "laterSummary" | "rssSummary";
     summaryProvider?: string;
     summaryModel?: string;
     translation?: string[];

@@ -6,6 +6,15 @@ import type {
 } from "../../packages/contracts/api.ts";
 import { need, type Store } from "./store.ts";
 
+export function manualSummary(
+  settings: Settings,
+  use: "laterSummary" | "rssSummary",
+) {
+  const fallback =
+    use === "laterSummary" ? settings.later?.provider : settings.rss?.provider;
+  return route(settings, use, fallback || "");
+}
+
 export function rssProvider(settings: Settings, source?: Source) {
   const rule = settings.rss;
   if (
@@ -97,6 +106,7 @@ export function reconcileRss(
     for (const a of articles.values()) {
       const provider = bySource.get(a.sourceId);
       if (pendingRss(a)) {
+        if (a.rss?.summaryOnly) continue;
         if (matchesRss(a, provider)) continue;
         delete a.rss;
         if (!a.saved && (a.content === "queued" || a.content === "fetching"))
@@ -116,12 +126,22 @@ export function checkRss(
   job: string,
 ) {
   const a = need(db.get("articles", id));
+  const rss = a.rss;
+  const manual =
+    rss?.summaryOnly && manualSummary(db.settings, rss.summaryOnly);
   need(
     a.revision === revision &&
       a.rss?.status === "running" &&
       a.rss.job === job &&
-      (a.rss.provider === provider || a.rss.summaryProvider === provider) &&
-      matchesRss(a, rssProvider(db.settings, db.get("sources", a.sourceId))),
+      (manual
+        ? manual.provider === provider &&
+          provider === rss?.summaryProvider &&
+          manual.model === rss?.summaryModel
+        : (a.rss.provider === provider || a.rss.summaryProvider === provider) &&
+          matchesRss(
+            a,
+            rssProvider(db.settings, db.get("sources", a.sourceId)),
+          )),
     "RSS の自動生成が取り消されました",
     403,
   );

@@ -2,7 +2,7 @@ import {
   Archive,
   Copy,
   Highlighter,
-  MessageCircleQuestion,
+  Sparkles,
   BookOpen,
   Bookmark,
   CheckCheck,
@@ -15,7 +15,7 @@ import {
   Link2,
   Mail,
   Send,
-  MessageCircle,
+  RotateCcwClock,
   Moon,
   Plus,
   Search,
@@ -189,7 +189,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           onClick={() => open({ kind: "notes" })}
         />
         <Row
-          icon={MessageCircleQuestion}
+          icon={Sparkles}
           shortcut="research"
           label="ライブラリに質問"
           onClick={() => open({ kind: "research" })}
@@ -218,7 +218,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           />
         )}
         <Row
-          icon={MessageCircle}
+          icon={RotateCcwClock}
           label="会話履歴"
           onClick={() => open({ kind: "threads" })}
         />

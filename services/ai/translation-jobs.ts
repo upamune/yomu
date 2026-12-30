@@ -102,6 +102,7 @@ export function scheduleSavedTranslation(db: Store) {
     WHERE q.job IS NULL
     AND coalesce(l.body->>'content','') NOT IN ('queued','fetching')
     AND NOT (coalesce(l.body->>'$.rss.status','') IN ('queued','running')
+      AND l.body->>'$.rss.summaryOnly' IS NULL
       AND l.body->>'$.rss.provider'=q.provider AND l.body->>'$.rss.model' IS q.model
       AND coalesce(l.body->>'$.rss.reasoning','')=q.reasoning)
     ORDER BY q.rowid LIMIT 1`);
@@ -125,8 +126,7 @@ export function scheduleSavedTranslation(db: Store) {
       (target.reasoning ?? "") === row.reasoning &&
       needsTranslationToJapanese(a) &&
       !(
-        rss?.status === "ready" &&
-        rss.translation &&
+        rss?.translation &&
         rss.provider === row.provider &&
         rss.model === row.model &&
         (rss.reasoning ?? "") === row.reasoning

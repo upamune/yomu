@@ -9,7 +9,7 @@ import {
   Library,
   ListFilter,
   Layers,
-  MessageCircle,
+  Sparkles,
   NotebookPen,
   Plus,
   Rss,
@@ -42,7 +42,7 @@ const tasks = {
   laterSummary: ["あとで読むの要約", Bookmark],
   edition: ["定時便の要約", TextAlignStart],
   translation: ["記事の翻訳", BookOpen],
-  article: ["記事への質問", MessageCircle],
+  article: ["記事への質問", Sparkles],
   library: ["ライブラリへの質問", Library],
   wiki: ["Wiki の編集", NotebookPen],
 } as const;

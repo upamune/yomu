@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct Conversation: View {
-    @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var selected: Set<String>
@@ -25,82 +24,105 @@ struct Conversation: View {
     private var providers: [String] { library.state.settings.generalProviders }
     private var historyOnly: Bool { scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
 
+    private var destination: String { library.preferred(usage) }
+    private var waiting: Bool { messages.last?.pending == true }
+
     var body: some View {
         @Bindable var reader = reader
-        Form {
-            Section {
+        VStack(spacing: 0) {
+            HStack {
+                Image(systemName: "sparkles").foregroundStyle(Ink.link)
                 Picker("会話", selection: $reader.thread) {
                     Text("新しい会話").tag(nil as String?)
                     ForEach(threads) { Text(String($0.text.prefix(32))).tag(Optional($0.thread)) }
-                }.onChange(of: reader.thread) { carried.removeAll() }
+                }.labelsHidden().pickerStyle(.menu).lineLimit(1).onChange(of: reader.thread) { carried.removeAll() }
+                Spacer()
                 if !historyOnly {
-                    Picker("接続先", selection: $reader.provider) {
-                        Text("選択してください").tag("")
-                        ForEach(providers, id: \.self) { Text(library.providerTitle($0, for: usage)).tag($0) }
-                    }.onChange(of: reader.provider) { carried.removeAll() }
-                    if providers.isEmpty { Text("サーバーに AI 接続先が設定されていません。").foregroundStyle(.secondary) }
+                    Button { reader.panel = .research } label: {
+                        Label("ライブラリ全体から探す", systemImage: "magnifyingglass")
+                    }.labelStyle(.iconOnly)
                 }
-            }
-            if !historyOnly { sources }
-            if !messages.isEmpty {
-                Section("会話履歴") {
-                    ForEach(messages) { item in
-                        VStack(alignment: .leading, spacing: Space.sm) {
-                            HStack {
-                                Text(item.role == "user" ? "自分" : library.providerLabel(item.provider)).font(.caption).foregroundStyle(
-                                    .secondary)
-                                Spacer()
-                                if !historyOnly {
-                                    Toggle("引き継ぐ", isOn: include(item.id, in: $carried))
-                                        .disabled(!carried.contains(item.id) && carried.count >= 8)
-                                }
-                            }
-                            Text(item.text).textSelection(.enabled).lineSpacing(4)
-                            if item.role != "user" && !item.citations.isEmpty {
-                                Citations(items: item.citations)
-                                Button("回答を Wiki に追加") {
-                                    reader.panel = .note(
-                                        Note(title: scope.title, markdown: item.text, citations: item.citations))
-                                }
+            }.padding(.horizontal).frame(minHeight: minimumTarget)
+            Divider()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Space.lg) {
+                        if !historyOnly { sources }
+                        if messages.isEmpty && !historyOnly {
+                            ForEach(["要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？"], id: \.self) { prompt in
+                                Button { reader.question = prompt } label: {
+                                    HStack { Text(prompt); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
+                                        .padding(Space.md).background(Ink.list, in: RoundedRectangle(cornerRadius: 12))
+                                }.buttonStyle(.plain)
                             }
                         }
-                    }
+                        ForEach(messages) { item in
+                            message(item).id(item.id)
+                        }
+                        if sending { ProgressView("回答を作成中") }
+                    }.padding()
+                }.onChange(of: messages.last?.id, initial: true) {
+                    if let id = messages.last?.id { proxy.scrollTo(id, anchor: .top) }
                 }
             }
             if historyOnly {
-                Text("記事・定時便・Wiki から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary)
+                Text("記事・定時便・Wiki から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
             } else {
-                Section("質問") {
-                    Button(shortcuts ? "ライブラリ全体から探す　Q" : "ライブラリ全体から探す") { reader.panel = .research }
-                    TextField("資料について質問する", text: $reader.question, axis: .vertical).lineLimit(2...8)
-                    Text(library.isLocalMac && reader.provider == "ollama"
-                        ? "選んだ資料と履歴 \(carried.count) 件をこの Mac で処理します。"
-                        : "選んだ資料と履歴 \(carried.count) 件を指定先へ送ります。従量料金がかかる場合があります。"
-                    ).font(.caption).foregroundStyle(.secondary)
-                    AsyncButton(
-                        reader.provider.isEmpty ? "接続先を選択してください" : "\(library.providerLabel(reader.provider)) に質問",
-                        icon: "arrow.up.circle.fill"
-                    ) {
-                        try await ask()
-                    }.disabled(!canSend)
-                }
+                if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
+                HStack(alignment: .bottom) {
+                    TextField("質問する", text: $reader.question, axis: .vertical)
+                        .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, Space.sm)
+                    AsyncButton("送信", icon: "arrow.up.circle.fill") { try await ask() }
+                        .buttonStyle(.plain).labelStyle(.iconOnly).font(.title).disabled(!canSend || waiting)
+                }.padding(.leading, Space.lg).padding(Space.sm)
+                    .background(Ink.list, in: RoundedRectangle(cornerRadius: 20))
+                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.line))
+                    .padding(Space.md)
             }
         }.disabled(sending)
-            .onAppear {
-                if reader.thread == nil || reader.provider.isEmpty { reader.provider = library.preferred(usage) }
+            .task(id: waiting) {
+                while waiting && !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                    await library.sync()
+                }
             }
+    }
+
+    @ViewBuilder private func message(_ item: Message) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            if item.role == "user" {
+                Text(item.text).textSelection(.enabled).padding(Space.md)
+                    .background(Ink.hover, in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.leading, Space.xl).frame(maxWidth: .infinity, alignment: .trailing)
+            } else if item.pending == true {
+                ProgressView("回答を作成中")
+            } else {
+                Text(item.text).textSelection(.enabled).lineSpacing(5)
+                if !item.citations.isEmpty {
+                    DisclosureGroup("出典 \(item.citations.count) 件") { Citations(items: item.citations) }
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button("Wiki に保存", systemImage: "book.closed") {
+                        reader.panel = .note(Note(title: scope.title, markdown: item.text, citations: item.citations))
+                    }.buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            if !historyOnly && item.provider != destination {
+                Toggle("この発言を引き継ぐ", isOn: include(item.id, in: $carried))
+                    .disabled(!carried.contains(item.id) && carried.count >= 8)
+            }
+        }
     }
 
     private var canSend: Bool {
         let question = reader.question.trimmed
-        return !question.isEmpty && question.utf16.count <= 6000 && providers.contains(reader.provider)
+        return !question.isEmpty && question.utf16.count <= 6000 && providers.contains(destination)
             && (!selected.isEmpty || scope.pageId != nil || scope.issueId != nil)
             && (scope.selection == nil
                 || (!excerpt.isEmpty && excerpt.utf16.count <= 8000 && scope.selection?.contains(excerpt) == true))
     }
 
     @ViewBuilder private var sources: some View {
-        Section(scope.title) {
+        Group {
             if scope.ids.count > 1 {
                 DisclosureGroup("送信する記事（\(selected.count) 件）") {
                     ForEach(scope.ids, id: \.self) { id in
@@ -133,9 +155,9 @@ struct Conversation: View {
         defer { sending = false }
         let request = Question(
             usage: usage,
-            provider: reader.provider, question: reader.question.trimmed, thread: reader.thread,
+            provider: destination, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
-            revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: Array(carried),
+            revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: carried.isEmpty ? nil : Array(carried),
             paragraph: scope.paragraph)
         do {
             let answer: Message = try await library.api.post("chat", request)
@@ -161,8 +183,8 @@ struct Citations: View {
                 Task { await reader.open(citation.articleId, revision: citation.revision, at: citation.paragraph) }
             } label: {
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text("[\(offset + 1)] \(article?.title ?? "出典")").font(.subheadline.weight(.medium))
-                    Text("第 \(citation.revision) 版・段落 \(citation.paragraph + 1)　\(citation.quote)")
+                    Text("\(article?.title ?? "出典") ・ 段落 \(citation.paragraph + 1)").font(.subheadline.weight(.medium))
+                    Text(citation.quote)
                         .lineLimit(3).font(.caption).foregroundStyle(.secondary)
                 }.multilineTextAlignment(.leading).frame(minHeight: minimumTarget)
             }.buttonStyle(.plain)

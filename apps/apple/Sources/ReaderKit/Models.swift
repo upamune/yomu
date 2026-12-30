@@ -140,6 +140,7 @@ struct Proposal: Identifiable, Codable, Sendable {
 
 struct Message: Identifiable, Codable, Sendable {
     let id, thread, provider, role, text: String
+    var pending: Bool? = nil
     let citations: [Citation]
     let at: Int64
 }
@@ -342,7 +343,7 @@ struct Question: Encodable, Sendable {
     let selection: String?
     let revision: Int?
     let pageId, issueId: String?
-    let history: [String]
+    let history: [String]?
     var paragraph: Int? = nil
 }
 struct Patch: Encodable, Sendable {

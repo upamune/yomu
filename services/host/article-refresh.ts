@@ -4,7 +4,7 @@ import type { Article } from "../../packages/contracts/api.ts";
 import { enabled } from "../ai/chat.ts";
 import { savedRoute } from "../ai/profiles.ts";
 import { regenerateTranslation } from "../ai/translation-jobs.ts";
-import { pendingRss, rssProvider } from "./auto-read.ts";
+import { manualSummary, pendingRss, rssProvider } from "./auto-read.ts";
 import { checkIntake } from "./intake.ts";
 import { cancelSavedTranslations } from "./later.ts";
 import type { articleText } from "./parse.ts";
@@ -122,20 +122,35 @@ export function regenerate(
     "すでに生成中です",
     409,
   );
-  if (action === "summary")
-    need(
-      !a.rss && a.reading?.brief?.status === "failed",
-      "再試行できる要点がありません",
-      409,
-    );
-  if (rss && action === "generate") {
+  if (action === "summary") {
+    if (!a.rss && saved) {
+      check(saved.provider);
+      a.reading!.brief = { ...a.reading!.brief, ...saved, status: "queued" };
+    } else {
+      const summaryOnly = a.saved ? "laterSummary" : "rssSummary";
+      const target = manualSummary(settings, summaryOnly);
+      need(
+        target.provider,
+        "AI の設定で要約用のプロファイルを選んでください",
+        409,
+      );
+      check(target.provider);
+      a.rss = {
+        provider: target.provider,
+        ...a.rss,
+        summaryOnly,
+        summaryProvider: target.provider,
+        summaryModel: target.model,
+        status: "queued",
+      };
+    }
+  } else if (rss) {
     check(rss.provider);
     check(rss.summaryProvider);
     a.rss = { ...rss, status: "queued" };
     if (a.saved && a.reading) delete a.reading.brief;
   } else {
-    const translate =
-      action === "generate" && a.saved && regenerateTranslation(db, a);
+    const translate = a.saved && regenerateTranslation(db, a);
     need(saved || translate, "AI の設定で要約や翻訳を有効にしてください", 409);
     if (saved) {
       check(saved.provider);

@@ -3,8 +3,6 @@ package app.yomu
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,19 +33,19 @@ internal fun Preferences(m: ReaderModel) {
     var confirm by remember { mutableStateOf("") }
     Screen("設定", m) {
         Note(m.origin.orEmpty())
-        LinkRow(Icons.Outlined.Sync, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
-        LinkRow(Icons.Outlined.Tune, "AI の設定") { m.navigate("aiSettings") }
+        LinkRow(Glyph.RefreshCw, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
+        LinkRow(Glyph.SlidersHorizontal, "AI の設定") { m.navigate("aiSettings") }
         HorizontalDivider()
-        LinkRow(Icons.Outlined.Difference, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
-        LinkRow(Icons.Outlined.Schedule, "定時便・メール・Webhook") { m.navigate("delivery") }
-        LinkRow(Icons.Outlined.Devices, "端末の登録・失効") { m.navigate("devices") }
+        LinkRow(Glyph.GitCompare, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
+        LinkRow(Glyph.Clock, "定時便・メール・Webhook") { m.navigate("delivery") }
+        LinkRow(Glyph.MonitorSmartphone, "端末の登録・失効") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
         Section("ピックアップ")
         Toggle("スターと強調を自動で付ける", s.enabled) { m.settings(json("enabled" to it)) }
         Note("自分で付けたスターと強調は残ります。過去の評価の影響が半分になるまでの期間を選べます。")
         Choices(listOf("7" to "7 日", "21" to "21 日", "60" to "60 日"), s.days.toString()) { m.settings(json("days" to it.toInt())) }
-        LinkRow(Icons.Outlined.Assessment, "スターと強調を隠して評価する") { m.navigate("sample") }
+        LinkRow(Glyph.ChartColumn, "スターと強調を隠して評価する") { m.navigate("sample") }
         TextButton({ confirm = "history" }) { Text("評価履歴をすべて削除", color = colors.error) }
         HorizontalDivider()
         TextButton({ confirm = "logout" }) { Text("サインアウト", color = colors.error) }

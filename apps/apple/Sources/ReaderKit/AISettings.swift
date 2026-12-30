@@ -57,7 +57,7 @@ private struct AIUse: Identifiable {
     ]
     static let manual = [
         AIUse("translation", "記事の翻訳", "book"),
-        AIUse("article", "記事への質問", "bubble.left"),
+        AIUse("article", "記事への質問", "sparkles"),
         AIUse("library", "ライブラリへの質問", "books.vertical"),
         AIUse("wiki", "Wiki の編集", "square.and.pencil")
     ]
@@ -102,7 +102,6 @@ struct AISettingsView: View {
                         set: { provider in
                             library.chooseProvider(provider)
                             reader.translation = ReadingText()
-                            if reader.thread == nil { reader.provider = "" }
                         }
                     )) {
                         if library.preferredProvider.isEmpty { Text("選んでください").tag("") }
@@ -303,7 +302,6 @@ struct AISettingsView: View {
             do {
                 try await library.settings(["ai": value])
                 reader.translation = ReadingText()
-                if reader.thread == nil { reader.provider = "" }
                 close()
             } catch { self.error = error.localizedDescription }
         }

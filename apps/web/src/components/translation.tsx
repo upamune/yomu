@@ -29,7 +29,7 @@ type Mode = (typeof modes)[number];
 
 function preparedTranslation(article: Article, assigned?: AIProfile) {
   const { rss } = article;
-  return rss?.status === "ready" &&
+  return rss?.translation &&
     (!assigned ||
       (assigned.provider === rss.provider &&
         assigned.model === rss.model &&

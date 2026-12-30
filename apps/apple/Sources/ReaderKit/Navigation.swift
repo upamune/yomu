@@ -139,7 +139,6 @@ final class Reader {
     var comparison: Set<String> = []
     var question = ""
     var thread: String?
-    var provider = ""
     var isSearching = false
     var selectedParagraph: Int?
     var searchFocused = false

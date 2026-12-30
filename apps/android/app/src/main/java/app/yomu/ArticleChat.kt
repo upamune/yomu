@@ -1,11 +1,23 @@
 package app.yomu
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,78 +51,292 @@ internal fun questionSidebarWidth(width: Dp, fontScale: Float, hingeStart: Dp? =
     return (width * .38f).coerceIn(320.dp * scale, 420.dp * scale)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ArticleQuestionSheet(m: ReaderModel, article: Article) {
     ModalBottomSheet(onDismissRequest = m::back, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.surface) {
-        ArticleChat(m, article, Modifier.fillMaxWidth().fillMaxHeight(.57f).imePadding(), docked = false)
+        val height = if (WindowInsets.isImeVisible) 1f else .64f
+        ArticleChat(m, article, Modifier.fillMaxWidth().imePadding().fillMaxHeight(height), docked = false)
     }
 }
 
+internal val Message.sources: List<Citation>
+    get() = if (role == "assistant" && !pending) citations.distinctBy { Triple(it.articleId, it.revision, it.paragraph) } else emptyList()
+
 @Composable
-internal fun ArticleChat(m: ReaderModel, article: Article, modifier: Modifier, docked: Boolean) {
-    val r = m.reading
-    val messages = remember(m.data.messages, r.thread) {
-        m.data.messages.filter { it.thread == r.thread }.sortedWith(compareBy<Message> { it.at }.thenBy { it.role != "user" })
+internal fun References(m: ReaderModel, refs: List<Citation>, keepChat: Boolean = false) {
+    val titles = remember(m.data.articles, refs) {
+        val ids = refs.mapTo(hashSetOf()) { it.articleId }
+        m.data.articles.filter { it.id in ids }.associate { it.id to it.title }
     }
-    val quote = r.selection?.sourceQuote(article)
-    val pending = messages.lastOrNull()?.pending == true
-    Column(modifier.padding(horizontal = Space.lg)) {
-        Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+    val multiple = refs.any { it.articleId != refs.first().articleId }
+    refs.forEach { c ->
+        Row(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph, keepChat) }
+            .heightIn(min = ReaderSize.androidTouch).padding(vertical = Space.sm),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
             Column(Modifier.weight(1f)) {
-                Text(if (quote == null) "この記事に質問" else "引用して質問", fontWeight = FontWeight.Bold, fontSize = ReaderType.reading)
-                ProfileNote(m, "article")
+                val title = if (multiple || c.articleId != m.article?.id) titles[c.articleId] else null
+                Text(listOfNotNull(title, "段落 ${c.paragraph + 1}").joinToString(" · "), color = colors.onSurfaceVariant,
+                    fontSize = ReaderType.meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(c.quote.trim(), lineHeight = 21.sp, fontSize = ReaderType.summary, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            Action(Icons.Outlined.OpenInFull, "対話を全画面で開く") {
-                m.update(r.copy(page = "chat"))
-            }
-            Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null)) }
-            Action(Icons.Outlined.Close, "質問を閉じる", onClick = m::back)
+            Icon(Glyph.ChevronRight, "本文へ移動", Modifier.size(16.dp), tint = colors.onSurfaceVariant)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Text(quote?.let { "「$it」" } ?: article.title, Modifier.weight(1f), color = colors.onSurfaceVariant,
-                fontSize = ReaderType.summary, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (quote != null) Action(Icons.Outlined.Close, "記事全体に質問") {
-                m.update(r.copy(selection = null, thread = null))
-            }
-        }
-        HorizontalDivider()
-        if (m.busy > 0) LinearProgressIndicator(Modifier.fillMaxWidth())
-        val scroll = rememberLazyListState()
-        LaunchedEffect(messages.lastOrNull()?.id, pending) {
-            if (messages.isNotEmpty()) scroll.scrollToItem(messages.lastIndex)
-        }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = scroll, contentPadding = PaddingValues(vertical = Space.sm),
-            verticalArrangement = Arrangement.spacedBy(Space.md)) {
-            if (messages.isEmpty()) {
-                items(article.rss?.questions?.takeIf { it.isNotEmpty() } ?: article.reading?.brief?.questions?.takeIf { it.isNotEmpty() }
-                    ?: listOf("要点を3つにまとめて", "この主張の根拠は？")) { q ->
-                    TextButton({ m.update(r.copy(draft = q)) }) { Text(q) }
-                }
-            }
-            items(messages, key = { it.id }) { msg ->
-                Column {
-                    if (msg.pending) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Note("回答を待っています。閉じても対話履歴に残ります。")
-                    } else {
-                        Note(if (msg.role == "user") "あなた" else "回答")
-                        SelectionContainer { Text(msg.text, lineHeight = 26.sp) }
-                        References(m, msg.citations, keepChat = docked)
-                        if (msg.role != "user" && msg.citations.isNotEmpty()) TextButton({
-                            m.edit(text = msg.text, citations = msg.citations)
-                        }) { Text("出典と一緒に Wiki に保存") }
+    }
+}
+
+private val heading = Regex("^#{1,6} +")
+private val listItem = Regex("""^(?:[-*•]|(\d{1,3})[.)、])\s+""")
+private val inline = Regex("""\*\*([^*\n]+)\*\*|`([^`\n]+)`""")
+
+internal fun answerText(line: String) = buildAnnotatedString {
+    var start = 0
+    for (match in inline.findAll(line)) {
+        append(line.substring(start, match.range.first))
+        if (match.groups[1] != null) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(match.groupValues[1]) }
+        else withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(match.groupValues[2]) }
+        start = match.range.last + 1
+    }
+    append(line.substring(start))
+}
+
+@Composable
+private fun Answer(text: String) {
+    val blocks = remember(text) { text.split("```") }
+    SelectionContainer {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            blocks.forEachIndexed { i, block ->
+                if (i % 2 != 0) {
+                    Text(block.substringAfter('\n').trimEnd(), Modifier.fillMaxWidth()
+                        .background(colors.surfaceContainer, MaterialTheme.shapes.small)
+                        .horizontalScroll(rememberScrollState()).padding(Space.md), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+                } else for (line in block.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }) {
+                    val item = listItem.find(line)
+                    val title = heading.containsMatchIn(line)
+                    val content = line.drop(item?.value?.length ?: 0).replaceFirst(heading, "")
+                    Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                        if (item != null) Text(item.groupValues[1].let { if (it.isEmpty()) "•" else "$it." },
+                            color = colors.onSurfaceVariant, lineHeight = 26.sp, fontWeight = FontWeight.Medium)
+                        Text(remember(content) { answerText(content) }, Modifier.weight(1f), lineHeight = 26.sp,
+                            fontSize = if (title) 17.sp else 16.sp, fontWeight = if (title) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(r.draft, { m.update(r.copy(draft = it)) }, Modifier.weight(1f),
-                placeholder = { Text("質問を入力") }, maxLines = 3, shape = MaterialTheme.shapes.large)
-            Action(Icons.AutoMirrored.Outlined.Send, "質問を送信", tint = colors.primary,
-                enabled = r.draft.isNotBlank() && !pending && m.busy == 0 && m.preferred("article") != null) {
-                m.ask(listOf(article.id))
+    }
+}
+
+@Composable
+private fun Question(text: String) {
+    Row(Modifier.fillMaxWidth().padding(start = Space.xl), horizontalArrangement = Arrangement.End) {
+        SelectionContainer {
+            Text(text, Modifier.background(colors.surfaceContainerHighest, RoundedCornerShape(18.dp, 18.dp, 5.dp, 18.dp))
+                .padding(horizontal = Space.lg, vertical = Space.md), fontSize = 16.sp, lineHeight = 24.sp)
+        }
+    }
+}
+
+@Composable
+private fun Thinking() {
+    Row(Modifier.heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.7.dp)
+        Note("回答を作成中")
+    }
+}
+
+@Composable
+internal fun ChatMessage(m: ReaderModel, msg: Message, docked: Boolean) {
+    if (msg.role == "user") return Question(msg.text)
+    if (msg.pending) return Thinking()
+    val refs = remember(msg) { msg.sources }
+    val context = LocalContext.current
+    var expanded by rememberSaveable(msg.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Answer(msg.text)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (refs.isNotEmpty()) {
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "表示中" else "折りたたみ中" },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Note("出典 ${refs.size} 件")
+                    Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                }
+                Action(Glyph.BookPlus, "回答と出典を Wiki に保存") { m.edit(text = msg.text, citations = msg.citations) }
+            } else Spacer(Modifier.weight(1f))
+            Action(Glyph.Copy, "回答をコピー") {
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("回答", msg.text))
+                if (android.os.Build.VERSION.SDK_INT < 33) m.notice = "回答をコピーしました"
+            }
+        }
+        if (expanded) References(m, refs, docked)
+    }
+}
+
+@Composable
+internal fun Chat(m: ReaderModel) = Conversation(m, m.article, Modifier.widthIn(max = 760.dp).fillMaxSize().imePadding(), false, true)
+
+@Composable
+internal fun ArticleChat(m: ReaderModel, article: Article, modifier: Modifier, docked: Boolean) =
+    Conversation(m, article, modifier, docked, false)
+
+@Composable
+private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, docked: Boolean, full: Boolean) {
+    val r = m.reading
+    val messages = remember(m.data.messages, r.thread) {
+        m.data.messages.filter { it.thread == r.thread }.sortedWith(compareBy<Message> { it.at }.thenBy { it.role != "user" })
+    }
+    val outgoing = m.sending?.takeIf { it.thread == r.thread && it.context == r.context && it.articleId == r.articleId }
+    val pending = messages.lastOrNull()?.pending == true
+    var history by rememberSaveable { mutableStateOf(false) }
+    val scope = when (r.context) {
+        "article" -> "記事に質問"
+        "page" -> "Wiki に質問"
+        "issue" -> "定時便に質問"
+        "compare" -> "記事を比較"
+        else -> "一覧に質問"
+    }
+    Column(modifier.background(colors.surface)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Space.lg, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.Sparkles, null, Modifier.size(20.dp), tint = colors.primary)
+            Text(if (history) "会話履歴" else scope, Modifier.weight(1f).padding(start = Space.sm), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+            if (full) Action(Glyph.RotateCcwClock, "会話履歴") { history = !history }
+            else Action(Glyph.Maximize2, "全画面で開く") { m.update(r.copy(page = "chat")) }
+            Action(Glyph.SquarePen, "新しい会話", enabled = outgoing == null) {
+                m.update(r.copy(thread = null, draft = "", selection = null))
+                history = false
+            }
+            Action(Glyph.X, "閉じる", onClick = m::back)
+        }
+        HorizontalDivider()
+        if (history) {
+            val groups = remember(m.data.messages) { m.data.messages.sortedBy { it.at }.groupBy { it.thread }.values.sortedByDescending { it.last().at } }
+            LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(Space.md)) {
+                if (groups.isEmpty()) item { Note("まだ会話がありません") }
+                items(groups, key = { it.first().thread }) { group ->
+                    val first = group.first()
+                    LinkRow(Glyph.RotateCcwClock, first.text, first.thread == r.thread) {
+                        history = false
+                        m.update(r.copy(thread = first.thread, selection = null))
+                    }
+                }
+            }
+            return@Column
+        }
+        val scroll = rememberLazyListState()
+        // A long answer must start at its first line. Never jump to its footnotes on completion.
+        LaunchedEffect(r.thread, messages.lastOrNull()?.id, outgoing != null) {
+            if (outgoing != null) scroll.scrollToItem(messages.size)
+            else if (messages.isNotEmpty()) scroll.scrollToItem((messages.lastIndex - 1).coerceAtLeast(0))
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1f), state = scroll, contentPadding = PaddingValues(Space.lg),
+            verticalArrangement = Arrangement.spacedBy(Space.lg)) {
+            if (messages.isEmpty() && outgoing == null) {
+                val questions = if (r.context == "article" && r.selection == null)
+                    (article?.rss ?: article?.reading?.brief)?.questions.orEmpty() else emptyList()
+                val suggestions = questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
+                items(suggestions.take(3)) { q ->
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { m.update(r.copy(draft = q)) }
+                        .background(colors.surfaceContainer).padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+                        Text(q, Modifier.weight(1f), fontSize = ReaderType.label, lineHeight = 23.sp)
+                        Icon(Glyph.ChevronRight, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                    }
+                }
+            }
+            items(messages, key = { it.id }) { ChatMessage(m, it, docked) }
+            if (outgoing != null) {
+                item { Question(outgoing.draft.trim()) }
+                item { Thinking() }
+            }
+        }
+        if (full) ScopePicker(m)
+        Composer(m, r.context, pending)
+    }
+}
+
+@Composable
+private fun ScopePicker(m: ReaderModel) {
+    val r = m.reading
+    val a = m.article
+    val options = buildList {
+        if (a != null) add("article" to a.title)
+        if (a != null && r.compareId != null) add("compare" to "前の記事と比較")
+        add("results" to "現在の一覧（最大50件）")
+        if (r.issueId != null) add("issue" to "定時便")
+        if (r.editor?.pageId != null) add("page" to "Wiki")
+    }
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = Space.lg)) {
+        Row(Modifier.fillMaxWidth().clickable { expanded = true }.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(options.find { it.first == r.context }?.second ?: "対象を選ぶ", Modifier.weight(1f, fill = false),
+                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = ReaderType.summary)
+            Icon(Glyph.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        }
+        DropdownMenu(expanded, { expanded = false }) {
+            options.forEach { (id, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = {
+                    expanded = false
+                    if (r.context != id) m.update(r.copy(context = id, thread = null, selection = null))
+                })
+            }
+            DropdownMenuItem(text = { Text("ライブラリ全体から探す") }, onClick = { expanded = false; m.navigate("research") })
+        }
+    }
+}
+
+@Composable
+internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false) {
+    val r = m.reading
+    val a = m.article
+    val ids = when (context) {
+        "article" -> listOfNotNull(a?.id)
+        "compare" -> listOfNotNull(a?.id, r.compareId)
+        "results" -> remember(m.data, r.filter, r.query) { m.data.filtered(r).take(50).map { it.id } }
+        else -> emptyList()
+    }
+    val busy = m.sending != null
+    val sendable = r.draft.isNotBlank() && !busy && !pending && (ids.isNotEmpty() || context in listOf("page", "issue"))
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun send() {
+        if (!sendable) return
+        keyboard?.hide()
+        if (r.page == "library") m.chat("article")
+        m.ask(ids)
+    }
+    Column(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md)) {
+        if (m.chatProvider(context) == null) {
+            ProfileNote(m, if (context == "article") "article" else "library")
+            return@Column
+        }
+        Column(Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(22.dp))
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(22.dp))) {
+            if (context == "article" && a != null) r.selection?.sourceQuote(a)?.let {
+                Row(Modifier.padding(start = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = ReaderType.meta,
+                        color = colors.onSurfaceVariant)
+                    Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null, thread = null)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                BasicTextField(if (busy) "" else r.draft, { if (it.length <= 6000) m.update(r.copy(draft = it)) },
+                    Modifier.weight(1f).onPreviewKeyEvent {
+                        if (it.key == Key.Enter && (it.isCtrlPressed || it.isMetaPressed)) {
+                            if (it.type == KeyEventType.KeyDown) send()
+                            true
+                        } else false
+                    }.heightIn(min = 52.dp).padding(start = Space.lg, top = 15.dp, bottom = 14.dp)
+                        .semantics { contentDescription = "質問を入力" },
+                    enabled = !busy, maxLines = 4, textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp, lineHeight = 23.sp),
+                    cursorBrush = SolidColor(colors.primary), decorationBox = { field ->
+                        if (r.draft.isEmpty() || busy) Text("質問する", color = colors.onSurfaceVariant, fontSize = 16.sp)
+                        field()
+                    })
+                Box(Modifier.size(52.dp).clickable(enabled = sendable, role = Role.Button) { send() }, contentAlignment = Alignment.Center) {
+                    Icon(Glyph.ArrowUp, "質問を送信", Modifier.size(36.dp).background(
+                        if (sendable) colors.onSurface else colors.outlineVariant, CircleShape).padding(Space.sm),
+                        tint = if (sendable) colors.surface else colors.onSurfaceVariant)
+                }
             }
         }
     }

@@ -1,6 +1,7 @@
 import {
   ArrowRight,
   Check,
+  FileText,
   Link2,
   RefreshCw,
   SlidersHorizontal,
@@ -143,10 +144,10 @@ function briefLabel(brief: NonNullable<Article["rss"]>, translated: boolean) {
   }
   if (brief.status === "failed") {
     return brief.summary
-      ? "要点と質問 · 翻訳に失敗"
+      ? "要点と質問 · 更新に失敗"
       : "要点を作成できませんでした";
   }
-  return brief.summary ? "要点と質問 · 翻訳中" : "要点を準備中";
+  return brief.summary ? "要約を更新中" : "要約を作成中";
 }
 
 function currentBrief(article: Article) {
@@ -192,21 +193,37 @@ function useArticleRefresh(article: Article) {
         action === "extract" ? "本文に変更はありません" : "生成を開始しました"
       );
     });
-  return { refresh, disabled: busy || preview, notice };
+  return { refresh, disabled: busy || Boolean(preview), notice };
+}
+
+function refreshState(article: Article, disabled: boolean) {
+  const brief = currentBrief(article);
+  const blocked =
+    disabled || article.content === "queued" || article.content === "fetching";
+  return {
+    brief,
+    blocked,
+    preparing:
+      blocked ||
+      !article.paragraphs.length ||
+      ["running", "queued"].includes(brief?.status ?? ""),
+    combined: article.saved || Boolean(article.rss?.translation),
+  };
 }
 
 export function RefreshArticle({ article }: { article: Article }) {
   const { refresh, disabled, notice } = useArticleRefresh(article);
-  const pending =
-    article.content === "queued" || article.content === "fetching";
-  const status = currentBrief(article)?.status;
+  const { blocked, brief, preparing, combined } = refreshState(
+    article,
+    disabled
+  );
   return (
     <>
       {article.url && (
         <button
           type="button"
           className="row"
-          disabled={disabled || pending}
+          disabled={blocked}
           onClick={() => refresh("extract")}
         >
           <RefreshCw />
@@ -216,18 +233,23 @@ export function RefreshArticle({ article }: { article: Article }) {
       <button
         type="button"
         className="row"
-        disabled={
-          disabled ||
-          pending ||
-          !article.paragraphs.length ||
-          status === "running" ||
-          status === "queued"
-        }
-        onClick={() => refresh("generate")}
+        disabled={preparing}
+        onClick={() => refresh("summary")}
       >
-        <Sparkles />
-        要点と翻訳を再生成
+        <FileText />
+        {brief?.summary ? "要約を再生成" : "要約を作成"}
       </button>
+      {combined && (
+        <button
+          type="button"
+          className="row"
+          disabled={preparing}
+          onClick={() => refresh("generate")}
+        >
+          <Sparkles />
+          要約と翻訳を再生成
+        </button>
+      )}
       {notice}
     </>
   );
@@ -241,10 +263,10 @@ function RetryBrief({ article }: { article: Article }) {
         type="button"
         className="row"
         disabled={disabled}
-        onClick={() => refresh(article.rss ? "generate" : "summary")}
+        onClick={() => refresh("summary")}
       >
         <RefreshCw />
-        {article.rss ? "要点と翻訳を再試行" : "要点の作成を再試行"}
+        要約を再試行
       </button>
       {notice}
     </>

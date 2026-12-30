@@ -609,20 +609,6 @@ button.entry {
   padding: var(--space-sm) var(--space-lg);
   border-bottom: 1px solid var(--line);
 }
-.unread-mark {
-  position: relative;
-}
-.unread-mark::after {
-  content: "";
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  top: 0;
-  right: -1px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--paper);
-  background: currentColor;
-}
 .tools svg.lucide {
   width: 20px;
   height: 20px;
@@ -1183,16 +1169,181 @@ button.reference {
   top: 8px;
   width: 16px;
 }
-.message {
-  margin: var(--space-xl) 0;
+.sheet:has(.chat-form) {
+  display: flex;
+  flex-direction: column;
+  height: min(840px, calc(100dvh - 40px));
 }
-.message.question,
+.chat-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: var(--space-md);
+}
+.chat-source {
+  max-height: 30%;
+  overflow-y: auto;
+}
+.chat-source select {
+  max-width: 100%;
+  margin: 0;
+  color: var(--soft);
+  font-size: var(--type-summary);
+}
+.chat-source blockquote {
+  margin-top: var(--space-sm);
+  font-size: var(--type-summary);
+  overflow-wrap: anywhere;
+}
+.chat-thread {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: relative;
+  scrollbar-gutter: stable;
+}
+.chat-form fieldset {
+  max-height: 25%;
+  overflow: auto;
+}
+.message {
+  margin-block: var(--space-lg);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.message.question {
+  margin-left: auto;
+  max-width: 90%;
+  width: fit-content;
+  background: var(--hover);
+  border-radius: 18px 18px 5px;
+  padding: var(--space-sm) var(--space-lg);
+  white-space: pre-wrap;
+}
 blockquote {
   border-left: 3px solid var(--line);
   padding-left: var(--space-lg);
 }
-.message p {
-  margin: var(--space-xs) 0;
+.message.answer :is(ul, ol) {
+  padding-inline-start: 1.4em;
+  list-style: revert;
+}
+.message.answer :is(li, p) {
+  margin-block: var(--space-sm);
+}
+.message.answer pre {
+  padding: var(--space-md);
+  background: var(--list);
+  overflow-x: auto;
+}
+.answer-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  color: var(--dim);
+  font-size: var(--type-summary);
+}
+.answer-tools details {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.answer-tools summary {
+  max-width: calc(100% - 88px);
+  width: fit-content;
+  cursor: pointer;
+  line-height: 44px;
+}
+.answer-tools .references {
+  margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.answer-tools > button {
+  grid-row: 1;
+  grid-column: 2;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-row);
+  z-index: 1;
+}
+.answer-tools > button:last-child {
+  grid-column: 3;
+}
+.answer-tools > button:hover,
+.chat-prompts button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.chat-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  overflow-y: auto;
+  max-height: 40%;
+}
+.chat-prompts button {
+  background: var(--list);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sheet);
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--type-summary);
+}
+.chat-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-xs);
+  border: 1px solid var(--edge);
+  padding: var(--space-sm);
+  border-radius: 24px;
+  background: var(--list);
+}
+.chat-input:focus-within {
+  border-color: var(--dim);
+}
+.chat-input textarea {
+  resize: none;
+  field-sizing: content;
+  min-width: 0;
+  flex: 1;
+  min-height: 40px;
+  max-height: min(25dvh, 132px);
+  margin: 0;
+  padding: var(--space-sm);
+  font-size: 1rem;
+  line-height: 1.5;
+  border: none;
+  background: none;
+  outline: none;
+}
+.chat-input button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: var(--paper);
+  background: var(--ink);
+}
+.chat-input button:disabled {
+  background: var(--line);
+  color: var(--dim);
+  opacity: 1;
+}
+@media (max-width: 680px) {
+  dialog.side-sheet:has(.chat-form) {
+    width: 100%;
+    margin: auto 0 0;
+    border-radius: 20px 20px 0 0;
+  }
+  .side-sheet .sheet:has(.chat-form) {
+    height: max(64dvh, min(460px, 94dvh));
+  }
 }
 .toast {
   position: fixed;

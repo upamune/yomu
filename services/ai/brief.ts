@@ -66,6 +66,7 @@ export function recoverBriefs(db: Store, articleId?: string) {
         a.reading.brief.status = "failed";
       if (a.rss?.status === "running") {
         delete a.rss.job;
+        delete a.rss.summaryOnly;
         a.rss.status = "failed";
       }
       db.put("articles", a);
@@ -116,21 +117,29 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
   const {
     provider,
     job,
+    summaryOnly,
     summaryProvider = provider,
     summaryModel,
   } = article.rss!;
   const rssJob = need(job);
-  const current = () => checkRss(db, id, revision, provider, rssJob);
+  const current = () =>
+    checkRss(
+      db,
+      id,
+      revision,
+      summaryOnly ? summaryProvider : provider,
+      rssJob,
+    );
   try {
     current();
     const refs = excerpts(article);
     need(
       refs.length &&
-        enabled().some((p) => p === provider) &&
+        (summaryOnly || enabled().some((p) => p === provider)) &&
         enabled().some((p) => p === summaryProvider),
     );
     checkCitations(db, refs);
-    if (!article.rss?.summary) {
+    if (summaryOnly || !article.rss?.summary) {
       const result = await summarize(
         db,
         call,
@@ -141,12 +150,20 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
       );
       const a = current();
       Object.assign(a.rss!, result);
+      if (summaryOnly) {
+        a.rss!.status = "ready";
+        delete a.rss!.job;
+        delete a.rss!.summaryOnly;
+        db.put("articles", a);
+        return;
+      }
       db.put("articles", a);
     }
     const translation = await translateRss(db, article, provider, rssJob, call);
     const a = current();
     a.rss = { ...a.rss!, status: "ready", translation };
     delete a.rss.job;
+    delete a.rss.summaryOnly;
     db.put("articles", a);
   } catch (error) {
     if (error instanceof Interrupted) throw error;
@@ -154,6 +171,7 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
     if (a?.rss?.job === rssJob && a.revision === revision) {
       a.rss.status = "failed";
       delete a.rss.job;
+      delete a.rss.summaryOnly;
       db.put("articles", a);
     }
   }
@@ -234,6 +252,7 @@ export async function finishBrief(
     )
       return;
     current.reading!.brief = {
+      ...brief,
       provider,
       model,
       status: result ? "ready" : "failed",

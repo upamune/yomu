@@ -1891,6 +1891,13 @@
               "reasoning": {
                 "$ref": "#/components/schemas/Reasoning"
               },
+              "summaryOnly": {
+                "type": "string",
+                "enum": [
+                  "laterSummary",
+                  "rssSummary"
+                ]
+              },
               "summaryProvider": {
                 "type": "string"
               },

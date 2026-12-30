@@ -333,7 +333,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(page.locator(".later-brief")).toHaveCount(0);
 
     await button("記事の操作").click();
-    await button("要点と翻訳を再生成").click();
+    await button("要約を作成").click();
 
     await expect(page.locator(".later-brief")).toContainText("要点と質問", {
       timeout: 10_000,
@@ -502,6 +502,18 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     const original = page.locator("[data-paragraph]").first();
 
     await expect(line).toContainText("確認訳");
+
+    const translatedText = await line.textContent();
+    await click("記事の操作");
+    await click("要約を再生成");
+
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await expect(line).toHaveText(translatedText ?? "");
+    await expect(page.locator(".later-brief")).toContainText("翻訳済み", {
+      timeout: 18_000,
+    });
+    await expect(line).toHaveText(translatedText ?? "");
 
     // Select the same text as the source, but at a different offset in the translation.
     const source = await original.textContent();

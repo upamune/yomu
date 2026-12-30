@@ -4,7 +4,7 @@ import {
   ChevronLeft,
   Download,
   FilePenLine,
-  MessageCircle,
+  Sparkles,
   Undo2,
 } from "lucide-react";
 import { useState } from "react";
@@ -36,8 +36,8 @@ export function Citations({ items }: { items: Citation[] }) {
             key={index}
           >
             <small>
-              [{index + 1}] {article ? title(article.title) : "出典"} · 第
-              {entry.revision}版 · 段落 {entry.paragraph + 1}
+              {article ? title(article.title) : "出典"} · 段落{" "}
+              {entry.paragraph + 1}
             </small>
             <span>{entry.quote}</span>
             <ArrowUpRight />
@@ -113,7 +113,7 @@ export function WikiPage({ page, back }: { page: Page; back: () => void }) {
           label="このページに質問"
           onClick={() => open({ kind: "chat", page })}
         >
-          <MessageCircle />
+          <Sparkles />
         </IconButton>
         <IconButton
           label="Wiki を編集"

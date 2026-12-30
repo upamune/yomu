@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -77,12 +75,12 @@ internal fun InlineMedia(m: ReaderModel, a: Article, index: Int) {
                 .semantics { stateDescription = if (open) "展開中" else "折りたたみ中" }
                 .clickable { m.expandedInserts[index] = !open }.padding(vertical = Space.sm),
                 horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                if (transcript) Icon(Icons.Outlined.Subtitles, null, tint = colors.onSurfaceVariant)
+                if (transcript) Icon(Glyph.Captions, null, tint = colors.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
                     Text(if (transcript) "字幕" else item.label.ifBlank { "詳細" }, style = MaterialTheme.typography.titleSmall)
                     if (transcript && item.label.isNotBlank()) Note(item.label)
                 }
-                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                Icon(if (open) Glyph.ChevronUp else Glyph.ChevronDown, null)
             }
             if (open) SelectionContainer {
                 Column(Modifier.padding(bottom = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {

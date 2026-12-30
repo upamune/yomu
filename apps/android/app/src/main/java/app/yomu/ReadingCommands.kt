@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
@@ -37,7 +37,7 @@ internal data class TranslatedText(
 
     fun prepared(rss: ReadingBrief?): TranslatedText {
         val text = rss?.translation ?: return this
-        if (rss.status != "ready" || lines.size == text.size) return this
+        if (lines.size == text.size) return this
         return copy(lines = text.indices.associateWith { text[it] }, phase = TranslationPhase.Idle)
     }
 
@@ -66,7 +66,7 @@ private val commands = mapOf(
     "L" to "URL を追加", "E" to "読み終えて次へ",
     "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "スター・強調・タグを変更",
     "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
-    "A" to "この段落について AI に質問", "T" to "この段落を翻訳"
+    "A" to "記事や選択範囲を AI に質問", "T" to "この段落を翻訳"
 ) + readingModes.mapKeys { it.key.uppercase() } +
     jumps.entries.associate { (id, key) -> key to (destinations[id]?.first ?: "Wiki") }
 
@@ -85,12 +85,38 @@ internal fun KeyHint(key: String?) {
 }
 
 @Composable
-internal fun ReadingModes(m: ReaderModel) {
+internal fun RowScope.ReadingAction(icon: ImageVector, caption: String, label: String, shortcut: String? = null,
+    enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.weight(1f)) { BarButton(icon, caption, label, shortcut, enabled, active, onClick) }
+}
+
+@Composable
+private fun BarButton(icon: ImageVector, caption: String, label: String, shortcut: String? = null,
+    enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
+    val color = if (active) colors.primary else colors.onSurfaceVariant.copy(alpha = if (enabled) 1f else .35f)
+    val short = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.1f
+    val text = if (!short) caption else when (caption) {
+        "蛍光ペン" -> "ペン"
+        "保存済" -> "保存"
+        else -> caption
+    }
+    Column(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label }.heightIn(min = 54.dp), verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(22.dp), tint = color)
+            KeyHint(shortcut)
+        }
+        Text(text, Modifier.padding(top = Space.xs).clearAndSetSemantics {}, fontSize = 11.sp, letterSpacing = 0.sp, lineHeight = 14.sp, color = color)
+    }
+}
+
+@Composable
+internal fun RowScope.ReadingModes(m: ReaderModel) {
     val state = m.translation
     var menu by remember { mutableStateOf(false) }
-    Box {
-        Action(Icons.Outlined.Translate, "翻訳と本文の表示",
-            tint = if (state.visible) colors.primary else colors.onSurfaceVariant) { menu = true }
+    Box(Modifier.weight(1f)) {
+        BarButton(Glyph.Languages, "翻訳", "翻訳と本文の表示", active = state.visible) { menu = true }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             readingModes.forEach { (key, title) ->
                 val selected = state.mode == key && state.single == null
@@ -98,7 +124,7 @@ internal fun ReadingModes(m: ReaderModel) {
                     text = { Text(title) },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (selected) Icon(Icons.Outlined.Check, "選択中", tint = colors.primary)
+                            if (selected) Icon(Glyph.Check, "選択中", tint = colors.primary)
                             KeyHint(key.uppercase())
                         }
                     },

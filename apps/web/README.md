@@ -2,6 +2,10 @@
 
 React と TanStack Start で動く日本語フィードリーダー。起動時の HTML と静的ファイルを Nitro が配信し、ペアリング後のライブラリと未送信の操作をブラウザーごとの IndexedDB に保管する。
 
+## アイコン
+
+Web と Android は Lucide を使う。`lucide-react` の更新時や Android にアイコンを追加するときは、Web の依存を入れたうえでリポジトリのルートから `node packages/design/android-icons.mjs` を実行し、生成した `Glyph.kt` とライセンスを一緒にコミットする。
+
 ## 起動
 
 リポジトリのルートで `nix develop` に入ると、Node、Bun、Blood、Chromium とテスト用ツールが揃う。Nix を使わない場合は[開発環境の手順](../../docs/guide.md#開発環境)に従う。ホスト・Web は別々のターミナルで起動する。

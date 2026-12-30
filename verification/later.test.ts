@@ -557,3 +557,56 @@ test("re-extraction rechecks access after fetch and AI regeneration respects RSS
   configure(db, { rss: { feeds: [], folders: [], provider: "" } });
   await assert.rejects(c.refreshArticle(input), /AI の設定/);
 });
+
+test("manual summaries keep prepared translations readable through retries, with no translation call", async () => {
+  const db = translationStore();
+  configure(db, { rss: { feeds: [source.id], folders: [], provider: "mock" } });
+  ingest(db, source, {
+    title: "feed",
+    items: [
+      { ...item("summary"), paragraphs: ["The next ferry leaves soon."] },
+    ],
+  });
+  const c = new Collector(db);
+  const [a] = db.all("articles");
+  const input = { id: a.id, revision: a.revision, action: "summary" };
+  await prepareNext(db);
+  const cached = db.article(a.id).rss!.translation;
+  assert.ok(cached?.length);
+  configure(db, { rss: { feeds: [], folders: [], provider: "" } });
+  const result = await c.refreshArticle(input);
+  assert.deepEqual(result.rss?.translation, cached);
+  await assert.rejects(c.refreshArticle(input), /生成中/);
+  await prepareNext(db, async () => "{}");
+  assert.equal(db.article(a.id).rss?.status, "failed");
+  assert.deepEqual(db.article(a.id).rss?.translation, cached);
+  await c.refreshArticle(input);
+  const calls: string[] = [];
+  await prepareNext(db, async (_db, _provider, _prompt, _refs, purpose) => {
+    calls.push(purpose);
+    return JSON.stringify({
+      summary: "新しい要約",
+      topics: [],
+      questions: ["次の便は？"],
+    });
+  });
+  assert.deepEqual(calls, ["BRIEF"]);
+  const updated = db.article(a.id);
+  assert.equal(updated.rss?.summary, "新しい要約");
+  assert.deepEqual(updated.rss?.translation, cached);
+  assert.equal(updated.revision, a.revision);
+  assert.equal(updated.saved, false);
+  assert.equal(db.one("SELECT 1 FROM translation_jobs"), undefined);
+});
+
+test("explicit summary works without automatic preparation or a saved flag", async () => {
+  const db = translationStore();
+  ingest(db, source, { title: "feed", items: [item("plain")] });
+  const [a] = db.all("articles");
+  const c = new Collector(db);
+  await c.refreshArticle({ id: a.id, revision: 1, action: "summary" });
+  await prepareNext(db);
+  assert.ok(db.article(a.id).rss?.summary);
+  assert.equal(db.article(a.id).rss?.translation, undefined);
+  assert.equal(db.article(a.id).reading, undefined);
+});

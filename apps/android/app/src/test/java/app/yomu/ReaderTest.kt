@@ -118,7 +118,20 @@ class ReaderTest {
         val prepared = TranslatedText().prepared(rss)
         assertEquals(mapOf(0 to "一", 1 to "二"), prepared.lines)
         assertFalse(prepared.loading)
-        assertTrue(TranslatedText().prepared(rss.copy(status = "failed")).lines.isEmpty())
+        for (status in listOf("running", "failed")) {
+            assertEquals(prepared.lines, TranslatedText().prepared(rss.copy(status = status)).lines)
+        }
+        assertNull(prepared.copy(mode = '2').progressLabel(2))
+        assertEquals("翻訳中  1 / 2", TranslatedText(mode = '2', lines = mapOf(0 to "一"), phase = TranslationPhase.Loading).progressLabel(2))
+    }
+
+    @Test fun chatNeverRendersTheInputPacketAsSources() {
+        val refs = List(80) { Citation("article", 5, it, "本文") }
+        val msg = Message("id", "thread", "mock", "user", "要点は？", refs, 1)
+        assertTrue(msg.sources.isEmpty())
+        assertTrue(msg.copy(role = "assistant", pending = true).sources.isEmpty())
+        assertEquals(refs, msg.copy(role = "assistant", citations = refs + refs).sources)
+        assertEquals("見出しと関数", answerText("**見出し**と`関数`").text)
     }
 
     @Test fun onlyAnAvailablePhysicalKeyboardShowsShortcuts() {

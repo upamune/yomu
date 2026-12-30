@@ -1,4 +1,10 @@
-import { Bookmark, Mail, MailOpen, Star, ExternalLink } from "lucide-react";
+import {
+  Bookmark,
+  Circle,
+  CircleCheck,
+  Star,
+  ExternalLink,
+} from "lucide-react";
 
 import { IconButton } from "./ui/controls";
 
@@ -17,10 +23,10 @@ export function UnreadButton({ active, change }: ToggleProps) {
     >
       {active ? (
         <span className="unread-mark">
-          <Mail />
+          <Circle />
         </span>
       ) : (
-        <MailOpen />
+        <CircleCheck />
       )}
     </IconButton>
   );

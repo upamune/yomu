@@ -280,7 +280,7 @@ struct Headlines: View {
                     }
                 }.disabled(!rows.contains { !$0.read })
                 Divider()
-                Button("表示中の記事に質問（最大 50 件）", systemImage: "bubble.left") {
+                Button("表示中の記事に質問（最大 50 件）", systemImage: "sparkles") {
                     reader.panel = .chat(Discussion(title: reader.title, ids: rows.prefix(50).map(\.id)))
                 }.disabled(rows.isEmpty)
                 if !reader.comparison.isEmpty {

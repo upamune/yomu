@@ -35,7 +35,7 @@ struct ReadingText {
     var saved = false
     var interrupted = false
     mutating func usePrepared(_ rss: ReadingBrief?) {
-        guard let rss, rss.status == "ready", let text = rss.translation, let source = rss.provider,
+        guard let rss, let text = rss.translation, let source = rss.provider,
             provider.isEmpty || provider == source, next != nil else { return }
         provider = source
         lines = Dictionary(uniqueKeysWithValues: text.enumerated().map { ($0.offset, $0.element) })
@@ -142,9 +142,11 @@ extension Reader {
 
     func askHere(_ index: Int? = nil) {
         guard let a = pinned else { return }
-        let i = index ?? selectedParagraph ?? paragraph ?? 0
-        guard a.paragraphs.indices.contains(i) else { return }
         thread = nil
+        guard let i = index ?? selectedParagraph, a.paragraphs.indices.contains(i) else {
+            panel = .chat(Discussion(title: a.title, ids: [a.id], revision: a.revision))
+            return
+        }
         panel = .chat(
             Discussion(title: a.title, ids: [a.id], selection: a.paragraphs[i], revision: a.revision, paragraph: i))
     }

@@ -3,7 +3,7 @@ import {
   CheckCheck,
   Highlighter,
   NotebookPen,
-  MessageCircle,
+  Sparkles,
   Settings2,
   SlidersHorizontal,
   Star,
@@ -181,7 +181,7 @@ export function Batch() {
         onClick={() => open({ kind: "chat" })}
       >
         {place.view === "issue" ? "この号に質問" : "この一覧に質問"}{" "}
-        <MessageCircle />
+        <Sparkles />
       </button>
       {notice}
     </Sheet>

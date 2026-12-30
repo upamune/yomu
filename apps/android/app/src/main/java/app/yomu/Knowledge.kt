@@ -5,9 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,10 +15,10 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun Issues(m: ReaderModel) {
     val r = m.reading
-    Screen("定時便", m, { Action(Icons.Outlined.Schedule, "配信設定") { m.navigate("delivery") } }) {
+    Screen("定時便", m, { Action(Glyph.Clock, "配信設定") { m.navigate("delivery") } }) {
         if (m.data.issues.isEmpty()) Note("発行された号がここに届きます。")
         m.data.issues.sortedByDescending { it.at }.forEach { issue ->
-            LinkRow(Icons.Outlined.Newspaper, issue.title, issue.id == r.issueId) {
+            LinkRow(Glyph.Newspaper, issue.title, issue.id == r.issueId) {
                 m.update(r.copy(issueId = if (r.issueId == issue.id) null else issue.id))
             }
             Note("${stamp(issue.at)} ・ ${issue.items.size}件")
@@ -41,102 +38,12 @@ internal fun Issues(m: ReaderModel) {
 }
 
 @Composable
-internal fun References(m: ReaderModel, refs: List<Citation>, keepChat: Boolean = false) {
-    refs.forEachIndexed { i, c ->
-        val source = m.data.articles.find { it.id == c.articleId }
-        Column(Modifier.fillMaxWidth().clickable { m.cite(c.articleId, c.revision, c.paragraph, keepChat) }
-            .heightIn(min = ReaderSize.androidTouch).padding(vertical = Space.sm)) {
-            Text("［${i + 1}］${source?.title ?: "出典"} ・ 第${c.revision}版 §${c.paragraph + 1}", color = colors.primary, fontSize = ReaderType.summary)
-            Note(c.quote)
-        }
-    }
-}
-
-@Composable
-internal fun Chat(m: ReaderModel) {
-    val r = m.reading
-    val groups = m.data.messages.sortedBy { it.at }.groupBy { it.thread }.values.sortedByDescending { it.last().at }
-    var history by rememberSaveable { mutableStateOf(false) }
-    Screen("対話", m, {
-        Action(Icons.Outlined.History, "対話履歴") { history = !history }
-        Action(Icons.Outlined.Add, "新しい対話") { m.update(r.copy(thread = null)); history = false }
-    }) {
-        if (history) {
-            Section("これまでの対話")
-            if (groups.isEmpty()) Note("まだ対話がありません。")
-            groups.forEach { messages ->
-                val first = messages.first()
-                LinkRow(Icons.AutoMirrored.Outlined.Chat, first.text, first.thread == r.thread) {
-                    history = false
-                    m.update(r.copy(thread = first.thread))
-                }
-                Note("${providerLabel(first.provider)} ・ ${stamp(messages.last().at)}")
-            }
-        } else {
-            groups.find { it.first().thread == r.thread }.orEmpty().forEach { msg ->
-                Note(if (msg.role == "user") "あなた" else providerLabel(msg.provider))
-                SelectionContainer { Text(msg.text, lineHeight = 26.sp) }
-                References(m, msg.citations)
-                if (msg.role != "user" && msg.citations.isNotEmpty()) TextButton({ m.edit(text = msg.text, citations = msg.citations) }) { Text("Wiki に保存") }
-                HorizontalDivider()
-            }
-            Composer(m, r.context)
-        }
-    }
-}
-
-@Composable
-internal fun Composer(m: ReaderModel, context: String) {
-    val r = m.reading
-    val a = m.article
-    val selectedProvider = m.chatProvider(context)
-    val providers = m.data.settings.generalProviders
-    if (providers.isEmpty()) {
-        Note("「設定」の「AI の設定」で接続先を確認してください。")
-        return
-    }
-    val compare = m.data.articles.find { it.id == r.compareId }
-    val options = buildList {
-        if (a != null) add("article" to if (r.selection != null) "選択範囲" else "この記事")
-        if (a != null && compare != null) add("compare" to "前の記事と比較")
-        add("results" to "現在の一覧")
-        if (r.issueId != null) add("issue" to "定時便")
-        if (r.editor?.pageId != null) add("page" to "Wiki")
-    }
-    val scope = if (r.page == "library") "article" else context
-    val ids = when (scope) {
-        "article" -> listOfNotNull(a?.id)
-        "compare" -> listOfNotNull(a?.id, compare?.id)
-        "results" -> m.data.filtered(r).take(50).map { it.id }
-        else -> emptyList()
-    }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (r.page != "library") Choices(options, scope) { m.update(r.copy(context = it, thread = r.thread.takeIf { context == it })) }
-        when (scope) {
-            "article" -> a?.let { Note(r.selection?.sourceQuote(it) ?: it.title) }
-            "compare" -> Note("${a?.title} / ${compare?.title}")
-            "results" -> Note("現在の並びの先頭 ${ids.size} 件（最大 50 件）")
-            "issue" -> Note(m.data.issues.find { it.id == r.issueId }?.title.orEmpty())
-            "page" -> Note(r.editor?.title.orEmpty())
-        }
-        TextButton({ m.navigate("research") }) { Text("ライブラリ全体から探す"); KeyHint("Q") }
-        ProfileNote(m, if (scope == "article") "article" else "library")
-        Field("質問", r.draft, { m.update(r.copy(draft = it)) }, 2)
-        Button({
-            if (m.reading.page == "library") m.chat("article")
-            m.ask(ids)
-        }, enabled = r.draft.isNotBlank() && selectedProvider in providers && m.busy == 0 &&
-            (ids.isNotEmpty() || scope in listOf("page", "issue"))) { Text("質問を送信") }
-    }
-}
-
-@Composable
 internal fun Wiki(m: ReaderModel) {
     var query by rememberSaveable { mutableStateOf("") }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let { m.export(it, true) } }
     Screen("Wiki", m, {
-        Action(Icons.Outlined.Download, "Markdown を書き出す") { save.launch("yomu-wiki.zip") }
-        Action(Icons.Outlined.Add, "ページを追加") { m.edit() }
+        Action(Glyph.Download, "Markdown を書き出す") { save.launch("yomu-wiki.zip") }
+        Action(Glyph.Plus, "ページを追加") { m.edit() }
     }) {
         TextButton(m::inspectWiki) { Text("孤立や出典切れを調べる") }
         m.audit?.let { audit ->
@@ -173,7 +80,7 @@ internal fun Wiki(m: ReaderModel) {
         Field("ページを検索", query, { query = it })
         if (m.data.pages.isEmpty()) Note("記事の本文や回答を選んで、出典を残したまま Wiki を作成できます。")
         m.data.pages.filter { normalize(query) in normalize(it.title + "\n" + it.markdown) }.sortedBy { it.title }.forEach { p ->
-            LinkRow(Icons.AutoMirrored.Outlined.MenuBook, p.title, count = "v${p.version}") { m.edit(p) }
+            LinkRow(Glyph.BookBookmark, p.title, count = "v${p.version}") { m.edit(p) }
             Note(p.markdown.take(160))
         }
     }
@@ -187,7 +94,7 @@ internal fun WikiEditor(m: ReaderModel) {
     var undo by remember { mutableStateOf(false) }
     fun set(next: Editor) = m.update(m.reading.copy(editor = next))
     Screen(if (existing == null) "ページを作成" else "第${e.base}版を編集", m, {
-        if (existing != null) Action(Icons.AutoMirrored.Outlined.Chat, "このページに質問") { m.chat("page") }
+        if (existing != null) Action(Glyph.Sparkles, "このページに質問") { m.chat("page") }
     }) {
         if (existing != null && e.base != existing.version) {
             Text("別の端末で第${existing.version}版に更新されています。下書きを確認してください。", color = colors.error)
@@ -291,8 +198,7 @@ internal fun Research(m: ReaderModel) {
         Field("質問",r.question,{ m.update(r.copy(question = it,evidence = null,answer = null)) },2)
         when {
             r.answer != null -> {
-                Text(r.answer.text)
-                References(m,r.answer.citations)
+                ChatMessage(m, r.answer, false)
             }
             refs == null -> Button({ m.findEvidence() },enabled = r.question.isNotBlank() && m.busy == 0) { Text("送信前に資料を探す") }
             refs.isEmpty() -> Note("本文に見つかりません。キーワードを変えてください。")

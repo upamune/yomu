@@ -4,8 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,12 +28,14 @@ internal fun Action(icon: ImageVector, label: String, tint: Color = colors.onSur
 }
 
 @Composable
-internal fun Header(title: String, back: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
+internal fun Header(title: String, back: (() -> Unit)? = null, leading: (@Composable () -> Unit)? = null, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         leading?.invoke()
-        if (back != null) Action(Icons.AutoMirrored.Outlined.ArrowBack, "戻る", onClick = back)
-        Text(title, Modifier.weight(1f).padding(start = if (back == null && leading == null) 12.dp else 0.dp),
-            fontSize = ReaderType.reading, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (back != null) Action(Glyph.ArrowLeft, "戻る", onClick = back)
+        Column(Modifier.weight(1f).padding(start = if (back == null && leading == null) 12.dp else 0.dp)) {
+            Text(title, fontSize = ReaderType.reading, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, fontSize = ReaderType.meta, color = colors.onSurfaceVariant, maxLines = 1)
+        }
         actions()
     }
 }

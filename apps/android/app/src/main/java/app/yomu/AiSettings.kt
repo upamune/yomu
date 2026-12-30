@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -101,7 +99,7 @@ internal fun AiSettings(m: ReaderModel) {
                             "default" -> Note("記事の選別と定時便には適用されません。")
                         }
                         if (task.id == "default") ai.forUse(task.id)?.let { profile ->
-                            LinkRow(Icons.Outlined.Edit, "デフォルトを編集") { begin(profile) }
+                            LinkRow(Glyph.Pencil, "デフォルトを編集") { begin(profile) }
                         }
                         val reset = when (task.id) {
                             "default" -> "指定しない"
@@ -109,7 +107,7 @@ internal fun AiSettings(m: ReaderModel) {
                             "edition" -> "サーバーの設定"
                             else -> "デフォルト"
                         }
-                        LinkRow(Icons.Outlined.Tune, reset, task.id !in ai.assignments) {
+                        LinkRow(Glyph.SlidersHorizontal, reset, task.id !in ai.assignments) {
                             if (m.busy == 0) save(ai.assign(task.id, null))
                         }
                     }
@@ -120,9 +118,9 @@ internal fun AiSettings(m: ReaderModel) {
                             trailingContent = {
                                 if (task == null) {
                                     if (ai.assignments["default"] == profile.id) DefaultLabel()
-                                    else Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+                                    else Icon(Glyph.ChevronRight, null, tint = colors.onSurfaceVariant)
                                 }
-                                else if (active) Icon(Icons.Outlined.Check, "選択中", tint = colors.primary)
+                                else if (active) Icon(Glyph.Check, "選択中", tint = colors.primary)
                                 else if (profile.provider !in settings.providers) Note("利用不可")
                             },
                             modifier = Modifier.clickable(enabled = m.busy == 0 && (task == null || profile.provider in settings.providers)) {
@@ -132,18 +130,18 @@ internal fun AiSettings(m: ReaderModel) {
                     }
                     if (task?.id == "selection") {
                         if ("ollama-cloud" in settings.providers) {
-                            LinkRow(Icons.Outlined.Add, "Clef で選別する", count = "Ollama Cloud") {
+                            LinkRow(Glyph.Plus, "Clef で選別する", count = "Ollama Cloud") {
                                 begin(AiProfile("", "Clef 2", "", ""))
                             }
                         } else Note("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。")
                     } else if (settings.providers.isEmpty()) {
                         Note("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
                     } else {
-                        LinkRow(Icons.Outlined.Add, "新しいプロファイル") {
+                        LinkRow(Glyph.Plus, "新しいプロファイル") {
                             begin(AiProfile("", "", "", ""))
                         }
                         task?.let { ai.forUse(it.id) }?.let { current ->
-                            LinkRow(Icons.Outlined.ContentCopy, "現在の設定を複製して編集") {
+                            LinkRow(Glyph.Copy, "現在の設定を複製して編集") {
                                 begin(current.copy(id = "", name = current.name + " のコピー"))
                             }
                         }
@@ -180,12 +178,12 @@ private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
 private fun AutomationRow(title: String, status: String, open: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = open).heightIn(min = ReaderSize.androidTouch),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Tune, null, Modifier.size(19.dp), tint = colors.primary)
+        Icon(Glyph.SlidersHorizontal, null, Modifier.size(19.dp), tint = colors.primary)
         Column(Modifier.weight(1f).padding(horizontal = Space.sm)) {
             Text(title, color = colors.primary)
             Note(status)
         }
-        Icon(Icons.Outlined.ChevronRight, null, tint = colors.onSurfaceVariant)
+        Icon(Glyph.ChevronRight, null, tint = colors.onSurfaceVariant)
     }
 }
 
@@ -338,7 +336,7 @@ private fun DropdownField(title: String, selected: String?, items: List<Pair<Str
                 enabled = enabled, shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)) {
                 Text(selected ?: "選択してください", Modifier.weight(1f))
-                Icon(Icons.Outlined.ArrowDropDown, title)
+                Icon(Glyph.ChevronDown, title)
             }
             DropdownMenu(expanded && enabled, onDismissRequest = { expanded = false }, modifier = Modifier.width(width)) {
                 items.forEach { (id, label) ->

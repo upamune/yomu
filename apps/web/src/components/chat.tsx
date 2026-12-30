@@ -1,19 +1,14 @@
-import { BookOpen, Send } from "lucide-react";
+import { ArrowUp, BookPlus, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import Markdown from "react-markdown";
 
 import { dateLabel } from "../lib/library";
 import type { Message } from "../lib/library";
-import {
-  generalProviders,
-  usePreferred,
-  providerLabel,
-  providerTitle,
-} from "../lib/provider";
+import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
 import { request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
 import { Blank, Sheet, useAction } from "./common";
-import { Action } from "./ui/controls";
 import { Citations } from "./wiki";
 
 export function Threads() {
@@ -73,7 +68,7 @@ function documents(
         body: { ...body, selection, paragraph },
       });
     }
-    choices.push({ name: `${article.title}（第${article.revision}版）`, body });
+    choices.push({ name: article.title, body });
   }
   if (page) {
     choices.push({
@@ -130,52 +125,108 @@ function Transfer({
     </fieldset>
   );
 }
-function Transcript({ messages }: { messages: Message[] }) {
-  const { open } = useReader();
-  const end = useRef<HTMLDivElement>(null);
-  const last = messages.at(-1)?.id;
-  useEffect(() => {
-    if (last) {
-      end.current?.scrollIntoView({ block: "nearest" });
-    }
-  }, [last]);
+export function Answer({ row }: { row: Message }) {
+  const { open, notify } = useReader();
+  if (row.pending) {
+    return <output className="hint">回答を作成中…</output>;
+  }
   return (
-    <>
-      {messages.map((row) => (
-        <section
-          className={`message ${row.role === "user" ? "question" : "answer"}`}
-          key={row.id}
-        >
-          <small>
-            {row.role === "user"
-              ? "自分"
-              : [providerLabel(row.provider), row.model]
-                  .filter(Boolean)
-                  .join(" · ")}
-          </small>
-          <p>{row.text}</p>
-          {row.citations.length > 0 && (
+    <section className="message answer">
+      <Markdown
+        allowedElements={[
+          "p",
+          "strong",
+          "code",
+          "pre",
+          "ul",
+          "ol",
+          "li",
+          "em",
+          "br",
+          "h2",
+          "h3",
+          "h4",
+          "blockquote",
+        ]}
+        unwrapDisallowed
+      >
+        {row.text}
+      </Markdown>
+      <div className="answer-tools">
+        {row.citations.length > 0 && (
+          <>
             <details>
-              <summary>出典（{row.citations.length}）</summary>
+              <summary>出典 {row.citations.length} 件</summary>
               <Citations items={row.citations} />
             </details>
-          )}
-          {row.role !== "user" && !row.pending && row.citations.length > 0 && (
             <button
               type="button"
-              className="link-action"
+              aria-label="Wiki に保存"
+              title="Wiki に保存"
               onClick={() =>
                 open({ kind: "wiki", text: row.text, citations: row.citations })
               }
             >
-              <BookOpen />
-              Wiki に保存
+              <BookPlus />
             </button>
-          )}
-        </section>
-      ))}
-      <div ref={end} />
-    </>
+          </>
+        )}
+        <button
+          type="button"
+          aria-label="回答をコピー"
+          title="回答をコピー"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(row.text);
+              notify("回答をコピーしました");
+            } catch {
+              notify("コピーできませんでした");
+            }
+          }}
+        >
+          <Copy />
+        </button>
+      </div>
+    </section>
+  );
+}
+function Transcript({
+  messages,
+  sending,
+}: {
+  messages: Message[];
+  sending?: string;
+}) {
+  const last = messages.at(-1)?.id;
+  const transcript = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = transcript.current;
+    if (list && (last || sending)) {
+      const questions = list.querySelectorAll<HTMLElement>(".question");
+      const start = questions.item(questions.length - 1);
+      if (start) {
+        list.scrollTop = start.offsetTop;
+      }
+    }
+  }, [last, sending]);
+  return (
+    <div className="chat-thread" role="log" ref={transcript}>
+      {messages.map((row) =>
+        row.role === "user" ? (
+          <section key={row.id} className="message question">
+            {row.text}
+          </section>
+        ) : (
+          <Answer key={row.id} row={row} />
+        )
+      )}
+      {sending && (
+        <>
+          <section className="message question">{sending}</section>
+          <output className="hint">回答を作成中…</output>
+        </>
+      )}
+    </div>
   );
 }
 function useChat(panel: ChatPanel) {
@@ -188,8 +239,19 @@ function useChat(panel: ChatPanel) {
     .toSorted((a, b) => a.at - b.at);
   const previous = messages.at(-1)?.provider;
   const usage = panel.article ? ("article" as const) : ("library" as const);
-  const preferred = usePreferred(usage);
-  const [provider, setProvider] = useState(previous ?? preferred);
+  const provider = usePreferred(usage);
+  const waiting = Boolean(messages.at(-1)?.pending);
+  useEffect(() => {
+    if (!waiting) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        void sync();
+      }
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [waiting]);
   const [scope, setScope] = useState(0);
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
@@ -216,12 +278,11 @@ function useChat(panel: ChatPanel) {
     });
   return {
     providers,
-    usage,
+    waiting,
     busy,
     notice,
     messages,
     provider,
-    setProvider,
     scope,
     setScope,
     question,
@@ -235,74 +296,32 @@ function useChat(panel: ChatPanel) {
   };
 }
 function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
-  const {
-    provider,
-    providers,
-    busy,
-    setProvider,
-    setHistory,
-    scope,
-    setScope,
-    choices,
-    source,
-  } = chat;
-  const { preview, open, library } = useReader();
+  const { provider, providers, busy, scope, setScope, choices, source } = chat;
+  const { preview, open } = useReader();
   return (
-    <>
-      {preview ? (
-        <p className="hint">
-          デモでは回答例を表示します。質問や本文は外部に送信されません。
-        </p>
-      ) : (
-        <label>
-          送信先
-          <select
-            value={provider}
-            disabled={busy}
-            onChange={(event) => {
-              setProvider(event.target.value);
-              setHistory([]);
-            }}
-          >
-            {providers.map((value) => (
-              <option key={value} value={value}>
-                {providerTitle(library.settings, chat.usage, value)}
-              </option>
-            ))}
-            {!providers.includes(provider) && (
-              <option disabled value={provider}>
-                {providerLabel(provider) || "未設定"}
-              </option>
-            )}
-          </select>
-        </label>
+    <div className="chat-source">
+      {!providers.includes(provider) && (
+        <p className="hint">AI の設定でプロファイルを確認してください。</p>
       )}
-      {!providers.length && (
-        <p className="hint">
-          AI 接続先がありません。サーバーで利用する接続先を有効にしてください。
-        </p>
-      )}
-      <label>
-        送信する資料
-        <select
-          value={scope}
-          disabled={busy}
-          onChange={(event) => {
-            if (event.target.value === "library") {
-              open({ kind: "research" });
-            } else {
-              setScope(Number(event.target.value));
-            }
-          }}
-        >
-          {!preview && <option value="library">ライブラリ全体から探す</option>}
-          {choices.map((item, index) => (
-            <option key={item.name} value={index}>
-              {item.name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <select
+        aria-label="質問の対象"
+        value={scope}
+        disabled={busy}
+        onChange={(event) => {
+          if (event.target.value === "library") {
+            open({ kind: "research" });
+          } else {
+            setScope(Number(event.target.value));
+          }
+        }}
+      >
+        {!preview && <option value="library">ライブラリ全体から探す</option>}
+        {choices.map((item, index) => (
+          <option key={item.name} value={index}>
+            {item.name}
+          </option>
+        ))}
+      </select>
       {!source && (
         <p>
           出典がありません。記事または Wiki から新規の質問を開始してください。
@@ -316,7 +335,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
           )}
         </blockquote>
       )}
-    </>
+    </div>
   );
 }
 function invalidQuestion({
@@ -339,46 +358,29 @@ export function Chat({ panel }: { panel: ChatPanel }) {
     input.current?.focus();
   }, []);
   const { busy, question, setQuestion } = chat;
-  const invalid = invalidQuestion(chat);
+  const invalid = invalidQuestion(chat) || chat.waiting || busy;
   return (
-    <Sheet title="質問する" side>
+    <Sheet title={panel.article ? "記事に質問" : "AI に質問"} side>
       <form
+        className="chat-form"
         onSubmit={(event) => {
           event.preventDefault();
-          void chat.send();
+          if (!invalid) {
+            void chat.send();
+          }
         }}
       >
         <ContextChooser chat={chat} />
         {chat.switched && <Transfer {...chat} />}
-        <Transcript messages={chat.messages} />
-        <label>
-          質問
-          <textarea
-            ref={input}
-            onKeyDown={(event) => {
-              if (
-                !event.nativeEvent.isComposing &&
-                event.key === "Enter" &&
-                (event.ctrlKey || event.metaKey)
-              ) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            rows={3}
-            maxLength={6000}
-            placeholder="気になったことを質問…"
-            value={question}
-            disabled={busy}
-            onChange={(event) => setQuestion(event.target.value)}
-          />
-        </label>
-        {!question && !busy && (
-          <div className="inline">
+        <Transcript
+          messages={chat.messages}
+          sending={busy ? question : undefined}
+        />
+        {!question && !busy && !chat.messages.length && (
+          <div className="chat-prompts">
             {["要点を教えて", "具体例で説明して", "背景を知りたい"].map(
               (text) => (
                 <button
-                  className="link-action"
                   type="button"
                   key={text}
                   onClick={() => {
@@ -393,16 +395,35 @@ export function Chat({ panel }: { panel: ChatPanel }) {
           </div>
         )}
         {chat.notice}
-        <div className="actions">
-          <Action type="submit" primary disabled={busy || invalid}>
-            {busy ? "回答を待っています…" : "送信"} <Send />{" "}
-            <span aria-hidden="true" className="key-hint">
-              <kbd>
-                {/Mac|iPhone|iPad/u.test(navigator.platform) ? "⌘" : "Ctrl"}
-              </kbd>
-              <kbd>↵</kbd>
-            </span>
-          </Action>
+        <div className="chat-input">
+          <textarea
+            ref={input}
+            aria-label="質問"
+            onKeyDown={(event) => {
+              if (
+                !event.nativeEvent.isComposing &&
+                event.key === "Enter" &&
+                (event.ctrlKey || event.metaKey)
+              ) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            rows={1}
+            maxLength={6000}
+            placeholder="質問する"
+            value={busy ? "" : question}
+            disabled={busy}
+            onChange={(event) => setQuestion(event.target.value)}
+          />
+          <button
+            type="submit"
+            aria-label="送信"
+            disabled={invalid}
+            title="送信 (⌘ / Ctrl + Enter)"
+          >
+            <ArrowUp />
+          </button>
         </div>
       </form>
     </Sheet>

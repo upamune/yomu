@@ -9,7 +9,7 @@ struct ArticleView: View {
         VStack(spacing: 0) {
             if let article = reader.pinned, let current = reader.current {
                 if current.revision != article.revision {
-                    Button("第 \(article.revision) 版を表示中 ・ 最新版を開く") { reader.select(current, exact: true) }.padding(Space.sm)
+                    Button("記事が更新されました　最新版を開く") { reader.select(current, exact: true) }.padding(Space.sm)
                 }
                 ReaderText(article: article, current: current, bodySize: bodySize)
                     .id("\(article.id):\(article.revision)")
@@ -37,7 +37,7 @@ private struct BriefView: View {
 
     var body: some View {
         if brief.summary != nil {
-            DisclosureGroup(brief.translation == nil ? "要点と質問" : "要点と質問 · 翻訳済み") {
+            DisclosureGroup("要約") {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     Text(brief.summary ?? "").textSelection(.enabled)
                     Text((brief.topics ?? []).joined(separator: " ・ ")).foregroundStyle(Ink.dim).font(.caption)
@@ -54,12 +54,11 @@ private struct BriefView: View {
             }
         }
         if brief.status == "failed" {
-            let rss = reader.current?.rss != nil
-            Button(rss ? "要点と翻訳を再試行" : "要点の作成を再試行", systemImage: "arrow.clockwise") {
-                reader.refreshArticle(rss ? .generate : .summary)
+            Button("要約を再試行", systemImage: "arrow.clockwise") {
+                reader.refreshArticle(.summary)
             }.disabled(reader.refreshingArticle)
         } else if brief.status != "ready" {
-            Text(brief.summary == nil ? "要点を準備中" : "本文を翻訳中").foregroundStyle(Ink.dim)
+            Text(brief.summary == nil ? "要約を作成中" : "更新中").foregroundStyle(Ink.dim)
                 .task(id: phase) {
                     while phase == .active && !Task.isCancelled {
                         do { try await Task.sleep(for: .seconds(4)) } catch { return }
@@ -337,7 +336,7 @@ private struct Actions: View {
     }
 
     @ViewBuilder private var marks: some View {
-        IconButton(current.read ? "未読に戻す" : "既読にする", current.read ? "envelope.open" : "envelope.badge", key: "M") {
+        IconButton(current.read ? "未読に戻す" : "既読にする", current.read ? "checkmark.circle" : "circle", key: "M") {
             reader.perform("m")
         }
         compactMarks
@@ -356,13 +355,19 @@ private struct Actions: View {
 
     @ViewBuilder private var tools: some View {
         TranslationMenu()
-        IconButton("質問", "bubble.left", key: "A") { reader.askHere() }
-        IconButton("Wiki に追加", "book.closed") {
+        IconButton("AI に質問", "sparkles", key: "A") { reader.askHere() }
+        Button {
             reader.panel = .note(
                 Note(
                     title: article.title, markdown: selected?.quote ?? article.title,
                     citations: [selected ?? article.cite(0)].compactMap { $0 }))
-        }
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: "book.closed").font(.body.weight(.medium))
+                Text("Wiki").font(.caption2)
+            }
+            .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Wiki に追加").accessibilityLabel("Wiki に追加")
         if let url = article.url.link {
             Link(destination: url) {
                 Image(systemName: "arrow.up.right.square")
@@ -370,7 +375,7 @@ private struct Actions: View {
             }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く")
         }
         Menu {
-            Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight() }
+            Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加", systemImage: "highlighter") { reader.highlight() }
             if let url = article.url.link { ShareLink(item: url) }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
             Button(current.saveNote != nil ? "保存メモを編集" : (current.saved || current.reading?.archivedAt != nil ? "保存メモを追加" : "メモを付けてあとで読む"), systemImage: "square.and.pencil") {
@@ -383,8 +388,15 @@ private struct Actions: View {
                     if article.url.link != nil {
                         Button("本文を再取得", systemImage: "arrow.clockwise") { reader.refreshArticle(.extract) }
                     }
-                    Button("要点と翻訳を再生成", systemImage: "sparkles") { reader.refreshArticle(.generate) }
-                        .disabled(article.paragraphs.isEmpty || ["queued", "running"].contains(current.rss?.status ?? current.reading?.brief?.status ?? ""))
+                    let brief = current.rss ?? current.reading?.brief
+                    Group {
+                        Button(brief?.summary == nil ? "要約を作成" : "要約を再生成", systemImage: "doc.text") {
+                            reader.refreshArticle(.summary)
+                        }
+                        if current.saved || current.rss?.translation != nil {
+                            Button("要約と翻訳を再生成", systemImage: "sparkles") { reader.refreshArticle(.generate) }
+                        }
+                    }.disabled(article.paragraphs.isEmpty || ["queued", "running"].contains(brief?.status ?? ""))
                 }.disabled(reader.refreshingArticle || current.content == "queued" || current.content == "fetching")
             }
             Button(current.muted ? "ミュートを解除" : "ミュート") { library.update(current, "muted", .flag(!current.muted)) }

@@ -116,6 +116,14 @@ test("translate, ask about the original paragraph and save with citations", asyn
 
   await dialog.getByText("要点を教えて").click();
   await dialog.locator("textarea").press("Control+Enter");
+
+  await expect(dialog.locator(".question details")).toHaveCount(0);
+  await expect(dialog.locator(".answer details")).not.toHaveAttribute("open");
+
+  await dialog.getByText("出典 2 件").click();
+
+  await expect(dialog.locator(".reference")).toHaveCount(2);
+
   await dialog.getByRole("button", { name: "Wiki に保存" }).click();
   await dialog.getByLabel("ページ名").fill("北欧の通勤");
   await dialog.getByRole("button", { name: "差分を確認" }).click();

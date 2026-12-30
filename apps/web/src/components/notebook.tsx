@@ -8,12 +8,12 @@ import type {
   SyntaxSpan,
 } from "../lib/library";
 import { op } from "../lib/library";
-import { generalProviders, usePreferred, providerTitle } from "../lib/provider";
+import { usePreferred } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
+import { Answer } from "./chat";
 import { Sheet, useAction, Blank } from "./common";
 import { Action } from "./ui/controls";
-import { Citations } from "./wiki";
 
 interface Entry {
   article: Article;
@@ -284,7 +284,7 @@ export function Research() {
   const [question, setQuestion] = useState("");
   const [refs, setRefs] = useState<Citation[]>();
   const [answer, setAnswer] = useState<Message>();
-  const [provider, setProvider] = useState(usePreferred("library"));
+  const provider = usePreferred("library");
   const [selected, setSelected] = useState<string[]>([]);
   const { run, notice, busy } = useAction();
   const find = () =>
@@ -334,7 +334,6 @@ export function Research() {
           <ReviewEvidence
             {...{
               provider,
-              setProvider,
               busy,
               refs,
               selected,
@@ -343,12 +342,7 @@ export function Research() {
             }}
           />
         )}
-        {answer && (
-          <>
-            <p>{answer.text}</p>
-            <Citations items={answer.citations} />
-          </>
-        )}
+        {answer && <Answer row={answer} />}
       </div>
     </Sheet>
   );
@@ -379,7 +373,6 @@ function editedMark(
 }
 function ReviewEvidence({
   provider,
-  setProvider,
   busy,
   refs,
   selected,
@@ -387,14 +380,13 @@ function ReviewEvidence({
   send,
 }: {
   provider: string;
-  setProvider: (value: string) => void;
   busy: boolean;
   refs: Citation[];
   selected: string[];
   setSelected: (value: string[]) => void;
   send: () => void;
 }) {
-  const { library, articlesById } = useReader();
+  const { articlesById } = useReader();
   return (
     <>
       {" "}
@@ -417,23 +409,6 @@ function ReviewEvidence({
           <blockquote>{c.quote}</blockquote>
         </label>
       ))}
-      <select
-        aria-label="質問の送信先"
-        value={provider}
-        disabled={busy}
-        onChange={(e) => setProvider(e.target.value)}
-      >
-        {!provider && (
-          <option disabled value="">
-            接続先を選択
-          </option>
-        )}
-        {generalProviders(library.settings).map((id) => (
-          <option key={id} value={id}>
-            {providerTitle(library.settings, "library", id)}
-          </option>
-        ))}
-      </select>
       <Action
         primary
         disabled={busy || !selected.length || !provider}

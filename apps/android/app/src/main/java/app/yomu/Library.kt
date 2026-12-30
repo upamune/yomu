@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,12 +14,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.Color
@@ -46,14 +37,14 @@ import kotlinx.serialization.json.encodeToJsonElement
 import java.text.NumberFormat
 
 internal val destinations = mapOf(
-    "all" to ("すべての記事" to Icons.Outlined.Inbox),
-    "unread" to ("未読" to Icons.Outlined.FiberManualRecord),
-    "picks" to ("ピックアップ" to Icons.Outlined.CollectionsBookmark),
-    "star" to ("スター" to Icons.Outlined.StarOutline),
-    "archive" to ("読了" to Icons.Outlined.Archive),
-    "duplicates" to ("重複記事" to Icons.Outlined.ContentCopy),
-    "later" to ("あとで読む" to Icons.Outlined.BookmarkBorder),
-    "muted" to ("ミュート" to Icons.AutoMirrored.Outlined.VolumeOff)
+    "all" to ("すべての記事" to Glyph.Inbox),
+    "unread" to ("未読" to Glyph.Circle),
+    "picks" to ("ピックアップ" to Glyph.Layers),
+    "star" to ("スター" to Glyph.Star),
+    "archive" to ("読了" to Glyph.Archive),
+    "duplicates" to ("重複記事" to Glyph.Copy),
+    "later" to ("あとで読む" to Glyph.Bookmark),
+    "muted" to ("ミュート" to Glyph.VolumeOff)
 )
 private fun title(filter: String, data: Snapshot): String = destinations[filter]?.first
     ?: data.sources.find { "source:${it.id}" == filter }?.title
@@ -70,17 +61,17 @@ internal fun Menu(m: ReaderModel) {
             if (key == "unread") NumberFormat.getIntegerInstance().format(count) else null, jumps[key]) { m.select(key) }
     }
     HorizontalDivider(Modifier.padding(vertical = Space.sm))
-    LinkRow(Icons.Outlined.EditNote, "ハイライト", shortcut = "N") { m.navigate("notes") }
-    LinkRow(Icons.Outlined.QuestionAnswer, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
-    LinkRow(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
-    LinkRow(Icons.AutoMirrored.Outlined.MenuBook, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
-    LinkRow(Icons.AutoMirrored.Outlined.Chat, "対話") { m.chat(if (m.article == null) "results" else "article") }
-    LinkRow(Icons.Outlined.Add, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
-    LinkRow(Icons.Outlined.RssFeed, "購読の管理") { m.navigate("sources") }
-    LinkRow(Icons.Outlined.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
+    LinkRow(Glyph.Highlighter, "ハイライト", shortcut = "N") { m.navigate("notes") }
+    LinkRow(Glyph.Sparkles, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
+    LinkRow(Glyph.Clock, "定時便") { m.navigate("issues") }
+    LinkRow(Glyph.BookBookmark, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
+    LinkRow(Glyph.Sparkles, "対話") { m.chat(if (m.article == null) "results" else "article") }
+    LinkRow(Glyph.Plus, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
+    LinkRow(Glyph.Rss, "購読の管理") { m.navigate("sources") }
+    LinkRow(Glyph.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
     if (data.settings.searches.isNotEmpty()) {
         Section("保存した検索")
-        data.settings.searches.forEach { q -> LinkRow(Icons.Outlined.Search, q, q == r.query) { m.select(query = q) } }
+        data.settings.searches.forEach { q -> LinkRow(Glyph.Search, q, q == r.query) { m.select(query = q) } }
     }
     if (data.sources.any { !it.single }) {
         Section("購読先")
@@ -89,17 +80,17 @@ internal fun Menu(m: ReaderModel) {
                 .groupBy({ it.first }, { it.second }).toSortedMap()
         }
         grouped.forEach { (folder, feeds) ->
-            if (folder.isNotBlank()) LinkRow(Icons.Outlined.Folder, folder, r.filter == "folder:$folder") { m.select("folder:$folder") }
-            feeds.forEach { s -> LinkRow(Icons.Outlined.RssFeed, s.title, r.filter == "source:${s.id}") { m.select("source:${s.id}") } }
+            if (folder.isNotBlank()) LinkRow(Glyph.Folder, folder, r.filter == "folder:$folder") { m.select("folder:$folder") }
+            feeds.forEach { s -> LinkRow(Glyph.Rss, s.title, r.filter == "source:${s.id}") { m.select("source:${s.id}") } }
         }
     }
     val tags = remember(data.articles) { data.articles.flatMap { it.tags }.toSortedSet() }
     if (tags.isNotEmpty()) Section("タグ")
-    tags.forEach { t -> LinkRow(Icons.Outlined.Tag, t, r.filter == "tag:$t") { m.select("tag:$t") } }
+    tags.forEach { t -> LinkRow(Glyph.Tag, t, r.filter == "tag:$t") { m.select("tag:$t") } }
     if (hasHardwareKeyboard) {
         HorizontalDivider(Modifier.padding(vertical = Space.sm))
-        LinkRow(Icons.Outlined.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
-        LinkRow(Icons.Outlined.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
+        LinkRow(Glyph.Keyboard, "コマンド", shortcut = "Ctrl K") { m.showCommands = true }
+        LinkRow(Glyph.Keyboard, "キーボード操作", shortcut = "?") { m.showKeys = true }
     }
     DebugControls(m)
 }
@@ -188,12 +179,12 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
     }
     Column(Modifier.fillMaxSize().background(colors.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-            if (showMenu) Action(Icons.Outlined.Menu, "ライブラリ") { m.navigate("menu") }
+            if (showMenu) Action(Glyph.Menu, "ライブラリ") { m.navigate("menu") }
             Text(if (r.filter == "all") "すべて" else title(r.filter, m.data), Modifier.weight(1f).padding(start = if (showMenu) 0.dp else 12.dp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            if (r.filter == "later") Action(Icons.Outlined.Add, "URL を追加", shortcut = "L") { m.startSubscribe() }
-            Action(Icons.Outlined.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
-            if (r.filter != "later") Action(Icons.Outlined.Add, "購読を追加") { m.startSubscribe(feed = true) }
+            if (r.filter == "later") Action(Glyph.Plus, "URL を追加", shortcut = "L") { m.startSubscribe() }
+            Action(Glyph.Search, "検索", shortcut = "/") { search = !search; if (!search) m.select(r.filter) }
+            if (r.filter != "later") Action(Glyph.Plus, "購読を追加") { m.startSubscribe(feed = true) }
             SyncAction(m)
         }
         if (search || r.query.isNotEmpty() || m.searchRequested) {
@@ -211,7 +202,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                 .focusRequester(focus).onFocusChanged { m.editingText = it.hasFocus }
                 .padding(horizontal = Space.md, vertical = Space.xs),
                 placeholder = { Text("本文・見出しを検索") }, singleLine = true, trailingIcon = {
-                    Action(if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    Action(if (saved) Glyph.Saved else Glyph.Bookmark,
                         if (saved) "保存した検索を削除" else "検索を保存", enabled = q.isNotEmpty()) {
                         val searches = m.data.settings.searches.let { if (saved) it - q else it + q }
                         m.settings(json("searches" to wire.encodeToJsonElement(searches)))
@@ -222,7 +213,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
         if (list.isEmpty()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(50.dp))
-                Icon(Icons.AutoMirrored.Outlined.Article, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
+                Icon(Glyph.FileText, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
                 Section(if (r.query.isNotBlank()) "該当する記事はありません" else "記事はありません")
                 if (r.filter == "all" && r.query.isBlank()) TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
                 else TextButton({ m.select() }) { Text("すべての記事へ") }
@@ -245,12 +236,12 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
                 Text("${NumberFormat.getIntegerInstance().format(list.size)} 件", Modifier.weight(1f), fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
-                Action(Icons.Outlined.DoneAll, "表示中を既読にする") {
+                Action(Glyph.CheckCheck, "表示中を既読にする") {
                     markAll = list.filterNot { it.read }
                 }
-                Action(Icons.AutoMirrored.Outlined.Chat, "表示中の記事に質問") { m.chat("results") }
-                Action(Icons.Outlined.Schedule, "定時便") { m.navigate("issues") }
-                Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki") { m.navigate("wiki") }
+                Action(Glyph.Sparkles, "表示中の記事に質問") { m.chat("results") }
+                Action(Glyph.Clock, "定時便") { m.navigate("issues") }
+                Action(Glyph.BookBookmark, "Wiki") { m.navigate("wiki") }
             }
         }
     }
@@ -259,19 +250,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
 @Composable
 private fun ListToggle(hidden: Boolean, toggle: () -> Unit) {
     val label = if (hidden) "記事一覧を表示" else "記事一覧を畳む"
-    val tint = colors.onSurfaceVariant
-    IconButton(onClick = toggle, modifier = Modifier.size(ReaderSize.androidTouch)) {
-        Canvas(Modifier.size(22.dp).semantics { contentDescription = label }) {
-            val line = 1.6.dp.toPx()
-            drawRoundRect(tint, Offset(1.dp.toPx(), 3.dp.toPx()), Size(20.dp.toPx(), 16.dp.toPx()),
-                CornerRadius(2.dp.toPx()), style = Stroke(line))
-            drawLine(tint, Offset(7.dp.toPx(), 3.dp.toPx()), Offset(7.dp.toPx(), 19.dp.toPx()), line)
-            val point = Offset((if (hidden) 16 else 12).dp.toPx(), 11.dp.toPx())
-            val base = (if (hidden) 12 else 16).dp.toPx()
-            drawLine(tint, Offset(base, 7.5.dp.toPx()), point, line)
-            drawLine(tint, Offset(base, 14.5.dp.toPx()), point, line)
-        }
-    }
+    Action(if (hidden) Glyph.PanelLeftOpen else Glyph.PanelLeftClose, label, onClick = toggle)
 }
 
 @Composable
@@ -285,9 +264,9 @@ private fun SyncAction(m: ReaderModel) {
     }
     Box {
         Action(when {
-            conflicts > 0 -> Icons.Outlined.SyncProblem
-            m.offline -> Icons.Outlined.CloudOff
-            else -> Icons.Outlined.Sync
+            conflicts > 0 -> Glyph.CloudExclamationPoint
+            m.offline -> Glyph.CloudOff
+            else -> Glyph.RefreshCw
         }, label, if (conflicts > 0 || m.offline) colors.primary else colors.onSurfaceVariant) {
             if (conflicts > 0) m.navigate("conflicts") else m.sync()
         }
@@ -324,12 +303,12 @@ private fun ArticleMeta(m: ReaderModel, a: Article, source: Source?, images: Boo
                 icon?.let { Image(it, null, Modifier.fillMaxSize()) }
             }
         }
-        else Icon(Icons.Outlined.RssFeed, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+        else Icon(Glyph.Rss, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
         Text(a.source, Modifier.weight(1f), color = colors.onSurfaceVariant, fontSize = ReaderType.meta,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (a.level == "star") Icon(Icons.Filled.Star, "スター", Modifier.size(16.dp), tint = colors.tertiary)
-        if (a.level == "highlight") Icon(Icons.Filled.BorderColor, "強調", Modifier.size(16.dp), tint = colors.tertiary)
-        if (a.saved) Icon(Icons.Filled.Bookmark, "保存済み", Modifier.size(16.dp), tint = colors.primary)
+        if (a.level == "star") Icon(Glyph.Starred, "スター", Modifier.size(16.dp), tint = colors.tertiary)
+        if (a.level == "highlight") Icon(Glyph.Highlighter, "強調", Modifier.size(16.dp), tint = colors.tertiary)
+        if (a.saved) Icon(Glyph.Saved, "保存済み", Modifier.size(16.dp), tint = colors.primary)
         Text(stamp(a.published, true), fontSize = 12.sp, color = colors.onSurfaceVariant)
     }
 }
@@ -380,7 +359,7 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
         Column(hidden.fillMaxSize().background(colors.surface)) {
             ReaderContent(m, a, list, title, back, controls, listHidden, original != null)
         }
-        if (web && original != null) Surface(Modifier.fillMaxSize(), color = colors.surface) {
+        if (web) Surface(Modifier.fillMaxSize(), color = colors.surface) {
             OriginalPage(title, original, m) { m.showingOriginal = false }
         }
     }
@@ -391,33 +370,41 @@ private fun ReadingPane(m: ReaderModel, a: Article, list: List<Article>, back: B
 private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Article>, title: String, back: Boolean,
                                       controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean) {
     val latest = m.data.articles.find { it.id == a.id }
-    Header(title, if (back) m::back else null, leading = if (listHidden == null) null else ({
+    val progress = m.translation.progressLabel(a.paragraphs.size)
+    Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
         ListToggle(listHidden) {
             m.update(m.reading.copy(detail = true, listHidden = !listHidden))
         }
     })) {
-        Action(if (a.read) Icons.Outlined.MarkEmailUnread else Icons.Outlined.Drafts,
-            if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
-        val star = a.level == "star"
-        Action(if (star) Icons.Filled.Star else Icons.Outlined.StarOutline, if (star) "スターを外す" else "スターを付ける",
-            if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
-            m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+        if (progress != null) TranslationControls(m)
+        else {
+            Action(if (a.read) Glyph.CircleCheck else Glyph.Circle,
+                if (a.read) "未読に戻す" else "既読にする", shortcut = "M") { m.change(a, "read", JsonPrimitive(!a.read)) }
+            val star = a.level == "star"
+            Action(if (star) Glyph.Starred else Glyph.Star, if (star) "スターを外す" else "スターを付ける",
+                if (star) colors.tertiary else colors.onSurfaceVariant, shortcut = "F") {
+                m.change(a, "manual", JsonPrimitive(if (star) "off" else "star"))
+            }
         }
         ArticleMenu(m, a, latest?.revision == a.revision)
-        Action(Icons.Outlined.Language, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
+        Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
     }
-    HorizontalDivider()
+    TranslationRule(m.translation, a.paragraphs.size)
     if (latest != null && latest.revision != a.revision) {
         LaunchedEffect(latest.revision) {
             if (latest.content == "full" && a.content in setOf("partial","queued","fetching") && latest.revision == a.revision + 1) m.open(latest,exact = true)
         }
-        TextButton({ m.open(latest,exact = true) }) { Text("第${a.revision}版を表示中 ・ 最新版を開く") }
+        Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(start = Space.lg, end = Space.xs),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Note("記事が更新されました") }
+            TextButton({ m.open(latest, exact = true) }) { Text("最新版を開く") }
+        }
     }
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.TopCenter) {
         val scale = LocalDensity.current.fontScale
         val parallel = m.translation.mode == '2' && maxWidth >= 640.dp * scale.coerceAtLeast(1f)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (m.translation.visible) TranslationStatus(m, a.paragraphs.size, parallel)
+            if (parallel) TranslationLabels()
             key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel) { Body(m, a, parallel) }
         }
     }
@@ -464,7 +451,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
                 a.saveNote?.let { note ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        Icon(Icons.Outlined.EditNote, "保存メモ", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                        Icon(Glyph.NotebookPen, "保存メモ", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                         Note(note)
                     }
                 }
@@ -479,37 +466,37 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(false) }
-                    val failed = brief.status == "failed"
-                    val label = when {
-                        expanded -> "要点を閉じる"
-                        brief.translation != null -> "要点と質問 · 翻訳済み"
-                        brief.status == "running" && a.rss != null -> "要点と質問 · 翻訳中"
-                        else -> "要点と質問"
-                    }
-                    FlowRow(Modifier.fillMaxWidth().heightIn(min = ReaderSize.androidTouch),
-                        verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
-                        if (brief.summary != null) {
-                            TextButton({ expanded = !expanded }) { Text(label) }
-                        } else if (!failed) {
-                            Note(if (a.rss == null) "要点を準備中" else "要点と翻訳を準備中")
+                    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)) {
+                        Row(Modifier.fillMaxWidth().clickable(enabled = brief.summary != null) { expanded = !expanded }
+                            .heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.md),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            Icon(Glyph.FileText, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                            val busy = brief.status == "queued" || brief.status == "running"
+                            Text(when {
+                                brief.summary != null -> "要約"
+                                busy -> "要約を作成中"
+                                else -> "要約を作成できませんでした"
+                            }, Modifier.weight(1f), fontSize = ReaderType.label, fontWeight = FontWeight.Medium)
+                            if (busy && brief.summary == null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            if (brief.status == "failed" && a.revision == m.data.articles.find { it.id == a.id }?.revision)
+                                TextButton({ m.refreshArticle(a, "summary") }, enabled = m.busy == 0) { Text("要約を再試行") }
+                            if (brief.summary != null) Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null,
+                                Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                         }
-                        if (failed) {
-                            TextButton({ m.refreshArticle(a, if (a.rss == null) "summary" else "generate") },
-                                enabled = m.busy == 0) {
-                                Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(Space.sm))
-                                Text(if (a.rss == null) "要点の作成を再試行" else "要点と翻訳を再試行")
+                        if (expanded && brief.summary != null) {
+                            Text(brief.summary, Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md),
+                                fontSize = 16.sp, lineHeight = 27.sp)
+                            brief.questions.forEach { q ->
+                                HorizontalDivider()
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
+                                    m.chat("article")
+                                }.heightIn(min = ReaderSize.androidTouch).padding(Space.md),
+                                    horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                                    Icon(Glyph.Sparkles, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                                    Note(q)
+                                }
                             }
-                        }
-                    }
-                    if (expanded && brief.summary != null) {
-                        brief.summary?.let { Text(it) }
-                        Note(brief.topics.joinToString(" ・ "))
-                        brief.questions.forEach { q ->
-                            TextButton({
-                                if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
-                                m.chat("article")
-                            }) { Text(q) }
                         }
                     }
                 }
@@ -581,7 +568,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean) {
                 Row(Modifier.onSizeChanged { headers[index] = it.height }.padding(horizontal = Space.xl)
                     .heightIn(min = 44.dp).clickable(enabled = url != null) { url?.let { externalPage(context, it, m) } },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
-                    Icon(Icons.Outlined.PlayCircleOutline, "ここから再生", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                    Icon(Glyph.CirclePlay, "ここから再生", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                     Text(playbackTime(seconds), fontFamily = FontFamily.Monospace, fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
                 }
             }
@@ -620,24 +607,21 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
     if (quote != null) Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(start = Space.lg),
         verticalAlignment = Alignment.CenterVertically) {
         Text(if (passage.translation != null) "訳文  $quote" else "選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
-        Action(Icons.Outlined.Close, "選択を解除") { m.update(r.copy(selection = null)) }
+        Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null)) }
     }
     HorizontalDivider()
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly) {
-        Action(Icons.Outlined.KeyboardArrowUp, "前の記事", shortcut = "K", enabled = index > 0) { m.open(list[index - 1]) }
-        Action(Icons.Outlined.KeyboardArrowDown, "次の記事", shortcut = "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
-        Action(if (a.saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder, if (a.saved) "保存を解除" else "あとで読む",
-            if (a.saved) colors.primary else colors.onSurfaceVariant, shortcut = "S") { m.change(a, "saved", JsonPrimitive(!a.saved)) }
-        if (quote == null) Action(Icons.Outlined.EditNote, "ハイライトを追加", shortcut = "H") { m.highlight() }
+    Row(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
+        ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
+        ReadingAction(if (a.saved) Glyph.Saved else Glyph.Bookmark, if (a.saved) "保存済" else "保存",
+            if (a.saved) "保存を解除" else "あとで読む", "S", active = a.saved) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
+        ReadingAction(Glyph.Highlighter, "蛍光ペン", "ハイライトを追加", "H") { m.highlight() }
         ReadingModes(m)
         val asking = r.page == "ask"
-        Action(Icons.AutoMirrored.Outlined.Chat, if (asking) "対話を閉じる" else "段落を質問",
-            tint = if (asking) colors.primary else colors.onSurfaceVariant, shortcut = "A") {
+        ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
             if (asking) m.back() else m.askHere()
         }
-        Action(Icons.AutoMirrored.Outlined.MenuBook, "Wiki へ引用") {
+        ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存") {
             val index = passage?.paragraph ?: r.paragraph.coerceAtLeast(0)
             val excerpt = quote ?: a.paragraphs.getOrNull(index)?.take(300)
             val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
@@ -669,26 +653,30 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean) {
     val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
     val preparing = (a.rss ?: a.reading?.brief)?.status in setOf("queued", "running")
     Box {
-        Action(Icons.Outlined.MoreVert, "記事の操作") { expanded = true }
+        Action(Glyph.EllipsisVertical, "記事の操作") { expanded = true }
         DropdownMenu(expanded, { expanded = false }) {
-            DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Icons.Outlined.EditNote, null) },
+            DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Glyph.NotebookPen, null) },
                 onClick = { expanded = false; editing = true })
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
-                leadingIcon = { Icon(Icons.Outlined.Tune, null) },
+                leadingIcon = { Icon(Glyph.SlidersHorizontal, null) },
                 onClick = { expanded = false; m.adjusting = true })
             originalUrl(a.url)?.let { url ->
                 DropdownMenuItem(text = { Text("ブラウザーで開く") },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, null) },
+                    leadingIcon = { Icon(Glyph.ExternalLink, null) },
                     onClick = { expanded = false; externalPage(context, url, m) })
             }
             if (latest) {
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text("本文を再取得") },
-                    leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                    leadingIcon = { Icon(Glyph.RefreshCw, null) },
                     enabled = ready && a.url.isNotBlank(),
                     onClick = { expanded = false; m.refreshArticle(a, "extract") })
-                DropdownMenuItem(text = { Text("要点と翻訳を再生成") },
-                    leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                DropdownMenuItem(text = { Text(if ((a.rss ?: a.reading?.brief)?.summary == null) "要約を作成" else "要約を再生成") },
+                    leadingIcon = { Icon(Glyph.FileText, null) },
+                    enabled = ready && !preparing && a.paragraphs.isNotEmpty(),
+                    onClick = { expanded = false; m.refreshArticle(a, "summary") })
+                if (a.saved || a.rss?.translation != null) DropdownMenuItem(text = { Text("要約と翻訳を再生成") },
+                    leadingIcon = { Icon(Glyph.Sparkles, null) },
                     enabled = ready && !preparing && a.paragraphs.isNotEmpty(),
                     onClick = { expanded = false; m.refreshArticle(a, "generate") })
             }

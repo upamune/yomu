@@ -6,9 +6,6 @@ import android.content.Intent
 import android.webkit.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,8 +46,8 @@ internal fun OriginalPage(title: String, url: HttpUrl, m: ReaderModel, close: ()
     BackHandler { if (page?.canGoBack() == true && !failed) page.goBack() else close() }
     Column(Modifier.fillMaxSize()) {
         Header(title, close) {
-            Action(Icons.AutoMirrored.Outlined.MenuBook, "リーダーに戻る", onClick = close)
-            Action(Icons.AutoMirrored.Outlined.OpenInNew, "ブラウザーで開く") { externalPage(context, url, m) }
+            Action(Glyph.BookBookmark, "リーダーに戻る", onClick = close)
+            Action(Glyph.ExternalLink, "ブラウザーで開く") { externalPage(context, url, m) }
         }
         Box(Modifier.fillMaxWidth().height(2.dp)) {
             if (loading && !failed && page != null) LinearProgressIndicator(Modifier.fillMaxSize())
