@@ -75,7 +75,7 @@ test("the workflow server starts with fresh history and preserves the previous d
   const path = join(dir, "reader.sqlite");
   const previous = path + ".tempo";
   const old = new DatabaseSync(previous);
-  old.exec("PRAGMA user_version = 13"); // chibitempo v0.1.1
+  old.exec("PRAGMA user_version = 13"); // Pulse v0.1.1
   old.close();
   const original = readFileSync(previous);
   const server = await tempo(path);
@@ -89,7 +89,7 @@ test("the workflow server starts with fresh history and preserves the previous d
 });
 
 test(
-  "chibitempo resumes the next translation batch after replacing the worker; no article text in history",
+  "Pulse resumes the next translation batch after replacing the worker; no article text in history",
   { timeout: 25000 },
   async (t) => {
     const { db, worker, dir } = await fixture(t);

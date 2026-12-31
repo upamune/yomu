@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { Client } from "chibitempo";
+import { Client } from "@upamune/pulse";
 import type { Store } from "../host/store.ts";
 import { aiWorkflows } from "./workflows.ts";
 
@@ -34,7 +34,7 @@ export async function tempo(path: string) {
   const launch = () => {
     if (stopping) return;
     const proc = spawn(
-      resolve(".local/chibitempo"),
+      resolve(".local/pulse"),
       [
         "serve",
         "--db",
@@ -47,7 +47,7 @@ export async function tempo(path: string) {
         "--max-connections",
         "16",
       ],
-      { env: { CHIBITEMPO_AUTH_TOKEN: token }, stdio: "ignore" },
+      { env: { PULSE_AUTH_TOKEN: token }, stdio: "ignore" },
     );
     child = proc;
     proc.on("error", () => {});

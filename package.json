@@ -15,7 +15,7 @@
     "@js-temporal/polyfill": "0.5.1",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@mozilla/readability": "0.6.0",
-    "chibitempo": "0.1.1",
+    "@upamune/pulse": "0.1.1",
     "domhandler": "6.0.1",
     "domutils": "4.1.2",
     "ipaddr.js": "2.5.0",
