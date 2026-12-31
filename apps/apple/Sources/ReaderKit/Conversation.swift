@@ -203,6 +203,7 @@ private struct AgentReply: View {
     @Environment(Library.self) private var library
     let item: Message
     let turn: AgentTurn
+    @State private var expanded = false
     @State private var busy = false
 
     private func decide(_ accept: Bool) async throws {
@@ -214,8 +215,24 @@ private struct AgentReply: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             Text(item.text).fontWeight(turn.details.isEmpty ? .regular : .semibold).textSelection(.enabled)
-            ForEach(turn.details.indices, id: \.self) { index in
-                Text(turn.details[index]).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            if turn.state == "answer", let ids = turn.items, !ids.isEmpty {
+                ForEach(ids.indices.prefix(expanded ? ids.count : 3), id: \.self) { index in
+                    Divider()
+                    if let article = library.article(ids[index]) {
+                        SearchResult(article: article)
+                    } else {
+                        if turn.details.indices.contains(index) { Text(turn.details[index]) }
+                        Text("この記事は利用できません").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if ids.count > 3 {
+                    Button(expanded ? "折りたたむ" : "残り \(ids.count - 3) 件を表示") { expanded.toggle() }
+                        .frame(maxWidth: .infinity, minHeight: minimumTarget)
+                }
+            } else {
+                ForEach(turn.details.indices, id: \.self) { index in
+                    Text(turn.details[index]).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                }
             }
             if turn.state == "review", let expiry = turn.expires, Double(expiry) > Date().timeIntervalSince1970 * 1000 {
                 Divider()
@@ -239,7 +256,7 @@ struct Citations: View {
     let items: [Citation]
     var body: some View {
         ForEach(Array(items.enumerated()), id: \.offset) { offset, citation in
-            let article = library.state.articles.first { $0.id == citation.articleId }
+            let article = library.article(citation.articleId)
             Button {
                 Task { await reader.open(citation.articleId, revision: citation.revision, at: citation.paragraph) }
             } label: {
@@ -253,28 +270,87 @@ struct Citations: View {
     }
 }
 
+private struct Thumbnail: View {
+    let article: Article
+    var body: some View {
+        if article.image != nil {
+            Media("article", id: article.id, key: article.image, maximum: 160) { image in
+                if let image { image.resizable().scaledToFill() }
+            }
+            .frame(width: 56, height: 56).background(.quaternary).clipShape(RoundedRectangle(cornerRadius: Radius.control))
+        }
+    }
+}
+
+private struct SearchResult: View {
+    @Environment(Reader.self) private var reader
+    @Environment(Library.self) private var library
+    let article: Article
+    var body: some View {
+        HStack {
+            Button {
+                reader.select(article, exact: true)
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(article.title).font(.headline).lineLimit(3)
+                        Text("\(article.source) · \(article.date.formatted(date: .numeric, time: .omitted))")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Thumbnail(article: article)
+                }.frame(minHeight: minimumTarget).multilineTextAlignment(.leading).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Button {
+                library.update(article, "saved", .flag(!article.saved))
+            } label: {
+                Label(article.saved ? "保存を解除" : "あとで読む", systemImage: article.saved ? "bookmark.fill" : "bookmark")
+                    .labelStyle(.iconOnly).frame(minWidth: minimumTarget, minHeight: minimumTarget)
+            }.buttonStyle(.borderless)
+        }
+    }
+}
+
 struct IssueList: View {
     @Environment(Library.self) var library
     var body: some View {
-        List(library.state.issues) { issue in
-            NavigationLink {
-                IssueDetail(issue: issue)
-            } label: {
-                VStack(alignment: .leading, spacing: Space.tight) {
-                    Text(issue.title).font(.headline)
-                    Text(
-                        "\(Date(timeIntervalSince1970:Double(issue.at)/1000).formatted())  ・  \(issue.items.count) 件"
-                    )
-                    .font(.caption).foregroundStyle(.secondary)
-                    if !issue.summary.isEmpty { Text(issue.summary).lineLimit(2) }
+        List {
+            Text("設定した時刻に、購読先の新着をまとめてお届けします。").font(.subheadline).foregroundStyle(.secondary)
+            ForEach(library.state.issues.sorted { $0.at > $1.at }) { issue in
+                NavigationLink {
+                    IssueDetail(issue: issue)
+                } label: {
+                    IssuePreview(issue: issue)
                 }
             }
-        }.overlay {
             if library.state.issues.isEmpty {
-                ContentUnavailableView(
-                    "まだ便が届いていません", systemImage: "newspaper", description: Text("設定と配信で受け取り時刻を変更できます。"))
+                Text("まだ便が届いていません。設定と配信で受け取り時刻を変更できます。").foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+private struct IssuePreview: View {
+    let issue: Issue
+    @Environment(Library.self) private var library
+    var body: some View {
+        let matches = issue.items.compactMap { item -> Article? in
+            guard let a = library.article(item.articleId), a.revision == item.revision else { return nil }
+            return a
+        }
+        let sources = matches.reduce(into: [String]()) { names, article in
+            if names.count < 3 && !names.contains(article.source) { names.append(article.source) }
+        }
+        let series = issue.title == "定時便" ? "" : issue.title + " · "
+        HStack {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text("\(series)\(Date(timeIntervalSince1970: Double(issue.at)/1000).formatted()) · \(issue.items.count)件")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text(issue.items.first?.title ?? issue.title).font(.headline).lineLimit(3)
+                Text(sources.isEmpty ? issue.summary : sources.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            if let image = matches.first(where: { $0.image != nil }) { Thumbnail(article: image) }
+        }.padding(.vertical, Space.sm).contentShape(Rectangle())
     }
 }
 
@@ -290,7 +366,11 @@ private struct IssueDetail: View {
             }
             Section("目次") {
                 ForEach(issue.items, id: \.articleId) { item in
-                    Button(item.title) { Task { await reader.open(item.articleId, revision: item.revision) } }
+                    Button {
+                        Task { await reader.open(item.articleId, revision: item.revision) }
+                    } label: {
+                        Text(item.title).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading).contentShape(Rectangle())
+                    }
                 }
             }
         }.navigationTitle("定時便")

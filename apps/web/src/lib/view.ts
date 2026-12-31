@@ -109,6 +109,9 @@ function searchLabel(q?: string) {
 function defaultName(view: string) {
   return Object.hasOwn(labels, view) ? labels[view] : labels.all;
 }
+export function issueTitle(issue?: Snapshot["issues"][number]) {
+  return issue?.items[0]?.title || issue?.title || "定時便";
+}
 export function viewTitle(
   library: Snapshot,
   { view = "all", filter, q }: Place
@@ -122,9 +125,8 @@ export function viewTitle(
     );
   }
   if (view === "issue") {
-    return (
-      library.issues.find((issue) => issue.id === filter)?.title || "定時便"
-    );
+    const issue = library.issues.find((row) => row.id === filter);
+    return issueTitle(issue);
   }
   if (["folder", "tag"].includes(view)) {
     return filter ?? "";

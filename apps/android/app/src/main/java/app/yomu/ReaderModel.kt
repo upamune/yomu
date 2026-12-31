@@ -111,6 +111,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var devices by mutableStateOf<List<Device>>(emptyList())
         private set
     var secret by mutableStateOf<String?>(null)
+    val articlesById by androidx.compose.runtime.derivedStateOf { data.articles.associateBy { it.id } }
     private val selected = androidx.compose.runtime.derivedStateOf { reading.articleId }
     private val selectedArticle = androidx.compose.runtime.derivedStateOf {
         val id = selected.value
@@ -618,7 +619,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun open(a: Article, paragraph: Int? = null, citation: Boolean = false, exact: Boolean = false) {
         val revision = a.reading?.revision
-        if (!citation && !exact && reading.filter == "archive" && revision != null && revision != a.revision) {
+        if (!citation && !exact && reading.page != "chat" && reading.filter == "archive" && revision != null && revision != a.revision) {
             cite(a.id,revision)
             return
         }
@@ -634,7 +635,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 exact -> reading.episodePane
                 else -> EpisodePane.Player
             },
-            articleReturn = if (citation) reading.page else "library",
+            articleReturn = when {
+                citation || reading.page == "chat" -> reading.page
+                exact -> reading.articleReturn
+                else -> "library"
+            },
             paragraph = if (same) reading.paragraph else paragraph ?: previous?.paragraph ?: -1,
             offset = if (same) reading.offset else if (paragraph == null) previous?.offset ?: 0 else 0,
             selection = if (same) reading.selection else null,

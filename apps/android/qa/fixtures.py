@@ -54,8 +54,13 @@ def fixture(name):
                              revision=1, tags=["冬", "交通"], read=i > 2, saved=i == 0, muted=False,
                              level=["star", "highlight", "off", "off"][i % 4], manual="inherit", score=86,
                              reason="評価履歴なし", version=1))
+    issues = [
+        dict(id=f"issue{i}", title="定時便", at=NOW - i * 86400000, summary="街と暮らしのニュースです。",
+             items=[dict(articleId=a["id"], title=a["title"], revision=a["revision"]) for a in group])
+        for i, group in enumerate([articles[:4], articles[2:3]]) if group
+    ]
     return dict(articles=articles, sources=list(sources.values()), settings=SETTINGS.copy(),
-                cursor=1, reset=True, deleted=[], issues=[], deliveries=[], proposals=[], messages=[])
+                cursor=1, reset=True, deleted=[], issues=issues, deliveries=[], proposals=[], messages=[])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -101,6 +106,18 @@ class Handler(BaseHTTPRequestHandler):
                     if op["field"] == "manual":
                         article["level"] = op["value"]
             return self.reply({"conflicts": []})
+        if path == "/v1/agent":
+            rows = lib["articles"][:20]
+            thread = data.get("thread") or str(uuid4())
+            for role, text, agent in [
+                ("user", data["question"], dict(state="request", details=[])),
+                ("assistant", f"{len(rows)}件見つかりました。", dict(state="answer",
+                    items=[a["id"] for a in rows], details=[a["title"] for a in rows]))
+            ]:
+                msg = dict(id=str(uuid4()), thread=thread, role=role, provider="mock",
+                           at=int(time.time()*1000), text=text, citations=[], agent=agent)
+                lib["messages"].append(msg)
+            return self.reply(msg)
         if path == "/v1/settings":
             lib["settings"].update(data)
             return self.reply(lib["settings"])

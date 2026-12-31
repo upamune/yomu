@@ -338,3 +338,33 @@ test("swipe a headline to read or save without opening it or blocking scroll", a
     .poll(() => page.locator(".list-scroll").evaluate((node) => node.scrollTop))
     .toBeGreaterThan(0);
 });
+
+test("podcast discovery and issue rows work from the entire preview", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 870 });
+  await page.goto("/?data=demo");
+  await page
+    .locator(".shelf")
+    .getByText("ポッドキャスト", { exact: true })
+    .click();
+
+  await expect(page.getByText("エピソードはまだありません")).toBeVisible();
+
+  await page.getByRole("button", { name: "番組を探す" }).click();
+
+  await expect(page.getByLabel("番組名")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "すべての号" }).click();
+  const row = page.locator(".issue-preview").first();
+
+  await expect(row.locator("strong")).toContainText("フィヨルド");
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await boundaries(page);
+  await row.locator(".result-image").click();
+
+  await expect(page.locator(".library-list h2")).toContainText("フィヨルド");
+  await expect(page.locator(".entry").first()).toBeVisible();
+});

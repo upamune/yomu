@@ -13,30 +13,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun Issues(m: ReaderModel) {
-    val r = m.reading
-    Screen("定時便", m, { Action(Glyph.Clock, "配信設定") { m.navigate("delivery") } }) {
-        if (m.data.issues.isEmpty()) Note("発行された号がここに届きます。")
-        m.data.issues.sortedByDescending { it.at }.forEach { issue ->
-            LinkRow(Glyph.Newspaper, issue.title, issue.id == r.issueId) {
-                m.update(r.copy(issueId = if (r.issueId == issue.id) null else issue.id))
-            }
-            Note("${stamp(issue.at)} ・ ${issue.items.size}件")
-            if (issue.id == r.issueId) {
-                if (issue.summary.isNotBlank()) Text(issue.summary, lineHeight = 26.sp)
-                FlowRow {
-                    TextButton({ m.chat("issue") }) { Text("この号に質問") }
-                }
-                issue.items.forEachIndexed { i, item ->
-                    TextButton({ m.cite(item.articleId, item.revision) }) { Text("${i + 1}. ${item.title}") }
-                }
-            }
-            HorizontalDivider()
-        }
-    }
-}
-
-@Composable
 internal fun Proposals(m: ReaderModel) {
     Screen("変更の提案", m) {
         m.data.proposals.forEach { p ->

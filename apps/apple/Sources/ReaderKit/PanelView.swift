@@ -38,7 +38,7 @@ struct PanelView: View {
         case .research: ResearchView()
         case .annotation(let article, let mark): AnnotationView(article: article, mark: mark)
         case .sidebar: Sidebar()
-        case .subscribe(let url, let source, let feed, let from): SubscriptionView(url: url, source: source, feed: feed, from: from)
+        case .subscribe(let url, let source, let feed, let from): SubscriptionView(url: url, source: source, feed: feed, from: from, podcasts: reader.shelf == .podcasts)
         case .sources: SourcesView()
         case .preferences: SettingsView(initial: library.state.settings)
         case .devices: DeviceList()

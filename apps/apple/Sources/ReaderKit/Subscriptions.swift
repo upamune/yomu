@@ -21,7 +21,8 @@ struct SubscriptionView: View {
 
     private let from: Article?
 
-    init(url: String, source: Source?, feed: Bool, from: Article? = nil) {
+    init(url: String, source: Source?, feed: Bool, from: Article? = nil, podcasts: Bool = false) {
+        _catalog = State(initialValue: podcasts && feed && url.isEmpty && source == nil && from == nil)
         self.from = from
         _feed = State(initialValue: source != nil || feed)
         _advanced = State(initialValue: source?.render ?? false)

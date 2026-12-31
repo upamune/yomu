@@ -862,6 +862,26 @@ test("global assistant previews settings and registers a feed after confirmation
 
     await expect(page.getByText("実行済み")).toBeVisible();
 
+    await send("未読の記事を探して");
+    const results = page.locator(".article-results");
+    const hit = results.locator(".result-open").first();
+
+    await expect(hit).toBeVisible();
+
+    const name = (await hit.locator("strong").textContent()) ?? "";
+    const save = results.locator(".result-save").first();
+    await save.click();
+
+    await expect(save).toHaveAttribute("aria-pressed", "true");
+    await expect(input).toBeVisible();
+
+    await hit.click();
+
+    await expect(
+      page.getByRole("heading", { name, exact: true }).first()
+    ).toBeVisible();
+
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.reload();
 
     await expect(page.locator(".entry")).toHaveCount(3);

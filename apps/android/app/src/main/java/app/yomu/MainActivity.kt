@@ -114,6 +114,7 @@ private fun App(m: ReaderModel) {
                     !m.ready -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                     m.deviceId == null -> PairDevice(m)
                     else -> {
+                        val panels = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                         BackHandler(r.page != "library" || r.detail || r.filter != "all" || r.query.isNotEmpty(), m::back)
                         val features by collectFoldingFeaturesAsState()
                         val fold = features.firstOrNull { it.isSeparating || it.occlusionType == FoldingFeature.OcclusionType.FULL }
@@ -162,10 +163,11 @@ private fun App(m: ReaderModel) {
                                             "menu" -> Screen("ライブラリ", m) { Menu(m) }
                                             "subscribe" -> Subscribe(m)
                                             "sources" -> Sources(m)
-                                            "issues" -> Issues(m)
+                                            "issues" -> panels.SaveableStateProvider("issues") { Issues(m) }
                                             "notes", "annotation", "proposals" -> KnowledgePanel(m)
                                             "research" -> Research(m)
-                                            "chat", "ask" -> Chat(m)
+                                            "chat" -> panels.SaveableStateProvider("chat") { Chat(m) }
+                                            "ask" -> Chat(m)
                                             "aiSettings" -> AiSettings(m)
                                             "laterAI" -> LaterPreferences(m)
                                             "rssAI" -> RssPreferences(m)

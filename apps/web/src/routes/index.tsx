@@ -255,6 +255,21 @@ function ReadingPane({ nav }: { nav: Navigation }) {
 }
 function Missing({ nav }: { nav: Navigation }) {
   const { error, place, back } = nav;
+  if (place.view === "podcasts") {
+    return (
+      <Blank
+        podcast
+        title={
+          error ||
+          (place.item
+            ? "このエピソードは見つかりません。"
+            : "番組を購読すると、新しいエピソードがここに届きます。")
+        }
+      >
+        {place.item && <Action onClick={back}>一覧に戻る</Action>}
+      </Blank>
+    );
+  }
   const empty = "読みたい記事を選んでください。";
   const label = place.item ? "この記事は見つかりません。" : empty;
   return (

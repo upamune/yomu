@@ -10,6 +10,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun searchResultsUseOnlyServerIdsAndNeverTurnReviewsIntoArticleLinks() {
+        val found = wire.decodeFromString<AgentTurn>("""{"state":"answer","details":["同じ見出し","同じ見出し"],"items":["a","b"]}""")
+        val loaded = wire.decodeFromString<AgentTurn>(wire.encodeToString(AgentTurn.serializer(), found))
+        assertEquals(listOf("a", "b"), loaded.results)
+        assertTrue(loaded.copy(state = "review").results.isEmpty())
+        assertTrue(loaded.copy(state = "applied").results.isEmpty())
+        assertTrue(loaded.copy(items = emptyList()).results.isEmpty())
+    }
+
     @Test fun agentDraftIsSeparateFromArticleQuestionsAcrossRestart() {
         val reading = Reading(context = "agent", draft = "記事の質問").withChatDraft("未読を探して")
         val loaded = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), reading))

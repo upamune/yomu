@@ -31,7 +31,7 @@ import type { ReactNode } from "react";
 
 import { dateLabel, folderNames, title } from "../lib/library";
 import type { Shortcut } from "../lib/shortcuts";
-import { labels, useReader } from "../lib/view";
+import { issueTitle, labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
 import { Stamp } from "./common";
 import { Brand } from "./ui/brand";
@@ -242,7 +242,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
               key={issue.id}
               to={{ view: "issue", filter: issue.id }}
               icon={Clock3}
-              label={title(issue.title)}
+              label={issueTitle(issue)}
               count={dateLabel(issue.at, true)}
             />
           ))}

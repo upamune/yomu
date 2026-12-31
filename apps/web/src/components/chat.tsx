@@ -1,14 +1,14 @@
-import { ArrowUp, Copy } from "lucide-react";
+import { ArrowUp, Bookmark, Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
-import { dateLabel } from "../lib/library";
+import { dateLabel, op, title as articleTitle } from "../lib/library";
 import type { Message } from "../lib/library";
 import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
-import { request, sync } from "../lib/session";
+import { enqueue, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
-import { Blank, Sheet, useAction } from "./common";
+import { Blank, ResultImage, Sheet, useAction } from "./common";
 import { Citations } from "./proposals";
 
 export function Threads() {
@@ -134,6 +134,79 @@ const agentStatus = {
   request: "",
 };
 
+function ArticleResults({
+  ids,
+  details,
+}: {
+  ids: string[];
+  details: string[];
+}) {
+  const { articlesById, navigate } = useReader();
+  const [expanded, setExpanded] = useState(false);
+  const { run, notice, busy } = useAction();
+  return (
+    <div className="article-results">
+      {(expanded ? ids : ids.slice(0, 3)).map((id, i) => {
+        const article = articlesById.get(id);
+        if (!article) {
+          return (
+            <div key={id} className="result-row">
+              <span>{details[i]} · この記事は利用できません</span>
+            </div>
+          );
+        }
+        const heading = articleTitle(article.title);
+        const save = article.saved ? "保存を解除" : "あとで読む";
+        return (
+          <div key={id} className="result-row">
+            <button
+              type="button"
+              className="result-open"
+              onClick={() => navigate({ view: "all", item: article.id })}
+            >
+              <span>
+                <strong>{heading}</strong>
+                <small>
+                  {article.source} · {dateLabel(article.published, true)}
+                </small>
+              </span>
+              <ResultImage article={article} />
+            </button>
+            <button
+              type="button"
+              className="result-save"
+              aria-label={`${heading}を${save}`}
+              title={save}
+              aria-pressed={article.saved}
+              disabled={busy}
+              onClick={() =>
+                run(() =>
+                  enqueue(
+                    op(article, { field: "saved", value: !article.saved })
+                  )
+                )
+              }
+            >
+              <Bookmark fill={article.saved ? "currentColor" : "none"} />
+            </button>
+          </div>
+        );
+      })}
+      {ids.length > 3 && (
+        <button
+          type="button"
+          className="result-more"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "折りたたむ" : `残り ${ids.length - 3} 件を表示`}
+        </button>
+      )}
+      {notice}
+    </div>
+  );
+}
+
 function AgentReply({
   row,
   turn,
@@ -162,9 +235,11 @@ function AgentReply({
   return (
     <section className="message agent-response">
       <strong>{row.text}</strong>
-      {turn.details.map((line, index) => (
-        <div key={index}>{line}</div>
-      ))}
+      {turn.state === "answer" && turn.items?.length ? (
+        <ArticleResults ids={turn.items} details={turn.details} />
+      ) : (
+        turn.details.map((line, index) => <div key={index}>{line}</div>)
+      )}
       {review ? (
         <footer>
           <button type="button" disabled={busy} onClick={() => decide(false)}>

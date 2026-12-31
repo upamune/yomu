@@ -422,10 +422,11 @@ function FindFeed({ selection }: { selection: Selection }) {
 }
 
 function ShowSearch({ selection }: { selection: Selection }) {
+  const { place } = useReader();
   const [term, setTerm] = useState("");
   const { busy, discover, reset } = selection;
   return (
-    <details onToggle={() => reset()}>
+    <details open={place.view === "podcasts"} onToggle={() => reset()}>
       <summary>ポッドキャストを探す</summary>
       <form
         className="add-form"

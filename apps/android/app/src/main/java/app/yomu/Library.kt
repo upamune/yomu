@@ -107,7 +107,9 @@ private fun ArticleCompanion(m: ReaderModel, article: Article) {
 internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean, sideWidth: Dp?) {
     val r = m.reading
     val list = remember(m.data.articles, m.data.sources, r.query, r.filter) { m.data.filtered(r) }
-    val a = m.article
+    val a = m.article?.takeIf { selected ->
+        r.detail || r.filter != "podcasts" || list.any { it.id == selected.id }
+    }
     val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.55f)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val canSplit = if (verticalFold) start >= 268.dp * scale && maxWidth - end >= 300.dp * scale else maxWidth >= 680.dp * scale
@@ -115,7 +117,8 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
             canSplit && !tabletop && r.detail && a?.episode != null && (r.page != "ask" || sideWidth != null) -> {
                 val divider = if (verticalFold) start else (maxWidth * .44f).coerceIn(300.dp, 480.dp)
                 val returnToList = {
-                    m.update(r.copy(detail = false, page = "library", episodePane = EpisodePane.Player))
+                    if (r.articleReturn != "library") m.back()
+                    else m.update(r.copy(detail = false, page = "library", episodePane = EpisodePane.Player))
                 }
                 androidx.activity.compose.BackHandler(r.page == "library", returnToList)
                 Row(Modifier.fillMaxSize().background(colors.surface)) {
@@ -163,7 +166,8 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                 }
             }
             else -> {
-                val hidden = r.listHidden && r.detail && a != null
+                val outsideList = r.articleReturn in setOf("chat", "issues") && list.none { it.id == a?.id }
+                val hidden = (r.listHidden || outsideList) && r.detail && a != null
                 val sidebar = !verticalFold && maxWidth >= 1080.dp * scale
                 Row(Modifier.fillMaxSize()) {
                     if (sidebar && !hidden) {
@@ -183,7 +187,15 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                     }
                     Box(Modifier.weight(1f).fillMaxHeight().background(colors.surface), contentAlignment = Alignment.Center) {
                         if (a != null) ReadingPane(m, a, list, false, listHidden = hidden)
-                        else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
+                        else if (r.filter == "podcasts") {
+                            Box(Modifier.padding(Space.xl)) {
+                                Note(when {
+                                    list.isNotEmpty() -> "左の一覧からエピソードを選択"
+                                    r.query.isNotBlank() -> "ほかのキーワードを試してください"
+                                    else -> "番組を購読すると、新しいエピソードがここに届きます。"
+                                })
+                            }
+                        } else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
                         else TextButton({ m.startSubscribe(feed = true) }) { Text("サイトを購読") }
                     }
                 }
@@ -229,7 +241,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             OutlinedTextField(r.query, { m.select(r.filter, it.take(300)) }, Modifier.fillMaxWidth()
                 .focusRequester(focus).onFocusChanged { m.editingText = it.hasFocus }
                 .padding(horizontal = Space.md, vertical = Space.xs),
-                placeholder = { Text("本文・見出しを検索") }, singleLine = true, trailingIcon = {
+                placeholder = { Text(if (r.filter == "podcasts") "エピソードを検索" else "本文・見出しを検索") }, singleLine = true, trailingIcon = {
                     Action(if (saved) Glyph.Saved else Glyph.Bookmark,
                         if (saved) "保存した検索を削除" else "検索を保存", enabled = q.isNotEmpty()) {
                         val searches = m.data.settings.searches.let { if (saved) it - q else it + q }
@@ -241,10 +253,20 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
         if (list.isEmpty()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(50.dp))
-                Icon(Glyph.FileText, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
-                Section(if (r.query.isNotBlank()) "該当する記事はありません" else "記事はありません")
-                if (r.filter in setOf("all","podcasts") && r.query.isBlank()) TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
-                else TextButton({ m.select() }) { Text("すべての記事へ") }
+                val podcasts = r.filter == "podcasts"
+                Icon(if (podcasts) Glyph.Headphones else Glyph.FileText, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
+                Section(when {
+                    podcasts && r.query.isNotBlank() -> "該当するエピソードはありません"
+                    podcasts -> "エピソードはまだありません"
+                    r.query.isNotBlank() -> "該当する記事はありません"
+                    else -> "記事はありません"
+                })
+                when {
+                    podcasts && r.query.isNotBlank() -> TextButton({ m.select(r.filter) }) { Text("検索をクリア") }
+                    podcasts -> TextButton({ m.startSubscribe(feed = true) }) { Text("番組を探す") }
+                    r.filter == "all" && r.query.isBlank() -> TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
+                    else -> TextButton({ m.select() }) { Text("すべての記事へ") }
+                }
             }
         } else key(r.filter, r.query) {
             val initial = remember { list.indexOfFirst { it.id == r.firstId }.coerceAtLeast(0) }
@@ -472,7 +494,8 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
         }
     } else BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < 440.dp
-        Header(title, if (back) m::back else null, subtitle = progress, leading = if (listHidden == null) null else ({
+        val showBack = back || (m.reading.detail && m.reading.articleReturn in setOf("issues", "chat"))
+        Header(title, if (showBack) m::back else null, subtitle = progress, leading = if (listHidden == null || showBack) null else ({
             ListToggle(listHidden) {
                 m.update(m.reading.copy(detail = true, listHidden = !listHidden))
             }

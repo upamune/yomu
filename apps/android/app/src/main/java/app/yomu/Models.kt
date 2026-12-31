@@ -95,7 +95,11 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val id: String, val kind: String, val title: String, val before: String, val after: String,
     val warnings: List<String>, val citations: List<Citation>
 )
-@Serializable data class AgentTurn(val state: String, val details: List<String>, val expires: Long? = null)
+@Serializable data class AgentTurn(val state: String, val details: List<String>, val expires: Long? = null,
+    val items: List<String> = emptyList()
+) {
+    val results get() = if (state == "answer") items else emptyList()
+}
 @Serializable data class Message(
     val id: String, val thread: String, val provider: String, val role: String, val text: String,
     val citations: List<Citation>, val at: Long, val pending: Boolean = false, val agent: AgentTurn? = null

@@ -4,6 +4,7 @@ import {
   Braces,
   Building2,
   Coffee,
+  Headphones,
   Orbit,
   Rss,
   Waves,
@@ -81,6 +82,24 @@ export function SafeImage({
   );
 }
 const glyphs = [Waves, AudioLines, Braces, Building2, Coffee, Orbit, Rss];
+export function ResultImage({
+  article,
+}: {
+  article?: { id: string; image?: string };
+}) {
+  if (!article?.image) {
+    return null;
+  }
+  return (
+    <span className="result-image">
+      <SafeImage
+        target={`article/${encodeURIComponent(article.id)}`}
+        url={article.image}
+      />
+    </span>
+  );
+}
+
 export function Stamp({ id }: { id: string }) {
   const { sourcesById } = useReader();
   const entry = sourcesById.get(id);
@@ -146,13 +165,15 @@ export function Sheet({
 export function Blank({
   title,
   children,
+  podcast = false,
 }: {
   title: string;
+  podcast?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="blank">
-      <Rss />
+      {podcast ? <Headphones /> : <Rss />}
       <p>{title}</p>
       {children}
     </div>

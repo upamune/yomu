@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Mail, Plus, Rss, Webhook, X } from "lucide-react";
+import { ChevronRight, Mail, Plus, Rss, Webhook, X } from "lucide-react";
 import { useState } from "react";
 
 import { dateLabel, folderNames } from "../lib/library";
 import type { Route } from "../lib/library";
 import { request, sync } from "../lib/session";
-import { useReader } from "../lib/view";
-import { Blank, Sheet, useAction } from "./common";
+import { issueTitle, useReader } from "../lib/view";
+import { Blank, ResultImage, Sheet, useAction } from "./common";
 import { Action, IconButton } from "./ui/controls";
 
 function Channel({
@@ -197,25 +197,49 @@ export function Delivery() {
     </Sheet>
   );
 }
+function IssueRow({
+  issue,
+}: {
+  issue: ReturnType<typeof useReader>["library"]["issues"][number];
+}) {
+  const { articlesById, navigate } = useReader();
+  const matches = issue.items.flatMap((item) => {
+    const article = articlesById.get(item.articleId);
+    return article?.revision === item.revision ? [article] : [];
+  });
+  const sources = [...new Set(matches.map((a) => a.source))]
+    .slice(0, 3)
+    .join(" · ");
+  return (
+    <button
+      type="button"
+      className="result-open issue-preview"
+      onClick={() => navigate({ view: "issue", filter: issue.id })}
+    >
+      <span>
+        <small>
+          {issue.title !== "定時便" && `${issue.title} · `}
+          {dateLabel(issue.at)} · {issue.items.length} 件
+        </small>
+        <strong>{issueTitle(issue)}</strong>
+        <small>{sources || issue.summary || issue.items[1]?.title}</small>
+      </span>
+      <ResultImage article={matches.find((a) => a.image)} />
+      <ChevronRight />
+    </button>
+  );
+}
+
 export function Issues() {
-  const { library, navigate, open } = useReader();
+  const { library, open } = useReader();
   return (
     <Sheet title="定時便">
+      <p>設定した時刻に、購読先の新着をまとめてお届けします。</p>
       {library.issues.length === 0 && <Blank title="まだ号はありません" />}
       {library.issues
         .toSorted((a, b) => b.at - a.at)
         .map((issue) => (
-          <button
-            type="button"
-            className="row stacked"
-            key={issue.id}
-            onClick={() => navigate({ view: "issue", filter: issue.id })}
-          >
-            <small>
-              {dateLabel(issue.at)} · {issue.items.length} 件
-            </small>
-            {issue.title}
-          </button>
+          <IssueRow key={issue.id} issue={issue} />
         ))}
       <div className="actions">
         <Action onClick={() => open({ kind: "delivery" })}>配信設定</Action>

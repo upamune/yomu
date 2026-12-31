@@ -151,6 +151,7 @@ struct Proposal: Identifiable, Codable, Sendable {
 }
 
 struct AgentTurn: Codable, Sendable {
+    var items: [String]? = nil
     let state: String
     let details: [String]
     let expires: Int64?

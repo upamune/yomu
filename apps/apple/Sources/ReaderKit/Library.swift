@@ -9,7 +9,20 @@ final class Library {
     let audio = EpisodeAudio()
     private var cache: Cache?
     private var committed = Snapshot()
-    private(set) var state = Snapshot()
+    private(set) var state = Snapshot() {
+        didSet { articleIndices = nil }
+    }
+    @ObservationIgnored private var articleIndices: [String: Int]?
+
+    func article(_ id: String) -> Article? {
+        let articles = state.articles
+        if articleIndices == nil {
+            articleIndices = Dictionary(articles.indices.map { (articles[$0].id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        guard let index = articleIndices?[id] else { return nil }
+        return articles[index]
+    }
+
     private(set) var pending: [Change] = []
     private(set) var conflicts: [Change] = []
     private(set) var session: Session? {
@@ -89,7 +102,7 @@ final class Library {
                 try cache.clear()
                 try cache.write(.owner, session.deviceId)
             }
-            committed = try cache.read(.state, fallback: Snapshot())
+            committed = try cache.initialSnapshot()
             pending = try cache.read(.pending, fallback: [Change]())
             conflicts = try cache.read(.conflicts, fallback: [Change]())
             self.session = session
@@ -299,7 +312,7 @@ final class Library {
     }
 
     func revision(_ id: String, _ revision: Int?) async throws -> Article {
-        if let current = state.articles.first(where: { $0.id == id }),
+        if let current = self.article(id),
             revision == nil || revision == current.revision
         {
             return current

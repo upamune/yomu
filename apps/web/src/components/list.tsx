@@ -149,7 +149,7 @@ export function ArticleList({
         <h2 title={name}>{title(name)}</h2>
         <small>{results.length.toLocaleString("ja-JP")}</small>
         <IconButton
-          label="記事を検索"
+          label={view === "podcasts" ? "エピソードを検索" : "記事を検索"}
           shortcut="search"
           onClick={() => open({ kind: "search" })}
         >
@@ -203,6 +203,13 @@ function EmptyList() {
   } = useReader();
   if (results.length) {
     return null;
+  }
+  if (view === "podcasts") {
+    return (
+      <Blank podcast title="エピソードはまだありません">
+        <Action onClick={() => open({ kind: "add" })}>番組を探す</Action>
+      </Blank>
+    );
   }
   const fallback = view === "unread" ? "未読はありません" : "記事はありません";
   const empty = view === "saved" ? "あとで読むは空です" : fallback;

@@ -37,7 +37,20 @@ final class Cache {
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw Problem("端末のライブラリを更新できませんでした。") }
     }
 
-    enum Row: Int32 { case state, pending, conflicts, owner }
+    enum Row: Int32 { case state, pending, conflicts, owner, resultIDs }
+
+    func initialSnapshot() throws -> Snapshot {
+        var stored = try read(.state, fallback: Snapshot())
+        if try !read(.resultIDs, fallback: false) {
+            // Re-fetch the IDs the previous decoder discarded, keeping offline content intact.
+            if stored.messages.contains(where: { $0.agent?.state == "answer" && $0.agent?.items == nil }) {
+                stored.cursor = 0
+                try write(.state, stored)
+            }
+            try write(.resultIDs, true)
+        }
+        return stored
+    }
     func read<T: Decodable>(_ key: Row, fallback: T) throws -> T {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, "SELECT data FROM cache WHERE id=?", -1, &statement, nil) == SQLITE_OK else {

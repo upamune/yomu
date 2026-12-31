@@ -1244,6 +1244,78 @@ button.reference {
   font-size: var(--type-summary);
   color: var(--soft);
 }
+.result-row,
+.result-open {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-sm);
+}
+.result-row,
+.issue-preview,
+.result-more {
+  border-top: 1px solid var(--line);
+}
+.result-open {
+  text-align: start;
+  min-width: 0;
+  flex: 1;
+  padding: var(--space-md) var(--space-xs);
+  min-height: 48px;
+}
+.result-open > span:first-child {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+.result-open strong,
+.result-open small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--soft);
+}
+.result-open strong {
+  color: var(--ink);
+  font-size: 1rem;
+  -webkit-line-clamp: 3;
+  line-height: 1.45;
+}
+.result-open svg {
+  flex: none;
+  color: var(--soft);
+}
+.result-image {
+  flex: 0 0 56px;
+  height: 56px;
+  background: var(--hover);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.result-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.result-save,
+.result-more {
+  min-height: 44px;
+  min-width: 44px;
+}
+.result-more {
+  width: 100%;
+}
+.result-save[aria-pressed="true"] {
+  color: var(--link);
+}
+.result-open:hover,
+.result-save:hover,
+.result-more:hover {
+  background: var(--hover);
+}
 .agent-response footer {
   display: flex;
   justify-content: flex-end;

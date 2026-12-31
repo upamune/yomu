@@ -54,13 +54,17 @@ internal class Vault(context: Context) {
     }
 }
 
-internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db", null, 1) {
+internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db", null, 2) {
     override fun onConfigure(db: SQLiteDatabase) { db.rawQuery("PRAGMA secure_delete=ON", null).use { it.moveToFirst() } }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE records(kind TEXT, id TEXT, data TEXT NOT NULL, PRIMARY KEY(kind,id))")
         db.execSQL("CREATE TABLE queue(id TEXT PRIMARY KEY, body TEXT NOT NULL, conflict INTEGER DEFAULT 0)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = error("Unknown database version")
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        // Re-fetch result IDs omitted by the old decoder. Keep offline data and pending operations.
+        if (old < 2) db.execSQL("""DELETE FROM records WHERE kind='cursor' AND EXISTS
+            (SELECT 1 FROM records WHERE kind='messages' AND data LIKE '%"state":"answer"%')""")
+    }
 
     private fun save(kind: String, id: String, value: String) {
         writableDatabase.execSQL("INSERT OR REPLACE INTO records VALUES(?,?,?)", arrayOf(kind, id, value))

@@ -224,7 +224,17 @@ struct Headlines: View {
     }
 
     @ViewBuilder private var emptyShelf: some View {
-        if library.state.sources.isEmpty && library.state.articles.isEmpty && !reader.isSearching {
+        if reader.shelf == .podcasts {
+            ContentUnavailableView {
+                Label(reader.search.trimmed.isEmpty ? "エピソードはまだありません" : "該当するエピソードはありません", systemImage: "headphones")
+            } actions: {
+                if reader.search.trimmed.isEmpty {
+                    Button("番組を探す") { reader.panel = .subscribe("") }.buttonStyle(.borderedProminent)
+                } else {
+                    Button("検索をクリア") { reader.filter(.podcasts) }
+                }
+            }
+        } else if library.state.sources.isEmpty && library.state.articles.isEmpty && !reader.isSearching {
             ContentUnavailableView {
                 Label("最初の記事を追加", systemImage: "bookmark")
             } description: {

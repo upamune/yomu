@@ -151,6 +151,7 @@ private fun AgentResponse(m: ReaderModel, msg: Message, turn: AgentTurn) {
     var expanded by rememberSaveable(msg.id) { mutableStateOf(false) }
     val review = turn.state == "review"
     val expired = review && (turn.expires ?: 0) <= System.currentTimeMillis()
+    if (turn.results.isNotEmpty()) return SearchResults(m, msg.text, turn)
     if (turn.details.isEmpty()) return Answer(msg.text)
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)
         .padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md)) {
@@ -265,7 +266,11 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
         }
         val scroll = rememberLazyListState()
         // A long answer must start at its first line. Never jump to its footnotes on completion.
-        LaunchedEffect(r.thread, messages.lastOrNull()?.id, outgoing != null) {
+        val last = messages.lastOrNull()?.id
+        var displayed by rememberSaveable(r.thread) { mutableStateOf<String?>(null) }
+        LaunchedEffect(r.thread, last, outgoing != null) {
+            if (outgoing == null && displayed == last) return@LaunchedEffect
+            displayed = last
             if (outgoing != null) scroll.scrollToItem(messages.size)
             else if (messages.isNotEmpty()) scroll.scrollToItem((messages.lastIndex - 1).coerceAtLeast(0))
         }

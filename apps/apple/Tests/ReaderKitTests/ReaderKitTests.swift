@@ -12,6 +12,23 @@ private func story(_ id: String, revision: Int = 1) -> Article {
         level: "off", manual: "inherit", score: 30, reason: "評価履歴なし", version: revision)
 }
 
+@Test func cachedAnswersRefreshOnceWithoutRemovingOfflineState() throws {
+    let cache = try Cache(path: ":memory:")
+    let message = Message(agent: AgentTurn(state: "answer", details: ["見出し"], expires: nil),
+                          id: "m", thread: "t", provider: "mock", role: "assistant", text: "1件", citations: [], at: 1000)
+    var state = Snapshot(cursor: 12, articles: [story("port")], messages: [message])
+    try cache.write(.state, state)
+    let first = try cache.initialSnapshot()
+    #expect(first.cursor == 0)
+    #expect(first.articles.first?.id == "port")
+    #expect(first.messages.first?.id == "m")
+    state.messages[0].agent?.items = ["port"]
+    try cache.write(.state, state)
+    let synced = try cache.initialSnapshot()
+    #expect(synced.cursor == 12)
+    #expect(synced.messages.first?.agent?.items == ["port"])
+}
+
 @Test func preparedRssKeepsExplicitProviderAndParagraphs() {
     let rss = ReadingBrief(status: "ready", summary: "要約", topics: [], questions: [],
                            provider: "mock", translation: ["一", "二"])

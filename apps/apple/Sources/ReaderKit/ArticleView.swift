@@ -23,6 +23,8 @@ struct ArticleView: View {
                     }
                 Divider()
                 Actions(article: article, current: current)
+            } else if reader.shelf == .podcasts {
+                ContentUnavailableView("エピソードを選択", systemImage: "headphones")
             } else {
                 ContentUnavailableView(
                     "記事を選択", systemImage: "text.alignleft", description: shortcuts ? Text("J / K で前後の記事に移動します。") : nil)
