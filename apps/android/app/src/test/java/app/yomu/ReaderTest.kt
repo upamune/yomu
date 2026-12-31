@@ -284,6 +284,37 @@ class ReaderTest {
     private val source = Source("s", "船", "https://example.test", "船旅", false, true, "正常", false)
     private val snapshot = Snapshot(cursor = 6, articles = listOf(item), sources = listOf(source))
 
+    @Test fun savingSharedUrlTargetsTheReturnedIdWithoutAdvancingSync() {
+        val form = Reading(page = "subscribe", filter = "archive", query = "別の記事",
+            articleId = item.id, firstOffset = 42, share = "https://example.test/short", saveDraft = "週末に読む")
+        val saved = item.copy(id = "new", saved = true, saveNote = form.saveDraft)
+        val confirmed = snapshot.merged(snapshot.articleDelta(saved))
+        val next = requireNotNull(form.afterUrlSave(form, saved.id))
+        assertEquals("later", next.filter)
+        assertEquals(saved.id, next.firstId)
+        assertEquals(0, next.firstOffset)
+        assertEquals("", next.query)
+        assertEquals("", next.share)
+        assertEquals("", next.saveDraft)
+        assertEquals(saved, confirmed.filtered(next).single())
+        assertEquals(snapshot.cursor, confirmed.cursor)
+        assertEquals(snapshot.sources, confirmed.sources)
+        assertEquals(confirmed, confirmed.merged(confirmed.articleDelta(saved)))
+
+        val position = Position(saved.revision, 1, 12)
+        val queued = Op(target = saved.id, field = "position", value = wire.encodeToJsonElement(position), base = saved.version)
+        assertEquals(position, confirmed.overlay(listOf(queued)).filtered(next).single().position)
+        assertNull(confirmed.filtered(next).single().position)
+    }
+
+    @Test fun slowSaveDoesNotOpenOverANewerShareOrDismissedForm() {
+        val form = Reading(page = "subscribe", share = item.url)
+        assertNull(form.copy(share = "https://example.test/other").afterUrlSave(form, item.id))
+        assertNull(form.copy(page = "library").afterUrlSave(form, item.id))
+        assertNull(form.copy(addFeed = true).afterUrlSave(form, item.id))
+        assertNull(form.copy(saveDraft = "別のメモ").afterUrlSave(form, item.id))
+    }
+
     @Test fun translatedSelectionKeepsTheExactRangeAcrossFoldsAndOfflineReplay() {
         val line = "🌊港と港"
         val selection = Passage(1, 5, 4, line)

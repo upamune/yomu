@@ -204,6 +204,14 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
 
+internal fun Reading.afterUrlSave(submitted: Reading, savedId: String): Reading? {
+    // A slow fetch must not replace a newer share or pull the reader back after dismissal.
+    if (page != "subscribe" || addFeed || repairId != null || fromArticleId != null ||
+        share != submitted.share || saveDraft != submitted.saveDraft) return null
+    return copy(filter = "later", query = "", firstId = savedId, firstOffset = 0,
+        share = "", saveDraft = "", folder = "", render = false)
+}
+
 internal fun Reading.chatDraft(scope: String = context) = if (scope == "agent") agentDraft else draft
 internal fun Reading.withChatDraft(text: String, scope: String = context) =
     if (scope == "agent") copy(agentDraft = text) else copy(draft = text)
@@ -236,6 +244,10 @@ internal fun Reading.chatRequest(provider: String, ids: List<String>, article: A
     }
     if (context == "issue") issueId?.let { put("issueId", it) }
 }
+
+// A save confirms this article only. The next sync must still fetch its source and all other changes.
+internal fun Snapshot.articleDelta(article: Article) =
+    Snapshot(cursor = cursor, settings = settings, articles = listOf(article))
 
 // Only confirmed server state is merged here. Queued edits are overlaid afterwards.
 internal fun Snapshot.merged(delta: Snapshot): Snapshot {

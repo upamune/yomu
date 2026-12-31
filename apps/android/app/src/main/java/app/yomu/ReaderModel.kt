@@ -772,13 +772,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveUrl() {
-        val url = reading.share.trim()
-        val note = reading.saveDraft.trim()
-        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url, "saveNote" to note.ifBlank { null }))) }) {
+        val submitted = reading
+        val url = submitted.share.trim()
+        val note = submitted.saveDraft.trim()
+        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url, "saveNote" to note.ifBlank { null }))) }) { saved ->
+            withContext(disk) {
+                db.apply(db.snapshot().articleDelta(saved), emptyList(), emptyList())
+            }
+            load()
+            val next = reading.afterUrlSave(submitted, saved.id) ?: return@call
+            val article = data.articles.firstOrNull { it.id == saved.id } ?: return@call
             discovery = null
-            update(reading.copy(share = "", saveDraft = "", repairId = null, fromArticleId = null, articleId = null, revision = 0))
-            select("later")
-            notice = "あとで読むに追加しました"
+            update(next)
+            open(article)
         }
     }
 
