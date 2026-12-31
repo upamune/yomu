@@ -369,7 +369,6 @@ struct Subscription: Encodable, Sendable {
     var fromArticleId: String? = nil
 }
 struct Question: Encodable, Sendable {
-    var web = false
     var usage: String? = nil
     let provider, question: String
     let thread: String?

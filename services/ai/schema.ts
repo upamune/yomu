@@ -13,6 +13,8 @@ function object(properties: Record<string, unknown>) {
 export const agentActions = [
   "answer",
   "overview",
+  "web_search",
+  "fetch_url",
   "search",
   "read",
   "unread",
@@ -48,7 +50,6 @@ export function responseSchema(
   paragraphs: number[],
   prompt?: Prompt,
 ) {
-  if (purpose === "WEB_QUERY") return object({ query: text });
   if (purpose === "AGENT")
     return object({
       action: { type: "string", enum: agentActions },
@@ -84,7 +85,13 @@ export function responseSchema(
       ? JSON.parse(prompt.user).documents.length
       : paragraphs.length;
   return object({
-    text,
+    ...(purpose === "CHAT"
+      ? {
+          tool: { type: "string", enum: ["answer", "web_search", "fetch_url"] },
+          query: { type: "string" },
+          text: { type: "string" },
+        }
+      : { text }),
     citations: {
       type: "array",
       items: {

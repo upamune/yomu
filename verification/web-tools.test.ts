@@ -4,7 +4,13 @@ import { setImmediate as tick } from "node:timers/promises";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
 import { planAgent } from "../services/ai/agent.ts";
-import { ask, bridgeJob, completeJob } from "../services/ai/chat.ts";
+import {
+  ask,
+  bridgeJob,
+  completeJob,
+  closeJob,
+  recoverResearch,
+} from "../services/ai/chat.ts";
 import { responseSchema } from "../services/ai/schema.ts";
 import {
   fetchPage,
@@ -13,6 +19,7 @@ import {
   searchResults,
   searchTerms,
   webSearch,
+  webTool,
 } from "../services/ai/web-tools.ts";
 
 process.env.YOMU_MOCK = "1";
@@ -25,7 +32,8 @@ const hit = {
 const hits = JSON.stringify({
   results: [hit, { ...hit, url: "https://example.org/unused" }],
 });
-const plan = JSON.stringify({ query });
+const plan = JSON.stringify({ tool: "web_search", query });
+const agentPlan = JSON.stringify({ action: "web_search", query });
 async function fixture() {
   const db = new Store();
   const collector = new Collector(db, async (url) => ({
@@ -43,7 +51,6 @@ async function fixture() {
     selection: "RSS",
     paragraph: 0,
     provider: "mock",
-    web: true,
   };
   return { db, source, req };
 }
@@ -60,7 +67,7 @@ test("web research is per turn and only the planned keywords go to search", asyn
       steps.push(purpose);
       assert.equal(db.db.isTransaction, false);
       assert.equal(provider, "mock");
-      if (purpose === "WEB_QUERY") {
+      if (purpose === "CHAT") {
         const input = JSON.parse(prompt.user);
         assert.equal(input.documents[0].text, "RSS");
         assert.equal(input.title, "運航案内");
@@ -78,7 +85,7 @@ test("web research is per turn and only the planned keywords go to search", asyn
       return JSON.stringify({ text: "配信の規格です。", citations: [2, 1, 2] });
     },
   );
-  assert.deepEqual(steps, ["WEB_QUERY", "WEB_SEARCH", "WEB_CHAT"]);
+  assert.deepEqual(steps, ["CHAT", "WEB_SEARCH", "WEB_CHAT"]);
   assert.equal(answer.citations.length, 1);
   assert.equal(answer.citations[0].quote, "RSS");
   assert.deepEqual(answer.web, {
@@ -90,7 +97,7 @@ test("web research is per turn and only the planned keywords go to search", asyn
   assert.doesNotMatch(JSON.stringify(messages), /unused|配信に使う形式/);
   const local = await ask(
     db,
-    { ...req, web: false, thread: answer.thread },
+    { ...req, thread: answer.thread },
     "CHAT",
     async (_, __, prompt, ___, purpose) => {
       assert.equal(purpose, "CHAT");
@@ -104,10 +111,10 @@ test("web research is per turn and only the planned keywords go to search", asyn
 test("URL mode reads one public page through the article extractor and skips planning and search", async () => {
   const unavailable = async (): Promise<never> =>
     assert.fail("unexpected search");
-  const result = await research("この " + hit.url + "を読んで。", {
-    plan: unavailable,
-    search: unavailable,
-    page: (url) =>
+  const result = await research(
+    webTool("この " + hit.url + "を読んで。", "fetch_url", "")!,
+    unavailable,
+    (url) =>
       fetchPage(url, async (raw) => {
         assert.equal(raw, hit.url);
         return {
@@ -119,7 +126,7 @@ test("URL mode reads one public page through the article extractor and skips pla
           ),
         };
       }),
-  });
+  );
   assert.equal(result.query, undefined);
   assert.match(result.results[0].content, /記事の更新/);
   assert.doesNotMatch(result.results[0].content, /メニュー/);
@@ -161,30 +168,27 @@ test("discard non-public and credential-bearing links and refuse unsafe searches
     [hit],
   );
   await assert.rejects(
-    research("RSS", {
-      plan: async () => plan,
-      search: async () => '{"results":[]}',
-    }),
+    research({ kind: "web_search", query }, async () => '{"results":[]}'),
     /見つかりません/,
   );
   const { db, source, req } = await fixture();
   await assert.rejects(
     ask(db, req, "CHAT", async (_, __, ___, ____, purpose) => {
-      assert.equal(purpose, "WEB_QUERY");
+      assert.equal(purpose, "CHAT");
       db.put("sources", { ...source, blocked: true });
       return plan;
     }),
     /AI に送信できません/,
   );
-  assert.deepEqual(db.all("messages"), []);
+  assert.ok(db.all("messages").every((m) => m.role === "user"));
 });
 
 test("global web turns are read-only, remember the web topic and ignore proposed actions", async () => {
   const db = new Store();
   const settings = db.settings;
-  const req = { question: "定時便を変更して", provider: "mock", web: true };
+  const req = { question: "RSS の仕様を調べて", provider: "mock" };
   const answer = await planAgent(db, req, async (_, __, ___, ____, purpose) => {
-    if (purpose === "WEB_QUERY") return plan;
+    if (purpose === "AGENT") return agentPlan;
     if (purpose === "WEB_SEARCH") return hits;
     assert.equal(purpose, "WEB_CHAT");
     return JSON.stringify({
@@ -202,13 +206,15 @@ test("global web turns are read-only, remember the web topic and ignore proposed
       db,
       { ...req, thread: answer.thread, question: "いつから？" },
       async (_, __, prompt, ___, purpose) => {
-        if (purpose === "WEB_QUERY") {
+        if (purpose === "AGENT") {
+          assert.equal(JSON.parse(prompt.user).history.at(-1).topic, query);
+          return agentPlan;
+        }
+        if (purpose === "WEB_CHAT")
           assert.equal(
             JSON.parse(prompt.user).history.at(-1).text,
             answer.text,
           );
-          return plan;
-        }
         if (purpose === "WEB_SEARCH") return hits;
         return JSON.stringify({ text: "回答", citations: [3] });
       },
@@ -247,7 +253,7 @@ test("separate bridges see only their input, preserve provenance and clear faile
     for (const valid of [true, false]) {
       const waiting = ask(db, { ...req, provider: "chatgpt" });
       const planner = bridgeJob(db, "chatgpt");
-      assert.equal(planner.purpose, "WEB_QUERY");
+      assert.equal(planner.purpose, "CHAT");
       completeJob(db, "chatgpt", planner.id, plan);
       await tick();
       const search = bridgeJob(db, "ollama-cloud");
@@ -273,6 +279,91 @@ test("separate bridges see only their input, preserve provenance and clear faile
       assert.ok(!answer.pending);
       if (valid) assert.equal(answer.web?.sources[0].url, hit.url);
       else assert.match(answer.text, /回答を確認できません/);
+    }
+  } finally {
+    delete process.env.YOMU_BRIDGE_PROVIDERS;
+  }
+});
+
+test("a pasted page is read only on the model's fetch action, never from returned arguments", async () => {
+  const { db, req } = await fixture();
+  const linked = { ...req, question: "https://example.org/boatを解説して" };
+  const answer = await ask(db, linked);
+  assert.equal(answer.web?.sources[0].url, "https://example.org/boat");
+  assert.equal(answer.web?.query, undefined);
+  const plain = await ask(
+    db,
+    linked,
+    "CHAT",
+    async (_, __, prompt, ___, purpose) => {
+      assert.equal(purpose, "CHAT");
+      assert.ok(prompt.user.includes("<URL>"));
+      return JSON.stringify({ tool: "answer", text: "RSS", citations: [1] });
+    },
+  );
+  assert.equal(plain.web, undefined);
+  await assert.rejects(
+    ask(db, req, "CHAT", async () =>
+      JSON.stringify({ tool: "fetch_url", url: hit.url }),
+    ),
+    /公開 URL/,
+  );
+  await assert.rejects(
+    ask(
+      db,
+      { ...req, question: "本文だけで説明して" },
+      "CHAT",
+      async () => plan,
+    ),
+    /外部/,
+  );
+  await assert.rejects(
+    ask(db, req, "CHAT", async () =>
+      JSON.stringify({ tool: "web_search", query: "person@example.org" }),
+    ),
+    /検索語/,
+  );
+  const agent = await planAgent(db, {
+    question: linked.question,
+    provider: "mock",
+  });
+  assert.equal(agent.web?.sources[0].url, "https://example.org/boat");
+  assert.equal(agent.agent?.state, "answer");
+});
+test("a shared bridge can finish a tool call, and cancellation or restart prevents a late result", async () => {
+  const { db, req } = await fixture();
+  const provider = "ollama-cloud";
+  process.env.YOMU_BRIDGE_PROVIDERS = provider;
+  try {
+    for (const action of ["finish", "cancel", "restart"]) {
+      const waiting = ask(db, { ...req, provider });
+      const first = bridgeJob(db, provider);
+      assert.equal(first.purpose, "CHAT");
+      assert.ok(first.prompt.system.includes("web_search"));
+      completeJob(db, provider, first.id, plan);
+      const search = bridgeJob(db, provider);
+      assert.equal(search.purpose, "WEB_SEARCH");
+      if (action === "cancel") closeJob(db, first.id, "中止");
+      if (action === "restart") recoverResearch(db);
+      completeJob(db, provider, search.id, hits);
+      await tick();
+      const next = bridgeJob(db, provider);
+      if (action === "finish") {
+        assert.equal(next.purpose, "WEB_CHAT");
+        assert.doesNotMatch(next.prompt.system, /web_search/);
+        completeJob(
+          db,
+          provider,
+          next.id,
+          JSON.stringify({ tool: "web_search", text: "回答", citations: [2] }),
+        );
+      } else assert.deepEqual(next, {});
+      const result = await waiting;
+      assert.ok(!result.pending);
+      if (action === "finish")
+        assert.equal(result.web?.sources[0].url, hit.url);
+      else assert.match(result.text, /中止|中断/);
+      assert.deepEqual(db.rows("select id from ai_jobs"), []);
     }
   } finally {
     delete process.env.YOMU_BRIDGE_PROVIDERS;

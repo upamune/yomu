@@ -1449,60 +1449,51 @@ blockquote {
   color: var(--paper);
   background: var(--ink);
 }
-.chat-input button.web-toggle {
-  display: flex;
-  align-items: center;
-  flex: none;
-  width: auto;
-  padding-inline: var(--space-sm);
-  gap: var(--space-xs);
-  color: var(--soft);
-  background: transparent;
-  font-size: var(--type-meta);
-  border-radius: 24px;
-}
-.chat-input button.web-toggle:hover {
-  background: var(--hover);
-}
-.chat-input button.web-toggle[aria-pressed="true"] {
-  color: var(--link);
-  background: var(--focus);
-}
 .web-sources {
-  margin-top: var(--space-sm);
-  font-size: var(--type-summary);
+  margin-top: var(--space-md);
+  padding: var(--space-md) var(--space-sm) var(--space-xs) var(--space-md);
+  border-radius: 14px;
+  background: var(--list);
   overflow-wrap: anywhere;
   color: var(--soft);
 }
-.web-sources summary {
-  cursor: pointer;
-  padding-block: var(--space-sm);
-}
-.web-sources summary svg {
-  display: inline-block;
-  vertical-align: middle;
-  margin-inline-end: var(--space-xs);
-}
-.web-sources a {
+.web-topic,
+.web-source,
+.web-source a {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  min-height: 44px;
-  gap: var(--space-md);
-  padding-block: var(--space-sm);
+  gap: var(--space-sm);
+}
+.web-topic {
+  font-size: var(--type-meta);
+  color: var(--dim);
+}
+.web-source + .web-source {
   border-top: 1px solid var(--line);
+}
+.web-source a {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  min-height: 48px;
+  padding-block: var(--space-sm);
   color: var(--ink);
+  font-size: var(--type-label);
+  line-height: 1.45;
+  font-weight: 550;
   text-decoration: none;
 }
-.web-sources a:hover {
+.web-source a:hover {
   color: var(--link);
 }
-.web-sources a small {
+.web-source a small {
   display: block;
-  color: var(--soft);
+  font-size: var(--type-meta);
+  font-weight: 400;
+  color: var(--dim);
 }
-.web-sources svg,
-.web-toggle svg {
+.web-topic svg,
+.web-source a svg {
   flex: none;
   width: 16px;
   height: 16px;

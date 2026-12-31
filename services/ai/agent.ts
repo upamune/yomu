@@ -10,12 +10,12 @@ import type { Collector } from "../host/collector.ts";
 import { apply, configure, settingsPatch } from "../host/library.ts";
 import { validateURL } from "../host/net.ts";
 import { digest, need, normalize, Problem, Store } from "../host/store.ts";
+import { hideLinks, pageURL, toolInstructions, webTool } from "./web-tools.ts";
 import { ask, enabled, invoke } from "./chat.ts";
 import { generalProviders, profile } from "./profiles.ts";
 import { agentActions, agentScopes } from "./schema.ts";
 
 export const agentInput = z.strictObject({
-  web: z.boolean().optional(),
   question: z.string().trim().min(1).max(3000),
   thread: z.string().uuid().optional(),
   provider: z.enum(generalProviders),
@@ -50,8 +50,10 @@ type Draft = {
 const instructions = `あなたは yomu のライブラリ管理アシスタントです。ユーザーの依頼を１種類の操作に変換してください。実行・承認はできません。完了を宣言しないこと。
 JSON だけを返す。形式 {"action":"search","scope":"unread","query":"Rust","value":"","text":""}
 action は ${agentActions.join(", ")} のいずれか。scope は ${agentScopes.join(", ")} のいずれか。未指定は all。query は記事を絞る検索語一つ、フォルダなら folder:名前。空は全件。「それら」は previous。最新20件まで。
-search は検索、read/unread は既読/未読、save/unsave はあとで読む、star/unstar はスター、tag/untag はタグの追加/解除（value にタグ１つ）。folder は購読の移動で query に購読先の名前、value に移動先。
-<URL> の購読は subscribe（value に任意のフォルダ名）、記事をあとで読むなら later。URL は生成しない。
+search はライブラリ内の検索、read/unread は既読/未読、save/unsave はあとで読む、star/unstar はスター、tag/untag はタグの追加/解除（value にタグ１つ）。folder は購読の移動で query に購読先の名前、value に移動先。
+<URL> の購読は subscribe（value に任意のフォルダ名）、記事をあとで読むなら later。URL は生成しない。これらの操作に外部ツールは使わない。
+${toolInstructions}
+未読、保存済み、購読中の記事の検索は必ず search。外部情報が必要な通常の質問で確認を求めず web_search を選ぶ。
 overview は設定を確認。設定は value に変更後の値を指定する。times は定時便の全時刻 HH:mm カンマ区切り、weekdays は曜日番号 (日=0) カンマ区切り、learning は関心学習 on/off、days は学習期間 7/21/60、saveSearch/removeSearch は保存検索の語句、translationProfile は記事翻訳の既存プロファイル名。
 複数種類の変更・曖昧な依頼は answer で確認し、その他の会話も answer で日本語の text を返す。履歴は文脈のみ。実際の本文・設定・検索結果は閲覧できないので捏造しない。`;
 const pageSize = 20;
@@ -308,27 +310,6 @@ function draft(
   return settingsDraft(db.settings, input) ?? articles(db, input, previous);
 }
 
-const link = /https?:\/\/[^\s<>"「」『』、。]+/giu;
-// Japanese requests often run straight on from the pasted address.
-const trailingRequest =
-  /[をの](?:購読|登録|追加|保存|あとで読む|後で読む)[\p{Script=Hiragana}\p{Script=Han}！？]*$/u;
-const hideLinks = (s: string) =>
-  s.replace(link, (part) => "<URL>" + (part.match(trailingRequest)?.[0] ?? ""));
-function publicLink(question: string) {
-  const urls = question.match(link) ?? [];
-  if (!urls.length) return;
-  need(urls.length === 1, "URL は1件ずつ指定してください。");
-  const raw = need(urls[0]).replace(trailingRequest, "");
-  need(URL.canParse(raw), "URL を確認してください。");
-  const url = validateURL(raw);
-  need(
-    ![...url.searchParams.keys()].some((k) =>
-      /token|password|signature|secret|^key$|^auth|^x-amz-/i.test(k),
-    ),
-    "認証情報のない公開 URL を指定してください。",
-  );
-  return url.href;
-}
 export async function planAgent(db: Store, body: unknown, call = invoke) {
   const req = agentInput.parse(body);
   const route = profile(db.settings, "library");
@@ -338,9 +319,7 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
     "ライブラリの AI 設定を確認してください",
     409,
   );
-  // Web answers cannot request library edits or change settings.
-  if (req.web) return ask(db, req, "WEB_AGENT", call);
-  const url = publicLink(req.question);
+  const url = pageURL(req.question);
   const thread = req.thread ?? randomUUID();
   const past = req.thread
     ? db
@@ -361,6 +340,7 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
       state: m.agent?.state,
       question: m.role === "user" ? hideLinks(m.text).slice(0, 600) : undefined,
       matches: m.agent?.items?.length,
+      topic: m.web?.query,
     }));
   const raw = await call(
     db,
@@ -384,6 +364,8 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
       422,
     );
   }
+  const tool = webTool(req.question, intentData.action, intentData.query);
+  if (tool) return ask(db, req, tool, call);
   const previous = past.find((m) => m.agent?.items)?.agent?.items ?? [];
   const {
     text,
@@ -393,7 +375,7 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
   } = draft(
     db,
     intentData,
-    url ?? publicLink(past.find((m) => m.role === "user")?.text ?? ""),
+    url ?? pageURL(past.find((m) => m.role === "user")?.text ?? ""),
     previous,
   );
   const at = db.now(),

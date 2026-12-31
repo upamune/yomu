@@ -10,9 +10,20 @@ final class Library {
     private var cache: Cache?
     private var committed = Snapshot()
     private(set) var state = Snapshot() {
-        didSet { articleIndices = nil }
+        didSet {
+            articleIndices = nil
+            savedURLs = nil
+        }
     }
     @ObservationIgnored private var articleIndices: [String: Int]?
+
+    @ObservationIgnored private var savedURLs: Set<String>?
+
+    func hasSaved(_ url: String) -> Bool {
+        let articles = state.articles
+        if savedURLs == nil { savedURLs = Set(articles.lazy.filter(\.saved).map(\.url)) }
+        return savedURLs?.contains(url) == true
+    }
 
     func article(_ id: String) -> Article? {
         let articles = state.articles

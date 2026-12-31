@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -139,11 +138,11 @@ private fun Question(text: String) {
 }
 
 @Composable
-private fun Thinking() {
+private fun Thinking(label: String = "回答を作成中") {
     Row(Modifier.heightIn(min = 44.dp).semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.7.dp)
-        Note("回答を作成中")
+        Note(label)
     }
 }
 
@@ -183,31 +182,39 @@ private fun AgentResponse(m: ReaderModel, msg: Message, turn: AgentTurn) {
 }
 
 @Composable
-private fun WebSources(m: ReaderModel, web: WebResearch) {
+private fun WebSources(m: ReaderModel, id: String, web: WebResearch) {
     val context = LocalContext.current
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val label = web.query?.let { "検索 · $it" } ?: "Web ページ"
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .clickable(enabled = web.sources.isNotEmpty(), role = Role.Button) { expanded = !expanded }
-        .semantics { stateDescription = if (expanded) "表示中" else "折りたたみ中" },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-        Icon(Glyph.Globe, null, Modifier.size(17.dp), tint = colors.onSurfaceVariant)
-        Text(label, Modifier.weight(1f), color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (web.sources.isNotEmpty()) {
-            Note("出典 ${web.sources.size} 件")
-            Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null, Modifier.size(16.dp))
-        } else Note("引用なし")
-    }
-    if (expanded) for (source in web.sources) {
-        val url = originalUrl(source.url) ?: continue
-        HorizontalDivider()
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { externalPage(context, url, m) }
-            .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(source.title, fontSize = 15.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                Note(url.host)
+    val expanded = m.expandedSources == id
+    val label = web.query?.let { "Web 検索 · $it" } ?: "参照ページ"
+    Column(Modifier.fillMaxWidth().padding(top = Space.sm)
+        .background(colors.surfaceContainer, RoundedCornerShape(14.dp))
+        .padding(start = Space.md, end = Space.xs, top = Space.sm, bottom = Space.xs)) {
+        Row(Modifier.padding(end = Space.sm), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Icon(Glyph.Globe, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+            Text(if (web.sources.isEmpty()) "$label · 引用なし" else label,
+                color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
+        }
+        for (source in if (expanded) web.sources else web.sources.take(1)) {
+            val url = originalUrl(source.url) ?: continue
+            val saved = source.url in m.savedUrls
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { externalPage(context, url, m) }
+                    .padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(source.title, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 21.sp)
+                        Note(url.host)
+                    }
+                    Icon(Glyph.ExternalLink, "ブラウザーで開く", Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                }
+                Action(if (saved) Glyph.Saved else Glyph.Bookmark, if (saved) "保存済み" else "あとで読むに追加",
+                    enabled = source.url !in m.savingSources && !saved) { m.saveSource(source.url) }
             }
-            Icon(Glyph.ExternalLink, "ブラウザーで開く", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        if (web.sources.size > 1) {
+            TextButton(onClick = { m.expandedSources = if (expanded) null else id }) {
+                Text(if (expanded) "出典を閉じる" else "ほかの出典（${web.sources.size - 1} 件）")
+            }
         }
     }
 }
@@ -215,14 +222,14 @@ private fun WebSources(m: ReaderModel, web: WebResearch) {
 @Composable
 internal fun ChatMessage(m: ReaderModel, msg: Message, docked: Boolean) {
     if (msg.role == "user") return Question(msg.text)
-    if (msg.pending) return Thinking()
+    if (msg.pending) return Thinking(msg.text.takeIf { it.endsWith("中") } ?: "回答を作成中")
     if (msg.agent != null && msg.web == null) return AgentResponse(m, msg, msg.agent)
     val refs = remember(msg) { msg.sources }
     val context = LocalContext.current
     var expanded by rememberSaveable(msg.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         Answer(msg.text)
-        msg.web?.let { WebSources(m, it) }
+        msg.web?.let { WebSources(m, msg.id, it) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (refs.isNotEmpty()) {
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).clickable { expanded = !expanded }
@@ -383,21 +390,17 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
     val draft = r.chatDraft(context)
     val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && (agent || ids.isNotEmpty() || context == "issue")
     val keyboard = LocalSoftwareKeyboardController.current
-    var web by rememberSaveable(context, r.articleId, r.thread) { mutableStateOf(false) }
     fun send() {
         if (!sendable) return
         keyboard?.hide()
         if (r.page == "library") m.chat("article")
-        m.ask(ids, web)
-        web = false
+        m.ask(ids)
     }
     Column(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md)) {
         if (m.chatProvider(context) == null) {
             ProfileNote(m, if (context == "article") "article" else "library")
             return@Column
         }
-        if (web) Text(if (draft.contains("://")) "指定した公開ページを読みます" else "検索語を Ollama に送ります。URL を貼るとそのページを読みます。",
-            Modifier.padding(horizontal = Space.sm, vertical = Space.xs), color = colors.onSurfaceVariant, fontSize = 13.sp, lineHeight = 18.sp)
         Column(Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(22.dp))
             .border(1.dp, colors.outlineVariant, RoundedCornerShape(22.dp))) {
             if (context == "article" && a != null) r.selection?.sourceQuote(a)?.let {
@@ -408,24 +411,13 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
                 }
             }
             Row(verticalAlignment = Alignment.Bottom) {
-                val tint = if (web) colors.primary else colors.onSurfaceVariant
-                Row(Modifier.heightIn(min = 52.dp).toggleable(value = web, role = Role.Checkbox, enabled = !busy && !pending) { web = it }
-                    .semantics { contentDescription = "Web で調べる"; stateDescription = if (web) "オン" else "オフ" }
-                    .padding(start = Space.sm, end = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.clip(CircleShape).background(if (web) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .padding(horizontal = Space.sm, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        Icon(Glyph.Globe, null, Modifier.size(18.dp), tint = tint)
-                        Text("Web", color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
                 BasicTextField(if (busy) "" else draft, { if (it.length <= maxLength) m.update(r.withChatDraft(it, context)) },
                     Modifier.weight(1f).onPreviewKeyEvent {
                         if (it.key == Key.Enter && (it.isCtrlPressed || it.isMetaPressed)) {
                             if (it.type == KeyEventType.KeyDown) send()
                             true
                         } else false
-                    }.heightIn(min = 52.dp).padding(start = Space.xs, top = 15.dp, bottom = 14.dp)
+                    }.heightIn(min = 52.dp).padding(start = Space.lg, top = 15.dp, bottom = 14.dp)
                         .semantics { contentDescription = if (agent) "依頼を入力" else "質問を入力" },
                     enabled = !busy, maxLines = 4, textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp, lineHeight = 23.sp),
                     cursorBrush = SolidColor(colors.primary), decorationBox = { field ->

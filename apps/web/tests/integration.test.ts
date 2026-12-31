@@ -840,19 +840,15 @@ test("global assistant previews settings and registers a feed after confirmation
       await input.fill(q);
       await button("送信").click();
     };
-    const web = button("Web で調べる");
-    await web.click();
-    await send("これ何？");
 
-    await expect(page.locator(".web-sources summary")).toContainText(
-      "フェリー 時刻表"
-    );
-    await expect(web).toHaveAttribute("aria-pressed", "false");
+    await expect(button("Web で調べる")).toHaveCount(0);
+
+    await send("最新の時刻表を調べて");
+
+    await expect(page.locator(".web-topic")).toContainText("フェリー 時刻表");
     await expect(page.locator(".chat-thread .message").first()).toHaveText(
-      "これ何？"
+      "最新の時刻表を調べて"
     );
-
-    await page.locator(".web-sources summary").click();
 
     await expect(page.locator(".web-sources a")).toHaveAttribute(
       "href",
@@ -905,6 +901,42 @@ test("global assistant previews settings and registers a feed after confirmation
     await page.reload();
 
     await expect(page.locator(".entry")).toHaveCount(3);
+  } finally {
+    host.kill();
+  }
+});
+
+test("pasted public pages render a saveable source without changing the thread", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await pair(page, data.toString().trim());
+    await page
+      .getByRole("button", { name: "AI アシスタント", exact: true })
+      .first()
+      .click();
+    await page.setViewportSize({ width: 320, height: 780 });
+    const input = page.getByPlaceholder("依頼や URL を入力");
+    await input.fill("https://example.org/essay を読んで");
+    await page.getByRole("button", { name: "送信", exact: true }).click();
+    const card = page.locator(".web-sources");
+
+    await expect(card).toContainText("参照ページ");
+    await expect(card.locator("a")).toHaveAttribute(
+      "href",
+      "https://example.org/essay"
+    );
+    await expect(page.locator(".entry")).toHaveCount(0);
+
+    await card.getByRole("button", { name: "あとで読むに追加" }).click();
+
+    await expect(card.getByRole("button", { name: "保存済み" })).toBeDisabled();
+    await expect(input).toBeVisible();
   } finally {
     host.kill();
   }

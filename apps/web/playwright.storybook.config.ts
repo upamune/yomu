@@ -14,7 +14,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      "python3 -m http.server 6491 --bind 127.0.0.1 --directory .local/storybook",
+      "python3 -m http.server 6491 --protocol HTTP/1.1 --bind 127.0.0.1 --directory .local/storybook",
     url: `${baseURL}/index.json`,
     stderr: "ignore",
   },

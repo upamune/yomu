@@ -119,7 +119,9 @@ export async function subscriptionCompletion(
     const schema = JSON.stringify(responseSchema(purpose, paragraphs, prompt));
     const input =
       prompt.system +
-      "\nツールは使用せず、次のデータだけを参照してください。\n" +
+      (purpose === "CHAT" || purpose === "AGENT"
+        ? "\n実行は yomu が担当します。必要な操作を JSON のフィールドで指定してください。あなた自身が CLI、ファイル、ネットワーク、外部ツールを操作することは禁止です。\n"
+        : "\nツールは使用せず、次のデータだけを参照してください。\n") +
       prompt.user;
     if (provider === "chatgpt")
       await writeFile(join(cwd, "schema.json"), schema, { mode: 0o600 });

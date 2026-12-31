@@ -262,33 +262,87 @@ function AgentReply({
   );
 }
 
-function WebSources({ web }: { web: NonNullable<Message["web"]> }) {
-  const label = web.query ? `検索 · ${web.query}` : "Web ページ";
-  if (!web.sources.length) {
+type WebResult = NonNullable<Message["web"]>;
+
+type Articles = Reader["library"]["articles"];
+const savedSources = new WeakMap<Articles, Set<string>>();
+
+function hasSaved(articles: Articles, url: string) {
+  let saved = savedSources.get(articles);
+  if (!saved) {
+    saved = new Set(articles.filter((a) => a.saved).map((a) => a.url));
+    savedSources.set(articles, saved);
+  }
+  return saved.has(url);
+}
+
+function WebSourceRow({ source }: { source: WebResult["sources"][number] }) {
+  const { busy, notice, run } = useAction();
+  const { library } = useReader();
+  const saved = hasSaved(library.articles, source.url);
+  const url = safeUrl(source.url);
+  if (!url) {
+    return null;
+  }
+  const label = saved ? "保存済み" : "あとで読むに追加";
+  const save = () =>
+    run(async () => {
+      await request("later", { url });
+      await sync();
+    });
+  return (
+    <>
+      <div className="web-source">
+        <a href={url} target="_blank" rel="noreferrer noopener">
+          <span>
+            {source.title}
+            <small>{new URL(url).hostname}</small>
+          </span>
+          <ArrowUpRight />
+        </a>
+        <button
+          type="button"
+          className="result-save"
+          aria-label={label}
+          title={label}
+          disabled={busy || saved}
+          onClick={save}
+        >
+          <Bookmark fill={saved ? "currentColor" : "none"} />
+        </button>
+      </div>
+      {notice}
+    </>
+  );
+}
+
+function WebSources({ web }: { web: WebResult }) {
+  const [expanded, setExpanded] = useState(false);
+  const label = web.query ? `Web 検索 · ${web.query}` : "参照ページ";
+  const count = web.sources.length;
+  if (!count) {
     return <small className="hint">{label} · 引用なし</small>;
   }
   return (
-    <details className="web-sources">
-      <summary>
+    <section className="web-sources" aria-label="Web の出典">
+      <div className="web-topic">
         <Globe />
-        {label} · 出典 {web.sources.length} 件
-      </summary>
-      {web.sources.map((source) => {
-        const url = safeUrl(source.url);
-        if (!url) {
-          return null;
-        }
-        return (
-          <a key={url} href={url} target="_blank" rel="noreferrer noopener">
-            <span>
-              {source.title}
-              <small>{new URL(url).hostname}</small>
-            </span>
-            <ArrowUpRight />
-          </a>
-        );
-      })}
-    </details>
+        {label}
+      </div>
+      {(expanded ? web.sources : web.sources.slice(0, 1)).map((source) => (
+        <WebSourceRow key={source.url} source={source} />
+      ))}
+      {count > 1 && (
+        <button
+          className="result-more"
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? "出典を閉じる" : `ほかの出典（${count - 1} 件）`}
+        </button>
+      )}
+    </section>
   );
 }
 
@@ -298,7 +352,11 @@ export function Answer({ row }: { row: Message }) {
     return <AgentReply row={row} turn={row.agent} />;
   }
   if (row.pending) {
-    return <output className="hint">回答を作成中…</output>;
+    return (
+      <output className="hint">
+        {row.text.endsWith("中") ? row.text : "回答を作成中"}…
+      </output>
+    );
   }
   return (
     <section className="message answer">
@@ -411,7 +469,6 @@ function useChat(panel: ChatPanel) {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [waiting]);
-  const [web, setWeb] = useState(false);
   const [scope, setScope] = useState(0);
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
@@ -424,28 +481,23 @@ function useChat(panel: ChatPanel) {
         ? await request<Message>("agent", {
             provider,
             question: question.trim(),
-            web,
             thread,
           })
         : await request<Message>("chat", {
             provider,
             usage,
             question: question.trim(),
-            web,
             thread: switched && !history.length ? undefined : thread,
             history: switched ? history : undefined,
             ...source,
           });
       setQuestion("");
-      setWeb(false);
       setThread(answer.thread);
       setHistory([]);
       await sync();
     });
   return {
     agent: panel.agent,
-    web,
-    setWeb,
     providers,
     waiting,
     busy,
@@ -579,42 +631,6 @@ function ChatPrompts({
   );
 }
 
-function WebHint({ chat }: { chat: ReturnType<typeof useChat> }) {
-  if (!chat.web) {
-    return null;
-  }
-  return (
-    <small className="hint">
-      {chat.question.includes("://")
-        ? "指定した公開ページを読みます"
-        : "検索語を Ollama に送ります。URL を貼るとそのページを読みます。"}
-    </small>
-  );
-}
-function WebToggle({
-  chat,
-  focus,
-}: {
-  chat: ReturnType<typeof useChat>;
-  focus: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="web-toggle"
-      aria-label="Web で調べる"
-      title="Web で調べる"
-      aria-pressed={chat.web}
-      disabled={chat.busy || chat.waiting}
-      onClick={() => {
-        chat.setWeb(!chat.web);
-        focus();
-      }}
-    >
-      <Globe /> Web
-    </button>
-  );
-}
 export function Chat({ panel }: { panel: ChatPanel }) {
   const chat = useChat(panel);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -646,9 +662,7 @@ export function Chat({ panel }: { panel: ChatPanel }) {
         />
         <ChatPrompts chat={chat} focus={() => input.current?.focus()} />
         {chat.notice}
-        <WebHint chat={chat} />
         <div className="chat-input">
-          <WebToggle chat={chat} focus={() => input.current?.focus()} />
           <textarea
             ref={input}
             aria-label="質問"

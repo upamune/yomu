@@ -11,7 +11,7 @@ import { Collector } from "./collector.ts";
 import { egress } from "./render.ts";
 import { claim, finish, recover, drain } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
-import { ask, closeJob } from "../ai/chat.ts";
+import { ask, closeJob, recoverResearch } from "../ai/chat.ts";
 import { recoverBriefs } from "../ai/brief.ts";
 import { Captures, expireBodies } from "./retention.ts";
 const local = process.env.YOMU_LOCAL_WEB === "1";
@@ -42,6 +42,7 @@ const collector = new Collector(db);
 collector.captures = new Captures(db);
 recover(db);
 recoverBriefs(db);
+recoverResearch(db);
 collector.recoverPages();
 if (process.env.NODE_ENV === "production") {
   need(process.env.YOMU_ORIGIN?.startsWith("https://"));

@@ -106,7 +106,11 @@ class Handler(BaseHTTPRequestHandler):
                     if op["field"] == "manual":
                         article["level"] = op["value"]
             return self.reply({"conflicts": []})
-        if path in ("/v1/agent", "/v1/chat") and data.get("web"):
+        if path == "/v1/later":
+            article = dict(lib["articles"][0], url=data["url"], id="a"+str(len(lib["articles"])), saved=True)
+            lib["articles"].append(article)
+            return self.reply(article)
+        if path in ("/v1/agent", "/v1/chat") and ("Web" in data["question"] or "これ何" in data["question"] or "具体例" in data["question"]):
             thread = data.get("thread") or str(uuid4())
             for role, text in [("user", data["question"]), ("assistant", "冬の始発は午前7時です。")]:
                 msg = dict(id=str(uuid4()), thread=thread, role=role, provider="mock",
@@ -115,7 +119,8 @@ class Handler(BaseHTTPRequestHandler):
                     msg["agent"] = dict(state="request" if role == "user" else "answer", details=[])
                 if role == "assistant":
                     msg["web"] = dict(query="冬の航路", sources=[
-                        dict(url="https://example.org/guide", title="フェリーの運航案内と冬期の時刻表")])
+                        dict(url="https://example.org/guide", title="フェリーの運航案内と冬期の時刻表"),
+                        dict(url="https://example.org/news", title="冬のダイヤ改正のお知らせ")])
                 lib["messages"].append(msg)
             return self.reply(msg)
         if path == "/v1/agent":

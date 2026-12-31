@@ -454,6 +454,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     private suspend fun forget() {
         player.reset()
         login = null
+        expandedSources = null
+        savingSources.clear()
         resetTranslation()
         showCommands = false
         jumping = false
@@ -755,6 +757,20 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var expandedSources by mutableStateOf<String?>(null)
+    val savingSources = mutableStateMapOf<String, Boolean>()
+    val savedUrls by androidx.compose.runtime.derivedStateOf {
+        data.articles.asSequence().filter { it.saved }.map { it.url }.toHashSet()
+    }
+
+    fun saveSource(url: String) {
+        if (login == null || url in savingSources || url in savedUrls) return
+        savingSources[url] = true
+        call(work = { request("/later", json("url" to url)) }, finished = { savingSources.remove(url) }) {
+            notice = "あとで読むに追加しました"
+        }
+    }
+
     fun saveUrl() {
         val url = reading.share.trim()
         val note = reading.saveDraft.trim()
@@ -852,17 +868,17 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         request("/agent/decision", json("id" to id, "accept" to accept))
     })
 
-    fun ask(ids: List<String>, web: Boolean) {
+    fun ask(ids: List<String>) {
         val r = reading
         val a = article
         val question = r.chatDraft().trim()
         val provider = chatProvider(r.context) ?: return
         if (question.isEmpty() || question.length > 6000 || sending != null) return
         val agent = r.context == "agent"
-        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread, "web" to web)
+        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread)
         else json(
             "provider" to provider, "question" to question, "thread" to r.thread,
-            "web" to web, "usage" to if (r.context == "article") "article" else "library",
+            "usage" to if (r.context == "article") "article" else "library",
             "articleIds" to wire.encodeToJsonElement(ids),
             "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
             "selection" to if (r.context == "article" && a != null) r.selection?.sourceQuote(a) else null,
