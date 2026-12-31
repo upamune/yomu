@@ -300,14 +300,33 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
       .click();
 
     await expect(page.locator(".story h1")).toContainText("船のデッキ");
-    await expect(page.locator(".story .save-note")).toContainText(
-      "乗り継ぎが気になった"
-    );
 
-    await button("記事の操作").click();
-    await button("保存メモを編集").click();
-    await dialog.getByLabel("保存メモ").fill("行きの時刻を調べる");
+    await button("記事のメモ（B）").click();
+
+    await expect(dialog).toContainText("乗り継ぎが気になった");
+
+    await dialog.getByLabel("メモを書く").fill("週末に読む");
+    await dialog.getByRole("button", { name: "追加", exact: true }).click();
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(2);
+
+    await dialog.locator(".memo-row").first().getByText("編集").click();
+    await dialog.getByLabel("メモを編集").fill("行きの時刻を調べる");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
+
+    await expect(dialog).toContainText("行きの時刻を調べる");
+
+    await dialog
+      .getByRole("button", { name: "ハイライト", exact: true })
+      .click();
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(0);
+
+    await dialog.getByRole("button", { name: "すべて", exact: true }).click();
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(2);
+
+    await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
 
     await expect(page).toHaveURL(/view=saved/u);
 
@@ -328,9 +347,14 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await button("本文を再取得").click();
 
     await expect(page.locator(".story")).toContainText("朝の到着です。");
-    await expect(page.locator(".story .save-note")).toContainText(
-      "行きの時刻を調べる"
-    );
+
+    await button("記事のメモ（B）").click();
+
+    await expect(dialog).toContainText("行きの時刻を調べる");
+    await expect(dialog).toContainText("乗り継ぎが気になった");
+
+    await dialog.getByRole("button", { name: "閉じる", exact: true }).click();
+
     await expect(page.locator(".story")).not.toContainText("送信");
     await expect(page.locator(".later-brief")).toHaveCount(0);
 
@@ -766,7 +790,16 @@ test("subscribe from a saved page without losing its permalink, notes or full te
     await click("購読する");
 
     await expect(page.locator(".entry")).toHaveCount(3);
-    await expect(page.locator(".story .save-note")).toContainText("次の旅");
+
+    await page.getByRole("button", { name: /^記事のメモ/u }).click();
+
+    await expect(page.getByRole("dialog")).toContainText("次の旅");
+
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "閉じる", exact: true })
+      .click();
+
     await expect(page.locator(".story")).toContainText(
       "出航の一時間前から雨。"
     );

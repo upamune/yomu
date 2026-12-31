@@ -203,7 +203,10 @@ test("MCP SDK HTTP and stdio enforce scope, cannot approve or send, revocation",
   for (const folder of ["allowed", "secret"])
     await collector.subscribe({ folder, url: "https://example.org/" + folder });
   const allowed = db.find("allowed")[0];
-  db.put("articles", { ...allowed, saveNote: "PRIVATE-MEMO" });
+  db.put("articles", {
+    ...allowed,
+    memos: [{ id: "m", text: "PRIVATE-MEMO", kind: "note", createdAt: 1 }],
+  });
   const server = api(db, collector).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {

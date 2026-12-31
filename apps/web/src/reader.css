@@ -1530,12 +1530,12 @@ blockquote {
   opacity: 1;
 }
 @media (max-width: 680px) {
-  dialog.side-sheet:has(.chat-form) {
+  dialog.side-sheet:has(.chat-form, .memo-panel) {
     width: 100%;
     margin: auto 0 0;
     border-radius: 20px 20px 0 0;
   }
-  .side-sheet .sheet:has(.chat-form) {
+  .side-sheet .sheet:has(.chat-form, .memo-panel) {
     height: max(64dvh, min(460px, 94dvh));
   }
 }
@@ -2467,22 +2467,12 @@ dialog:has(.ai-settings, .ai-back) {
   }
 }
 
-.story .save-note,
 .story .playback-time {
   display: flex;
   gap: var(--space-sm);
   color: var(--dim);
   font-size: var(--type-summary);
   line-height: 1.6;
-}
-.story .save-note {
-  margin-block: var(--space-lg);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.save-note svg {
-  flex: none;
-  margin-top: 0.2em;
 }
 .story .playback-time {
   width: fit-content;
@@ -2757,5 +2747,145 @@ dialog.docked:has(~ .mini-player) {
   }
   .workspace:has(~ dialog.docked[open]) > .library-list {
     display: none;
+  }
+}
+
+.sheet:has(.memo-panel) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+.memo-panel {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.memo-filter,
+.memo-panel .actions,
+.memo-row header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: none;
+}
+.memo-panel .grow {
+  flex: 1;
+}
+.memo-filter {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.memo-filter > button:not(.ib),
+.memo-row header button,
+.memo-panel .actions button:first-child:not([data-slot]) {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-tight);
+  color: var(--dim);
+  font-size: var(--type-summary);
+  border-radius: var(--radius-control);
+  min-height: 36px;
+  padding-inline: var(--space-tight);
+  white-space: nowrap;
+}
+.memo-filter button[aria-pressed="true"],
+.memo-panel button:hover:not([data-slot]) {
+  background: var(--rail);
+  color: var(--ink);
+}
+.memo-stream {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: var(--space-sm);
+}
+.memo-row {
+  padding-block: var(--space-md) var(--space-lg);
+  overflow-wrap: anywhere;
+}
+.memo-row + .memo-row {
+  border-top: 1px solid var(--line);
+}
+.memo-row header {
+  gap: var(--space-sm);
+  font-size: var(--type-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  flex-wrap: wrap;
+}
+.memo-row header button {
+  font-size: var(--type-meta);
+  padding-inline: var(--space-xs);
+}
+.memo-row p {
+  white-space: pre-wrap;
+  line-height: 1.78;
+  font-size: 1rem;
+  margin: var(--space-xs) 0 0;
+}
+.memo-quote {
+  display: flex;
+  align-items: flex-start;
+  text-align: start;
+  gap: var(--space-sm);
+  width: 100%;
+  line-height: 1.7;
+  border-left: 3px solid var(--glow);
+  background: color-mix(in srgb, var(--glow) 25%, transparent);
+  padding: var(--space-sm) var(--space-md);
+  margin: var(--space-xs) 0 var(--space-sm);
+  overflow-wrap: anywhere;
+}
+.memo-quote svg {
+  flex: none;
+  color: var(--gold);
+}
+.memo-panel form {
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  padding: var(--space-sm);
+  flex: none;
+}
+.memo-panel form:focus-within {
+  border-color: var(--dim);
+}
+.memo-panel textarea {
+  font-size: 1rem;
+  width: 100%;
+  resize: vertical;
+  max-height: 24dvh;
+}
+.memo-panel form textarea {
+  padding: var(--space-xs);
+  border: none;
+  box-shadow: none;
+  outline: none;
+  background: transparent;
+}
+@media (max-width: 679px) {
+  dialog.side-sheet:has(.memo-panel) {
+    max-height: 95dvh;
+  }
+  dialog.side-sheet .sheet:has(.memo-panel:focus-within) {
+    height: min(82dvh, 750px);
+  }
+}
+
+.byline .original-link {
+  display: none;
+}
+@container reader (width < 400px) {
+  .tools .original-link {
+    display: none;
+  }
+  .byline .original-link {
+    display: inline-flex;
   }
 }

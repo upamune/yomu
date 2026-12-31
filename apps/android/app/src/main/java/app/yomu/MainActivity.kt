@@ -134,10 +134,10 @@ private fun App(m: ReaderModel) {
                             val useVertical = fold != null && !horizontal && start > 0.dp && end < maxWidth
                             val useHorizontal = fold != null && horizontal && start > 0.dp && end < maxHeight
                             val companion = when (r.page) {
-                                "ask", "notes", "annotation", "proposals" -> if (!useHorizontal && !tabletop) m.article else null
+                                "ask", "memos", "notes", "annotation", "proposals" -> if (!useHorizontal && !tabletop) m.article else null
                                 else -> null
                             }
-                            val asking = companion?.takeIf { r.page == "ask" }
+                            val asking = companion?.takeIf { r.page == "ask" || r.page == "memos" }
                             val sideWidth = companion?.let {
                                 articleSidebarWidth(maxWidth, density.fontScale, start.takeIf { useVertical }, end)
                             }
@@ -149,7 +149,10 @@ private fun App(m: ReaderModel) {
                                         m.data.articles.find { it.id == id }?.let { MiniPlayer(m, it) }
                                     }
                                 }
-                                if (asking != null && sideWidth == null) ArticleQuestionSheet(m, asking)
+                                if (asking != null && sideWidth == null) {
+                                    if (r.page == "memos") MemoSheet(m, asking)
+                                    else ArticleQuestionSheet(m, asking)
+                                }
                             } else {
                                 val safe = when {
                                     useVertical && start > maxWidth - end -> Modifier.padding(end = maxWidth - start)
@@ -164,7 +167,7 @@ private fun App(m: ReaderModel) {
                                             "subscribe" -> Subscribe(m)
                                             "sources" -> Sources(m)
                                             "issues" -> panels.SaveableStateProvider("issues") { Issues(m) }
-                                            "notes", "annotation", "proposals" -> KnowledgePanel(m)
+                                            "memos", "notes", "annotation", "proposals" -> KnowledgePanel(m)
                                             "research" -> Research(m)
                                             "chat" -> panels.SaveableStateProvider("chat") { Chat(m) }
                                             "ask" -> Chat(m)

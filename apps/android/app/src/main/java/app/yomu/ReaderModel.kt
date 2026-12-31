@@ -316,6 +316,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 jumpTimeout = viewModelScope.launch { delay(1400); jumping = false }
             }
             '1','2','3','t' -> translate(key.lowercaseChar())
+            'b' -> if (a != null && reading.detail) navigate("memos")
             'h' -> if (a != null && reading.detail) highlight()
             'n' -> navigate("notes")
             'q' -> navigate("research")
@@ -561,14 +562,15 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         queueBatch(batch)
     }
 
-    fun saveWithNote(a: Article, draft: String) {
-        val note = draft.trim()
+    fun memo(a: Article, text: String, kind: String = "note", editing: Memo? = null) {
+        val trimmed = text.trim()
+        if (trimmed.length !in 1..4000) { notice = "メモは1〜4,000文字で入力してください"; return }
+        val memo = editing?.copy(text = trimmed) ?: Memo(UUID.randomUUID().toString(), trimmed, kind, System.currentTimeMillis())
         queueBatch(buildList {
-            if (!a.saved && a.reading?.archivedAt == null)
-                add(Op(target = a.id, field = "saved", value = JsonPrimitive(true), base = a.version))
-            if (note != a.saveNote.orEmpty())
-                add(Op(target = a.id, field = "saveNote", value = JsonPrimitive(note), base = a.version))
+            if (kind == "saved" && !a.saved) add(Op(target = a.id, field = "saved", value = JsonPrimitive(true), base = a.version))
+            add(Op(target = a.id, field = "memo", value = wire.encodeToJsonElement(memo), base = a.version))
         })
+        if (kind == "ai") navigate("memos")
     }
 
     private fun queueBatch(batch: List<Op>) {
@@ -654,7 +656,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun cite(id: String, revision: Int, paragraph: Int = 0, keepChat: Boolean = false, mark: Highlight? = null) {
         val current = article
-        if (reading.page == "ask" && current != null && current.id == id && current.revision == revision &&
+        if ((reading.page == "ask" || (reading.page == "memos" && mark?.translation == null && translation.mode != '3')) && current != null && current.id == id && current.revision == revision &&
             paragraph in current.paragraphs.indices) {
             if (!keepChat) back()
             if (current.episode != null) {
@@ -831,7 +833,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
     fun chat(context: String) {
         val r = reading
-        val goBack = if (context == "article" && r.page in setOf("annotation", "notes")) "library" else if (r.page == "chat" || r.page == "ask") r.returnTo else r.page
+        val goBack = if (context == "article" && r.page in setOf("annotation", "notes", "memos")) "library" else if (r.page == "chat" || r.page == "ask") r.returnTo else r.page
         update(r.copy(page = if (goBack == "library" && context == "article") "ask" else "chat", context = context, returnTo = goBack,
             thread = r.thread.takeIf { r.context == context }))
     }
@@ -843,7 +845,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val mark = selected.highlight(a) ?: return
         if (mark.quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }
         if ((mark.translation?.length ?: 0) > 65536) { notice = "訳文の段落が長すぎます"; return }
-        update(reading.copy(page = "annotation",annotation = mark,tagDraft = null,markTarget = a.id,returnTo = "library"))
+        update(reading.copy(page = "annotation",annotation = mark,tagDraft = null,markTarget = a.id,returnTo = if (reading.page == "memos") "memos" else "library"))
     }
 
     fun saveMark(mark: Highlight, delete: Boolean = false) {

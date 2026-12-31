@@ -55,6 +55,7 @@ function fixture() {
   return { db, id, article, edit };
 }
 const mark = {
+  createdAt: 1000,
   id: "mark",
   revision: 1,
   paragraph: 0,
@@ -87,13 +88,14 @@ test("translation highlights keep their own UTF-16 range and immutable text, nev
     edit({ field: "annotation", value: { ...mark, quote: "港" } }),
   );
   edit({ field: "annotation", value: { ...mark, id: "original" } });
-  save(h);
+  const first = { ...h, createdAt: db.now() };
+  save(first);
   const cursor = db.changes(0).cursor;
   assert.throws(() => save({ ...h, translation: translation + "です" }));
   assert.throws(() => save({ ...h, start: 2 }));
   save({ ...h, note: "二番目" });
   assert.deepEqual(db.changes(cursor).articles[0].highlights?.[1], {
-    ...h,
+    ...first,
     note: "二番目",
   });
   assert.deepEqual(article().paragraphs, rss.items[0].paragraphs);

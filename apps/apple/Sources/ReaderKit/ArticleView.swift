@@ -139,9 +139,6 @@ private struct ReaderText: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     if article.episode == nil { header }
-                    if let note = current.saveNote {
-                        Label(note, systemImage: "square.and.pencil").font(.callout).foregroundStyle(Ink.dim).textSelection(.enabled)
-                    }
                     if let episode = article.episode {
                         ListeningControls(article: article, current: current, episode: episode, audio: audio)
                     }
@@ -373,6 +370,7 @@ private struct Actions: View {
     }
 
     @ViewBuilder private var tools: some View {
+        IconButton("記事のメモ", "square.and.pencil", key: "B") { reader.panel = .memos }
         TranslationMenu()
         IconButton("AI に質問", "sparkles", key: "A") { reader.askHere() }
         if let url = article.url.link {
@@ -389,9 +387,11 @@ private struct Actions: View {
                 }
             }
             Button(current.read ? "未読に戻す" : "既読にする") { reader.perform("m") }
-            Button(current.saveNote != nil ? "保存メモを編集" : (current.saved || current.reading?.archivedAt != nil ? "保存メモを追加" : "メモを付けてあとで読む"), systemImage: "square.and.pencil") {
-                note = current.saveNote ?? ""
-                editingNote = true
+            if !current.saved {
+                Button("メモを付けてあとで読む", systemImage: "square.and.pencil") {
+                    note = ""
+                    editingNote = true
+                }
             }
             Button("タグを編集") { reader.panel = .tags(current) }
             if current.revision == article.revision {
@@ -427,15 +427,13 @@ private struct Actions: View {
                     Button("キャンセル") { editingNote = false }
                     Button("保存") {
                         var edits: [Change] = []
-                        if !current.saved && current.reading?.archivedAt == nil {
+                        if !current.saved {
                             edits.append(Change(target: current.id, field: "saved", value: .flag(true), base: current.version))
                         }
-                        if note.trimmed != (current.saveNote ?? "") {
-                            edits.append(Change(target: current.id, field: "saveNote", value: .text(note.trimmed), base: current.version))
-                        }
-                        if !edits.isEmpty { library.enqueue(edits) }
+                        edits.append(Change(target: current.id, field: "memo", value: .memo(Memo(text: note.trimmed, kind: .saved)), base: current.version))
+                        library.enqueue(edits)
                         editingNote = false
-                    }.disabled(note.utf16.count > 1000).buttonStyle(.borderedProminent)
+                    }.disabled(note.trimmed.isEmpty || note.utf16.count > 1000).buttonStyle(.borderedProminent)
                 }
             }.padding().frame(minWidth: 280).presentationDetents([.medium, .large])
         }

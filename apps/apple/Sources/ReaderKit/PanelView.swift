@@ -35,6 +35,7 @@ struct PanelView: View {
     @ViewBuilder var content: some View {
         switch panel {
         case .notes: NotebookView()
+        case .memos: if let article = reader.current { MemoPanel(article: article).id(article.id) }
         case .research: ResearchView()
         case .annotation(let article, let mark): AnnotationView(article: article, mark: mark)
         case .sidebar: Sidebar()

@@ -42,6 +42,7 @@ function bindings(reader: Reader, { move, back }: Navigation) {
   if (!active) {
     return result;
   }
+  result.memos = () => open({ kind: "memos" });
   if (reader.place.view === "saved" && active.saved) {
     result.finish = () => finishArticle(reader, active);
   }

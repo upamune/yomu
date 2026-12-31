@@ -206,7 +206,14 @@ function stress(article: Article, n: number) {
     level: "star" as const,
     read: false,
     saved: true,
-    saveNote: "設計の検討で気になった。".repeat(90).slice(0, 1000),
+    memos: [
+      {
+        id: "sample",
+        kind: "saved" as const,
+        createdAt: 1_700_000_000_000,
+        text: "設計の検討で気になった。".repeat(90).slice(0, 1000),
+      },
+    ],
   };
 }
 const topics = ["航路", "暮らし", "開発"];
@@ -225,7 +232,14 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
       title: "島を結ぶ朝の便",
       url: "https://www.youtube.com/watch?v=example0001",
       image: undefined,
-      saveNote: "旅行の計画中に気になった。\n来月のダイヤ変更を確認する。",
+      memos: [
+        {
+          id: "sample",
+          kind: "saved" as const,
+          createdAt: 1_700_000_000_000,
+          text: "旅行の計画中に気になった。\n来月のダイヤ変更を確認する。",
+        },
+      ],
       video: { starts: [0, 83], language: "ja", automatic: false },
       paragraphs: [
         "朝の一便が出航するまで、港の様子をお伝えします。",

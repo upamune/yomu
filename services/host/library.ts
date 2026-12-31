@@ -319,13 +319,13 @@ function isSourceOp(op: Op): op is SourceOp {
 
 function clockField(op: ArticleOp) {
   if (op.field === "archive") return "saved";
-  if (op.field !== "annotation") return op.field;
+  if (op.field !== "annotation" && op.field !== "memo") return op.field;
   return (
-    "annotation:" + (typeof op.value === "string" ? op.value : op.value.id)
+    op.field + ":" + (typeof op.value === "string" ? op.value : op.value.id)
   );
 }
 
-// Article edits have a clock per field (per ID for highlights). Subscriptions
+// Article edits have a clock per field (per ID for highlights and memos). Subscriptions
 // never compete for an article version or enter the conflict queue.
 function editClocks(db: Store, ops: ArticleOp[]) {
   const current = new Map<string, number>();
@@ -342,7 +342,7 @@ function editClocks(db: Store, ops: ArticleOp[]) {
     const map =
       op.field === "archive" ||
       op.field === "annotation" ||
-      op.field === "saveNote" ||
+      op.field === "memo" ||
       op.field === "played"
         ? initial
         : current;
@@ -353,7 +353,7 @@ function editClocks(db: Store, ops: ArticleOp[]) {
     low: op.base,
     high,
     left: op.field,
-    right: op.field === "saveNote" ? "" : String(op.value),
+    right: op.field === "memo" ? "" : String(op.value),
   });
   // One Blood call for stale edits. Recheck only clocks changed by this batch.
   const stale = ops.filter((o) => clock(o) > o.base);
@@ -483,9 +483,22 @@ export function apply(db: Store, device: string, ops: Op[]) {
           need(a.episode, "音声がありません");
           a.played = value;
           break;
-        case "saveNote":
-          a.saveNote = value || undefined;
+        case "memo": {
+          const key = typeof value === "string" ? value : value.id;
+          const items = a.memos ?? [];
+          const old = items.find((i) => i.id === key);
+          if (typeof value === "string")
+            a.memos = items.filter((i) => i.id !== key);
+          else if (old) {
+            need(
+              old.kind === value.kind && old.createdAt === value.createdAt,
+              "メモの作成情報は変更できません",
+              422,
+            );
+            old.text = value.text;
+          } else a.memos = [value, ...items];
           break;
+        }
         case "annotation": {
           const mark = typeof value === "string" ? undefined : value;
           const items = (a.highlights ?? []).filter(
@@ -515,7 +528,11 @@ export function apply(db: Store, device: string, ops: Op[]) {
                   old.quote === mark.quote &&
                   old.translation === mark.translation,
               );
-            items.push({ ...mark, tags: [...new Set(mark.tags)] });
+            items.push({
+              ...mark,
+              createdAt: old?.createdAt ?? mark.createdAt ?? db.now(),
+              tags: [...new Set(mark.tags)],
+            });
           }
           a.highlights = items;
           break;

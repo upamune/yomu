@@ -90,6 +90,7 @@ internal fun Notebook(m: ReaderModel) {
 @Composable
 internal fun KnowledgePanel(m: ReaderModel) {
     when (m.reading.page) {
+        "memos" -> m.article?.let { MemoPanel(m, it) } ?: Screen("メモ", m) { Note("記事を選択してください") }
         "notes" -> Notebook(m)
         "annotation" -> AnnotationEditor(m)
         "proposals" -> Proposals(m)

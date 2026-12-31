@@ -1987,6 +1987,9 @@
       "Highlight": {
         "type": "object",
         "properties": {
+          "createdAt": {
+            "type": "number"
+          },
           "seconds": {
             "type": "number"
           },
@@ -2162,6 +2165,34 @@
           "audio"
         ]
       },
+      "Memo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "saved",
+              "note",
+              "ai"
+            ]
+          },
+          "createdAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "kind",
+          "createdAt"
+        ]
+      },
       "Article": {
         "type": "object",
         "properties": {
@@ -2179,8 +2210,11 @@
               "failed"
             ]
           },
-          "saveNote": {
-            "type": "string"
+          "memos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Memo"
+            }
           },
           "video": {
             "type": "object",
@@ -3406,11 +3440,51 @@
               },
               "field": {
                 "type": "string",
-                "const": "saveNote"
+                "const": "memo"
               },
               "value": {
-                "type": "string",
-                "maxLength": 1000
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "note",
+                          "saved",
+                          "ai"
+                        ]
+                      },
+                      "createdAt": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 8640000000000000
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text",
+                      "kind",
+                      "createdAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                ]
               }
             },
             "required": [
@@ -3665,6 +3739,11 @@
                   {
                     "type": "object",
                     "properties": {
+                      "createdAt": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 8640000000000000
+                      },
                       "revision": {
                         "type": "integer",
                         "exclusiveMinimum": 0,

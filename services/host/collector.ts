@@ -347,27 +347,33 @@ export class Collector {
     }
     function save(id: string) {
       const a = db.article(id);
-      if (note && a.saveNote && a.saveNote !== note)
-        throw new Problem(
-          "保存メモがあります。記事を開いて編集してください",
-          409,
-        );
-      if (a.saved && (!note || note === a.saveNote)) return a;
+      const append =
+        note && !a.memos?.some((m) => m.kind === "saved" && m.text === note);
+      if (!append && a.saved) return a;
       apply(db, device, [
-        {
-          id: randomUUID(),
-          target: id,
-          field: "saved",
-          value: true,
-          base: a.version,
-        },
-        ...(note && !a.saveNote
+        ...(!a.saved
           ? [
               {
                 id: randomUUID(),
                 target: id,
-                field: "saveNote" as const,
-                value: note,
+                field: "saved" as const,
+                value: true,
+                base: a.version,
+              },
+            ]
+          : []),
+        ...(append
+          ? [
+              {
+                id: randomUUID(),
+                target: id,
+                field: "memo" as const,
+                value: {
+                  id: randomUUID(),
+                  kind: "saved" as const,
+                  text: note,
+                  createdAt: db.now(),
+                },
                 base: a.version,
               },
             ]

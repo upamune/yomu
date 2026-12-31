@@ -23,6 +23,7 @@ export interface Place {
 }
 export type Panel =
   | { kind: "aiSettings"; section?: "later" | "rss" }
+  | { kind: "memos" }
   | { kind: "annotation"; article: Article; mark: Highlight }
   | { kind: "add"; source?: Source; later?: boolean; from?: Article }
   | { kind: "source"; source: Source }
@@ -67,6 +68,7 @@ export type ReadingTools = Record<
 >;
 export interface Reader {
   preview?: boolean;
+  memoDrafts?: Map<string, string>;
   tools?: React.RefObject<ReadingTools | null>;
   library: Snapshot;
   mediaUrl: (target: string, original: string) => string | undefined;

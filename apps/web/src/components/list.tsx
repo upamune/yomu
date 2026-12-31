@@ -55,8 +55,8 @@ function excerpt(text = "") {
 }
 
 function entrySummary(article: Article) {
-  return article.saveNote
-    ? `メモ · ${article.saveNote}`
+  return article.memos?.[0]
+    ? `メモ · ${article.memos[0].text}`
     : excerpt(
         article.rss?.summary ??
           article.reading?.brief?.summary ??

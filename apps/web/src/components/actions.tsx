@@ -174,18 +174,25 @@ export function Batch() {
 function SaveMemo({ article }: { article: Article }) {
   const { open } = useReader();
   const [editing, setEditing] = useState(false);
-  const [note, setNote] = useState(article.saveNote ?? "");
-  const save = !article.saved && !article.reading?.archivedAt;
-  const editLabel = article.saveNote ? "保存メモを編集" : "保存メモを追加";
+  const [note, setNote] = useState("");
   const commit = async () => {
-    const edits = [];
-    if (save) {
-      edits.push(op(article, { field: "saved", value: true }));
+    if (!note.trim()) {
+      return;
     }
-    if (note.trim() !== (article.saveNote ?? "")) {
-      edits.push(op(article, { field: "saveNote", value: note.trim() }));
-    }
-    if (await persistEdits(edits)) {
+    if (
+      await persistEdits([
+        op(article, { field: "saved", value: true }),
+        op(article, {
+          field: "memo",
+          value: {
+            id: crypto.randomUUID(),
+            kind: "saved",
+            text: note.trim(),
+            createdAt: Date.now(),
+          },
+        }),
+      ])
+    ) {
       open();
     }
   };
@@ -193,7 +200,7 @@ function SaveMemo({ article }: { article: Article }) {
     return (
       <button type="button" className="row" onClick={() => setEditing(true)}>
         <NotebookPen />
-        {save ? "メモを付けてあとで読む" : editLabel}
+        メモを付けてあとで読む
       </button>
     );
   }
@@ -218,7 +225,7 @@ function SaveMemo({ article }: { article: Article }) {
         <Action type="button" onClick={() => setEditing(false)}>
           キャンセル
         </Action>
-        <Action primary type="submit">
+        <Action primary type="submit" disabled={!note.trim()}>
           保存
         </Action>
       </div>
@@ -271,7 +278,15 @@ export function ArticleActions({ article }: { article: Article }) {
   return (
     <Sheet title="記事の操作">
       <FeedAction article={article} />
-      <SaveMemo article={article} />
+      <button
+        type="button"
+        className="row"
+        onClick={() => open({ kind: "memos" })}
+      >
+        <NotebookPen />
+        記事のメモ
+      </button>
+      {!article.saved && <SaveMemo article={article} />}
       {latest === article.revision && <RefreshArticle article={article} />}
       <button
         type="button"

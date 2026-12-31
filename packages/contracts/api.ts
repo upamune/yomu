@@ -57,6 +57,7 @@ export type Level = "star" | "highlight" | "off";
 // UTF-16 offsets refer to the saved translation if present, otherwise to the
 // original paragraph. Only the article revision and paragraph identify a source.
 export interface Highlight {
+  createdAt?: number;
   seconds?: number;
   translation?: string;
   id: string;
@@ -86,12 +87,18 @@ export interface Episode {
   generated?: boolean;
   description?: string;
 }
+export interface Memo {
+  id: string;
+  text: string;
+  kind: "saved" | "note" | "ai";
+  createdAt: number;
+}
 export interface Article {
   episode?: Episode;
   played?: number;
   speech?: "queued" | "running" | "failed";
   // Private, never part of the fetched text or prompts.
-  saveNote?: string;
+  memos?: Memo[];
   video?: { starts: number[]; language: string; automatic: boolean };
   highlights?: Highlight[];
   duplicateOf?: string;

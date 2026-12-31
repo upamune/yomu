@@ -245,6 +245,13 @@ export function Story({
         >
           <Highlighter />
         </IconButton>
+        <IconButton
+          label="記事のメモ"
+          shortcut="memos"
+          onClick={() => open({ kind: "memos" })}
+        >
+          <NotebookPen />
+        </IconButton>
         <TranslationMenu reading={reading} current={current} />
         <IconButton
           label="AI に質問"
@@ -325,6 +332,7 @@ function Feedback({ article }: { article: Article }) {
 
 function Byline({ article }: { article: Article }) {
   const { navigate, open } = useReader();
+  const url = safeUrl(article.url);
   return (
     <div className="byline">
       <Stamp id={article.sourceId} />
@@ -339,6 +347,7 @@ function Byline({ article }: { article: Article }) {
       <time>{dateLabel(article.published)}</time>
       <span className="grow" />
       <span className="rating">
+        {url && <OriginalLink href={url} />}
         <ShareButton article={article} />
         <StarButton
           active={article.level === "star"}
@@ -461,12 +470,6 @@ function ArticleHeading({ article }: { article: Article }) {
               </span>
             ))}
         </h1>
-      )}
-      {article.saveNote && (
-        <aside className="save-note" aria-label="保存メモ">
-          <NotebookPen size={18} />
-          <span dir="auto">{article.saveNote}</span>
-        </aside>
       )}
       {article.video && <VideoCaption video={article.video} />}
     </>

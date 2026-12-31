@@ -28,9 +28,17 @@ struct ReadingBrief: Codable, Sendable {
     var model: String? = nil
     var reasoning: String? = nil
 }
+struct Memo: Identifiable, Codable, Equatable, Sendable {
+    enum Kind: String, Codable, Sendable { case saved, note, ai }
+    var id = UUID().uuidString
+    var text: String
+    var kind: Kind = .note
+    var createdAt = Int64(Date().timeIntervalSince1970 * 1000)
+}
 struct Highlight: Identifiable, Codable, Sendable {
     let id: String
     let revision, paragraph: Int
+    var createdAt: Int64? = nil
     var seconds: Int? = nil
     var start: Int
     var quote, note: String
@@ -76,7 +84,7 @@ struct VideoTranscript: Codable, Sendable {
 }
 
 struct Article: Identifiable, Codable, Sendable {
-    var saveNote: String? = nil
+    var memos: [Memo]? = nil
     var episode: Episode?
     var played: Int?
     var speech: String?
@@ -272,7 +280,9 @@ struct Snapshot: Codable, Sendable {
         if let i = article {
             switch (operation.field, operation.value) {
             case ("read", .flag(let flag)): articles[i].read = flag
-            case ("saveNote", .text(let note)): articles[i].saveNote = note.trimmed.isEmpty ? nil : note.trimmed
+            case ("memo", .memo(let memo)):
+                articles[i].memos = ([memo] + (articles[i].memos ?? []).filter { $0.id != memo.id }).sorted { $0.createdAt > $1.createdAt }
+            case ("memo", .text(let id)): articles[i].memos?.removeAll { $0.id == id }
             case ("saved", .flag(let flag)):
                 articles[i].saved = flag
                 if flag { articles[i].reading?.archivedAt = nil } else { articles[i].reading = nil }
@@ -321,6 +331,7 @@ struct Change: Identifiable, Codable, Sendable {
         case text(String)
         case tags([String])
         case annotation(Highlight)
+        case memo(Memo)
         case position(ReadingPosition)
 
         init(from decoder: Decoder) throws {
@@ -333,6 +344,8 @@ struct Change: Identifiable, Codable, Sendable {
                 self = .text(s)
             } else if let t = try? single.decode([String].self) {
                 self = .tags(t)
+            } else if let m = try? single.decode(Memo.self) {
+                self = .memo(m)
             } else if let h = try? single.decode(Highlight.self) {
                 self = .annotation(h)
             } else {
@@ -348,6 +361,7 @@ struct Change: Identifiable, Codable, Sendable {
             case .text(let s): try single.encode(s)
             case .tags(let t): try single.encode(t)
             case .annotation(let h): try single.encode(h)
+            case .memo(let m): try single.encode(m)
             case .position(let p): try single.encode(p)
             }
         }

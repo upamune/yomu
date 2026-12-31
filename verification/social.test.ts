@@ -94,23 +94,28 @@ test("the video clock belongs to a revision, not the translation or the reader's
     language: "en",
     automatic: true,
   });
-  assert.equal(a.saveNote, "出張で気になった");
+  assert.equal(a.memos![0].text, "出張で気になった");
   assert.equal(a.saved, true);
   assert.equal(a.url, watch);
   assert.equal(db.find("出張").length, 0);
   assert.equal(
     db
       .one("SELECT body FROM revisions WHERE id=?", a.id)
-      ?.body.includes(a.saveNote),
+      ?.body.includes(a.memos![0].text),
     false,
   );
   assert.equal(
-    (await c.later({ url: watch, saveNote: "" }, "phone")).saveNote,
-    a.saveNote,
+    (await c.later({ url: watch, saveNote: "" }, "phone")).memos![0].text,
+    a.memos![0].text,
   );
-  await assert.rejects(
-    c.later({ url: watch, saveNote: "変更" }, "laptop"),
-    /編集/,
+  const again = await c.later({ url: watch, saveNote: "変更" }, "laptop");
+  assert.deepEqual(
+    again.memos?.map((m) => m.text),
+    ["変更", "出張で気になった"],
+  );
+  assert.equal(
+    (await c.later({ url: watch, saveNote: "変更" }, "laptop")).memos?.length,
+    2,
   );
   assert.equal(calls, 1);
   c.video = async (key) =>
@@ -120,7 +125,7 @@ test("the video clock belongs to a revision, not the translation or the reader's
     revision: 1,
     action: "extract",
   });
-  assert.equal(updated.saveNote, a.saveNote);
+  assert.equal(updated.memos![1].text, a.memos![0].text);
   assert.deepEqual(updated.video?.starts, [92]);
   assert.equal(db.article(a.id, 1).video?.starts.length, 3);
   c.video = async (key) => transcriptPage(key, { ...input, cues: [] });
@@ -176,7 +181,7 @@ test("X posts, quotes and X Articles retain structure and exclude controls", asy
     "p",
   );
   assert.equal(duplicate.id, a.id);
-  assert.equal(duplicate.saveNote, "旅先");
+  assert.equal(duplicate.memos![0].text, "旅先");
   const article = {
     title: "Boat",
     content: {
@@ -229,28 +234,44 @@ test("memo edits replay, clear explicitly, and never silently overwrite another 
     c.later({ url: watch, saveNote: "長".repeat(1001) }, "p"),
   );
   const a = await c.later({ url: watch }, "p");
+  const memo = { id: "one", kind: "note", text: "会議中に", createdAt: 100 };
   const op = {
     target: a.id,
     id: "save",
-    field: "saveNote",
-    value: "会議中に",
+    field: "memo",
+    value: memo,
     base: a.version,
   };
   const batch = operations.parse([
     op,
-    { ...op, id: "two", value: "会議で紹介された" },
+    { ...op, id: "two", value: { ...memo, text: "会議で紹介された" } },
   ]);
   for (let i = 0; i < 2; i++)
-    assert.equal(apply(db, "p", batch).conflicts.length, 0);
-  assert.equal(db.article(a.id).saveNote, "会議で紹介された");
+    assert.deepEqual(apply(db, "p", batch).conflicts, []);
+  const parallel = operations.parse([
+    { ...op, id: "add", value: { ...memo, id: "another", text: "帰りに読む" } },
+  ]);
+  assert.deepEqual(apply(db, "mac", parallel).conflicts, []);
+  assert.deepEqual(
+    db.article(a.id).memos?.map((m) => m.text),
+    ["帰りに読む", "会議で紹介された"],
+  );
   assert.equal(apply(db, "mac", batch.slice(0, 1)).conflicts.length, 1);
-  const v = db.article(a.id).version;
+  for (const text of ["  ", "長".repeat(4001)])
+    assert.throws(() =>
+      operations.parse([{ ...op, value: { ...memo, text } }]),
+    );
   apply(
     db,
     "p",
-    operations.parse([{ ...op, id: "clear", value: "", base: v }]),
+    operations.parse([
+      { ...op, id: "clear", value: memo.id, base: db.article(a.id).version },
+    ]),
   );
-  assert.equal(db.article(a.id).saveNote, undefined);
+  assert.deepEqual(
+    db.article(a.id).memos?.map((m) => m.id),
+    ["another"],
+  );
   assert.ok(db.article(a.id).saved);
   db.db.close();
 });
@@ -291,7 +312,7 @@ test("saving a full length RSS description still fetches the actual transcript",
   assert.equal(a.content, "queued");
   assert.ok(await c.expandNext());
   const full = db.article(a.id);
-  assert.equal(full.saveNote, "乗船予定");
+  assert.equal(full.memos![0].text, "乗船予定");
   assert.equal(full.sourceId, source.id);
   assert.equal(full.video?.starts.length, 3);
   db.db.close();

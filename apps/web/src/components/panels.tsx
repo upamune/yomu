@@ -5,6 +5,7 @@ import { AISettings } from "./ai-settings";
 import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
+import { Memos } from "./memos";
 import { Annotation, Notes, Research } from "./notebook";
 import { Review } from "./proposals";
 import { Devices, Evaluation, Settings } from "./settings";
@@ -13,6 +14,7 @@ import { Discover, JoinFeed, SourceSettings } from "./subscriptions";
 
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
   notes: Notes,
+  memos: Memos,
   research: Research,
   review: Proposals,
   settings: Settings,

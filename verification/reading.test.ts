@@ -39,6 +39,7 @@ async function fixture(t: TestContext) {
   const token = issue(db, "reader", "mcp", ["articles"], "海").token;
   const user = authorize(db, token, "mcp");
   const mark: Highlight = {
+    createdAt: db.now(),
     id: "h1",
     revision: a.revision,
     paragraph: 0,
@@ -105,7 +106,11 @@ test("independent cursors page through highlights, keep the quoted edition, trac
   );
   assert.throws(() => changes(first.cursor));
   const start = changes().cursor;
-  db.put("articles", { ...db.article(a.id), saveNote: "private", played: 15 });
+  db.put("articles", {
+    ...db.article(a.id),
+    memos: [{ id: "m", text: "private", kind: "note", createdAt: 1 }],
+    played: 15,
+  });
   assert.equal(changes(start).items.length, 0);
   annotate({ ...mark, note: "往復" });
   annotate("h2");
@@ -234,7 +239,10 @@ test("scope checks cover clips, conversation history, article details, blocked s
 
 test("MCP and standalone CLI share the same read-only API and do not send memos", async (t) => {
   const { db, a, mark, annotate, collector, token } = await fixture(t);
-  db.put("articles", { ...a, saveNote: "private" });
+  db.put("articles", {
+    ...a,
+    memos: [{ id: "m", text: "private", kind: "note", createdAt: 1 }],
+  });
   annotate(mark);
   const server = api(db, collector).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -345,5 +353,31 @@ test("upgrade archives retired revisions and originals once, preserves other pro
   assert.equal(
     listReading(db, user, { collection: "highlights" }).items.length,
     1,
+  );
+});
+
+test("a saved reason becomes one private memo and existing devices see the migration once", async (t) => {
+  const { db, a, user } = await fixture(t);
+  db.run(
+    "UPDATE library SET body=json_set(body,'$.saveNote',?) WHERE id=? AND kind='articles'",
+    "非公開の感想",
+    a.id,
+  );
+  const cursor = db.changes(0).cursor;
+  db.run("DELETE FROM config WHERE key='articleMemos'");
+  migrateReading(db);
+  const changed = db.changes(cursor);
+  assert.equal(changed.articles.length, 1);
+  const [memo] = changed.articles[0].memos!;
+  assert.equal(memo.kind, "saved");
+  assert.equal(memo.text, "非公開の感想");
+  assert.ok(!("saveNote" in changed.articles[0]));
+  migrateReading(db);
+  assert.deepEqual(db.article(a.id).memos, [memo]);
+  assert.equal(db.changes(changed.cursor).articles.length, 0);
+  assert.ok(
+    !JSON.stringify(listReading(db, user, { collection: "changes" })).includes(
+      "非公開の感想",
+    ),
   );
 });

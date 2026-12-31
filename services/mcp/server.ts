@@ -95,7 +95,7 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
         allowSource: inScope,
         limit: 100,
       })
-      .map(({ saveNote, ...article }) => article);
+      .map(({ memos, ...article }) => article);
   }
   for (const [name, [scope, shape]] of Object.entries(tools)) {
     if (!user.scopes.includes(scope)) continue;

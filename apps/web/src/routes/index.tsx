@@ -323,6 +323,7 @@ function Workspace({
   dark: boolean;
   toggle: () => void;
 }) {
+  const memoDrafts = useMemo(() => new Map<string, string>(), []);
   const [panel, setPanel] = useState<Panel>();
   const open = setPanel;
   const [toast, setToast] = useState("");
@@ -353,6 +354,7 @@ function Workspace({
   const reader = useMemo<Reader>(
     () => ({
       library,
+      memoDrafts,
       tools,
       mediaUrl: (target, original) =>
         import.meta.env.DEV && place.data ? original : `/v1/media/${target}`,
@@ -377,6 +379,7 @@ function Workspace({
     }),
     [
       library,
+      memoDrafts,
       sourcesById,
       articlesById,
       place,

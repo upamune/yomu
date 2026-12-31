@@ -144,6 +144,13 @@ struct Conversation: View {
                 ProgressView(item.text.hasSuffix("中") ? item.text : "回答を作成中")
             } else {
                 Text(item.text).textSelection(.enabled).lineSpacing(5)
+                if scope.revision != nil, let article = reader.current, scope.ids.contains(article.id), !item.text.trimmed.isEmpty {
+                    Button("メモに追加", systemImage: "square.and.pencil") {
+                        guard item.text.utf16.count <= 4000 else { library.notice = "メモは4,000文字までです"; return }
+                        library.update(article,"memo",.memo(Memo(text: item.text.trimmed,kind: .ai)))
+                        reader.panel = .memos
+                    }.font(.subheadline)
+                }
                 if let research = item.web { WebSources(research: research) }
                 if !item.citations.isEmpty {
                     DisclosureGroup("出典 \(item.citations.count) 件") { Citations(items: item.citations) }

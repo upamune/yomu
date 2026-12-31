@@ -4,6 +4,18 @@ import type { Store } from "./store.ts";
 // Keep retired documents and cited originals separate from the active library.
 // Recovery is offline, and never needs to recreate the old API or its clients.
 export function migrateReading(db: Store) {
+  // One-time conversion, before the first device snapshot or MCP read.
+  if (!db.one("SELECT 1 FROM config WHERE key='articleMemos'"))
+    db.atomic(() => {
+      db.run(
+        `REPLACE INTO library(kind,id,body) SELECT kind,id,json_remove(json_set(body,'$.memos',json_array(json_object(
+      'id',lower(hex(randomblob(16))), 'text',json_extract(body,'$.saveNote'), 'kind','saved',
+      'createdAt',coalesce(json_extract(body,'$.reading.at'),json_extract(body,'$.published'),?)
+    ))),'$.saveNote') FROM library WHERE kind='articles' AND json_type(body,'$.saveNote')='text'`,
+        db.now(),
+      );
+      db.run("INSERT INTO config VALUES('articleMemos','1')");
+    });
   if (db.one("SELECT 1 FROM config WHERE key='readingIndex'")) return;
   db.atomic(() => {
     if (

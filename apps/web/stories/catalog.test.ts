@@ -611,9 +611,12 @@ for (const width of [320, 1440]) {
     await page.setViewportSize({ width, height: 820 });
     await show(page, "screens-workspace--video");
 
-    await expect(page.locator(".story .save-note")).toContainText(
-      "来月のダイヤ"
-    );
+    await page.getByRole("button", { name: /^記事のメモ/u }).click();
+
+    await expect(page.locator(".memo-stream")).toContainText("来月のダイヤ");
+
+    await page.getByRole("button", { name: "閉じる", exact: true }).click();
+
     await expect(
       page.getByRole("link", { name: "1:23 から再生" })
     ).toHaveAttribute("href", /t=83s/u);

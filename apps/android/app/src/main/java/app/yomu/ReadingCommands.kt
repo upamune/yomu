@@ -66,7 +66,7 @@ private val commands = mapOf(
     "/" to "検索", "?" to "キーボード操作", "J" to "次の記事", "K" to "前の記事",
     "L" to "URL を追加", "E" to "読み終えて次へ",
     "S" to "あとで読む", "M" to "既読・未読", "F" to "スター", "R" to "スター・強調・タグを変更",
-    "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
+    "B" to "記事のメモ", "H" to "ハイライトを追加", "N" to "ハイライト", "Q" to "ライブラリに質問",
     "A" to "記事や選択範囲を AI に質問", "T" to "この段落を翻訳"
 ) + readingModes.mapKeys { it.key.uppercase() } +
     jumps.entries.associate { (id, key) -> key to destinations.getValue(id).first }

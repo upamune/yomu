@@ -10,7 +10,15 @@ const location = {
   paragraph: z.int().nonnegative(),
 };
 const markId = z.string().min(1).max(100);
+const createdAt = z.int().nonnegative().max(8640000000000000);
+const memo = z.strictObject({
+  id: markId,
+  text: z.string().trim().min(1).max(4000),
+  kind: z.enum(["note", "saved", "ai"]),
+  createdAt,
+});
 const annotation = z.strictObject({
+  createdAt: createdAt.optional(),
   ...location,
   id: markId,
   start: z.int().nonnegative(),
@@ -34,7 +42,11 @@ export const articleOperation = z.discriminatedUnion("field", [
     field: z.literal("played"),
     value: z.int().min(0).max(604800),
   }),
-  z.strictObject({ ...article, field: z.literal("saveNote"), value: saveNote }),
+  z.strictObject({
+    ...article,
+    field: z.literal("memo"),
+    value: z.union([memo, markId]),
+  }),
   z.strictObject({
     ...article,
     field: z.literal("archive"),

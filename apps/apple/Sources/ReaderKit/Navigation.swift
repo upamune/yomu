@@ -50,7 +50,7 @@ struct Discussion {
 }
 
 enum Panel: Identifiable {
-    case notes, research, annotation(Article, Highlight)
+    case memos, notes, research, annotation(Article, Highlight)
     case palette
     case feedback(Article)
     case sidebar
@@ -62,13 +62,14 @@ enum Panel: Identifiable {
     case review(Proposal)
     var besideReader: Bool {
         switch self {
-        case .annotation, .notes, .chat, .review, .proposals: true
+        case .annotation, .memos, .notes, .chat, .review, .proposals: true
         default: false
         }
     }
     var id: String {
         switch self {
         case .notes: "ハイライト"
+        case .memos: "メモ"
         case .research: "ライブラリに質問"
         case .annotation: "ハイライトと注釈"
         case .palette: "コマンド"
@@ -143,6 +144,7 @@ final class Reader {
             } catch { library.notice = error.localizedDescription }
         }
     }
+    var memoDrafts: [String: String] = [:]
     var panel: Panel?
     var pinned: Article?
     var paragraph: Int?
@@ -187,7 +189,7 @@ final class Reader {
                 case .tag(let tag): item.tags.contains(tag)
                 }
             guard match, !keys.isEmpty else { return match }
-            let text = ([item.title, item.source, item.saveNote ?? ""] + item.tags + item.paragraphs).joined(separator: " ")
+            let text = ([item.title, item.source] + (item.memos ?? []).map(\.text) + item.tags + item.paragraphs).joined(separator: " ")
                 .precomposedStringWithCompatibilityMapping
             return keys.allSatisfy { text.localizedCaseInsensitiveContains($0) }
         }

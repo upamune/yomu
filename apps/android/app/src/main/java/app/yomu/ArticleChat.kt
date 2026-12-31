@@ -240,6 +240,9 @@ internal fun ChatMessage(m: ReaderModel, msg: Message, docked: Boolean) {
                     Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                 }
             } else Spacer(Modifier.weight(1f))
+            if (m.reading.context == "article" && msg.text.isNotBlank()) m.article?.let { article ->
+                Action(Glyph.NotebookPen, "回答をメモに追加") { m.memo(article, msg.text, "ai") }
+            }
             Action(Glyph.Copy, "回答をコピー") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("回答", msg.text))
                 if (android.os.Build.VERSION.SDK_INT < 33) m.notice = "回答をコピーしました"

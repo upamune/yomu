@@ -404,7 +404,7 @@ private fun Headline(m: ReaderModel, a: Article, source: Source?, selected: Bool
                                 progress = { (a.played.toFloat() / duration).coerceIn(0f, 1f) }, modifier = Modifier.width(44.dp))
                         }
                     } else {
-                        val excerpt = a.saveNote?.let { "メモ · $it" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) {
+                        val excerpt = a.memos.maxByOrNull { it.createdAt }?.let { "メモ · ${it.text}" } ?: remember(a.paragraphs, a.rss?.summary, a.reading?.brief?.summary) {
                             a.excerpt() ?: a.paragraphs.firstOrNull()?.take(161)
                         }
                         if (excerpt != null) Text(excerpt, fontSize = ReaderType.summary, lineHeight = 21.sp,
@@ -575,12 +575,6 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                 if (!docked) Note("${a.source}  ·  ${stamp(a.published)}")
                 if (a.level != "off") Text(if (a.level == "star") "★  スター" else "強調", color = colors.primary)
                 a.reading?.score?.let { Note("自動で追加 ・ ${it}点") }
-                a.saveNote?.let { note ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        Icon(Glyph.NotebookPen, "保存メモ", Modifier.size(20.dp), tint = colors.onSurfaceVariant)
-                        Note(note)
-                    }
-                }
                 a.episode?.let { EpisodeNotes(m, a, it, docked) }
                 a.video?.let { v ->
                     Note(when {
@@ -748,8 +742,8 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         val highlight = "ハイライト"
         val em = with(LocalDensity.current) { barCaptionSize.toDp() }
         val labelWidth = em * highlight.length + Space.sm
-        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 5
-        val highlightWidth = maxOf(maxWidth / (if (twoRows) 3 else 6), labelWidth)
+        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 6
+        val highlightWidth = maxOf(maxWidth / (if (twoRows) 4 else 7), labelWidth)
         val navigation: @Composable RowScope.() -> Unit = {
             ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
             ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
@@ -758,6 +752,9 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         }
         val tools: @Composable RowScope.() -> Unit = {
             ReadingAction(Glyph.Highlighter, highlight, "ハイライトを追加", "H", width = highlightWidth, active = r.page == "annotation") { if (r.page == "annotation") m.back() else m.highlight() }
+            ReadingAction(Glyph.NotebookPen, "メモ", "記事のメモ", "B", active = r.page == "memos") {
+                if (r.page == "memos") m.back() else m.navigate("memos")
+            }
             ReadingModes(m)
             val asking = r.page == "ask"
             ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
@@ -778,19 +775,15 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
 private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: Boolean = true) {
     var expanded by remember(a.id) { mutableStateOf(false) }
     var editing by rememberSaveable(a.id) { mutableStateOf(false) }
-    val label = when {
-        a.saveNote != null -> "保存メモを編集"
-        a.saved || a.reading?.archivedAt != null -> "保存メモを追加"
-        else -> "メモを付けてあとで読む"
-    }
+    val label = "メモを付けてあとで読む"
     if (editing) {
-        var note by rememberSaveable(a.id) { mutableStateOf(a.saveNote.orEmpty()) }
+        var note by rememberSaveable(a.id) { mutableStateOf("") }
         AlertDialog(onDismissRequest = { editing = false }, title = { Text(label) }, text = {
             OutlinedTextField(note, { note = it }, minLines = 3, maxLines = 5, isError = note.length > 1000,
                 placeholder = { Text("どこで、何が気になった？") },
                 supportingText = { Text("${note.length} / 1,000") })
         }, confirmButton = {
-            TextButton({ m.saveWithNote(a, note); editing = false }, enabled = note.length <= 1000) { Text("保存") }
+            TextButton({ m.memo(a, note, "saved"); editing = false }, enabled = note.isNotBlank() && note.length <= 1000) { Text("保存") }
         }, dismissButton = { TextButton({ editing = false }) { Text("キャンセル") } })
     }
     val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
@@ -814,7 +807,9 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
                 if (originalUrl(a.url) != null) DropdownMenuItem(text = { Text("元のページを表示") }, leadingIcon = { Icon(Glyph.Globe, null) },
                     onClick = { expanded = false; m.showingOriginal = true })
             }
-            DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Glyph.NotebookPen, null) },
+            DropdownMenuItem(text = { Text("記事のメモ") }, trailingIcon = { KeyHint("B") }, leadingIcon = { Icon(Glyph.NotebookPen, null) },
+                onClick = { expanded = false; m.navigate("memos") })
+            if (!a.saved) DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(Glyph.Bookmark, null) },
                 onClick = { expanded = false; editing = true })
             DropdownMenuItem(text = { Text("評価とタグ") }, trailingIcon = { KeyHint("R") },
                 leadingIcon = { Icon(Glyph.SlidersHorizontal, null) },

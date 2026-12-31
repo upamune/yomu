@@ -5,9 +5,11 @@ import type { Mode } from "./examples";
 
 function Workspace({
   mode,
+  memos,
   font,
   article,
 }: {
+  memos?: boolean;
   mode: Mode;
   font: string;
   article: "a0" | "a1" | "list" | "later";
@@ -16,6 +18,7 @@ function Workspace({
   return (
     <ExampleReader
       workspace
+      initialPanel={memos ? { kind: "memos" } : undefined}
       key={mode + article}
       mode={mode}
       initial={article === "later" ? { view: "saved", item: "a0" } : initial}
@@ -55,6 +58,10 @@ const meta = {
 export default meta;
 type Example = StoryObj<typeof meta>;
 
+export const ArticleMemos: Example = {
+  name: "記事のメモとハイライト",
+  args: { mode: "video", memos: true },
+};
 export const Standard: Example = { name: "記事を読む" };
 export const Listening: Example = {
   name: "音声プレーヤー・時刻付き書き起こし",

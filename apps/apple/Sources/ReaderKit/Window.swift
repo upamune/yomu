@@ -107,6 +107,7 @@ struct Workspace: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.scenePhase) private var phase
     @State var reader: Reader
+    @State private var compactReader = false
     @FocusState private var active: Bool
     let articleID: String?
 
@@ -116,6 +117,7 @@ struct Workspace: View {
     }
 
     private var companion: Panel? {
+        if compactReader, case .memos = reader.panel { return nil }
         guard reader.pinned != nil, let panel = reader.panel, panel.besideReader else { return nil }
         return panel
     }
@@ -175,6 +177,7 @@ struct Workspace: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 680 } action: { compactReader = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) { EpisodeMiniPlayer() }
         .focusable().focused($active).focusEffectDisabled()
         .onKeyPress(phases: .down) { press in
@@ -200,7 +203,8 @@ struct Workspace: View {
         }
         .onChange(of: phase, initial: true) { _, _ in checkShares() }
         .sheet(item: modal, onDismiss: checkShares) { panel in
-            PanelView(panel: panel)
+            if case .memos = panel { PanelView(panel: panel).presentationDetents([.medium,.large]) }
+            else { PanelView(panel: panel) }
         }
         .environment(reader)
         #if os(iOS)

@@ -179,7 +179,7 @@ export function articleMatcher(search: string) {
       [
         article.source,
         article.title,
-        article.saveNote ?? "",
+        ...(article.memos ?? []).map((memo) => memo.text),
         ...article.tags,
         ...article.paragraphs,
       ].join(" ")
@@ -267,8 +267,14 @@ function annotate(article: Article, value: Highlight | string): Article {
 function updateReading(article: Article, { field, value }: Op): Article {
   const at = article.reading?.at ?? article.published;
   switch (field) {
-    case "saveNote": {
-      return { ...article, saveNote: value.trim() || undefined };
+    case "memo": {
+      const id = typeof value === "string" ? value : value.id;
+      const rest = (article.memos ?? []).filter((m) => m.id !== id);
+      const memos =
+        typeof value === "string"
+          ? rest
+          : [value, ...rest].toSorted((a, b) => b.createdAt - a.createdAt);
+      return { ...article, memos };
     }
     case "saved": {
       return {

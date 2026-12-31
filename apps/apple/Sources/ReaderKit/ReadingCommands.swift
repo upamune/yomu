@@ -72,7 +72,7 @@ struct ReaderCommand: Identifiable {
             .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
             .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "スターと強調"),
             .init("L", "URL を追加"), .init("E", "読み終えて次へ"),
-            .init("H", "ハイライトを追加"), .init("N", "ハイライト"), .init("Q", "ライブラリに質問"),
+            .init("B", "記事のメモ"), .init("H", "ハイライトを追加"), .init("N", "ハイライト"), .init("Q", "ライブラリに質問"),
             .init("A", "段落について AI に質問"),
         ] + modes + jumps
 }
@@ -159,6 +159,7 @@ extension Reader {
         }
         switch command.id {
         case "1", "2", "3", "T": translate(command.id)
+        case "B": if current != nil { panel = .memos }
         case "H": highlight()
         case "N": panel = .notes
         case "Q": panel = .research

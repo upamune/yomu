@@ -26,9 +26,10 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val questions: List<String> = emptyList(), val topics: List<String> = emptyList(),
     val translation: List<String>? = null, val model: String? = null, val reasoning: String? = null
 )
+@Serializable data class Memo(val id: String, val text: String, val kind: String, val createdAt: Long)
 @Serializable data class Highlight(
     val id: String, val revision: Int, val paragraph: Int, val start: Int, val quote: String,
-    val note: String = "", val tags: List<String> = emptyList(), val translation: String? = null, val seconds: Int? = null
+    val note: String = "", val tags: List<String> = emptyList(), val translation: String? = null, val seconds: Int? = null, val createdAt: Long? = null
 ) {
     fun matches(revision: Int, index: Int, text: String, translated: Boolean) =
         this.revision == revision && paragraph == index &&
@@ -74,7 +75,7 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
-    val saveNote: String? = null, val video: Video? = null,
+    val memos: List<Memo> = emptyList(), val video: Video? = null,
     val episode: Episode? = null, val played: Int = 0, val speech: String? = null,
     val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
@@ -191,6 +192,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 
 @Serializable data class Reading(
     val translation: TranslationSession? = null,
+    val memoDrafts: Map<String, String> = emptyMap(),
     val annotation: Highlight? = null, val tagDraft: String? = null, val markTarget: String? = null, val question: String = "",
     val evidence: List<Citation>? = null, val answer: Message? = null,
     val listHidden: Boolean = false, val episodePane: EpisodePane = EpisodePane.Player,
@@ -299,7 +301,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
             else -> r.filter == "source:${a.sourceId}" || source?.folderNames?.any { r.filter == "folder:$it" } == true ||
                 a.tags.any { r.filter == "tag:$it" }
         }
-        show && (query.isEmpty() || (listOf(a.title, a.source, a.saveNote.orEmpty()) + a.tags + a.paragraphs).any { query in normalize(it) })
+        show && (query.isEmpty() || (listOf(a.title, a.source) + a.memos.map { it.text } + a.tags + a.paragraphs).any { query in normalize(it) })
     }
     return if (r.filter == "picks") matches.sortedWith(compareByDescending<Article> { it.score }.thenByDescending { it.published })
     else if (r.filter == "archive") matches.sortedByDescending { it.reading?.archivedAt }
@@ -315,7 +317,11 @@ internal fun Snapshot.overlay(pending: List<Op>): Snapshot {
         articles = articles.map { a -> grouped[a.id].orEmpty().fold(a) { row, op ->
             when (op.field) {
                 "read" -> row.copy(read = op.value.jsonPrimitive.boolean)
-                "saveNote" -> row.copy(saveNote = op.value.jsonPrimitive.content.trim().ifBlank { null })
+                "memo" -> {
+                    val memo = if (op.value is JsonObject) wire.decodeFromJsonElement<Memo>(op.value) else null
+                    val id = memo?.id ?: op.value.jsonPrimitive.content
+                    row.copy(memos = (listOfNotNull(memo) + row.memos.filterNot { it.id == id }).sortedByDescending { it.createdAt })
+                }
                 "saved" -> {
                     val saved = op.value.jsonPrimitive.boolean
                     row.copy(saved = saved, reading = if (saved) row.reading?.copy(archivedAt = null) else null)

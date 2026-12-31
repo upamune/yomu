@@ -12,6 +12,7 @@ import { Chat } from "../src/components/chat";
 import { Commands } from "../src/components/commands";
 import { Sheet } from "../src/components/common";
 import { ArticleList } from "../src/components/list";
+import { Memos } from "../src/components/memos";
 import { Annotation, Notes, Research } from "../src/components/notebook";
 import { AudioWorkspace } from "../src/components/playback";
 import { Review } from "../src/components/proposals";
@@ -52,6 +53,9 @@ function PreviewPanel({ panel }: { panel: Panel }) {
   switch (panel.kind) {
     case "annotation": {
       return <Annotation {...panel} />;
+    }
+    case "memos": {
+      return <Memos />;
     }
     case "notes": {
       return <Notes />;
@@ -135,7 +139,9 @@ function usePreview(
     setPanel(undefined);
   };
   const tools = useRef<ReadingTools | null>(null);
+  const drafts = useMemo(() => new Map<string, string>(), []);
   const reader: Reader = {
+    memoDrafts: drafts,
     tools: workspace ? tools : undefined,
     library,
     place,
@@ -157,6 +163,7 @@ function usePreview(
           "add",
           "aiSettings",
           "annotation",
+          "memos",
           "notes",
           "research",
           "search",

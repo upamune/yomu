@@ -53,7 +53,7 @@ export function readingArticle(db: Store, user: Identity, input: unknown) {
   const { id, revision } = articleInput.parse(input);
   const a = db.article(id, revision);
   need(inScope(user, need(db.get("sources", a.sourceId))), "範囲外です", 403);
-  delete a.saveNote;
+  delete a.memos;
   return a;
 }
 function source(a: Article) {

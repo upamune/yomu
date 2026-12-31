@@ -116,12 +116,12 @@ class ReaderTest {
 
     @Test fun savedVideoAndNoteSurviveOfflineOverlay() {
         val item = item.copy(video = Video(listOf(91), "en", true))
-        val edit = Op(target = item.id, base = item.version, field = "saveNote", value = JsonPrimitive("  通勤中に気になった  "))
+        val edit = Op(target = item.id, base = item.version, field = "memo", value = wire.encodeToJsonElement(Memo.serializer(), Memo("test","通勤中に気になった","note",1L)))
         val pending = Snapshot(articles = listOf(item)).overlay(listOf(edit))
         val result = wire.decodeFromString<Article>(wire.encodeToString(Article.serializer(), pending.articles.first()))
-        assertEquals("通勤中に気になった", result.saveNote)
+        assertEquals("通勤中に気になった", result.memos.single().text)
         assertEquals("1:31", playbackTime(result.video!!.starts.first()))
-        assertNull(item.saveNote)
+        assertTrue(item.memos.isEmpty())
     }
     @Test fun inlineMediaKeepsTextAnchorsAndOriginalModeStaysOnThePublisher() {
         val text = item.copy(paragraphs = listOf("Before", "After"), inserts = listOf(
@@ -287,7 +287,7 @@ class ReaderTest {
     @Test fun savingSharedUrlTargetsTheReturnedIdWithoutAdvancingSync() {
         val form = Reading(page = "subscribe", filter = "archive", query = "別の記事",
             articleId = item.id, firstOffset = 42, share = "https://example.test/short", saveDraft = "週末に読む")
-        val saved = item.copy(id = "new", saved = true, saveNote = form.saveDraft)
+        val saved = item.copy(id = "new", saved = true, memos = listOf(Memo("new", form.saveDraft, "saved", 10L)))
         val confirmed = snapshot.merged(snapshot.articleDelta(saved))
         val next = requireNotNull(form.afterUrlSave(form, saved.id))
         assertEquals("later", next.filter)

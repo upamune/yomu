@@ -276,10 +276,10 @@ private func story(_ id: String, revision: Int = 1) -> Article {
 @Test func savedNoteAndVideoSurviveArticleCache() throws {
     var article = story("video")
     article.video = VideoTranscript(starts: [0, 70], language: "ja", automatic: false)
-    article.saveNote = "旅行の計画中に気になった"
+    article.memos = [Memo(text: "旅行の計画中に気になった", kind: .saved), Memo(text: "来月試す")]
     let copy = try JSONDecoder().decode(Article.self, from: JSONEncoder().encode(article))
     #expect(copy.video?.starts == [0, 70])
-    #expect(copy.saveNote == article.saveNote)
+    #expect(copy.memos == article.memos)
 }
 
 @Test func podcastProgressRoundTripsWithoutChangingReadingPosition() throws {

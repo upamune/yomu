@@ -1,11 +1,18 @@
-import { ArrowUp, ArrowUpRight, Bookmark, Copy, Globe } from "lucide-react";
+import {
+  ArrowUp,
+  ArrowUpRight,
+  Bookmark,
+  Copy,
+  Globe,
+  NotebookPen,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
 import { dateLabel, op, safeUrl, title as articleTitle } from "../lib/library";
 import type { Message } from "../lib/library";
 import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
-import { enqueue, request, sync } from "../lib/session";
+import { enqueue, persistEdits, request, sync } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
 import { Blank, ResultImage, Sheet, useAction } from "./common";
@@ -347,7 +354,8 @@ function WebSources({ web }: { web: WebResult }) {
 }
 
 export function Answer({ row }: { row: Message }) {
-  const { notify } = useReader();
+  const { notify, panel, open } = useReader();
+  const article = panel?.kind === "chat" ? panel.article : undefined;
   if (row.agent && !row.web && !row.pending) {
     return <AgentReply row={row} turn={row.agent} />;
   }
@@ -382,6 +390,36 @@ export function Answer({ row }: { row: Message }) {
       </Markdown>
       {row.web && <WebSources web={row.web} />}
       <div className="answer-tools">
+        {article && row.role !== "user" && row.text.trim() && (
+          <button
+            type="button"
+            aria-label="回答をメモに追加"
+            title="回答をメモに追加"
+            onClick={async () => {
+              if (row.text.length > 4000) {
+                notify("メモは4,000文字までです");
+                return;
+              }
+              if (
+                await persistEdits(
+                  op(article, {
+                    field: "memo",
+                    value: {
+                      id: crypto.randomUUID(),
+                      kind: "ai",
+                      text: row.text.trim(),
+                      createdAt: Date.now(),
+                    },
+                  })
+                )
+              ) {
+                open({ kind: "memos" });
+              }
+            }}
+          >
+            <NotebookPen />
+          </button>
+        )}
         {row.citations.length > 0 && (
           <details>
             <summary>出典 {row.citations.length} 件</summary>

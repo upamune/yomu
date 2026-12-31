@@ -375,7 +375,7 @@ struct ArticleRow: View {
                             if let episode = article.episode {
                                 Label(episodeStatus(episode), systemImage: "headphones")
                             } else {
-                                Text(article.saveNote.map { "メモ · " + $0 } ?? article.excerpt ?? "")
+                                Text(article.memos?.first.map { "メモ · " + $0.text } ?? article.excerpt ?? "")
                             }
                         }.font(.subheadline).foregroundStyle(Ink.dim).lineLimit(1, reservesSpace: true)
                     }.lineSpacing(3).frame(maxWidth: .infinity, alignment: .leading)
