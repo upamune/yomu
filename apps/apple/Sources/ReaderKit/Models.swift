@@ -370,6 +370,7 @@ struct Subscription: Encodable, Sendable {
 }
 struct Question: Encodable, Sendable {
     var usage: String? = nil
+    let web: Bool
     let provider, question: String
     let thread: String?
     let articleIds: [String]

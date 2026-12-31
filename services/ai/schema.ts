@@ -1,4 +1,9 @@
-export type Prompt = { system: string; user: string; episode?: boolean };
+export type Prompt = {
+  system: string;
+  user: string;
+  episode?: boolean;
+  web?: boolean;
+};
 
 const text = { type: "string", minLength: 1 };
 function object(properties: Record<string, unknown>) {
@@ -35,6 +40,13 @@ export const agentActions = [
   "removeSearch",
   "translationProfile",
 ] as const;
+export function availableActions(web: boolean) {
+  return web
+    ? agentActions
+    : agentActions.filter(
+        (action) => action !== "web_search" && action !== "fetch_url",
+      );
+}
 export const agentScopes = [
   "all",
   "unread",
@@ -52,7 +64,7 @@ export function responseSchema(
 ) {
   if (purpose === "AGENT")
     return object({
-      action: { type: "string", enum: agentActions },
+      action: { type: "string", enum: availableActions(prompt?.web !== false) },
       scope: { type: "string", enum: agentScopes },
       query: { type: "string" },
       value: { type: "string" },
@@ -85,7 +97,7 @@ export function responseSchema(
       ? JSON.parse(prompt.user).documents.length
       : paragraphs.length;
   return object({
-    ...(purpose === "CHAT"
+    ...(purpose === "CHAT" && prompt?.web !== false
       ? {
           tool: { type: "string", enum: ["answer", "web_search", "fetch_url"] },
           query: { type: "string" },

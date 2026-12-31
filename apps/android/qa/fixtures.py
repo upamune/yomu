@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             article = dict(lib["articles"][0], url=data["url"], id="a"+str(len(lib["articles"])), saved=True)
             lib["articles"].append(article)
             return self.reply(article)
-        if path in ("/v1/agent", "/v1/chat") and ("Web" in data["question"] or "これ何" in data["question"] or "具体例" in data["question"]):
+        if path in ("/v1/agent", "/v1/chat") and data.get("web", True) and ("Web" in data["question"] or "これ何" in data["question"] or "具体例" in data["question"]):
             thread = data.get("thread") or str(uuid4())
             for role, text in [("user", data["question"]), ("assistant", "冬の始発は午前7時です。")]:
                 msg = dict(id=str(uuid4()), thread=thread, role=role, provider="mock",

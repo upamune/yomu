@@ -841,7 +841,53 @@ test("global assistant previews settings and registers a feed after confirmation
       await button("送信").click();
     };
 
-    await expect(button("Web で調べる")).toHaveCount(0);
+    const web = button("Web 検索");
+
+    await expect(web).toHaveAttribute("aria-pressed", "true");
+
+    const center = () =>
+      page.locator(".chat-input").evaluate((el) =>
+        [...el.children].map((child) => {
+          const box = child.getBoundingClientRect();
+          return box.y + box.height / 2;
+        })
+      );
+    await input.fill("未読の記事を探して");
+    await page
+      .locator("dialog[open]")
+      .last()
+      .evaluate(async (dialog) => {
+        await Promise.all(
+          dialog.getAnimations().map((animation) => animation.finished)
+        );
+      });
+    const before = await center();
+
+    expect(Math.max(...before) - Math.min(...before)).toBeLessThan(1);
+
+    await web.click();
+
+    await expect(web).toHaveAttribute("aria-pressed", "false");
+    expect(await center()).toEqual(before);
+
+    await page.route(
+      "**/v1/agent",
+      async (route) => {
+        expect(route.request().postDataJSON().web).toBe(false);
+
+        await route.fulfill({
+          status: 400,
+          json: { error: "入力を確認してください" },
+        });
+      },
+      { times: 1 }
+    );
+    await button("送信").click();
+
+    await expect(page.getByText("入力を確認してください")).toBeVisible();
+    await expect(input).toHaveValue("未読の記事を探して");
+
+    await web.click();
 
     await send("最新の時刻表を調べて");
 

@@ -446,6 +446,32 @@ function Transcript({
     </div>
   );
 }
+export function useWebSearch(disabled: boolean) {
+  const [web, setWeb] = useState(
+    () => localStorage.getItem("yomu.webSearch") !== "off"
+  );
+  return {
+    web,
+    webToggle: (
+      <button
+        type="button"
+        className="chat-web"
+        disabled={disabled}
+        aria-label="Web 検索"
+        aria-pressed={web}
+        title="必要に応じて Web を検索し、指定した URL を読み取ります"
+        onClick={() => {
+          localStorage.setItem("yomu.webSearch", web ? "off" : "on");
+          setWeb(!web);
+        }}
+      >
+        <Globe aria-hidden="true" />
+        Web
+      </button>
+    ),
+  };
+}
+
 function useChat(panel: ChatPanel) {
   const reader = useReader();
   const { busy, notice, run } = useAction();
@@ -458,6 +484,7 @@ function useChat(panel: ChatPanel) {
   const usage = panel.article ? ("article" as const) : ("library" as const);
   const provider = usePreferred(usage);
   const waiting = Boolean(messages.at(-1)?.pending);
+  const { web, webToggle } = useWebSearch(busy || waiting);
   useEffect(() => {
     if (!waiting) {
       return;
@@ -480,12 +507,14 @@ function useChat(panel: ChatPanel) {
       const answer = panel.agent
         ? await request<Message>("agent", {
             provider,
+            web,
             question: question.trim(),
             thread,
           })
         : await request<Message>("chat", {
             provider,
             usage,
+            web,
             question: question.trim(),
             thread: switched && !history.length ? undefined : thread,
             history: switched ? history : undefined,
@@ -498,6 +527,7 @@ function useChat(panel: ChatPanel) {
     });
   return {
     agent: panel.agent,
+    webToggle,
     providers,
     waiting,
     busy,
@@ -663,6 +693,7 @@ export function Chat({ panel }: { panel: ChatPanel }) {
         <ChatPrompts chat={chat} focus={() => input.current?.focus()} />
         {chat.notice}
         <div className="chat-input">
+          {chat.webToggle}
           <textarea
             ref={input}
             aria-label="質問"

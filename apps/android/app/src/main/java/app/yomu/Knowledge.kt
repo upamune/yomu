@@ -131,7 +131,8 @@ internal fun Research(m: ReaderModel) {
             refs == null -> Button({ m.findEvidence() },enabled = r.question.isNotBlank() && m.busy == 0) { Text("送信前に資料を探す") }
             refs.isEmpty() -> Note("本文に見つかりません。キーワードを変えてください。")
             else -> {
-                Note("質問とチェックした引用だけを送ります。")
+                WebSearchToggle(r.webSearch, m.busy == 0) { m.update(r.copy(webSearch = it)) }
+                Note("回答に使う箇所を選んでください。")
                 refs.forEach { c ->
                     Row {
                         Checkbox(c.articleId in selected,{ on -> selected = if (on) selected + c.articleId else selected - c.articleId })

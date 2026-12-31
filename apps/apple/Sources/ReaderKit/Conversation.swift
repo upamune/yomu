@@ -1,6 +1,27 @@
 import SwiftUI
 
+struct WebSearchToggle: View {
+    @Binding var enabled: Bool
+
+    var body: some View {
+        Button { enabled.toggle() } label: {
+            HStack(alignment: .center, spacing: Space.xs) {
+                Image(systemName: "globe")
+                Text("Web")
+            }.font(.callout.weight(.medium)).fixedSize()
+                .foregroundStyle(enabled ? Ink.link : Ink.soft)
+                .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+                .background(enabled ? Ink.focus : Color.clear, in: Capsule())
+                .frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .accessibilityLabel("Web 検索")
+            .accessibilityValue(enabled ? "オン" : "オフ")
+            .help("必要に応じて Web を検索し、指定した URL を読み取ります")
+    }
+}
+
 struct Conversation: View {
+    @AppStorage("webSearch") private var webSearch = true
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @State private var selected: Set<String>
@@ -84,7 +105,8 @@ struct Conversation: View {
                 Text("記事・定時便 から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
             } else {
                 if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
-                HStack(alignment: .bottom) {
+                HStack(alignment: .center, spacing: Space.sm) {
+                    WebSearchToggle(enabled: $webSearch).disabled(waiting)
                     TextField(scope.agent ? "依頼や URL を入力" : "質問する", text: input, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, Space.sm)
                     AsyncButton("送信", icon: "arrow.up.circle.fill") { try await ask() }
@@ -173,8 +195,9 @@ struct Conversation: View {
             struct Request: Encodable, Sendable {
                 let provider, question: String
                 let thread: String?
+                let web: Bool
             }
-            let body = Request(provider: destination, question: draft.trimmed, thread: thread)
+            let body = Request(provider: destination, question: draft.trimmed, thread: thread, web: webSearch)
             let reply: Message = try await library.api.post("agent", body)
             reader.agentThread = reply.thread
             reader.agentDraft = ""
@@ -182,7 +205,7 @@ struct Conversation: View {
             return
         }
         let request = Question(
-            usage: usage,
+            usage: usage, web: webSearch,
             provider: destination, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
             revision: scope.revision, issueId: scope.issueId, history: carried.isEmpty ? nil : Array(carried),
@@ -200,7 +223,7 @@ struct Conversation: View {
     }
 }
 
-private struct WebSources: View {
+struct WebSources: View {
     @Environment(Library.self) private var library
     @State private var expanded = false
     let research: WebResearch

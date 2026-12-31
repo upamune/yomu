@@ -198,7 +198,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val firstId: String? = null, val firstOffset: Int = 0, val articleId: String? = null,
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
-    val agentDraft: String = "",
+    val agentDraft: String = "", val webSearch: Boolean = true,
     val context: String = "article", val issueId: String? = null,
     val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
@@ -207,6 +207,24 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 internal fun Reading.chatDraft(scope: String = context) = if (scope == "agent") agentDraft else draft
 internal fun Reading.withChatDraft(text: String, scope: String = context) =
     if (scope == "agent") copy(agentDraft = text) else copy(draft = text)
+
+internal fun Reading.chatRequest(provider: String, ids: List<String>, article: Article?) = buildJsonObject {
+    put("provider", provider)
+    put("question", chatDraft().trim())
+    put("web", webSearch)
+    thread?.let { put("thread", it) }
+    if (context == "agent") return@buildJsonObject
+    put("usage", if (context == "article") "article" else "library")
+    put("articleIds", wire.encodeToJsonElement(ids))
+    if (context == "article" && article != null) {
+        put("revision", article.revision)
+        selection?.let { passage ->
+            put("paragraph", passage.paragraph)
+            passage.sourceQuote(article)?.let { put("selection", it) }
+        }
+    }
+    if (context == "issue") issueId?.let { put("issueId", it) }
+}
 
 // Only confirmed server state is merged here. Queued edits are overlaid afterwards.
 internal fun Snapshot.merged(delta: Snapshot): Snapshot {

@@ -151,6 +151,16 @@ test("owner pairing, revocation, cookie boundary, old paragraph, secret RSS", as
   } = await call("changes");
   assert.equal((await call("search?q=午後")).articles.length, 1);
   assert.equal((await call("changes?after=" + cursor)).articles.length, 0);
+  const agent = { provider: "mock", question: "未読の記事を探して" };
+  for (const options of [{ web: true }, { web: false }, {}]) {
+    const response = await call("agent", { ...agent, ...options });
+    assert.deepEqual(response.agent.items, [a.id]);
+    assert.equal(response.web, undefined);
+  }
+  assert.equal(
+    (await request("agent", { ...agent, web: "false" })).status,
+    400,
+  );
   const chat = {
     question: "何時",
     selection: "午後3時",

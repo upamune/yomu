@@ -966,6 +966,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "web": {
+                    "default": true,
+                    "type": "boolean"
+                  },
                   "question": {
                     "type": "string",
                     "minLength": 1,
@@ -1102,6 +1106,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "web": {
+                    "default": true,
+                    "type": "boolean"
+                  },
                   "provider": {
                     "type": "string",
                     "enum": [

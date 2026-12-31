@@ -237,6 +237,7 @@ private struct NotebookView: View {
 }
 
 private struct ResearchView: View {
+    @AppStorage("webSearch") private var webSearch = true
     @State private var provider = ""
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
@@ -254,10 +255,12 @@ private struct ResearchView: View {
             if let answer {
                 Text(answer.text).textSelection(.enabled)
                 Citations(items: answer.citations)
+                if let web = answer.web { WebSources(research: web) }
             } else if let refs {
                 if refs.isEmpty { Text("本文に見つかりません。キーワードを変えてください。") }
                 else {
-                    Section("質問とチェックした引用だけを送ります") {
+                    WebSearchToggle(enabled: $webSearch)
+                    Section("回答に使う箇所") {
                         ForEach(refs, id: \.self) { ref in
                             Toggle(isOn: Binding(get: { selected.contains(ref) }, set: { on in
                                 if on { selected.insert(ref) } else { selected.remove(ref) }
@@ -282,14 +285,14 @@ private struct ResearchView: View {
     }
 
     private struct Evidence: Decodable { let citations: [Citation] }
-    private struct Request: Encodable { let provider, question: String; let evidence: [Citation] }
+    private struct Request: Encodable { let provider, question: String; let web: Bool; let evidence: [Citation] }
     private func submit() {
         busy = true
         Task {
             defer { busy = false }
             do {
                 if let refs {
-                    let request = Request(provider: provider, question: question, evidence: refs.filter(selected.contains))
+                    let request = Request(provider: provider, question: question, web: webSearch, evidence: refs.filter(selected.contains))
                     let result: Message = try await library.api.post("chat", request)
                     answer = result
                     await library.sync()

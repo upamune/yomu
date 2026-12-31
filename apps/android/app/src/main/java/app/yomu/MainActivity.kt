@@ -188,7 +188,12 @@ private fun App(m: ReaderModel) {
                     Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター", Modifier.padding(Space.md))
                 }
                 if (m.busy > 0 && r.page != "ask") LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-                SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.page == "library" && m.deviceId != null) 56.dp else 0.dp))
+                val noticePosition = when (r.page) {
+                    "chat", "ask" -> Modifier.align(Alignment.TopCenter).padding(top = 56.dp)
+                    "library" -> Modifier.align(Alignment.BottomCenter).padding(bottom = if (m.deviceId != null) 56.dp else 0.dp)
+                    else -> Modifier.align(Alignment.BottomCenter)
+                }
+                SnackbarHost(snack, noticePosition)
             }
         }
     }

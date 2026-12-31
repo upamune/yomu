@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
@@ -375,6 +376,22 @@ private fun ScopePicker(m: ReaderModel) {
 }
 
 @Composable
+internal fun WebSearchToggle(on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val tint = if (on) colors.primary else colors.onSurfaceVariant
+    Box(Modifier.heightIn(min = 52.dp)
+        .toggleable(value = on, role = Role.Switch, enabled = enabled, onValueChange = onChange)
+        .semantics { contentDescription = "Web 検索" }
+        .padding(start = Space.sm, end = Space.xs), contentAlignment = Alignment.Center) {
+        Row(Modifier.background(if (on) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent, CircleShape)
+            .padding(horizontal = Space.sm, vertical = Space.tight), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+            Icon(Glyph.Globe, null, Modifier.size(18.dp), tint = tint)
+            Text("Web", color = tint, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
 internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false) {
     val r = m.reading
     val a = m.article
@@ -410,19 +427,23 @@ internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false)
                     Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null, thread = null)) }
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                BasicTextField(if (busy) "" else draft, { if (it.length <= maxLength) m.update(r.withChatDraft(it, context)) },
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WebSearchToggle(r.webSearch, !busy && !pending) { m.update(r.copy(webSearch = it)) }
+                val style = TextStyle(color = colors.onSurface, fontSize = 16.sp, lineHeight = 23.sp)
+                BasicTextField(draft, { if (it.length <= maxLength) m.update(r.withChatDraft(it, context)) },
                     Modifier.weight(1f).onPreviewKeyEvent {
                         if (it.key == Key.Enter && (it.isCtrlPressed || it.isMetaPressed)) {
                             if (it.type == KeyEventType.KeyDown) send()
                             true
                         } else false
-                    }.heightIn(min = 52.dp).padding(start = Space.lg, top = 15.dp, bottom = 14.dp)
+                    }.heightIn(min = 52.dp).padding(start = Space.xs)
                         .semantics { contentDescription = if (agent) "依頼を入力" else "質問を入力" },
-                    enabled = !busy, maxLines = 4, textStyle = TextStyle(color = colors.onSurface, fontSize = 16.sp, lineHeight = 23.sp),
+                    enabled = !busy, maxLines = 4, textStyle = style,
                     cursorBrush = SolidColor(colors.primary), decorationBox = { field ->
-                        if (draft.isEmpty() || busy) Text(if (agent) "依頼や URL を入力" else "質問する", color = colors.onSurfaceVariant, fontSize = 16.sp)
-                        field()
+                        Box(Modifier.fillMaxWidth().padding(vertical = Space.sm), contentAlignment = Alignment.CenterStart) {
+                            if (draft.isEmpty()) Text(if (agent) "依頼や URL を入力" else "質問する", style = style, color = colors.onSurfaceVariant)
+                            field()
+                        }
                     })
                 Box(Modifier.size(52.dp).clickable(enabled = sendable, role = Role.Button) { send() }, contentAlignment = Alignment.Center) {
                     Icon(Glyph.ArrowUp, if (agent) "依頼を送信" else "質問を送信", Modifier.size(36.dp).background(

@@ -1415,7 +1415,7 @@ blockquote {
 }
 .chat-input {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: var(--space-xs);
   border: 1px solid var(--edge);
   padding: var(--space-sm);
@@ -1440,7 +1440,30 @@ blockquote {
   background: none;
   outline: none;
 }
-.chat-input button {
+.chat-web {
+  display: inline-flex;
+  align-self: center;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  border-radius: 24px;
+  height: 40px;
+  padding-inline: var(--space-sm);
+  color: var(--soft);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.chat-web[aria-pressed="true"] {
+  background: var(--focus);
+  color: var(--link);
+}
+.chat-web svg {
+  width: 18px;
+  height: 18px;
+}
+.chat-input button[type="submit"] {
   display: grid;
   place-items: center;
   width: 40px;
@@ -1498,7 +1521,7 @@ blockquote {
   width: 16px;
   height: 16px;
 }
-.chat-input button:disabled {
+.chat-input button[type="submit"]:disabled {
   background: var(--line);
   color: var(--dim);
   opacity: 1;

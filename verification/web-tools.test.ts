@@ -55,6 +55,40 @@ async function fixture() {
   return { db, source, req };
 }
 
+test("Web off keeps library searches working and prevents both tools even if the model requests one", async () => {
+  const { db, req } = await fixture();
+  const local = await ask(db, { ...req, web: false });
+  assert.equal(local.web, undefined);
+  assert.equal(local.citations.length, 1);
+  for (const action of ["web_search", "fetch_url"]) {
+    const question = "https://example.org/guide を説明して";
+    const blocked = { provider: "mock", question, web: false };
+    const calls: string[] = [];
+    const call: Parameters<typeof ask>[3] = async (
+      _,
+      __,
+      prompt,
+      ___,
+      purpose,
+    ) => {
+      calls.push(purpose);
+      assert.equal(prompt.web, false);
+      assert.doesNotMatch(prompt.system, /web_search|fetch_url/);
+      assert.doesNotMatch(
+        JSON.stringify(responseSchema(purpose, [0], prompt)),
+        /web_search|fetch_url/,
+      );
+      return JSON.stringify({
+        [purpose === "CHAT" ? "tool" : "action"]: action,
+        query,
+      });
+    };
+    await assert.rejects(ask(db, { ...req, ...blocked }, "CHAT", call), /オフ/);
+    await assert.rejects(planAgent(db, blocked, call), /オフ/);
+    assert.deepEqual(calls, ["CHAT", "AGENT"]);
+  }
+});
+
 test("web research is per turn and only the planned keywords go to search", async () => {
   const { db, req } = await fixture();
   const steps: string[] = [];
@@ -112,7 +146,11 @@ test("URL mode reads one public page through the article extractor and skips pla
   const unavailable = async (): Promise<never> =>
     assert.fail("unexpected search");
   const result = await research(
-    webTool("この " + hit.url + "を読んで。", "fetch_url", "")!,
+    webTool(
+      { question: "この " + hit.url + "を読んで。", web: true },
+      "fetch_url",
+      "",
+    )!,
     unavailable,
     (url) =>
       fetchPage(url, async (raw) => {
@@ -288,7 +326,20 @@ test("separate bridges see only their input, preserve provenance and clear faile
 test("a pasted page is read only on the model's fetch action, never from returned arguments", async () => {
   const { db, req } = await fixture();
   const linked = { ...req, question: "https://example.org/boatを解説して" };
-  const answer = await ask(db, linked);
+  const answer = await ask(
+    db,
+    linked,
+    "CHAT",
+    async (_, __, prompt, ___, purpose) => {
+      if (purpose === "CHAT") return JSON.stringify({ tool: "fetch_url" });
+      assert.equal(purpose, "WEB_CHAT");
+      const docs = JSON.parse(prompt.user).documents;
+      assert.match(prompt.system, /<URL> は取得済み.*資料 2/);
+      assert.equal(docs[1].source, "Web");
+      assert.doesNotMatch(prompt.user, /https:/);
+      return JSON.stringify({ text: "航路案内", citations: [2] });
+    },
+  );
   assert.equal(answer.web?.sources[0].url, "https://example.org/boat");
   assert.equal(answer.web?.query, undefined);
   const plain = await ask(
@@ -335,6 +386,12 @@ test("a shared bridge can finish a tool call, and cancellation or restart preven
   const provider = "ollama-cloud";
   process.env.YOMU_BRIDGE_PROVIDERS = provider;
   try {
+    const restricted = ask(db, { ...req, provider, web: false });
+    const job = bridgeJob(db, provider);
+    assert.equal(job.prompt.web, false);
+    completeJob(db, provider, job.id, plan);
+    assert.match((await restricted).text, /オフ/);
+    assert.deepEqual(bridgeJob(db, provider), {});
     for (const action of ["finish", "cancel", "restart"]) {
       const waiting = ask(db, { ...req, provider });
       const first = bridgeJob(db, provider);

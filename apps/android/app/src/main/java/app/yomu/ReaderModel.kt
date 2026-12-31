@@ -855,7 +855,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun askLibrary(refs: List<Citation>, provider: String) {
         val r = reading
-        val fields = json("provider" to provider, "question" to r.question, "evidence" to wire.encodeToJsonElement(refs))
+        val fields = json("provider" to provider, "question" to r.question, "web" to r.webSearch, "evidence" to wire.encodeToJsonElement(refs))
         call(work = { wire.decodeFromJsonElement<Message>(request("/chat",fields)) }) {
             if (reading.question == r.question) update(reading.copy(answer = it))
         }
@@ -875,16 +875,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val provider = chatProvider(r.context) ?: return
         if (question.isEmpty() || question.length > 6000 || sending != null) return
         val agent = r.context == "agent"
-        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread)
-        else json(
-            "provider" to provider, "question" to question, "thread" to r.thread,
-            "usage" to if (r.context == "article") "article" else "library",
-            "articleIds" to wire.encodeToJsonElement(ids),
-            "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
-            "selection" to if (r.context == "article" && a != null) r.selection?.sourceQuote(a) else null,
-            "revision" to if (r.context == "article") a?.revision else null,
-            "issueId" to if (r.context == "issue") r.issueId else null
-        )
+        val fields = r.chatRequest(provider, ids, a)
         if (login == null) return
         sending = r
         call(work = { wire.decodeFromJsonElement<Message>(request(if (agent) "/agent" else "/chat", fields)) }, finished = { sending = null }) {

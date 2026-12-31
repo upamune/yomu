@@ -10,6 +10,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun webSearchDefaultsOnAndKeepsTheChoiceForBothChatRequests() {
+        val agent = Reading(context = "agent", agentDraft = "未読の記事を探して")
+        val request = agent.chatRequest("mock", emptyList(), null)
+        assertEquals(setOf("question", "provider", "web"), request.keys)
+        assertTrue(request.getValue("web").jsonPrimitive.boolean)
+        val saved = wire.encodeToString(Reading.serializer(), agent.copy(webSearch = false))
+        val restored = wire.decodeFromString<Reading>(saved)
+        assertFalse(restored.chatRequest("mock", emptyList(), null).getValue("web").jsonPrimitive.boolean)
+        val article = restored.copy(context = "article", draft = "要約して")
+        assertFalse(article.chatRequest("mock", listOf("a"), null).getValue("web").jsonPrimitive.boolean)
+        assertEquals("未読の記事を探して", restored.chatDraft())
+    }
+
     @Test fun searchResultsUseOnlyServerIdsAndNeverTurnReviewsIntoArticleLinks() {
         val found = wire.decodeFromString<AgentTurn>("""{"state":"answer","details":["同じ見出し","同じ見出し"],"items":["a","b"]}""")
         val loaded = wire.decodeFromString<AgentTurn>(wire.encodeToString(AgentTurn.serializer(), found))

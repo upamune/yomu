@@ -13,9 +13,10 @@ import { digest, need, normalize, Problem, Store } from "../host/store.ts";
 import { hideLinks, pageURL, toolInstructions, webTool } from "./web-tools.ts";
 import { ask, enabled, invoke } from "./chat.ts";
 import { generalProviders, profile } from "./profiles.ts";
-import { agentActions, agentScopes } from "./schema.ts";
+import { agentActions, agentScopes, availableActions } from "./schema.ts";
 
 export const agentInput = z.strictObject({
+  web: z.boolean().default(true),
   question: z.string().trim().min(1).max(3000),
   thread: z.string().uuid().optional(),
   provider: z.enum(generalProviders),
@@ -47,13 +48,15 @@ type Draft = {
   items?: string[];
   change?: Change;
 };
-const instructions = `あなたは yomu のライブラリ管理アシスタントです。ユーザーの依頼を１種類の操作に変換してください。実行・承認はできません。完了を宣言しないこと。
+const instructions = (
+  web: boolean,
+) => `あなたは yomu のライブラリ管理アシスタントです。ユーザーの依頼を１種類の操作に変換してください。実行・承認はできません。完了を宣言しないこと。
 JSON だけを返す。形式 {"action":"search","scope":"unread","query":"Rust","value":"","text":""}
-action は ${agentActions.join(", ")} のいずれか。scope は ${agentScopes.join(", ")} のいずれか。未指定は all。query は記事を絞る検索語一つ、フォルダなら folder:名前。空は全件。「それら」は previous。最新20件まで。
+action は ${availableActions(web).join(", ")} のいずれか。scope は ${agentScopes.join(", ")} のいずれか。未指定は all。query は記事を絞る検索語一つ、フォルダなら folder:名前。空は全件。「それら」は previous。最新20件まで。
 search はライブラリ内の検索、read/unread は既読/未読、save/unsave はあとで読む、star/unstar はスター、tag/untag はタグの追加/解除（value にタグ１つ）。folder は購読の移動で query に購読先の名前、value に移動先。
 <URL> の購読は subscribe（value に任意のフォルダ名）、記事をあとで読むなら later。URL は生成しない。これらの操作に外部ツールは使わない。
-${toolInstructions}
-未読、保存済み、購読中の記事の検索は必ず search。外部情報が必要な通常の質問で確認を求めず web_search を選ぶ。
+未読、保存済み、購読中の記事の検索は必ず search。
+${web ? toolInstructions : "Web 検索と URL の読み取りはオフ。外部情報が必要なら answer でその旨を伝える。"}
 overview は設定を確認。設定は value に変更後の値を指定する。times は定時便の全時刻 HH:mm カンマ区切り、weekdays は曜日番号 (日=0) カンマ区切り、learning は関心学習 on/off、days は学習期間 7/21/60、saveSearch/removeSearch は保存検索の語句、translationProfile は記事翻訳の既存プロファイル名。
 複数種類の変更・曖昧な依頼は answer で確認し、その他の会話も answer で日本語の text を返す。履歴は文脈のみ。実際の本文・設定・検索結果は閲覧できないので捏造しない。`;
 const pageSize = 20;
@@ -346,7 +349,8 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
     db,
     provider,
     {
-      system: instructions,
+      system: instructions(req.web),
+      web: req.web,
       user: JSON.stringify({ history, question: hideLinks(req.question) }),
     },
     [],
@@ -364,7 +368,7 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
       422,
     );
   }
-  const tool = webTool(req.question, intentData.action, intentData.query);
+  const tool = webTool(req, intentData.action, intentData.query);
   if (tool) return ask(db, req, tool, call);
   const previous = past.find((m) => m.agent?.items)?.agent?.items ?? [];
   const {

@@ -11,7 +11,7 @@ import { op } from "../lib/library";
 import { usePreferred } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
-import { Answer } from "./chat";
+import { Answer, useWebSearch } from "./chat";
 import { Sheet, useAction, Blank } from "./common";
 import { Action } from "./ui/controls";
 
@@ -287,6 +287,7 @@ export function Research() {
   const provider = usePreferred("library");
   const [selected, setSelected] = useState<string[]>([]);
   const { run, notice, busy } = useAction();
+  const { web, webToggle } = useWebSearch(busy);
   const find = () =>
     run(async () => {
       const { citations } = await request<{ citations: Citation[] }>(
@@ -300,7 +301,7 @@ export function Research() {
     run(async () => {
       const evidence = refs?.filter((c) => selected.includes(c.articleId));
       setAnswer(
-        await request<Message>("chat", { question, provider, evidence })
+        await request<Message>("chat", { question, provider, evidence, web })
       );
       await sync();
     });
@@ -331,16 +332,19 @@ export function Research() {
           <Blank title="本文に見つかりません。キーワードを変えてください" />
         )}
         {refs && refs.length > 0 && !answer && (
-          <ReviewEvidence
-            {...{
-              provider,
-              busy,
-              refs,
-              selected,
-              setSelected,
-              send,
-            }}
-          />
+          <>
+            {webToggle}
+            <ReviewEvidence
+              {...{
+                provider,
+                busy,
+                refs,
+                selected,
+                setSelected,
+                send,
+              }}
+            />
+          </>
         )}
         {answer && <Answer row={answer} />}
       </div>
@@ -390,7 +394,7 @@ function ReviewEvidence({
   return (
     <>
       {" "}
-      <small>質問とチェックした引用だけを送ります。</small>
+      <small>回答に使う箇所を選んでください。</small>
       {refs.map((c) => (
         <label className="notebook-entry" key={c.articleId}>
           <input

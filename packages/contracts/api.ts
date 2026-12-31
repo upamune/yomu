@@ -15,8 +15,9 @@
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string,fromArticleId?:string} => Source; sourceId repairs, fromArticleId joins a single saved page to the selected feed.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
 // POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
-// POST /v1/agent {provider:string,question:string,thread?:string} => Message (web turns are read-only)
-// POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,issueId?:string} => Message (assistant)
+// web defaults to true. False disables automatic web search and page reading for that message.
+// POST /v1/agent {provider:string,question:string,thread?:string,web?:boolean} => Message (web turns are read-only)
+// POST /v1/chat {web?:boolean,evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,issueId?:string} => Message (assistant)
 // POST /v1/approve {id:string,accept:boolean} => {}
 // PUT /v1/settings partial Settings and optional one-shot prepareUnread with rss => Settings; POST /v1/history/clear {} or {articleId}
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
