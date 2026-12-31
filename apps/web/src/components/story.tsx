@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Highlighter,
+  ExternalLink,
   ThumbsUp,
   ThumbsDown,
   ChevronDown,
@@ -14,6 +14,7 @@ import {
   PanelLeftClose,
 } from "lucide-react";
 import { Fragment, useImperativeHandle, useRef } from "react";
+import type { ReactNode } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
 import type { Article, ArticleInsert } from "../lib/library";
@@ -32,6 +33,7 @@ import { Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
 import { timeLabel, usePlayback } from "./playback";
 import { PodcastPlayer } from "./podcast";
+import { SelectionHighlight } from "./selection-highlight";
 import {
   useTranslation,
   TranslationMenu,
@@ -80,6 +82,7 @@ export function useRevision(current: Article | undefined, target?: number) {
       url,
       paragraphs,
       video: older.data.video,
+      quotedPost: older.data.quotedPost,
       episode: older.data.episode,
       inserts: older.data.inserts,
       headings: older.data.headings,
@@ -237,15 +240,6 @@ export function Story({
           }
         />
         <IconButton
-          label="ハイライトを追加"
-          shortcut="annotate"
-          onPointerDown={grab}
-          onClick={annotate}
-          disabled={!article.paragraphs.length}
-        >
-          <Highlighter />
-        </IconButton>
-        <IconButton
           label="記事のメモ"
           shortcut="memos"
           onClick={() => open({ kind: "memos" })}
@@ -264,6 +258,11 @@ export function Story({
         {url && <OriginalLink href={url} />}
       </div>
       <TranslationStatus reading={reading} />
+      <SelectionHighlight
+        key={`${article.id}/${article.revision}`}
+        article={article}
+        root={ref}
+      />
       <div className="paper" ref={ref}>
         <article className="story">
           {article.revision !== latest && (
@@ -517,18 +516,63 @@ export function ArticleCopy({
           {article.video?.starts[index] !== undefined && (
             <Playback article={article} seconds={article.video.starts[index]} />
           )}
-          <Paragraph
-            index={index}
-            article={article}
-            text={body}
-            cited={String(index) === p}
-            reading={reading}
-          />
+          <PostQuote
+            post={
+              article.quotedPost?.paragraph === index
+                ? article.quotedPost
+                : undefined
+            }
+          >
+            <Paragraph
+              index={index}
+              article={article}
+              text={body}
+              cited={String(index) === p}
+              reading={reading}
+            />
+          </PostQuote>
           {inserts.get(index + 1)}
         </Fragment>
       ))}
       <ArticleEnd article={article} />
     </>
+  );
+}
+
+function PostQuote({
+  post,
+  children,
+}: {
+  post?: Article["quotedPost"];
+  children: ReactNode;
+}) {
+  if (!post) {
+    return children;
+  }
+  const author = (
+    <>
+      <span>引用元</span>
+      <strong>{post.name}</strong>
+      <span>{post.handle && `@${post.handle}`}</span>
+    </>
+  );
+  return (
+    <div className="post-quote">
+      {post.id && /^\d{1,20}$/u.test(post.id) ? (
+        <a
+          className="post-author"
+          href={`https://x.com/i/status/${post.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {author}
+          <ExternalLink size={16} />
+        </a>
+      ) : (
+        <div className="post-author">{author}</div>
+      )}
+      {children}
+    </div>
   );
 }
 

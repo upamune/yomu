@@ -360,6 +360,34 @@ export function fixture(mode: string): Snapshot {
       reason: "航路の「読みたい」",
       version: 1,
     };
+    if (mode === "quote" && n === 0) {
+      return {
+        ...article,
+        source: "X",
+        title: "Ocean Routes (@routes)",
+        image: undefined,
+        saved: true,
+        reading: { at: article.published, parallel: true },
+        paragraphs: [
+          "Check the new departure time.",
+          "We will sail at eight.\n\nPlease arrive ten minutes early.",
+        ],
+        quotedPost: {
+          paragraph: 1,
+          name: "Ferry Office",
+          handle: "harbour",
+          id: "456",
+        },
+        rss: {
+          provider: "mock",
+          status: "ready",
+          translation: [
+            "出発時刻をご確認ください。",
+            "朝8時に出港します。\n\n10分前までにお越しください。",
+          ],
+        },
+      };
+    }
     if (mode === "podcast" && n === 0) {
       return {
         ...article,

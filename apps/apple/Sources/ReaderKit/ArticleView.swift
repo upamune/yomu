@@ -76,6 +76,32 @@ private struct BriefView: View {
     }
 }
 
+private struct PostQuote<Body: View>: View {
+    let post: QuotedPost?
+    @ViewBuilder var content: () -> Body
+
+    var body: some View {
+        if let post {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                let header = HStack {
+                    Text("引用元").foregroundStyle(.secondary)
+                    Text(post.name).fontWeight(.semibold)
+                    if !post.handle.isEmpty { Text("@" + post.handle).foregroundStyle(.secondary) }
+                    Spacer(minLength: 0)
+                    if post.url != nil { Image(systemName: "arrow.up.right") }
+                }.font(.subheadline).frame(minHeight: 32).contentShape(Rectangle())
+                if let url = post.url {
+                    Link(destination: url) { header }.buttonStyle(.plain)
+                } else { header }
+                content()
+            }
+            .padding(Space.md)
+            .background(Ink.ink.opacity(0.035), in: RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.ink.opacity(0.15)))
+        } else { content() }
+    }
+}
+
 private struct ArticleCode: View {
     let language: String
     let source: AttributedString
@@ -167,61 +193,63 @@ private struct ReaderText: View {
                         ForEach(Array(article.paragraphs.enumerated()), id: \.offset) { i, paragraph in
                             let language = article.codeBlocks?[String(i)]
                             let rank = article.headings?[String(i)].flatMap { (1...6).contains($0) ? $0 : nil }
-                            Group {
-                                if let language {
-                                    ArticleCode(language: language,
-                                                source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i, syntax: article.syntax?[String(i)]),
-                                                size: bodySize)
-                                } else {
-                                    VStack(alignment: .leading, spacing: Space.sm) {
-                                        if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
-                                            Button(timeLabel(starts[i]), systemImage: "play.circle") {
-                                                audio.play(article, at: starts[i], in: library)
-                                            }.font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
-                                        }
-                                        if let video = article.video, video.starts.indices.contains(i), let url = article.url.link {
-                                            let seconds = video.starts[i]
-                                            Link(destination: url.appending(queryItems: [URLQueryItem(name: "t", value: "\(seconds)s")])) {
-                                                Label(String(format: "%d:%02d", seconds / 60, seconds % 60), systemImage: "play.circle")
-                                                    .font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                            PostQuote(post: article.quotedPost.flatMap { $0.paragraph == i ? $0 : nil }) {
+                                Group {
+                                    if let language {
+                                        ArticleCode(language: language,
+                                                    source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i, syntax: article.syntax?[String(i)]),
+                                                    size: bodySize)
+                                    } else {
+                                        VStack(alignment: .leading, spacing: Space.sm) {
+                                            if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
+                                                Button(timeLabel(starts[i]), systemImage: "play.circle") {
+                                                    audio.play(article, at: starts[i], in: library)
+                                                }.font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                                            }
+                                            if let video = article.video, video.starts.indices.contains(i), let url = article.url.link {
+                                                let seconds = video.starts[i]
+                                                Link(destination: url.appending(queryItems: [URLQueryItem(name: "t", value: "\(seconds)s")])) {
+                                                    Label(String(format: "%d:%02d", seconds / 60, seconds % 60), systemImage: "play.circle")
+                                                        .font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                                                }
+                                            }
+                                            let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
+                                            Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
+                                            if let translated = reader.translation.secondLine(i) {
+                                                Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
+                                                    .foregroundStyle(Ink.dim)
                                             }
                                         }
-                                        let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
-                                        Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
-                                        if let translated = reader.translation.secondLine(i) {
-                                            Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
-                                                .foregroundStyle(Ink.dim)
+                                        .font(.system(size: bodySize * (rank.map { ReaderType.headingScale[$0 - 1] } ?? 1),
+                                                      weight: rank.map { $0 <= 3 ? .bold : .semibold } ?? .regular))
+                                        .foregroundStyle(Ink.ink)
+                                        .lineSpacing(bodySize * (rank == nil ? 0.54 : 0.2))
+                                        .padding(.top, rank.map { $0 <= 2 ? bodySize : bodySize * 0.5 } ?? 0)
+                                        .accessibilityHeading(rank.map { headingLevels[$0 - 1] } ?? .unspecified)
+                                    }
+                                }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                                    .background {
+                                        if reader.selectedParagraph == i {
+                                            RoundedRectangle(cornerRadius: Radius.control).fill(Ink.glow).padding(-5)
                                         }
                                     }
-                                    .font(.system(size: bodySize * (rank.map { ReaderType.headingScale[$0 - 1] } ?? 1),
-                                                  weight: rank.map { $0 <= 3 ? .bold : .semibold } ?? .regular))
-                                    .foregroundStyle(Ink.ink)
-                                    .lineSpacing(bodySize * (rank == nil ? 0.54 : 0.2))
-                                    .padding(.top, rank.map { $0 <= 2 ? bodySize : bodySize * 0.5 } ?? 0)
-                                    .accessibilityHeading(rank.map { headingLevels[$0 - 1] } ?? .unspecified)
-                                }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
+                                    .contextMenu {
+                                        if language == nil, reader.translation.secondLine(i) != nil {
+                                            Button("訳文をハイライト") { reader.highlight(i, translated: true) }
+                                            Button(shortcuts ? "原文をハイライト　H" : "原文をハイライト") { reader.highlight(i) }
+                                        } else {
+                                            Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
+                                        }
+                                        Button("この段落に質問") { reader.askHere(i) }
+                                        if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
+                                    }
+                                    .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                             }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                                .background {
-                                    if reader.selectedParagraph == i {
-                                        RoundedRectangle(cornerRadius: Radius.control).fill(Ink.glow).padding(-5)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                                .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
-                                .contextMenu {
-                                    if language == nil, reader.translation.secondLine(i) != nil {
-                                        Button("訳文をハイライト") { reader.highlight(i, translated: true) }
-                                        Button(shortcuts ? "原文をハイライト　H" : "原文をハイライト") { reader.highlight(i) }
-                                    } else {
-                                        Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
-                                    }
-                                    Button("この段落に質問") { reader.askHere(i) }
-                                    if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
-                                }
-                                .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
-                                .id(i)
+                            .id(i)
                             ForEach(items[i+1] ?? [], id: \.offset) { index, item in
                                 InlineMedia(article: article, index: index, item: item)
                             }

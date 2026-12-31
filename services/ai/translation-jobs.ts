@@ -79,7 +79,7 @@ function source(
 // Ignore source code, links and numeric data. A few Japanese labels in
 // otherwise foreign prose should not suppress a translation. Han alone may
 // be Chinese, so use the proportion of kana among letters as the signal.
-function needsTranslationToJapanese(a: Article) {
+export function needsTranslationToJapanese(a: Article) {
   let letters = 0,
     kana = 0;
   for (const [i, text] of a.paragraphs.entries()) {

@@ -630,6 +630,9 @@
                   "saveNote": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "shared": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -2216,6 +2219,28 @@
               "$ref": "#/components/schemas/Memo"
             }
           },
+          "quotedPost": {
+            "type": "object",
+            "properties": {
+              "paragraph": {
+                "type": "number"
+              },
+              "name": {
+                "type": "string"
+              },
+              "handle": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "paragraph",
+              "name",
+              "handle"
+            ]
+          },
           "video": {
             "type": "object",
             "properties": {
@@ -2370,6 +2395,10 @@
             "properties": {
               "at": {
                 "type": "number"
+              },
+              "parallel": {
+                "type": "boolean",
+                "const": true
               },
               "archivedAt": {
                 "type": "number"

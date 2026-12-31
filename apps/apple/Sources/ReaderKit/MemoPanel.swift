@@ -52,11 +52,20 @@ struct MemoPanel: View {
         let draft = Binding(get: { reader.memoDrafts[article.id] ?? "" }, set: { reader.memoDrafts[article.id] = $0 })
         let rows = entries
         VStack(spacing: Space.md) {
-            Picker("種類", selection: $filter) {
-                Text("すべて").tag(0)
-                Text("メモ").tag(1)
-                Text("ハイライト").tag(2)
-            }.pickerStyle(.segmented).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Space.lg) {
+                    ForEach(Array(["すべて", "メモ", "ハイライト"].enumerated()), id: \.offset) { i, title in
+                        Button { filter = i } label: {
+                            Text(title).font(.subheadline.weight(.medium))
+                                .foregroundStyle(filter == i ? Ink.ink : Ink.ink.opacity(0.65))
+                                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                                .overlay(alignment: .bottom) {
+                                    if filter == i { Rectangle().fill(Ink.link).frame(height: 2) }
+                                }
+                        }.buttonStyle(.plain).accessibilityAddTraits(filter == i ? .isSelected : [])
+                    }
+                }.padding(.horizontal)
+            }.fixedSize(horizontal: false, vertical: true)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Space.md) {

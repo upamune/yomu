@@ -17,12 +17,19 @@ struct SubscriptionView: View {
     @State private var chosen = ""
     @State private var examples: [String] = []
     @State private var preview: [LinkCandidate] = []
+    private struct SaveLink: Encodable {
+        let url: String
+        let saveNote: String
+        let shared: Bool
+    }
+    private let sharedLink: String?
     private let existing: Source?
 
     private let from: Article?
 
     init(url: String, source: Source?, feed: Bool, from: Article? = nil, podcasts: Bool = false) {
         _catalog = State(initialValue: podcasts && feed && url.isEmpty && source == nil && from == nil)
+        sharedLink = !feed && !url.isEmpty && source == nil && from == nil ? url : nil
         self.from = from
         _feed = State(initialValue: source != nil || feed)
         _advanced = State(initialValue: source?.render ?? false)
@@ -81,10 +88,11 @@ struct SubscriptionView: View {
                     if feed {
                         try await discover()
                     } else {
-                        let saved: Article = try await library.api.post("later", ["url": url.trimmed, "saveNote": saveNote.trimmed])
+                        let link = SaveLink(url: url.trimmed, saveNote: saveNote.trimmed, shared: url.trimmed == sharedLink)
+                        let saved: Article = try await library.api.post("later", link)
                         await library.sync()
                         reader.filter(.saved)
-                        reader.select(saved)
+                        reader.select(saved, openingShare: link.shared)
                     }
                 } catch { library.notice = error.localizedDescription }
             }

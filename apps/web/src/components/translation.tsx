@@ -7,7 +7,7 @@ import {
   Languages,
   Pilcrow,
 } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useEffectEvent } from "react";
 
 import type {
   AIProfile,
@@ -120,6 +120,29 @@ function paragraphUnavailable(
   }
 }
 
+function useSharedReading(source: string, article: Article, start: () => void) {
+  const { place } = useReader();
+  const opened = useRef("");
+  const begin = useEffectEvent(() => {
+    if (
+      article.saved &&
+      article.reading?.parallel &&
+      article.paragraphs.length > 0 &&
+      !place.mark &&
+      !place.revision &&
+      !place.p
+    ) {
+      start();
+    }
+  });
+  useEffect(() => {
+    if (opened.current !== source) {
+      opened.current = source;
+      begin();
+    }
+  }, [source]);
+}
+
 export function useTranslation(article: Article) {
   const { library, notify, place } = useReader();
   const { provider, model, prepared, source } = useDestination(
@@ -198,6 +221,12 @@ export function useTranslation(article: Article) {
       load(0, false);
     }
   }
+  useSharedReading(source, article, () => {
+    if (provider) {
+      change("bilingual");
+    }
+  });
+
   function toggle(index: number) {
     const reason = paragraphUnavailable(article, index, provider);
     if (reason) {

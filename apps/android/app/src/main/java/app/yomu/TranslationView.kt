@@ -60,11 +60,11 @@ internal fun TranslationLabels() {
 
 @Composable
 internal fun TranslationPair(index: Int, state: TranslatedText, parallel: Boolean, top: Dp,
-    body: @Composable (translation: String?, primary: Boolean) -> Unit) {
+    body: @Composable (translation: String?, primary: Boolean) -> Unit, inset: Dp = Space.xl) {
     val pair = state.mode == '2' || state.single == index
     val translation = state.lines[index]
     val waiting = state.loading && translation == null
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = top, bottom = if (top > 0.dp) Space.sm else Space.lg)
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = top, bottom = if (top > 0.dp) Space.sm else Space.lg)
     if (parallel && pair) {
         Row(modifier, horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
             Box(Modifier.weight(1f)) { body(null, true) }

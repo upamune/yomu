@@ -223,13 +223,14 @@ final class Reader {
             seconds: seconds, start: 0, quote: seconds == nil ? (line ?? a.paragraphs[i]) : String((line ?? a.paragraphs[i]).prefix(2000)), note: "", tags: seconds == nil ? [] : ["クリップ"], translation: line))
     }
 
-    func select(_ article: Article, at target: Int? = nil, exact: Bool = false) {
+    func select(_ article: Article, at target: Int? = nil, exact: Bool = false, openingShare: Bool = false) {
         if !exact, shelf == .archive, let revision = article.reading?.revision, revision != article.revision {
             Task { await open(article.id, revision: revision, at: target) }
             return
         }
         opening = UUID()
-        if pinned?.id != article.id || pinned?.revision != article.revision { translation = ReadingText() }
+        let changed = pinned?.id != article.id || pinned?.revision != article.revision
+        if changed { translation = ReadingText() }
         pinned = article
         selectedParagraph = target.flatMap { article.paragraphs.indices.contains($0) ? $0 : nil }
         if let selectedParagraph {
@@ -243,6 +244,10 @@ final class Reader {
         }
         if let current, !current.read { library.update(current, "read", .flag(true)) }
         panel = nil
+        if (changed || openingShare), !exact, target == nil, article.saved, article.reading?.parallel == true,
+            !article.paragraphs.isEmpty, !library.preferred("translation").isEmpty || library.state.settings.cached(article.rss)?.translation != nil {
+            translate("2")
+        }
     }
 
     func open(_ id: String, revision: Int? = nil, at paragraph: Int? = nil, mark: Highlight? = nil) async {

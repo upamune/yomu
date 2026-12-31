@@ -53,6 +53,7 @@ struct Highlight: Identifiable, Codable, Sendable {
     }
 }
 struct SavedReading: Codable, Sendable {
+    var parallel: Bool? = nil
     var archivedAt: Int64? = nil
     var revision: Int? = nil
     let at: Int64
@@ -83,7 +84,19 @@ struct VideoTranscript: Codable, Sendable {
     let automatic: Bool
 }
 
+struct QuotedPost: Codable, Sendable {
+    let paragraph: Int
+    let name: String
+    let handle: String
+    let id: String?
+    var url: URL? {
+        guard let id, (1...20).contains(id.count), id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return URL(string: "https://x.com/i/status/\(id)")
+    }
+}
+
 struct Article: Identifiable, Codable, Sendable {
+    var quotedPost: QuotedPost? = nil
     var memos: [Memo]? = nil
     var episode: Episode?
     var played: Int?

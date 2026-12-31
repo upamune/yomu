@@ -18,7 +18,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.Serializable
 
@@ -89,8 +88,8 @@ internal val barCaptionSize = 11.sp
 
 @Composable
 internal fun RowScope.ReadingAction(icon: ImageVector, caption: String, label: String, shortcut: String? = null,
-    enabled: Boolean = true, active: Boolean = false, width: Dp? = null, onClick: () -> Unit) {
-    Box(if (width == null) Modifier.weight(1f) else Modifier.width(width)) {
+    enabled: Boolean = true, active: Boolean = false, onClick: () -> Unit) {
+    Box(Modifier.weight(1f)) {
         BarButton(icon, caption, label, shortcut, enabled, active, onClick)
     }
 }

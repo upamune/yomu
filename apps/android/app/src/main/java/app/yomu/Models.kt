@@ -36,7 +36,7 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
             translation == (if (translated) text else null) && text.startsWith(quote, start)
 }
 @Serializable data class SavedReading(val at: Long, val score: Int? = null, val brief: ReadingBrief? = null,
-    val archivedAt: Long? = null, val revision: Int? = null)
+    val archivedAt: Long? = null, val revision: Int? = null, val parallel: Boolean = false)
 @Serializable data class RssOptions(
     val provider: String = "", val feeds: List<String> = emptyList(), val folders: List<String> = emptyList()
 )
@@ -67,6 +67,10 @@ internal fun playbackTime(seconds: Int) = if (seconds >= 3600)
     "%d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 3600, seconds / 60 % 60, seconds % 60)
 else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 
+@Serializable data class QuotedPost(val paragraph: Int, val name: String, val handle: String, val id: String? = null) {
+    fun url() = id?.takeIf { it.matches(Regex("[0-9]{1,20}")) }?.let { originalUrl("https://x.com/i/status/$it") }
+}
+
 @Serializable data class Article(
     val id: String, val sourceId: String, val source: String, val title: String, val url: String,
     val image: String? = null, val published: Long, val paragraphs: List<String>, val revision: Int,
@@ -75,7 +79,7 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val position: Position? = null, val storyId: String? = null, val reading: SavedReading? = null,
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
-    val memos: List<Memo> = emptyList(), val video: Video? = null,
+    val memos: List<Memo> = emptyList(), val video: Video? = null, val quotedPost: QuotedPost? = null,
     val episode: Episode? = null, val played: Int = 0, val speech: String? = null,
     val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
@@ -202,16 +206,18 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
     val agentDraft: String = "", val webSearch: Boolean = true,
     val context: String = "article", val issueId: String? = null,
-    val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
+    val saveDraft: String = "", val share: String = "", val sharedLink: String? = null, val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
+
+internal fun Article.prefersParallel() = saved && reading?.parallel == true && paragraphs.isNotEmpty()
 
 internal fun Reading.afterUrlSave(submitted: Reading, savedId: String): Reading? {
     // A slow fetch must not replace a newer share or pull the reader back after dismissal.
     if (page != "subscribe" || addFeed || repairId != null || fromArticleId != null ||
         share != submitted.share || saveDraft != submitted.saveDraft) return null
     return copy(filter = "later", query = "", firstId = savedId, firstOffset = 0,
-        share = "", saveDraft = "", folder = "", render = false)
+        share = "", sharedLink = null, saveDraft = "", folder = "", render = false)
 }
 
 internal fun Reading.chatDraft(scope: String = context) = if (scope == "agent") agentDraft else draft

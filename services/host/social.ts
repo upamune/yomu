@@ -201,7 +201,11 @@ const post = z.object({
     })
     .nullish(),
   quote: z
-    .object({ text: str, author: z.object({ screen_name: z.string() }) })
+    .object({
+      id: str,
+      text: str,
+      author: z.object({ name: str, screen_name: z.string() }),
+    })
     .nullish(),
   article: story.nullish(),
 });
@@ -306,14 +310,28 @@ export async function readPost(
     );
     for (const m of media?.photos ?? []) photo(m.url, m.altText);
     for (const m of media?.videos ?? []) photo(m.thumbnail_url);
-    if (quote?.text)
-      paragraphs.push("「" + quote.text + "」 — @" + quote.author.screen_name);
+  }
+  let quotedPost: Article["quotedPost"];
+  const body = quote?.text?.trim();
+  if (quote && body) {
+    const handle = quote.author.screen_name.trim().slice(0, 32);
+    quotedPost = {
+      paragraph: paragraphs.length,
+      name: quote.author.name?.trim().slice(0, 100) ?? "",
+      handle,
+      id:
+        quote.id && /^\d{1,20}$/.test(quote.id) && quote.id !== id
+          ? quote.id
+          : undefined,
+    };
+    paragraphs.push(body);
   }
   need(paragraphs.length || inserts.length, missing, 422);
   return {
     title: (article?.title || by).slice(0, 500),
     author: by.slice(0, 200),
     paragraphs: checkedText(paragraphs),
+    quotedPost,
     image: seen.values().next().value,
     inserts: inserts.length ? inserts : undefined,
     headings: Object.keys(headings).length ? headings : undefined,

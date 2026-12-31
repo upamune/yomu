@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.contextmenu.builder.item
+import androidx.compose.foundation.text.contextmenu.modifier.appendTextContextMenuComponents
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -668,7 +670,16 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                         val s = it.selection
                         // Focus changes during a fold must not clear the selected quote.
                         if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
-                    }, modifier = Modifier.fillMaxWidth().then(
+                    }, modifier = Modifier.fillMaxWidth().appendTextContextMenuComponents {
+                        item("highlight", "ハイライト") {
+                            val current = m.reading
+                            if (current.articleId == a.id && current.revision == a.revision &&
+                                current.selection?.paragraph == index && current.selection?.translation == translated) {
+                                m.highlight(quick = true)
+                            }
+                            close()
+                        }
+                    }.then(
                         if (rank != null) Modifier.semantics { heading() } else Modifier
                     ),
                     textStyle = if (language != null) TextStyle(fontFamily = FontFamily.Monospace,
@@ -695,7 +706,12 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                     Text(playbackTime(seconds), fontFamily = FontFamily.Monospace, fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
                 }
             }
-            if (language != null) {
+            val post = a.quotedPost?.takeIf { it.paragraph == index }
+            if (post != null) {
+                QuotedPostCard(post, m, { headers[index] = it }) {
+                    TranslationPair(index, m.translation, parallel, 0.dp, content, Space.md)
+                }
+            } else if (language != null) {
                 ArticleCode(language, paragraph, { headers[index] = it }) { content(null, true) }
             } else TranslationPair(index, m.translation, parallel, gap, content)
             DisposableEffect(index) { onDispose { layouts.remove(index); headers.remove(index) } }
@@ -727,23 +743,35 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
 
 
 @Composable
+private fun QuotedPostCard(post: QuotedPost, m: ReaderModel, measured: (Int) -> Unit, body: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val url = remember(post.id) { post.url() }
+    val shape = MaterialTheme.shapes.medium
+    Column(Modifier.padding(horizontal = Space.xl).padding(bottom = Space.lg).clip(shape)
+        .background(colors.surfaceContainerLow).border(1.dp, colors.outlineVariant, shape)) {
+        Row(Modifier.fillMaxWidth().onSizeChanged { measured(it.height) }
+            .clickable(enabled = url != null) { url?.let { externalPage(context, it, m) } }
+            .heightIn(min = ReaderSize.androidTouch).padding(Space.md),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
+            Text("引用元", color = colors.onSurfaceVariant, fontSize = ReaderType.meta)
+            Text(buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(post.name) }
+                if (post.handle.isNotEmpty()) withStyle(SpanStyle(color = colors.onSurfaceVariant)) { append("  @" + post.handle) }
+            }, Modifier.weight(1f), fontSize = ReaderType.summary)
+            if (url != null) Icon(Glyph.ExternalLink, "引用元を開く", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+        }
+        body()
+    }
+}
+
+@Composable
 private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
     val index = list.indexOfFirst { it.id == a.id }
     val r = m.reading
-    val passage = r.selection
-    val quote = passage?.quote(a)
-    if (quote != null) Row(Modifier.fillMaxWidth().background(colors.primaryContainer).padding(start = Space.lg),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(if (passage.translation != null) "訳文  $quote" else "選択中  $quote", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null)) }
-    }
     HorizontalDivider()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val highlight = "ハイライト"
         val em = with(LocalDensity.current) { barCaptionSize.toDp() }
-        val labelWidth = em * highlight.length + Space.sm
-        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 6
-        val highlightWidth = maxOf(maxWidth / (if (twoRows) 4 else 7), labelWidth)
+        val twoRows = maxWidth < maxOf(ReaderSize.androidTouch, em * 2 + Space.lg) * 6
         val navigation: @Composable RowScope.() -> Unit = {
             ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
             ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
@@ -751,8 +779,7 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
                 if (a.saved) "保存を解除" else "あとで読む", "S", active = a.saved) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
         }
         val tools: @Composable RowScope.() -> Unit = {
-            ReadingAction(Glyph.Highlighter, highlight, "ハイライトを追加", "H", width = highlightWidth, active = r.page == "annotation") { if (r.page == "annotation") m.back() else m.highlight() }
-            ReadingAction(Glyph.NotebookPen, "メモ", "記事のメモ", "B", active = r.page == "memos") {
+            ReadingAction(Glyph.NotebookPen, "メモ", "記事のメモ", "B", active = r.page == "memos" || r.page == "annotation") {
                 if (r.page == "memos") m.back() else m.navigate("memos")
             }
             ReadingModes(m)

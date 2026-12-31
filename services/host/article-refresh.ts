@@ -36,6 +36,7 @@ export function applyPage(
     paragraphs,
     episode: page.episode,
     video,
+    quotedPost: page.quotedPost,
     inserts,
     headings,
     codeBlocks,

@@ -87,7 +87,7 @@ export function expireBodies(db: Store) {
     );
     for (const { id, version } of candidates) {
       db.run(
-        "UPDATE revisions SET body=json_remove(json_set(body,'$.paragraphs',json('[]')),'$.episode.starts','$.episode.generated','$.episode.description','$.video','$.inserts','$.headings','$.codeBlocks','$.syntax') WHERE id=? AND version=?",
+        "UPDATE revisions SET body=json_remove(json_set(body,'$.paragraphs',json('[]')),'$.episode.starts','$.episode.generated','$.episode.description','$.video','$.quotedPost','$.inserts','$.headings','$.codeBlocks','$.syntax') WHERE id=? AND version=?",
         id,
         version,
       );
@@ -102,6 +102,7 @@ export function expireBodies(db: Store) {
       delete article.video;
       delete article.inserts;
       delete article.headings;
+      delete article.quotedPost;
       delete article.codeBlocks;
       delete article.syntax;
       delete article.rss;

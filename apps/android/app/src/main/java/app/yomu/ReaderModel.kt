@@ -122,7 +122,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (current.revision == reading.revision) return current
         val old = pinned?.takeIf { it.id == current.id && it.revision == reading.revision } ?: return current
         return current.copy(revision = old.revision, paragraphs = old.paragraphs, codeBlocks = old.codeBlocks,
-            video = old.video, episode = old.episode, inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
+            video = old.video, quotedPost = old.quotedPost, episode = old.episode, inserts = old.inserts, headings = old.headings, syntax = old.syntax, title = old.title,
             published = old.published, image = old.image, url = old.url,
             rss = null, content = old.content,
             reading = current.reading.takeIf { it?.revision == old.revision })
@@ -409,7 +409,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (!ready) { shared = url; return }
         shared = null
         discovery = null
-        update(reading.copy(page = "subscribe", saveDraft = "", share = url, addFeed = false, repairId = null, fromArticleId = null, render = false, folder = ""))
+        update(reading.copy(page = "subscribe", saveDraft = "", share = url, sharedLink = url, addFeed = false, repairId = null, fromArticleId = null, render = false, folder = ""))
     }
 
     private fun runTask(foreground: Boolean = true, block: suspend () -> Unit) {
@@ -621,7 +621,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (keep) sync()
     }
 
-    fun open(a: Article, paragraph: Int? = null, citation: Boolean = false, exact: Boolean = false) {
+    fun open(a: Article, paragraph: Int? = null, citation: Boolean = false, exact: Boolean = false, openingShare: Boolean = false) {
         val revision = a.reading?.revision
         if (!citation && !exact && reading.page != "chat" && reading.filter == "archive" && revision != null && revision != a.revision) {
             cite(a.id,revision)
@@ -650,6 +650,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             thread = if (same || reading.context != "article") reading.thread else null,
             compareId = if (same || citation) reading.compareId else reading.articleId?.takeIf { it != a.id }))
         if (!current.read) change(current, "read", JsonPrimitive(true))
+        if ((!same || openingShare) && !citation && !exact && paragraph == null && a.prefersParallel() &&
+            (data.settings.profileFor("translation") != null || data.settings.ai.cached(a.rss)?.translation != null)) {
+            translate('2')
+        }
     }
 
     val citationJumps = MutableSharedFlow<Int>(extraBufferCapacity = 1)
@@ -697,7 +701,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun startSubscribe(s: Source? = null, feed: Boolean = false, article: Article? = null) {
         discovery = null
-        update(reading.copy(page = "subscribe", saveDraft = "", share = article?.url ?: s?.url.orEmpty(), folder = s?.folder.orEmpty(),
+        update(reading.copy(page = "subscribe", saveDraft = "", sharedLink = null, share = article?.url ?: s?.url.orEmpty(), folder = s?.folder.orEmpty(),
             repairId = s?.id, addFeed = feed || s != null || article != null, fromArticleId = article?.id, render = s?.render == true))
         if (article != null) discover()
     }
@@ -777,7 +781,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val submitted = reading
         val url = submitted.share.trim()
         val note = submitted.saveDraft.trim()
-        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url, "saveNote" to note.ifBlank { null }))) }) { saved ->
+        call(work = { wire.decodeFromJsonElement<Article>(request("/later", json("url" to url, "shared" to (url == submitted.sharedLink), "saveNote" to note.ifBlank { null }))) }) { saved ->
             withContext(disk) {
                 db.apply(db.snapshot().articleDelta(saved), emptyList(), emptyList())
             }
@@ -786,7 +790,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             val article = data.articles.firstOrNull { it.id == saved.id } ?: return@call
             discovery = null
             update(next)
-            open(article)
+            open(article, openingShare = submitted.sharedLink == url)
         }
     }
 
@@ -810,7 +814,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 "examples" to examples?.let { wire.encodeToJsonElement(it) })))
         }) {
             discovery = null
-            update(reading.copy(share = "", saveDraft = "", repairId = null, fromArticleId = null))
+            update(reading.copy(share = "", sharedLink = null, saveDraft = "", repairId = null, fromArticleId = null))
             select("source:${it.id}")
             if (r.fromArticleId != null && reading.articleId == r.fromArticleId) update(reading.copy(detail = true))
             notice = "購読を登録しました"
@@ -837,14 +841,25 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         update(r.copy(page = if (goBack == "library" && context == "article") "ask" else "chat", context = context, returnTo = goBack,
             thread = r.thread.takeIf { r.context == context }))
     }
-    fun highlight() {
+    fun highlight(quick: Boolean = false) {
         val a = article ?: return
+        if (quick && reading.selection == null) return
         val i = reading.paragraph.coerceAtLeast(0)
         val line = translation.lines[i].takeIf { translation.mode == '3' && a.codeLanguage(i) == null }
         val selected = reading.selection ?: Passage(i, 0, (line ?: a.paragraphs.getOrNull(i) ?: return).length, line)
         val mark = selected.highlight(a) ?: return
         if (mark.quote.length > 8000) { notice = "8,000文字以内で選択してください"; return }
         if ((mark.translation?.length ?: 0) > 65536) { notice = "訳文の段落が長すぎます"; return }
+        if (quick) {
+            val exists = a.highlights.any {
+                it.paragraph == mark.paragraph && it.revision == mark.revision && it.start == mark.start &&
+                    it.quote == mark.quote && it.translation == mark.translation
+            }
+            if (!exists) change(a, "annotation", wire.encodeToJsonElement(mark))
+            update(reading.copy(selection = null))
+            notice = if (exists) "ハイライト済みです" else "ハイライトを追加しました"
+            return
+        }
         update(reading.copy(page = "annotation",annotation = mark,tagDraft = null,markTarget = a.id,returnTo = if (reading.page == "memos") "memos" else "library"))
     }
 

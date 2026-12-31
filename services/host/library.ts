@@ -146,6 +146,7 @@ export function ingest(
         url: e.url,
         paragraphs: checkedText(e.paragraphs),
         video: e.video,
+        quotedPost: e.quotedPost,
         episode: e.episode,
         inserts: e.inserts,
         headings: e.headings,

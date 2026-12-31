@@ -2,6 +2,9 @@ package app.yomu
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,11 +67,22 @@ internal fun MemoPanel(m: ReaderModel, a: Article, expanded: Boolean = false, to
         }
         HorizontalDivider()
         if (searching) Box(Modifier.padding(horizontal = Space.md)) { Field("メモや引用を検索", query, { query = it }) }
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Space.md), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-            listOf("すべて","メモ","ハイライト").forEachIndexed { index, label ->
-                FilterChip(filter == index, { filter = index; scope.launch { state.scrollToItem(0) } }, { Text(label) })
+        Row(Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = Space.md)) {
+            listOf("すべて", "メモ", "ハイライト").forEachIndexed { index, label ->
+                val selected = filter == index
+                Box(Modifier.selectable(selected, role = Role.Tab) {
+                    filter = index
+                    scope.launch { state.scrollToItem(0) }
+                }.heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.md), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium, fontSize = ReaderType.summary)
+                    if (selected) Box(Modifier.matchParentSize()) {
+                        HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = 2.dp, color = colors.primary)
+                    }
+                }
             }
         }
+        HorizontalDivider()
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state, contentPadding = PaddingValues(horizontal = Space.lg)) {
             if (rows.isEmpty()) item { Note(when {
                 query.isNotBlank() -> "一致するメモはありません"

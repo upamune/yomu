@@ -195,7 +195,9 @@ for (const [button, field] of [
     await page.goto("/?data=demo");
     await page.locator(".entry").first().click();
     const dialog = page.getByRole("dialog");
-    await page.locator(".tools").getByRole("button", { name: button }).click();
+    await (button === "ハイライトを追加"
+      ? page.keyboard.press("h")
+      : page.locator(".tools").getByRole("button", { name: button }).click());
     const draft = dialog.getByLabel(field);
     await draft.fill("折りたたむ前のメモ");
     async function fold(width: number) {
@@ -370,4 +372,40 @@ test("podcast discovery and issue rows work from the entire preview", async ({
 
   await expect(page.locator(".library-list h2")).toContainText("フィヨルド");
   await expect(page.locator(".entry").first()).toBeVisible();
+});
+
+test("shared posts keep the cited author and both texts together across folds", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 814 });
+  await page.goto("/?data=quote");
+  await page.locator(".entry").first().click();
+  const post = page.locator(".post-quote");
+
+  await expect(
+    post.getByRole("link", { name: /Ferry Office.*@harbour/u })
+  ).toHaveAttribute("href", "https://x.com/i/status/456");
+
+  const translated = post.locator(".translation");
+
+  await expect(translated).toContainText("朝8時");
+
+  await translated.evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.childNodes[0], 0);
+    range.setEnd(el.childNodes[0], 3);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+  });
+  await page.locator(".selection-highlight").click();
+
+  await expect(translated.locator("mark")).toHaveText("朝8時");
+
+  await page.setViewportSize({ width: 1440, height: 850 });
+  await page.getByRole("button", { name: "記事のメモ" }).click();
+  await page.locator(".memo-filter").getByText("ハイライト").click();
+
+  await expect(page.locator(".memo-stream")).toContainText("朝8時");
+
+  await boundaries(page);
 });

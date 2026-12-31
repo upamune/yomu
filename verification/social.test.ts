@@ -151,6 +151,41 @@ test("Japanese cues join without extra spaces, no captions uses just the descrip
   assert.deepEqual(empty.video?.starts, []);
 });
 
+test("sharing selects bilingual reading only for foreign prose, including a duplicate URL", async () => {
+  const db = new Store(),
+    c = new Collector(db, async () => assert.fail());
+  c.post = async (id) => ({
+    title: "Updates",
+    paragraphs: [
+      id === "1" ? "Le bateau arrive à midi." : "朝の船は定刻に到着します。",
+    ],
+  });
+  const url = "https://x.com/i/status/1";
+  const plain = await c.later({ url }, "phone");
+  assert.equal(plain.reading?.parallel, undefined);
+  const shared = await c.later({ url, shared: true }, "phone");
+  assert.equal(shared.id, plain.id);
+  assert.equal(db.article(shared.id).reading?.parallel, true);
+  assert.equal(
+    (await c.later({ url: "https://x.com/i/status/2", shared: true }, "phone"))
+      .reading?.parallel,
+    undefined,
+  );
+  const q = await readPost("123", async () =>
+    response({
+      text: "A note",
+      quote: {
+        id: "https://example.net",
+        text: "港",
+        author: { screen_name: "port" },
+      },
+    }),
+  );
+  assert.equal(q.quotedPost?.id, undefined);
+  assert.equal(q.quotedPost?.handle, "port");
+  assert.equal(q.paragraphs[1], "港");
+});
+
 test("X posts, quotes and X Articles retain structure and exclude controls", async () => {
   const db = new Store(),
     c = new Collector(db, async () => assert.fail());
@@ -160,7 +195,7 @@ test("X posts, quotes and X Articles retain structure and exclude controls", asy
       assert.equal(db.db.isTransaction, false);
       return response({
         text: "新しい船\n\n明日から",
-        quote: { text: "就航", author },
+        quote: { id: "456", text: "就航\n\n出発します", author },
         likes: 42,
         media: {
           photos: [
@@ -173,7 +208,13 @@ test("X posts, quotes and X Articles retain structure and exclude controls", asy
   const url = "https://x.com/2test/status/123?ref=abc";
   const a = await c.later({ url }, "p");
   assert.equal(a.paragraphs.length, 3);
-  assert.match(a.paragraphs[2], /就航/);
+  assert.equal(a.paragraphs[2], "就航\n\n出発します");
+  assert.deepEqual(a.quotedPost, {
+    paragraph: 2,
+    id: "456",
+    name: "Ferry",
+    handle: "ferry",
+  });
   assert.equal(a.inserts?.length, 1);
   assert.equal(a.source, "X");
   const duplicate = await c.later(
@@ -182,6 +223,14 @@ test("X posts, quotes and X Articles retain structure and exclude controls", asy
   );
   assert.equal(duplicate.id, a.id);
   assert.equal(duplicate.memos![0].text, "旅先");
+  c.post = async () => ({ title: "Ferry", paragraphs: ["出港予定を更新しました"] });
+  const refreshed = await c.refreshArticle({
+    id: a.id,
+    revision: a.revision,
+    action: "extract",
+  });
+  assert.equal(refreshed.quotedPost, undefined);
+  assert.deepEqual(db.article(a.id, a.revision).quotedPost, a.quotedPost);
   const article = {
     title: "Boat",
     content: {

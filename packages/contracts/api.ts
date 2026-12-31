@@ -99,6 +99,8 @@ export interface Article {
   speech?: "queued" | "running" | "failed";
   // Private, never part of the fetched text or prompts.
   memos?: Memo[];
+  // The quote body remains an addressable paragraph in both languages.
+  quotedPost?: { paragraph: number; name: string; handle: string; id?: string };
   video?: { starts: number[]; language: string; automatic: boolean };
   highlights?: Highlight[];
   duplicateOf?: string;
@@ -127,6 +129,7 @@ export interface Article {
   saved: boolean;
   reading?: {
     at: number;
+    parallel?: true;
     archivedAt?: number;
     revision?: number;
     score?: number; // Only present for automatically saved articles.

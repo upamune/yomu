@@ -24,6 +24,7 @@ export interface Entry {
   url: string;
   title: string;
   paragraphs: string[];
+  quotedPost?: Article["quotedPost"];
   video?: Article["video"];
   episode?: Article["episode"];
   inserts?: Article["inserts"];
@@ -523,6 +524,7 @@ export function articleText(
   | "image"
   | "inserts"
   | "video"
+  | "quotedPost"
   | "episode"
   | "author"
   | "headings"

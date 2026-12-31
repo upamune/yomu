@@ -27,12 +27,14 @@ import { apply, ingest } from "./library.ts";
 import { rules } from "./engine.ts";
 import type { Captures } from "./retention.ts";
 import { rendered } from "./render.ts";
+import { needsTranslationToJapanese } from "../ai/translation-jobs.ts";
 import { saveNote } from "../../packages/contracts/operations.ts";
 import { socialLink, readPost, readVideo } from "./social.ts";
 import { allowedSource } from "./selection.ts";
 export const laterInput = z.strictObject({
   url: z.url().max(2048),
   saveNote: saveNote.optional(),
+  shared: z.boolean().optional(),
 });
 
 function publicPage(raw: string) {
@@ -345,7 +347,7 @@ export class Collector {
         href,
       )?.id as string | undefined;
     }
-    function save(id: string) {
+    function saveReading(id: string) {
       const a = db.article(id);
       const append =
         note && !a.memos?.some((m) => m.kind === "saved" && m.text === note);
@@ -381,6 +383,20 @@ export class Collector {
       ]);
       return db.article(id);
     }
+    const save = (id: string) =>
+      db.atomic(() => {
+        const a = saveReading(id);
+        if (
+          payload.shared &&
+          a.reading &&
+          !a.reading.parallel &&
+          needsTranslationToJapanese(a)
+        ) {
+          a.reading.parallel = true;
+          db.put("articles", a);
+        }
+        return a;
+      });
     const known = existing(url) ?? (raw !== url ? existing(raw) : undefined);
     if (known) return save(known);
     const { item, final } = await this.fetchArticle(url);
@@ -635,6 +651,7 @@ export class Collector {
         item.paragraphs = prior.paragraphs;
         item.inserts = prior.inserts;
         item.headings = prior.headings;
+        item.quotedPost = prior.quotedPost;
         item.codeBlocks = prior.codeBlocks;
         item.syntax = prior.syntax;
         item.image ??= prior.image;
@@ -647,6 +664,7 @@ export class Collector {
         item.paragraphs = page.paragraphs;
         item.inserts = page.inserts;
         item.headings = page.headings;
+        item.quotedPost = page.quotedPost;
         item.codeBlocks = page.codeBlocks;
         item.image ??= page.image;
       } catch {
