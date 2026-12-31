@@ -1,4 +1,4 @@
-import { Highlighter } from "lucide-react";
+import { Highlighter, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { CSSProperties, RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -21,10 +21,7 @@ function selectionAt(root: HTMLElement | null, article: Article) {
     return;
   }
   const rect = selection.getRangeAt(0).getBoundingClientRect();
-  const left = Math.max(
-    80,
-    Math.min(window.innerWidth - 80, rect.left + rect.width / 2)
-  );
+  const left = rect.left + rect.width / 2;
   const top =
     rect.bottom + 66 < window.innerHeight
       ? rect.bottom + 10
@@ -32,10 +29,12 @@ function selectionAt(root: HTMLElement | null, article: Article) {
   return { passage, left, top };
 }
 
-export function SelectionHighlight({
+export function SelectionMenu({
   article,
   root,
+  onAsk,
 }: {
+  onAsk: (passage: NonNullable<ReturnType<typeof selectedPassage>>) => void;
   article: Article;
   root: RefObject<HTMLElement | null>;
 }) {
@@ -94,21 +93,38 @@ export function SelectionHighlight({
     }
   }
   return createPortal(
-    <button
-      className="selection-highlight"
-      type="button"
+    <fieldset
+      className="selection-menu"
+      aria-label="選択したテキスト"
       style={
         {
           "--selection-left": `${left}px`,
           "--selection-top": `${top}px`,
         } as CSSProperties
       }
-      onPointerDown={(e) => e.preventDefault()}
-      onClick={save}
     >
-      <Highlighter size={16} />
-      ハイライト
-    </button>,
+      <button
+        className="selection-highlight"
+        type="button"
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={save}
+      >
+        <Highlighter size={16} />
+        ハイライト
+      </button>
+      <button
+        type="button"
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() => {
+          onAsk(passage);
+          window.getSelection()?.removeAllRanges();
+          setSelected(undefined);
+        }}
+      >
+        <Sparkles size={16} />
+        AIに質問
+      </button>
+    </fieldset>,
     document.body
   );
 }

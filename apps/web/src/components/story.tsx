@@ -33,7 +33,7 @@ import { Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
 import { timeLabel, usePlayback } from "./playback";
 import { PodcastPlayer } from "./podcast";
-import { SelectionHighlight } from "./selection-highlight";
+import { SelectionMenu } from "./selection-menu";
 import {
   useTranslation,
   TranslationMenu,
@@ -145,15 +145,18 @@ export function Story({
   const current = () =>
     selectedPassage(ref.current, article)?.paragraph ??
     currentParagraph(ref.current);
-  const ask = (paragraphShortcut = true) => {
-    const pickedNow = selectedPassage(ref.current, article) ?? picked.current;
+  const ask = (
+    paragraphShortcut = true,
+    pickedNow = selectedPassage(ref.current, article) ?? picked.current
+  ) => {
     const paragraph = pickedNow?.paragraph ?? currentParagraph(ref.current);
     open({
       kind: "chat",
       article,
       paragraph,
+      translated: pickedNow?.translation !== undefined,
       selection:
-        pickedNow?.value ??
+        pickedNow?.quote ??
         (paragraphShortcut ? article.paragraphs[paragraph] : undefined),
     });
     picked.current = undefined;
@@ -258,7 +261,8 @@ export function Story({
         {url && <OriginalLink href={url} />}
       </div>
       <TranslationStatus reading={reading} />
-      <SelectionHighlight
+      <SelectionMenu
+        onAsk={(passage) => ask(true, passage)}
         key={`${article.id}/${article.revision}`}
         article={article}
         root={ref}
@@ -539,6 +543,21 @@ export function ArticleCopy({
   );
 }
 
+function quotedPostUrl(id?: string) {
+  if (!id) {
+    return;
+  }
+  if (/^\d{1,20}$/u.test(id)) {
+    return `https://x.com/i/status/${id}`;
+  }
+  if (
+    /^did:(?:plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,253})\/post\/[A-Za-z0-9_-]{1,80}$/u.test(
+      id
+    )
+  ) {
+    return `https://bsky.app/profile/${id}`;
+  }
+}
 function PostQuote({
   post,
   children,
@@ -549,6 +568,7 @@ function PostQuote({
   if (!post) {
     return children;
   }
+  const url = quotedPostUrl(post.id);
   const author = (
     <>
       <span>引用元</span>
@@ -558,10 +578,10 @@ function PostQuote({
   );
   return (
     <div className="post-quote">
-      {post.id && /^\d{1,20}$/u.test(post.id) ? (
+      {url ? (
         <a
           className="post-author"
-          href={`https://x.com/i/status/${post.id}`}
+          href={url}
           target="_blank"
           rel="noopener noreferrer"
         >

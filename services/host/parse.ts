@@ -1,3 +1,4 @@
+import { siteBody } from "./sites.ts";
 import { episodeOf } from "./podcast.ts";
 import type { Article } from "../../packages/contracts/api.ts";
 import { intake, checkedText, checkBatch } from "./intake.ts";
@@ -504,8 +505,32 @@ function readable(body: ParentNode, page: boolean) {
   }
   return root;
 }
+function siteContent(doc: ParentNode, url: string, fallback?: string) {
+  const match = siteBody(doc, url);
+  if (!match) return;
+  const { parts, author } = match;
+  const title = clean(match.title || fallback || pageTitle(doc));
+  for (const root of parts) {
+    cleanArticle(root);
+    need(
+      findAll(() => true, root.children).length <= 30000,
+      "記事の要素が多すぎます",
+      413,
+    );
+  }
+  const body = htmlParagraphs(parts, url, title);
+  if (body.paragraphs.length)
+    return { title, ...body, ...(author && { author }) };
+}
+
 function content(raw: string, base: string, title?: string) {
   const doc = parse(raw, { treeAdapter: adapter });
+  const site = siteContent(doc, base, title);
+  if (site)
+    return {
+      ...site,
+      image: site.inserts?.find((item) => item.kind === "photo")?.url,
+    };
   const body = readable(first(doc, "body") ?? doc, false);
   return {
     ...(body.children.some(isTag)
@@ -537,6 +562,14 @@ export function articleText(
       (n) => n.name === "meta" && n.attribs.property === property,
       doc.children,
     )?.attribs.content;
+  const site = siteContent(doc, url, meta("og:title"));
+  if (site)
+    return {
+      ...site,
+      image:
+        link(meta("og:image"), url) ||
+        site.inserts?.find((item) => item.kind === "photo")?.url,
+    };
   const players = findAll((n) => n.name === "audio", doc.children);
   const audio = players.length === 1 ? players[0] : undefined;
   const src =

@@ -90,7 +90,11 @@ struct QuotedPost: Codable, Sendable {
     let handle: String
     let id: String?
     var url: URL? {
-        guard let id, (1...20).contains(id.count), id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        guard let id else { return nil }
+        if id.wholeMatch(of: #/did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,253})/post/[a-zA-Z0-9_-]{1,80}/#) != nil {
+            return URL(string: "https://bsky.app/profile/\(id)")
+        }
+        guard (1...20).contains(id.count), id.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
         return URL(string: "https://x.com/i/status/\(id)")
     }
 }
@@ -406,4 +410,5 @@ struct Question: Encodable, Sendable {
     let issueId: String?
     let history: [String]?
     var paragraph: Int? = nil
+    var translated: Bool? = nil
 }

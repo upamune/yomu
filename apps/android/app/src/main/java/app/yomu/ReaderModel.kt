@@ -292,7 +292,16 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     // Scrolling changes the reading position, never the scope of a question.
     fun askHere() {
-        if (article != null) chat("article")
+        val a = article ?: return
+        reading.selection?.let {
+            val quote = it.quote(a)
+            if (quote.isNullOrBlank() || quote.length > 8000) {
+                notice = "引用する範囲を8,000文字以内で選択してください"
+                return
+            }
+            update(reading.copy(thread = null))
+        }
+        chat("article")
     }
 
     fun jump(key: String): Boolean {

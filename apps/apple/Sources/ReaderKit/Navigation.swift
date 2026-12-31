@@ -44,6 +44,7 @@ struct Discussion {
     var agent = false
     var ids: [String] = []
     var selection: String?
+    var translated: Bool?
     var revision: Int?
     var paragraph: Int?
     var issueId: String?

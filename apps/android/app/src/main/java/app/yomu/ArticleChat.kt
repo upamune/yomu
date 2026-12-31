@@ -332,6 +332,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
                     }
                 }
                 val suggestions = if (r.context == "agent") listOf("未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して")
+                else if (r.context == "article" && r.selection != null) listOf("ここはどういう意味？", "具体例を挙げて説明して", "やさしく言い換えて")
                 else questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
                 items(suggestions.take(3)) { q ->
                     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
@@ -429,18 +430,23 @@ internal fun Composer(m: ReaderModel, context: String, ids: List<String> = chatI
         m.ask(ids)
     }
     Column(Modifier.padding(start = Space.md, end = Space.md, bottom = Space.md)) {
-        if (m.chatProvider(context) == null) {
-            ProfileNote(m, if (context == "article") "article" else "library")
-            return@Column
-        }
         Column(Modifier.fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(22.dp))
-            .border(1.dp, colors.outlineVariant, RoundedCornerShape(22.dp))) {
-            if (context == "article" && a != null) r.selection?.sourceQuote(a)?.let {
-                Row(Modifier.padding(start = Space.lg), verticalAlignment = Alignment.CenterVertically) {
-                    Text(it, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = ReaderType.meta,
-                        color = colors.onSurfaceVariant)
-                    Action(Glyph.X, "選択を解除") { m.update(r.copy(selection = null, thread = null)) }
+            .border(1.dp, colors.outlineVariant, RoundedCornerShape(22.dp))) composer@ {
+            if (context == "article" && a != null) r.selection?.quote(a)?.let { quote ->
+                Row(Modifier.fillMaxWidth().padding(start = Space.lg, top = Space.sm, end = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).heightIn(max = 110.dp)
+                        .verticalScroll(rememberScrollState()).padding(vertical = Space.xs)) {
+                        Text(if (r.selection.translation == null) "引用" else "訳文から引用",
+                            color = colors.primary, fontSize = ReaderType.meta, fontWeight = FontWeight.SemiBold)
+                        Text(quote, fontSize = ReaderType.summary, color = colors.onSurface)
+                    }
+                    Action(Glyph.X, "引用を外す") { m.update(r.copy(selection = null, thread = null)) }
                 }
+            }
+            if (m.chatProvider(context) == null) {
+                ProfileNote(m, if (context == "article") "article" else "library")
+                return@composer
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WebSearchToggle(r.webSearch, !busy && !pending) { m.update(r.copy(webSearch = it)) }

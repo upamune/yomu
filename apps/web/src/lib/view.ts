@@ -34,6 +34,7 @@ export type Panel =
       agent?: boolean;
       article?: Article;
       selection?: string;
+      translated?: boolean;
       paragraph?: number;
       thread?: string;
       suggestion?: string;

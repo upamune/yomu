@@ -140,7 +140,7 @@ extension Reader {
         }
     }
 
-    func askHere(_ index: Int? = nil) {
+    func askHere(_ index: Int? = nil, selection: String? = nil, translated: Bool = false) {
         guard let a = pinned else { return }
         thread = nil
         guard let i = index ?? selectedParagraph, a.paragraphs.indices.contains(i) else {
@@ -148,7 +148,7 @@ extension Reader {
             return
         }
         panel = .chat(
-            Discussion(title: a.title, ids: [a.id], selection: a.paragraphs[i], revision: a.revision, paragraph: i))
+            Discussion(title: a.title, ids: [a.id], selection: selection ?? a.paragraphs[i], translated: translated, revision: a.revision, paragraph: i))
     }
 
     func runCommand(_ command: ReaderCommand) {

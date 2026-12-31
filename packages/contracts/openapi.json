@@ -1188,6 +1188,9 @@
                     "type": "string",
                     "maxLength": 8000
                   },
+                  "translated": {
+                    "type": "boolean"
+                  },
                   "paragraph": {
                     "type": "integer",
                     "minimum": 0,

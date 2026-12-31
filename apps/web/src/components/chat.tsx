@@ -55,16 +55,20 @@ interface SourceOption {
   body: {
     articleIds: string[];
     selection?: string;
+    translated?: boolean;
     paragraph?: number;
     revision?: number;
     issueId?: string;
   };
 }
-function passageName(index?: number) {
+function passageName(index?: number, translated?: boolean) {
+  if (translated) {
+    return "選択した訳文";
+  }
   return index === undefined ? "選択した範囲" : `段落 ${index + 1} の原文`;
 }
 function documents(
-  { article, selection, thread, paragraph }: ChatPanel,
+  { article, selection, thread, paragraph, translated }: ChatPanel,
   messages: Message[],
   { library, results, place }: Reader
 ) {
@@ -76,8 +80,8 @@ function documents(
     const body = { articleIds: [article.id], revision: article.revision };
     if (selection) {
       choices.push({
-        name: passageName(paragraph),
-        body: { ...body, selection, paragraph },
+        name: passageName(paragraph, translated),
+        body: { ...body, selection, paragraph, translated },
       });
     }
     choices.push({ name: article.title, body });
@@ -512,7 +516,7 @@ export function useWebSearch(disabled: boolean) {
         }}
       >
         <Globe aria-hidden="true" />
-        Web
+        <span>Web</span>
       </button>
     ),
   };
@@ -656,6 +660,14 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
   const { preview, open } = useReader();
   return (
     <div className="chat-source">
+      {source?.selection && (
+        <blockquote>
+          {source.selection}
+          {source.selection.length > 8000 && (
+            <p className="danger">8,000 文字以内の範囲を選択してください。</p>
+          )}
+        </blockquote>
+      )}
       {!providers.includes(provider) && (
         <p className="hint">AI の設定でプロファイルを確認してください。</p>
       )}
@@ -681,14 +693,6 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
       {!source && (
         <p>出典がありません。記事から新規の質問を開始してください。</p>
       )}
-      {source?.selection && (
-        <blockquote>
-          {source.selection}
-          {source.selection.length > 8000 && (
-            <p className="danger">8,000 文字以内の範囲を選択してください。</p>
-          )}
-        </blockquote>
-      )}
     </div>
   );
 }
@@ -703,7 +707,11 @@ function AgentIntro({ chat }: { chat: ReturnType<typeof useChat> }) {
   if (!chat.providers.includes(chat.provider)) {
     return <p className="hint">AI の設定でプロファイルを確認してください。</p>;
   }
-  if (chat.busy || chat.messages.length) {
+  if (
+    chat.busy ||
+    chat.messages.length ||
+    !chat.providers.includes(chat.provider)
+  ) {
     return null;
   }
   return (
@@ -714,17 +722,28 @@ function AgentIntro({ chat }: { chat: ReturnType<typeof useChat> }) {
   );
 }
 
+function suggestedQuestions(chat: ReturnType<typeof useChat>) {
+  if (chat.agent) {
+    return [
+      "未読の記事を探して",
+      "いまの設定を教えて",
+      "定時便の時刻を 08:00 に変更して",
+    ];
+  }
+  return chat.source?.selection
+    ? ["ここはどういう意味？", "具体例で説明して", "やさしく言い換えて"]
+    : ["要点を教えて", "具体例で説明して", "背景を知りたい"];
+}
+
 function ChatPrompts({ chat }: { chat: ReturnType<typeof useChat> }) {
-  if (chat.busy || chat.messages.length) {
+  if (
+    chat.busy ||
+    chat.messages.length ||
+    !chat.providers.includes(chat.provider)
+  ) {
     return null;
   }
-  const prompts = chat.agent
-    ? [
-        "未読の記事を探して",
-        "いまの設定を教えて",
-        "定時便の時刻を 08:00 に変更して",
-      ]
-    : ["要点を教えて", "具体例で説明して", "背景を知りたい"];
+  const prompts = suggestedQuestions(chat);
   return (
     <div className="chat-prompts">
       {prompts.map((text) => (

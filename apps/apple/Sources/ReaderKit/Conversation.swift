@@ -39,7 +39,8 @@ struct Conversation: View {
     private var thread: String? { scope.agent ? reader.agentThread : reader.thread }
     private var draft: String { scope.agent ? reader.agentDraft : reader.question }
     private var prompts: [String] {
-        scope.agent ? ["未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して"]
+        if scope.selection != nil { return ["ここはどういう意味？", "具体例を挙げて説明して", "やさしく言い換えて"] }
+        return scope.agent ? ["未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して"]
             : ["要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？"]
     }
     private var messages: [Message] {
@@ -186,7 +187,7 @@ struct Conversation: View {
                 }
             }
             if let selection = scope.selection {
-                Text("引用する範囲").font(.caption)
+                Text(scope.translated == true ? "訳文から引用" : "引用する範囲").font(.caption)
                 TextField("本文の一部", text: $excerpt, axis: .vertical).lineLimit(1...8)
                 if !selection.contains(excerpt) || excerpt.isEmpty || excerpt.utf16.count > 8000 {
                     Text("本文と一致する連続した範囲を 8,000 字以内で指定してください。").foregroundStyle(Ink.danger)
@@ -239,7 +240,7 @@ extension Reader {
                 } else {
                     let body = Question(usage: usage, web: web, provider: provider, question: prompt, thread: prior,
                         articleIds: ids, selection: excerpt, revision: scope.revision, issueId: scope.issueId,
-                        history: history, paragraph: scope.paragraph)
+                        history: history, paragraph: scope.paragraph, translated: scope.translated)
                     reply = try await library.api.post("chat", body)
                 }
                 if case .chat(let active) = panel, active.id == scope.id {

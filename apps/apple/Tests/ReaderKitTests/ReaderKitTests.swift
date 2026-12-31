@@ -312,3 +312,14 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     a.url = "file:///private"
     #expect(a.shareURL == nil)
 }
+
+@Test func selectionsUseNativeUTF16RangesAndVerifiedPostDestinations() {
+    let text = "🚢 朝の便"
+    #expect(SelectablePassage.excerpt(NSRange(location: 3, length: 3), in: text) == "朝の便")
+    #expect(SelectablePassage.excerpt(NSRange(location: 1, length: 2), in: text) == nil)
+    #expect(SelectablePassage.excerpt(NSRange(location: 2, length: 1), in: text) == nil)
+    let key = "did:plc:abcdefghijklmnopqrstuvwx/post/feed1"
+    let post = QuotedPost(paragraph: 1, name: "港", handle: "port.test", id: key)
+    #expect(post.url?.absoluteString == "https://bsky.app/profile/\(key)")
+    #expect(QuotedPost(paragraph: 1, name: "港", handle: "port.test", id: "//site.test").url == nil)
+}

@@ -114,10 +114,17 @@ test("translate, ask about the original paragraph and expand citations", async (
 
   await expect(dialog.locator("blockquote")).toContainText("Norway");
 
-  await dialog.locator("textarea").fill("書きかけの質問");
-  await dialog.getByRole("button", { name: "要点を教えて" }).click();
+  await page.keyboard.press("Escape");
+  await original.selectText();
+  await page.locator(".selection-menu").getByText("AIに質問").click();
 
-  await expect(dialog.locator(".question")).toHaveText("要点を教えて");
+  await expect(dialog.locator("blockquote")).toContainText("ノルウェー");
+  await expect(dialog.locator(".question")).toHaveCount(0);
+
+  await dialog.locator("textarea").fill("書きかけの質問");
+  await dialog.getByRole("button", { name: "ここはどういう意味？" }).click();
+
+  await expect(dialog.locator(".question")).toHaveText("ここはどういう意味？");
   await expect(dialog.locator("textarea")).toHaveValue("書きかけの質問");
 
   await expect(dialog.locator(".question details")).toHaveCount(0);

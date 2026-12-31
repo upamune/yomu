@@ -26,11 +26,10 @@ export function selectedPassage(root: HTMLElement | null, article: Article) {
     return;
   }
   const paragraph = Number(start.dataset.index);
-  const original = article.paragraphs[paragraph];
   const text = selected.toString().trim();
   const translated = selectedTranslation(element, selected, text);
   if (translated) {
-    return { ...translated, value: original, paragraph };
+    return { ...translated, paragraph };
   }
   return selectedSource(root, selected, article, start, paragraph);
 }
@@ -64,7 +63,6 @@ function selectedSource(
       : sourceRange(root, selected, article) || original;
   if (value) {
     return {
-      value,
       quote: value,
       translation: undefined,
       paragraph,

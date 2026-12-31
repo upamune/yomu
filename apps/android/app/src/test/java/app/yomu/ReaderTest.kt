@@ -293,6 +293,8 @@ class ReaderTest {
         assertFalse(restored.copy(reading = SavedReading(at = 2L)).prefersParallel())
         assertFalse(restored.copy(paragraphs = emptyList()).prefersParallel())
         assertEquals("https://x.com/i/status/456", restored.quotedPost?.url().toString())
+        val key = "did:plc:abcdefghijklmnopqrstuvwx/post/abc"
+        assertEquals("https://bsky.app/profile/$key", restored.quotedPost?.copy(id = key)?.url().toString())
         assertNull(restored.quotedPost?.copy(id = "//example.test")?.url())
     }
 
@@ -334,7 +336,11 @@ class ReaderTest {
         val restored = wire.decodeFromString<Reading>(wire.encodeToString(Reading.serializer(), Reading(selection = selection)))
         val selected = requireNotNull(restored.selection)
         assertEquals("港", selected.quote(item))
-        assertEquals(item.paragraphs[1], selected.sourceQuote(item))
+        val request = restored.copy(context = "article", draft = "これは何？").chatRequest("mock", listOf(item.id), item)
+        assertEquals("港", request.getValue("selection").jsonPrimitive.content)
+        assertTrue(request.getValue("translated").jsonPrimitive.boolean)
+        assertEquals("1", request.getValue("paragraph").jsonPrimitive.content)
+        assertEquals("2", request.getValue("revision").jsonPrimitive.content)
         val mark = requireNotNull(selected.highlight(item))
         assertEquals(4, mark.start)
         assertTrue(mark.matches(2, 1, line, true))

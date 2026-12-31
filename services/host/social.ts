@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { Article } from "../../packages/contracts/api.ts";
+import { blueskyLink } from "./bluesky.ts";
 import type { articleText } from "./parse.ts";
 import { checkedText, intake } from "./intake.ts";
 import { need, Problem } from "./store.ts";
@@ -22,10 +23,27 @@ const youtubeHosts = new Set([
   "youtube-nocookie.com",
 ]);
 
-// Never pass a pasted URL, share token, cookie or user handle to an extractor.
+// Only public identifiers travel to the corresponding API. Drop share tokens.
 export function socialLink(url: string, strict = true) {
   const u = new URL(url);
   const host = u.hostname.replace(/^(?:www|m|mobile)\./, "");
+  if (host === "stackoverflow.com") {
+    const id = /^\/(?:questions|q)\/([1-9]\d{0,9})(?:\/|$)/.exec(
+      u.pathname,
+    )?.[1];
+    if (id)
+      return {
+        kind: "stackoverflow" as const,
+        id,
+        url: "https://stackoverflow.com/questions/" + id,
+      };
+  }
+  if (host === "bsky.app") {
+    const target = blueskyLink(u.pathname);
+    if (target) return target;
+    if (!strict) return;
+    throw new Problem("Bluesky の公開ポストの URL を指定してください", 422);
+  }
   if (xHosts.has(host)) {
     const match =
       /^\/(?:(?:\w{1,32}|i\/web)\/)?status(?:es)?\/(\d{1,20})(?:\/(?:photo|video)\/\d+)?\/?$/.exec(

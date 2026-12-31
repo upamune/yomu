@@ -1205,6 +1205,9 @@ button.reference {
   max-height: 30%;
   overflow-y: auto;
 }
+.chat-source:has(.hint) {
+  max-height: 60%;
+}
 .chat-source select {
   max-width: 100%;
   margin: 0;
@@ -1212,7 +1215,10 @@ button.reference {
   font-size: var(--type-summary);
 }
 .chat-source blockquote {
-  margin-top: var(--space-sm);
+  max-height: 15dvh;
+  overflow: auto;
+  margin-bottom: var(--space-sm);
+  border-color: var(--link);
   font-size: var(--type-summary);
   overflow-wrap: anywhere;
 }
@@ -1534,6 +1540,14 @@ blockquote {
     width: 100%;
     margin: auto 0 0;
     border-radius: 20px 20px 0 0;
+  }
+  .side-sheet .chat-input {
+    container-type: inline-size;
+  }
+  @container (width < 16rem) {
+    .chat-web span {
+      display: none;
+    }
   }
   .side-sheet .sheet:has(.chat-form, .memo-panel) {
     height: max(64dvh, min(460px, 94dvh));
@@ -2928,19 +2942,50 @@ dialog.docked:has(~ .mini-player) {
   margin-block: 0;
   white-space: pre-line;
 }
-button.selection-highlight {
+.selection-menu {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
   top: var(--selection-top);
-  left: var(--selection-left);
+  left: clamp(
+    min(8.5rem, 50vw),
+    var(--selection-left),
+    max(50vw, 100vw - 8.5rem)
+  );
   position: fixed;
   z-index: 30;
   transform: translateX(-50%);
-  padding-inline: var(--space-lg);
-  min-height: 44px;
   display: flex;
-  gap: var(--space-sm);
-  align-items: center;
+  width: min(16rem, calc(100vw - 16px));
+  container-type: inline-size;
   color: var(--paper);
   background: var(--ink);
   border-radius: var(--radius-control);
+  overflow: hidden;
+}
+.selection-menu button {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding-inline: var(--space-md);
+  min-height: 44px;
+  color: inherit;
   font-size: var(--type-summary);
+}
+.selection-menu button:hover,
+.selection-menu button:focus-visible {
+  background: color-mix(in srgb, var(--paper) 20%, transparent);
+}
+
+@container (width < 15rem) {
+  .selection-menu button {
+    padding-inline: var(--space-xs);
+    flex-shrink: 1;
+  }
+  .selection-menu svg {
+    display: none;
+  }
 }

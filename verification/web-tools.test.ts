@@ -55,6 +55,26 @@ async function fixture() {
   return { db, source, req };
 }
 
+test("a selected translation guides the question but only the pinned source is evidence", async () => {
+  const { db, req } = await fixture();
+  const input = {
+    ...req,
+    web: false,
+    translated: true,
+    selection: "選んだ訳文",
+    revision: 1,
+  };
+  const answer = await ask(db, input, "CHAT", async (_, __, prompt, refs) => {
+    assert.equal(JSON.parse(prompt.user).translatedSelection, input.selection);
+    assert.equal(refs[0].quote, "時刻表の更新を RSS で知る。");
+    return JSON.stringify({ text: "運航案内です。", citations: [1] });
+  });
+  assert.equal(answer.citations[0].quote, "時刻表の更新を RSS で知る。");
+  await assert.rejects(ask(db, { ...input, paragraph: undefined }), /段落/);
+  await assert.rejects(ask(db, { ...input, paragraph: 3 }), /段落/);
+  await assert.rejects(ask(db, { ...input, translated: false }), /本文/);
+});
+
 test("Web off keeps library searches working and prevents both tools even if the model requests one", async () => {
   const { db, req } = await fixture();
   const local = await ask(db, { ...req, web: false });

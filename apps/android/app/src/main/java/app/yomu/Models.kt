@@ -68,7 +68,13 @@ internal fun playbackTime(seconds: Int) = if (seconds >= 3600)
 else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 
 @Serializable data class QuotedPost(val paragraph: Int, val name: String, val handle: String, val id: String? = null) {
-    fun url() = id?.takeIf { it.matches(Regex("[0-9]{1,20}")) }?.let { originalUrl("https://x.com/i/status/$it") }
+    fun url() = when {
+        id == null -> null
+        id.matches(Regex("[0-9]{1,20}")) -> originalUrl("https://x.com/i/status/$id")
+        id.matches(Regex("did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]{1,253})/post/[A-Za-z0-9_-]{1,80}")) ->
+            originalUrl("https://bsky.app/profile/$id")
+        else -> null
+    }
 }
 
 @Serializable data class Article(
@@ -177,9 +183,6 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
         return if (lo < 0 || hi > text.length || lo == hi) null else text.substring(lo, hi)
     }
 
-    // Translated offsets never correspond to source offsets used by chat.
-    fun sourceQuote(a: Article) = if (translation == null) quote(a) else a.paragraphs.getOrNull(paragraph)
-
     fun highlight(a: Article) = quote(a)?.takeIf { it.isNotBlank() }?.let {
         Highlight(UUID.randomUUID().toString(), a.revision, paragraph, minOf(start, end), it, translation = translation)
     }
@@ -247,7 +250,8 @@ internal fun Reading.chatRequest(provider: String, ids: List<String>, article: A
         put("revision", article.revision)
         selection?.let { passage ->
             put("paragraph", passage.paragraph)
-            passage.sourceQuote(article)?.let { put("selection", it) }
+            passage.quote(article)?.let { put("selection", it) }
+            if (passage.translation != null) put("translated", true)
         }
     }
     if (context == "issue") issueId?.let { put("issueId", it) }

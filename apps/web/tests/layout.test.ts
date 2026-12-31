@@ -387,16 +387,33 @@ test("shared posts keep the cited author and both texts together across folds", 
   ).toHaveAttribute("href", "https://x.com/i/status/456");
 
   const translated = post.locator(".translation");
+  const selectTime = () =>
+    translated.evaluate((el) => {
+      const range = document.createRange();
+      range.setStart(el.childNodes[0], 0);
+      range.setEnd(el.childNodes[0], 3);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
 
   await expect(translated).toContainText("朝8時");
 
-  await translated.evaluate((el) => {
-    const range = document.createRange();
-    range.setStart(el.childNodes[0], 0);
-    range.setEnd(el.childNodes[0], 3);
-    window.getSelection()?.removeAllRanges();
-    window.getSelection()?.addRange(range);
-  });
+  await selectTime();
+  await page.getByRole("button", { name: "AIに質問", exact: true }).click();
+  const excerpt = page.locator(".chat-source blockquote");
+
+  await expect(excerpt).toHaveText("朝8時");
+  await expect(excerpt).toBeInViewport();
+  await expect(
+    page.getByRole("textbox", { name: "質問", exact: true })
+  ).toHaveValue("");
+
+  await page.setViewportSize({ width: 1440, height: 850 });
+
+  await expect(excerpt).toHaveText("朝8時");
+
+  await page.keyboard.press("Escape");
+  await selectTime();
   await page.locator(".selection-highlight").click();
 
   await expect(translated.locator("mark")).toHaveText("朝8時");

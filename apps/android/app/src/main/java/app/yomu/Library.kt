@@ -671,12 +671,18 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                         // Focus changes during a fold must not clear the selected quote.
                         if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
                     }, modifier = Modifier.fillMaxWidth().appendTextContextMenuComponents {
-                        item("highlight", "ハイライト") {
+                        fun hasSelection(): Boolean {
                             val current = m.reading
-                            if (current.articleId == a.id && current.revision == a.revision &&
-                                current.selection?.paragraph == index && current.selection?.translation == translated) {
-                                m.highlight(quick = true)
-                            }
+                            return current.articleId == a.id && current.revision == a.revision &&
+                                current.selection?.paragraph == index && current.selection?.translation == translated
+                        }
+                        if (!hasSelection()) return@appendTextContextMenuComponents
+                        item("highlight", "ハイライト") {
+                            if (hasSelection()) m.highlight(quick = true)
+                            close()
+                        }
+                        item("ask", "AIに質問") {
+                            if (hasSelection()) m.askHere()
                             close()
                         }
                     }.then(

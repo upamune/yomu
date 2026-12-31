@@ -199,6 +199,10 @@ private struct ReaderText: View {
                                         ArticleCode(language: language,
                                                     source: highlighted(paragraph, translated: false, highlights: current.highlights, revision: article.revision, index: i, syntax: article.syntax?[String(i)]),
                                                     size: bodySize)
+                                            .contextMenu {
+                                                Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
+                                                Button("AIに質問") { reader.askHere(i) }
+                                            }
                                     } else {
                                         VStack(alignment: .leading, spacing: Space.sm) {
                                             if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
@@ -214,16 +218,14 @@ private struct ReaderText: View {
                                                 }
                                             }
                                             let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
-                                            Text(highlighted(reader.translation.original(paragraph, at: i), translated: only, highlights: current.highlights, revision: article.revision, index: i))
+                                            SelectablePassage(reader.translation.original(paragraph, at: i), index: i,
+                                                translated: only, secondary: false, size: bodySize, rank: rank,
+                                                article: article, highlights: current.highlights, reader: reader)
                                             if let translated = reader.translation.secondLine(i) {
-                                                Text(highlighted(translated, translated: true, highlights: current.highlights, revision: article.revision, index: i))
-                                                    .foregroundStyle(Ink.dim)
+                                                SelectablePassage(translated, index: i, translated: true, secondary: true,
+                                                    size: bodySize, rank: rank, article: article, highlights: current.highlights, reader: reader)
                                             }
                                         }
-                                        .font(.system(size: bodySize * (rank.map { ReaderType.headingScale[$0 - 1] } ?? 1),
-                                                      weight: rank.map { $0 <= 3 ? .bold : .semibold } ?? .regular))
-                                        .foregroundStyle(Ink.ink)
-                                        .lineSpacing(bodySize * (rank == nil ? 0.54 : 0.2))
                                         .padding(.top, rank.map { $0 <= 2 ? bodySize : bodySize * 0.5 } ?? 0)
                                         .accessibilityHeading(rank.map { headingLevels[$0 - 1] } ?? .unspecified)
                                     }
@@ -237,16 +239,6 @@ private struct ReaderText: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
-                                    .contextMenu {
-                                        if language == nil, reader.translation.secondLine(i) != nil {
-                                            Button("訳文をハイライト") { reader.highlight(i, translated: true) }
-                                            Button(shortcuts ? "原文をハイライト　H" : "原文をハイライト") { reader.highlight(i) }
-                                        } else {
-                                            Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加") { reader.highlight(i) }
-                                        }
-                                        Button("この段落に質問") { reader.askHere(i) }
-                                        if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
-                                    }
                                     .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                             }
                             .id(i)

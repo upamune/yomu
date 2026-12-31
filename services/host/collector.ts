@@ -30,6 +30,8 @@ import { rendered } from "./render.ts";
 import { needsTranslationToJapanese } from "../ai/translation-jobs.ts";
 import { saveNote } from "../../packages/contracts/operations.ts";
 import { socialLink, readPost, readVideo } from "./social.ts";
+import { readBluesky } from "./bluesky.ts";
+import { readStackOverflow } from "./stack-overflow.ts";
 import { allowedSource } from "./selection.ts";
 export const laterInput = z.strictObject({
   url: z.url().max(2048),
@@ -161,6 +163,8 @@ export class Collector {
       }
     });
   }
+  stackoverflow = readStackOverflow;
+  bluesky = readBluesky;
   post = readPost;
   video = readVideo;
   private async fetchArticle(url: string) {
@@ -168,9 +172,12 @@ export class Collector {
     const target = socialLink(page);
     const extract = async (resolved: NonNullable<typeof target>) => ({
       final: resolved.url,
-      item: await (resolved.kind === "x"
-        ? this.post(resolved.id)
-        : this.video(resolved.id)),
+      item: await {
+        x: this.post,
+        bluesky: this.bluesky,
+        youtube: this.video,
+        stackoverflow: this.stackoverflow,
+      }[resolved.kind](resolved.id),
     });
     if (target) return extract(target);
     const response = await this.fetch(page);
@@ -410,11 +417,14 @@ export class Collector {
         id: sourceId,
         url: site.origin,
         title:
-          site.hostname === "x.com"
-            ? "X"
-            : site.hostname === "www.youtube.com"
-              ? "YouTube"
-              : site.hostname,
+          (
+            {
+              "x.com": "X",
+              "bsky.app": "Bluesky",
+              "www.youtube.com": "YouTube",
+              "stackoverflow.com": "Stack Overflow",
+            } as Record<string, string>
+          )[site.hostname] ?? site.hostname,
         folder: "",
         single: true,
         status: "単体記事",
