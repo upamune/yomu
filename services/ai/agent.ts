@@ -10,11 +10,12 @@ import type { Collector } from "../host/collector.ts";
 import { apply, configure, settingsPatch } from "../host/library.ts";
 import { validateURL } from "../host/net.ts";
 import { digest, need, normalize, Problem, Store } from "../host/store.ts";
-import { enabled, invoke } from "./chat.ts";
+import { ask, enabled, invoke } from "./chat.ts";
 import { generalProviders, profile } from "./profiles.ts";
 import { agentActions, agentScopes } from "./schema.ts";
 
 export const agentInput = z.strictObject({
+  web: z.boolean().optional(),
   question: z.string().trim().min(1).max(3000),
   thread: z.string().uuid().optional(),
   provider: z.enum(generalProviders),
@@ -337,6 +338,8 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
     "ライブラリの AI 設定を確認してください",
     409,
   );
+  // Web answers cannot request library edits or change settings.
+  if (req.web) return ask(db, req, "WEB_AGENT", call);
   const url = publicLink(req.question);
   const thread = req.thread ?? randomUUID();
   const past = req.thread

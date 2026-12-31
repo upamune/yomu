@@ -106,6 +106,18 @@ class Handler(BaseHTTPRequestHandler):
                     if op["field"] == "manual":
                         article["level"] = op["value"]
             return self.reply({"conflicts": []})
+        if path in ("/v1/agent", "/v1/chat") and data.get("web"):
+            thread = data.get("thread") or str(uuid4())
+            for role, text in [("user", data["question"]), ("assistant", "冬の始発は午前7時です。")]:
+                msg = dict(id=str(uuid4()), thread=thread, role=role, provider="mock",
+                           at=int(time.time()*1000), text=text, citations=[])
+                if path == "/v1/agent":
+                    msg["agent"] = dict(state="request" if role == "user" else "answer", details=[])
+                if role == "assistant":
+                    msg["web"] = dict(query="冬の航路", sources=[
+                        dict(url="https://example.org/guide", title="フェリーの運航案内と冬期の時刻表")])
+                lib["messages"].append(msg)
+            return self.reply(msg)
         if path == "/v1/agent":
             rows = lib["articles"][:20]
             thread = data.get("thread") or str(uuid4())

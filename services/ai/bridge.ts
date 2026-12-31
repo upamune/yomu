@@ -1,4 +1,5 @@
 /** Workers own the executable, credentials and default model. */
+import { webSearch } from "./web-tools.ts";
 import { levels } from "./models.ts";
 import { systemOne } from "./decision.ts";
 import { validateModel } from "./profiles.ts";
@@ -86,7 +87,10 @@ async function bridge() {
         let response = "{}";
         try {
           if (requested !== undefined) validateModel(provider, requested);
-          if (purpose === "DECISION") {
+          if (purpose === "WEB_SEARCH") {
+            need(provider === "ollama-cloud");
+            response = await webSearch(prompt.user);
+          } else if (purpose === "DECISION") {
             need(provider === "ollama-cloud");
             response = await systemOne(requested, prompt.user);
           } else if (provider === "ollama") {

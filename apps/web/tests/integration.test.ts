@@ -840,6 +840,26 @@ test("global assistant previews settings and registers a feed after confirmation
       await input.fill(q);
       await button("送信").click();
     };
+    const web = button("Web で調べる");
+    await web.click();
+    await send("これ何？");
+
+    await expect(page.locator(".web-sources summary")).toContainText(
+      "フェリー 時刻表"
+    );
+    await expect(web).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".chat-thread .message").first()).toHaveText(
+      "これ何？"
+    );
+
+    await page.locator(".web-sources summary").click();
+
+    await expect(page.locator(".web-sources a")).toHaveAttribute(
+      "href",
+      "https://example.org/guide"
+    );
+    await expect(page.locator(".web-sources a")).toContainText("航路案内");
+
     await send("定時便を 08:00 に変更して");
 
     await expect(page.getByText(/07:30.*→ 08:00/u)).toBeVisible();

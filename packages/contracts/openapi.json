@@ -966,6 +966,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "web": {
+                    "type": "boolean"
+                  },
                   "question": {
                     "type": "string",
                     "minLength": 1,
@@ -1102,6 +1105,9 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "web": {
+                    "type": "boolean"
+                  },
                   "provider": {
                     "type": "string",
                     "enum": [
@@ -2654,9 +2660,44 @@
           "details"
         ]
       },
+      "WebSource": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "title"
+        ]
+      },
+      "WebResearch": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebSource"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
       "Message": {
         "type": "object",
         "properties": {
+          "web": {
+            "$ref": "#/components/schemas/WebResearch"
+          },
           "agent": {
             "$ref": "#/components/schemas/AgentTurn"
           },

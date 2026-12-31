@@ -46,8 +46,9 @@ export const agentScopes = [
 export function responseSchema(
   purpose: string,
   paragraphs: number[],
-  episode = false,
+  prompt?: Prompt,
 ) {
+  if (purpose === "WEB_QUERY") return object({ query: text });
   if (purpose === "AGENT")
     return object({
       action: { type: "string", enum: agentActions },
@@ -60,7 +61,7 @@ export function responseSchema(
     return object(Object.fromEntries(paragraphs.map((index) => [index, text])));
   if (purpose === "BRIEF")
     return object({
-      ...(episode
+      ...(prompt?.episode
         ? {
             chapters: {
               type: "array",
@@ -78,6 +79,10 @@ export function responseSchema(
       topics: { type: "array", items: text, minItems: 1, maxItems: 5 },
       questions: { type: "array", items: text, minItems: 2, maxItems: 2 },
     });
+  const count: number =
+    purpose === "WEB_CHAT" && prompt
+      ? JSON.parse(prompt.user).documents.length
+      : paragraphs.length;
   return object({
     text,
     citations: {
@@ -85,9 +90,9 @@ export function responseSchema(
       items: {
         type: "integer",
         minimum: 1,
-        maximum: Math.max(1, paragraphs.length),
+        maximum: Math.max(1, count),
       },
-      maxItems: Math.min(8, paragraphs.length),
+      maxItems: Math.min(8, count),
     },
   });
 }

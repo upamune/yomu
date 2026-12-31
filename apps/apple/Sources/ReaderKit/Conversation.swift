@@ -6,6 +6,7 @@ struct Conversation: View {
     @State private var selected: Set<String>
     @State private var carried: Set<String> = []
     @State private var sending = false
+    @State private var web = false
     @State private var excerpt: String
     let scope: Discussion
 
@@ -45,7 +46,7 @@ struct Conversation: View {
                 Picker("会話", selection: scope.agent ? $reader.agentThread : $reader.thread) {
                     Text("新しい会話").tag(nil as String?)
                     ForEach(threads) { Text(String($0.text.prefix(32))).tag(Optional($0.thread)) }
-                }.labelsHidden().pickerStyle(.menu).lineLimit(1).onChange(of: thread) { carried.removeAll() }
+                }.labelsHidden().pickerStyle(.menu).lineLimit(1).onChange(of: thread) { carried.removeAll(); web = false }
                 Spacer()
                 if !historyOnly {
                     Button { reader.panel = .research } label: {
@@ -84,12 +85,25 @@ struct Conversation: View {
                 Text("記事・定時便 から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
             } else {
                 if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
+                if web {
+                    Text(draft.contains("://") ? "指定した公開ページを読みます" : "検索語を Ollama に送ります。URL を貼るとそのページを読みます。")
+                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, Space.lg)
+                }
                 HStack(alignment: .bottom) {
+                    Button { web.toggle() } label: {
+                        HStack(spacing: Space.xs) {
+                            Image(systemName: "globe")
+                            Text("Web")
+                        }.font(.subheadline.weight(.medium)).foregroundStyle(web ? Ink.link : Ink.dim)
+                            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
+                            .background(web ? Ink.hover : Color.clear, in: Capsule()).frame(minHeight: minimumTarget)
+                    }.buttonStyle(.plain).disabled(waiting)
+                        .accessibilityLabel("Web で調べる").accessibilityValue(web ? "オン" : "オフ")
                     TextField(scope.agent ? "依頼や URL を入力" : "質問する", text: input, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, Space.sm)
                     AsyncButton("送信", icon: "arrow.up.circle.fill") { try await ask() }
                         .buttonStyle(.plain).labelStyle(.iconOnly).font(.title).disabled(!canSend || waiting)
-                }.padding(.leading, Space.lg).padding(Space.sm)
+                }.padding(Space.sm)
                     .background(Ink.list, in: RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.line))
                     .padding(Space.md)
@@ -109,12 +123,13 @@ struct Conversation: View {
                 Text(item.text).textSelection(.enabled).padding(Space.md)
                     .background(Ink.hover, in: RoundedRectangle(cornerRadius: 16))
                     .padding(.leading, Space.xl).frame(maxWidth: .infinity, alignment: .trailing)
-            } else if let agent = item.agent {
+            } else if let agent = item.agent, item.web == nil, item.pending != true {
                 AgentReply(item: item, turn: agent)
             } else if item.pending == true {
                 ProgressView("回答を作成中")
             } else {
                 Text(item.text).textSelection(.enabled).lineSpacing(5)
+                if let research = item.web { WebSources(research: research) }
                 if !item.citations.isEmpty {
                     DisclosureGroup("出典 \(item.citations.count) 件") { Citations(items: item.citations) }
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -170,17 +185,20 @@ struct Conversation: View {
         defer { sending = false }
         if scope.agent {
             struct Request: Encodable, Sendable {
+                let web: Bool
                 let provider, question: String
                 let thread: String?
             }
-            let body = Request(provider: destination, question: draft.trimmed, thread: thread)
+            let body = Request(web: web, provider: destination, question: draft.trimmed, thread: thread)
             let reply: Message = try await library.api.post("agent", body)
+            web = false
             reader.agentThread = reply.thread
             reader.agentDraft = ""
             await library.sync()
             return
         }
         let request = Question(
+            web: web,
             usage: usage,
             provider: destination, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
@@ -188,6 +206,7 @@ struct Conversation: View {
             paragraph: scope.paragraph)
         do {
             let answer: Message = try await library.api.post("chat", request)
+            web = false
             reader.thread = answer.thread
             reader.question = ""
             carried.removeAll()
@@ -196,6 +215,35 @@ struct Conversation: View {
             await library.sync()
             throw error
         }
+    }
+}
+
+private struct WebSources: View {
+    let research: WebResearch
+
+    var body: some View {
+        DisclosureGroup {
+            ForEach(research.sources, id: \.url) { source in
+                if let url = source.url.link {
+                    Link(destination: url) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: Space.xs) {
+                                Text(source.title).font(.subheadline).lineLimit(3)
+                                Text(url.host ?? "").font(.caption).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Image(systemName: "arrow.up.right")
+                        }.frame(minHeight: minimumTarget).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+            }
+        } label: {
+            HStack {
+                Image(systemName: "globe")
+                Text(research.query.map { "検索 · " + $0 } ?? "Web ページ").lineLimit(2)
+                Spacer()
+                Text(research.sources.isEmpty ? "引用なし" : "出典 \(research.sources.count) 件")
+            }.font(.caption).foregroundStyle(.secondary)
+        }.disabled(research.sources.isEmpty)
     }
 }
 

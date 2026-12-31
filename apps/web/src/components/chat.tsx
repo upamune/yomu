@@ -1,8 +1,8 @@
-import { ArrowUp, Bookmark, Copy } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Bookmark, Copy, Globe } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
-import { dateLabel, op, title as articleTitle } from "../lib/library";
+import { dateLabel, op, safeUrl, title as articleTitle } from "../lib/library";
 import type { Message } from "../lib/library";
 import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
@@ -262,9 +262,39 @@ function AgentReply({
   );
 }
 
+function WebSources({ web }: { web: NonNullable<Message["web"]> }) {
+  const label = web.query ? `検索 · ${web.query}` : "Web ページ";
+  if (!web.sources.length) {
+    return <small className="hint">{label} · 引用なし</small>;
+  }
+  return (
+    <details className="web-sources">
+      <summary>
+        <Globe />
+        {label} · 出典 {web.sources.length} 件
+      </summary>
+      {web.sources.map((source) => {
+        const url = safeUrl(source.url);
+        if (!url) {
+          return null;
+        }
+        return (
+          <a key={url} href={url} target="_blank" rel="noreferrer noopener">
+            <span>
+              {source.title}
+              <small>{new URL(url).hostname}</small>
+            </span>
+            <ArrowUpRight />
+          </a>
+        );
+      })}
+    </details>
+  );
+}
+
 export function Answer({ row }: { row: Message }) {
   const { notify } = useReader();
-  if (row.agent) {
+  if (row.agent && !row.web && !row.pending) {
     return <AgentReply row={row} turn={row.agent} />;
   }
   if (row.pending) {
@@ -292,6 +322,7 @@ export function Answer({ row }: { row: Message }) {
       >
         {row.text}
       </Markdown>
+      {row.web && <WebSources web={row.web} />}
       <div className="answer-tools">
         {row.citations.length > 0 && (
           <details>
@@ -380,6 +411,7 @@ function useChat(panel: ChatPanel) {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [waiting]);
+  const [web, setWeb] = useState(false);
   const [scope, setScope] = useState(0);
   const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
@@ -392,23 +424,28 @@ function useChat(panel: ChatPanel) {
         ? await request<Message>("agent", {
             provider,
             question: question.trim(),
+            web,
             thread,
           })
         : await request<Message>("chat", {
             provider,
             usage,
             question: question.trim(),
+            web,
             thread: switched && !history.length ? undefined : thread,
             history: switched ? history : undefined,
             ...source,
           });
       setQuestion("");
+      setWeb(false);
       setThread(answer.thread);
       setHistory([]);
       await sync();
     });
   return {
     agent: panel.agent,
+    web,
+    setWeb,
     providers,
     waiting,
     busy,
@@ -542,6 +579,42 @@ function ChatPrompts({
   );
 }
 
+function WebHint({ chat }: { chat: ReturnType<typeof useChat> }) {
+  if (!chat.web) {
+    return null;
+  }
+  return (
+    <small className="hint">
+      {chat.question.includes("://")
+        ? "指定した公開ページを読みます"
+        : "検索語を Ollama に送ります。URL を貼るとそのページを読みます。"}
+    </small>
+  );
+}
+function WebToggle({
+  chat,
+  focus,
+}: {
+  chat: ReturnType<typeof useChat>;
+  focus: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="web-toggle"
+      aria-label="Web で調べる"
+      title="Web で調べる"
+      aria-pressed={chat.web}
+      disabled={chat.busy || chat.waiting}
+      onClick={() => {
+        chat.setWeb(!chat.web);
+        focus();
+      }}
+    >
+      <Globe /> Web
+    </button>
+  );
+}
 export function Chat({ panel }: { panel: ChatPanel }) {
   const chat = useChat(panel);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -573,7 +646,9 @@ export function Chat({ panel }: { panel: ChatPanel }) {
         />
         <ChatPrompts chat={chat} focus={() => input.current?.focus()} />
         {chat.notice}
+        <WebHint chat={chat} />
         <div className="chat-input">
+          <WebToggle chat={chat} focus={() => input.current?.focus()} />
           <textarea
             ref={input}
             aria-label="質問"

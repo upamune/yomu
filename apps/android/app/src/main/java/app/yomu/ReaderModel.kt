@@ -852,17 +852,17 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         request("/agent/decision", json("id" to id, "accept" to accept))
     })
 
-    fun ask(ids: List<String>) {
+    fun ask(ids: List<String>, web: Boolean) {
         val r = reading
         val a = article
         val question = r.chatDraft().trim()
         val provider = chatProvider(r.context) ?: return
         if (question.isEmpty() || question.length > 6000 || sending != null) return
         val agent = r.context == "agent"
-        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread)
+        val fields = if (agent) json("provider" to provider, "question" to question, "thread" to r.thread, "web" to web)
         else json(
             "provider" to provider, "question" to question, "thread" to r.thread,
-            "usage" to if (r.context == "article") "article" else "library",
+            "web" to web, "usage" to if (r.context == "article") "article" else "library",
             "articleIds" to wire.encodeToJsonElement(ids),
             "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
             "selection" to if (r.context == "article" && a != null) r.selection?.sourceQuote(a) else null,

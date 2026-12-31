@@ -77,6 +77,11 @@ internal class Api(private val base: String, private val token: String? = null) 
         // by the host. Let OkHttp recover reads without replaying writes.
         private val reads = http.newBuilder().retryOnConnectionFailure(true).build()
 
+        // A web turn can wait for the planner, search worker and answer in sequence.
+        private val chat = http.newBuilder()
+            .callTimeout(165, TimeUnit.SECONDS)
+            .readTimeout(160, TimeUnit.SECONDS).build()
+
         // Saving can follow a long pause while the reader types. Open a fresh
         // connection for these infrequent writes, without replaying a POST.
         private val saves = http.newBuilder()
@@ -90,6 +95,7 @@ internal class Api(private val base: String, private val token: String? = null) 
         val body = data?.toString()?.toRequestBody("application/json; charset=utf-8".toMediaType())
         val client = when {
             method == "GET" -> reads
+            path == "/agent" || path == "/chat" -> chat
             path == "/later" || path == "/article-refresh" -> saves
             else -> http
         }

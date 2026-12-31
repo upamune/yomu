@@ -1449,6 +1449,64 @@ blockquote {
   color: var(--paper);
   background: var(--ink);
 }
+.chat-input button.web-toggle {
+  display: flex;
+  align-items: center;
+  flex: none;
+  width: auto;
+  padding-inline: var(--space-sm);
+  gap: var(--space-xs);
+  color: var(--soft);
+  background: transparent;
+  font-size: var(--type-meta);
+  border-radius: 24px;
+}
+.chat-input button.web-toggle:hover {
+  background: var(--hover);
+}
+.chat-input button.web-toggle[aria-pressed="true"] {
+  color: var(--link);
+  background: var(--focus);
+}
+.web-sources {
+  margin-top: var(--space-sm);
+  font-size: var(--type-summary);
+  overflow-wrap: anywhere;
+  color: var(--soft);
+}
+.web-sources summary {
+  cursor: pointer;
+  padding-block: var(--space-sm);
+}
+.web-sources summary svg {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-end: var(--space-xs);
+}
+.web-sources a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  gap: var(--space-md);
+  padding-block: var(--space-sm);
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.web-sources a:hover {
+  color: var(--link);
+}
+.web-sources a small {
+  display: block;
+  color: var(--soft);
+}
+.web-sources svg,
+.web-toggle svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
 .chat-input button:disabled {
   background: var(--line);
   color: var(--dim);

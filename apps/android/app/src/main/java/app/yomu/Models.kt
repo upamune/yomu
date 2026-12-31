@@ -100,9 +100,11 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 ) {
     val results get() = if (state == "answer") items else emptyList()
 }
+@Serializable data class WebResearch(val query: String? = null, val sources: List<Link>)
 @Serializable data class Message(
     val id: String, val thread: String, val provider: String, val role: String, val text: String,
-    val citations: List<Citation>, val at: Long, val pending: Boolean = false, val agent: AgentTurn? = null
+    val citations: List<Citation>, val at: Long, val pending: Boolean = false, val agent: AgentTurn? = null,
+    val web: WebResearch? = null
 )
 @Serializable data class IssueItem(val articleId: String, val revision: Int, val title: String)
 @Serializable data class Issue(

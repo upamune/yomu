@@ -140,6 +140,12 @@ async function requireSuccess(response: Response, path: string) {
     );
   }
 }
+const requestTimeout = new Map([
+  ["agent", 165_000],
+  ["chat", 165_000],
+  ["translate", 120_000],
+]);
+
 export async function request<T = void>(
   path: string,
   body?: unknown,
@@ -158,9 +164,7 @@ export async function request<T = void>(
     cache: "no-store",
     redirect: "error",
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(
-      ["chat", "translate"].includes(path) ? 120_000 : 45_000
-    ),
+    signal: AbortSignal.timeout(requestTimeout.get(path) ?? 45_000),
   });
   await requireSuccess(response, path);
   if (path === "opml" && method === "GET") {

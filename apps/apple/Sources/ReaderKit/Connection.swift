@@ -95,6 +95,7 @@ struct API: Sendable {
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        if path == "/v1/agent" || path == "/v1/chat" { request.timeoutInterval = 165 }
         if let token { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
         if let data {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

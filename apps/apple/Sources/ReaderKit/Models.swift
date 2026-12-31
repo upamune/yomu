@@ -157,7 +157,16 @@ struct AgentTurn: Codable, Sendable {
     let expires: Int64?
 }
 
+struct WebResearch: Codable, Sendable {
+    struct Source: Codable, Sendable {
+        let title, url: String
+    }
+    let query: String?
+    let sources: [Source]
+}
+
 struct Message: Identifiable, Codable, Sendable {
+    var web: WebResearch? = nil
     var agent: AgentTurn? = nil
     let id, thread, provider, role, text: String
     var pending: Bool? = nil
@@ -360,6 +369,7 @@ struct Subscription: Encodable, Sendable {
     var fromArticleId: String? = nil
 }
 struct Question: Encodable, Sendable {
+    var web = false
     var usage: String? = nil
     let provider, question: String
     let thread: String?
