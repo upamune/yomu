@@ -2873,9 +2873,6 @@ dialog.docked:has(~ .mini-player) {
   dialog.side-sheet:has(.memo-panel) {
     max-height: 95dvh;
   }
-  dialog.side-sheet .sheet:has(.memo-panel:focus-within) {
-    height: min(82dvh, 750px);
-  }
 }
 
 .byline .original-link {

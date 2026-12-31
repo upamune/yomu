@@ -341,7 +341,12 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(dialog.locator(".message.question")).toHaveText(suggestion);
     await expect(dialog.locator(".message.answer")).toBeVisible();
 
-    await page.keyboard.press("Escape");
+    await button("回答をメモに追加").click();
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(3);
+    await expect(dialog.locator(".memo-row").first()).toContainText("AI");
+
+    await button("閉じる").click();
 
     await button("記事の操作").click();
     await button("本文を再取得").click();
@@ -386,6 +391,23 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await page.reload();
 
     await expect(page.locator(".passage mark").first()).toBeVisible();
+
+    const desktop = page.viewportSize() ?? { width: 1280, height: 720 };
+    await button("記事のメモ（B）").click();
+    await page.setViewportSize({ width: 390, height: 845 });
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(4);
+
+    await button("ハイライト").click();
+
+    await expect(dialog.locator(".memo-row")).toHaveCount(1);
+    await expect(dialog.locator(".memo-row")).toContainText("もう一度読む");
+
+    await dialog.locator(".memo-quote").click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await page.setViewportSize(desktop);
 
     await page.keyboard.press("n");
     await dialog.getByLabel("タグで絞り込む").selectOption("船");
