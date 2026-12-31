@@ -868,19 +868,26 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         request("/agent/decision", json("id" to id, "accept" to accept))
     })
 
-    fun ask(ids: List<String>) {
-        val r = reading
+    fun askFromBrief(a: Article, question: String) {
+        if (sending != null || article?.id != a.id || article?.revision != a.revision) return
+        update(reading.copy(thread = null, selection = null))
+        chat("article")
+        ask(listOf(a.id), question)
+    }
+
+    fun ask(ids: List<String>, suggestion: String? = null) {
+        val r = if (suggestion == null) reading else reading.withChatDraft(suggestion)
         val a = article
         val question = r.chatDraft().trim()
         val provider = chatProvider(r.context) ?: return
-        if (question.isEmpty() || question.length > 6000 || sending != null) return
+        if (question.isEmpty() || question.length > chatLimit(r.context) || sending != null || !r.hasChatSource(ids)) return
         val agent = r.context == "agent"
         val fields = r.chatRequest(provider, ids, a)
         if (login == null) return
         sending = r
         call(work = { wire.decodeFromJsonElement<Message>(request(if (agent) "/agent" else "/chat", fields)) }, finished = { sending = null }) {
-            if (reading.thread == r.thread && reading.context == r.context && reading.articleId == r.articleId)
-                update(reading.copy(thread = it.thread).withChatDraft(if (reading.chatDraft() == r.chatDraft()) "" else reading.chatDraft()))
+            val next = reading.afterChat(r, it.thread, fromDraft = suggestion == null)
+            if (next !== reading) update(next)
         }
     }
     fun loadSeries() = call(false, {

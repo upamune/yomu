@@ -1407,6 +1407,9 @@ blockquote {
   max-height: 40%;
 }
 .chat-prompts button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
   background: var(--list);
   border: 1px solid var(--line);
   border-radius: var(--radius-sheet);

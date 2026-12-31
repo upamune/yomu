@@ -35,6 +35,7 @@ struct ArticleView: View {
 }
 
 private struct BriefView: View {
+    @AppStorage("webSearch") private var webSearch = true
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
     @Environment(\.scenePhase) var phase
@@ -47,13 +48,13 @@ private struct BriefView: View {
                     Text(brief.summary ?? "").textSelection(.enabled)
                     Text((brief.topics ?? []).joined(separator: " ・ ")).foregroundStyle(Ink.dim).font(.caption)
                     ForEach(brief.questions ?? [], id: \.self) { question in
-                        Button(question) {
-                            if reader.question.trimmed.isEmpty { reader.question = question }
-                            if let article = reader.pinned {
-                                reader.thread = nil
-                                reader.panel = .chat(Discussion(title: article.title, ids: [article.id], revision: article.revision))
-                            }
-                        }
+                        Button(question, systemImage: "arrow.up.circle") {
+                            guard let article = reader.pinned, reader.sendingQuestion == nil else { return }
+                            let scope = Discussion(title: article.title, ids: [article.id], revision: article.revision)
+                            reader.thread = nil
+                            reader.panel = .chat(scope)
+                            reader.sendChat(question, in: scope, web: webSearch, fromDraft: false, ids: scope.ids)
+                        }.disabled(reader.sendingQuestion != nil).accessibilityHint("AI に送信")
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }

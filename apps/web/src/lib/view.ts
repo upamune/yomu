@@ -35,7 +35,7 @@ export type Panel =
       selection?: string;
       paragraph?: number;
       thread?: string;
-      question?: string;
+      suggestion?: string;
     }
   | {
       kind:

@@ -315,6 +315,15 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(page.locator(".later-brief")).toContainText("夜の港から出発");
 
+    const prompt = page.locator(".later-brief button").first();
+    const suggestion = (await prompt.textContent()) ?? "";
+    await prompt.click();
+
+    await expect(dialog.locator(".message.question")).toHaveText(suggestion);
+    await expect(dialog.locator(".message.answer")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+
     await button("記事の操作").click();
     await button("本文を再取得").click();
 
@@ -889,6 +898,39 @@ test("global assistant previews settings and registers a feed after confirmation
 
     await web.click();
 
+    const prompts: string[] = [];
+    const questionTop = () =>
+      page
+        .locator(".chat-thread .question")
+        .first()
+        .evaluate((el) => el.getBoundingClientRect().top);
+    let pendingTop: number | undefined;
+    await page.route(
+      "**/v1/agent",
+      async (route) => {
+        pendingTop = await questionTop();
+        await route.continue();
+      },
+      { times: 1 }
+    );
+    page.on("request", (req) => {
+      if (req.url().endsWith("/v1/agent") && req.method() === "POST") {
+        prompts.push(req.postDataJSON().question);
+      }
+    });
+    await button("定時便の時刻を 08:00 に変更して").click();
+
+    await expect(button("実行する")).toBeVisible();
+    await expect(input).toHaveValue("未読の記事を探して");
+    expect(prompts).toEqual(["定時便の時刻を 08:00 に変更して"]);
+    expect(await questionTop()).toEqual(pendingTop);
+
+    await button("取り消す").click();
+
+    await expect(page.getByText("取り消しました")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await button("AI アシスタント").click();
     await send("最新の時刻表を調べて");
 
     await expect(page.locator(".web-topic")).toContainText("フェリー 時刻表");

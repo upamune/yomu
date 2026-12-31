@@ -2,6 +2,20 @@ import XCTest
 
 @MainActor
 final class ReadingTests: XCTestCase {
+    private func checkAssistantPrompt(_ app: XCUIApplication) {
+        app.buttons["ライブラリ"].tap()
+        let assistant = app.buttons["AI アシスタント"]
+        XCTAssertTrue(assistant.waitForExistence(timeout: 8))
+        assistant.tap()
+        let prompt = app.buttons["定時便の時刻を 08:00 に変更して"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 8))
+        prompt.tap()
+        XCTAssertTrue(app.buttons["実行する"].waitForExistence(timeout: 12))
+        app.buttons["取り消す"].tap()
+        XCTAssertTrue(app.staticTexts["取り消しました"].waitForExistence(timeout: 8))
+        app.buttons["閉じる"].tap()
+    }
+
     private func checkAISettings(_ app: XCUIApplication) {
         app.buttons["ライブラリ"].tap()
         let settings = app.buttons["設定と配信"]
@@ -68,6 +82,7 @@ final class ReadingTests: XCTestCase {
         app.buttons["register"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'headline.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
+        checkAssistantPrompt(app)
         checkAISettings(app)
         row.tap()
         let save = app.buttons["あとで読む"]

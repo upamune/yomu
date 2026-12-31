@@ -208,6 +208,17 @@ internal fun Reading.chatDraft(scope: String = context) = if (scope == "agent") 
 internal fun Reading.withChatDraft(text: String, scope: String = context) =
     if (scope == "agent") copy(agentDraft = text) else copy(draft = text)
 
+internal fun chatLimit(context: String) = if (context == "agent") 3000 else 6000
+
+internal fun Reading.hasChatSource(ids: List<String>, scope: String = context) =
+    scope == "agent" || ids.isNotEmpty() || (scope == "issue" && issueId != null)
+
+internal fun Reading.afterChat(sent: Reading, threadId: String, fromDraft: Boolean): Reading {
+    if (thread != sent.thread || context != sent.context || articleId != sent.articleId) return this
+    val next = copy(thread = threadId)
+    return if (fromDraft && chatDraft() == sent.chatDraft()) next.withChatDraft("") else next
+}
+
 internal fun Reading.chatRequest(provider: String, ids: List<String>, article: Article?) = buildJsonObject {
     put("provider", provider)
     put("question", chatDraft().trim())

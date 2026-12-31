@@ -1,5 +1,5 @@
 import {
-  ArrowRight,
+  ArrowUp,
   Check,
   FileText,
   Link2,
@@ -335,10 +335,13 @@ export function Brief({ article }: { article: Article }) {
             <button
               type="button"
               key={question}
-              onClick={() => open({ kind: "chat", article, question })}
+              title="AI に送信"
+              onClick={() =>
+                open({ kind: "chat", article, suggestion: question })
+              }
             >
               {question}
-              <ArrowRight />
+              <ArrowUp />
             </button>
           ))}
         </>

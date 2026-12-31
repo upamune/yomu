@@ -114,8 +114,11 @@ test("translate, ask about the original paragraph and expand citations", async (
 
   await expect(dialog.locator("blockquote")).toContainText("Norway");
 
-  await dialog.getByText("要点を教えて").click();
-  await dialog.locator("textarea").press("Control+Enter");
+  await dialog.locator("textarea").fill("書きかけの質問");
+  await dialog.getByRole("button", { name: "要点を教えて" }).click();
+
+  await expect(dialog.locator(".question")).toHaveText("要点を教えて");
+  await expect(dialog.locator("textarea")).toHaveValue("書きかけの質問");
 
   await expect(dialog.locator(".question details")).toHaveCount(0);
   await expect(dialog.locator(".answer details")).not.toHaveAttribute("open");
@@ -270,9 +273,18 @@ test("read later starts with questions, advances, and accepts a link", async ({
   await page.getByText("要点と質問").click();
   await page.getByText("始発は何時になりましたか？").click();
 
-  await expect(page.locator("textarea")).toHaveValue(
-    "始発は何時になりましたか？"
-  );
+  const dialog = page.getByRole("dialog");
+
+  await expect(dialog.locator(".answer")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expect(dialog.locator(".question")).toHaveText([
+    "始発は何時になりましたか？",
+  ]);
+  await expect(dialog.locator("textarea")).toHaveValue("");
+
+  await page.setViewportSize({ width: 750, height: 720 });
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("e");

@@ -39,6 +39,7 @@ enum Shelf: Hashable {
 }
 
 struct Discussion {
+    let id = UUID()
     var title: String
     var agent = false
     var ids: [String] = []
@@ -150,6 +151,7 @@ final class Reader {
     var thread: String?
     var agentThread: String?
     var agentDraft = ""
+    var sendingQuestion: (discussion: UUID, text: String)?
     var isSearching = false
     var selectedParagraph: Int?
     var searchFocused = false

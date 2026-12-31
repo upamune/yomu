@@ -264,6 +264,9 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
     }
     val outgoing = m.sending?.takeIf { it.thread == r.thread && it.context == r.context && it.articleId == r.articleId }
     val pending = messages.lastOrNull()?.pending == true
+    val ids = chatIds(m, r.context)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val canAsk = m.sending == null && m.chatProvider(r.context) != null && r.hasChatSource(ids)
     var history by rememberSaveable { mutableStateOf(false) }
     val scope = when (r.context) {
         "agent" -> "AI アシスタント"
@@ -316,7 +319,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
         }
         LazyColumn(Modifier.fillMaxWidth().weight(1f), state = scroll, contentPadding = PaddingValues(Space.lg),
             verticalArrangement = Arrangement.spacedBy(Space.lg)) {
-            if (messages.isEmpty() && outgoing == null) {
+            if (r.thread == null && messages.isEmpty() && outgoing == null) {
                 val questions = if (r.context == "article" && r.selection == null)
                     (article?.rss ?: article?.reading?.brief)?.questions.orEmpty() else emptyList()
                 if (r.context == "agent") item {
@@ -328,10 +331,13 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
                 val suggestions = if (r.context == "agent") listOf("未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して")
                 else questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
                 items(suggestions.take(3)) { q ->
-                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { m.update(r.withChatDraft(q)) }
-                        .background(colors.surfaceContainer).padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = canAsk, role = Role.Button, onClickLabel = "AI に送信") {
+                            keyboard?.hide()
+                            m.ask(ids, q)
+                        }.background(colors.surfaceContainer).padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
                         Text(q, Modifier.weight(1f), fontSize = ReaderType.label, lineHeight = 23.sp)
-                        Icon(Glyph.ChevronRight, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                        Icon(Glyph.ArrowUp, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
                     }
                 }
             }
@@ -342,7 +348,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
             }
         }
         if (full && r.context != "agent") ScopePicker(m)
-        Composer(m, r.context, pending)
+        Composer(m, r.context, ids, pending)
     }
 }
 
@@ -392,20 +398,26 @@ internal fun WebSearchToggle(on: Boolean, enabled: Boolean, onChange: (Boolean) 
 }
 
 @Composable
-internal fun Composer(m: ReaderModel, context: String, pending: Boolean = false) {
+private fun chatIds(m: ReaderModel, context: String): List<String> {
     val r = m.reading
     val a = m.article
-    val ids = when (context) {
+    return when (context) {
         "article" -> listOfNotNull(a?.id)
         "compare" -> listOfNotNull(a?.id, r.compareId)
         "results" -> remember(m.data, r.filter, r.query) { m.data.filtered(r).take(50).map { it.id } }
         else -> emptyList()
     }
+}
+
+@Composable
+internal fun Composer(m: ReaderModel, context: String, ids: List<String> = chatIds(m, context), pending: Boolean = false) {
+    val r = m.reading
+    val a = m.article
     val busy = m.sending != null
     val agent = context == "agent"
-    val maxLength = if (agent) 3000 else 6000
+    val maxLength = chatLimit(context)
     val draft = r.chatDraft(context)
-    val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && (agent || ids.isNotEmpty() || context == "issue")
+    val sendable = draft.isNotBlank() && draft.length <= maxLength && !busy && !pending && r.hasChatSource(ids, context)
     val keyboard = LocalSoftwareKeyboardController.current
     fun send() {
         if (!sendable) return

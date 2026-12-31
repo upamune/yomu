@@ -26,7 +26,7 @@ struct Conversation: View {
     @Environment(Library.self) var library
     @State private var selected: Set<String>
     @State private var carried: Set<String> = []
-    @State private var sending = false
+    private var sending: Bool { reader.sendingQuestion != nil }
     @State private var excerpt: String
     let scope: Discussion
 
@@ -79,23 +79,26 @@ struct Conversation: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Space.lg) {
                         if !historyOnly && !scope.agent { sources }
-                        if messages.isEmpty && !historyOnly {
+                        if messages.isEmpty && !historyOnly && !sending {
                             if scope.agent {
                                 Text("ライブラリを整理する").font(.title2.bold())
                                 Text("記事を探したり、URL を登録したり、設定を変えられます。変更前に内容を確認できます。")
                                     .foregroundStyle(.secondary)
                             }
                             ForEach(prompts, id: \.self) { prompt in
-                                Button { input.wrappedValue = prompt } label: {
-                                    HStack { Text(prompt); Spacer(); Image(systemName: "chevron.right").foregroundStyle(.secondary) }
-                                        .padding(Space.md).background(Ink.list, in: RoundedRectangle(cornerRadius: 12))
-                                }.buttonStyle(.plain)
+                                Button { send(prompt) } label: {
+                                    HStack { Text(prompt); Spacer(); Image(systemName: "arrow.up").foregroundStyle(.secondary) }
+                                        .padding(Space.md).background(Ink.list, in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(!canSend(prompt)).accessibilityHint("AI に送信")
                             }
                         }
                         ForEach(messages) { item in
                             message(item).id(item.id)
                         }
-                        if sending { ProgressView("回答を作成中") }
+                        if let pending = reader.sendingQuestion, pending.discussion == scope.id {
+                            questionBubble(pending.text)
+                            ProgressView("回答を作成中")
+                        }
                     }.padding()
                 }.onChange(of: messages.last?.id, initial: true) {
                     if let id = messages.last?.id { proxy.scrollTo(id, anchor: .top) }
@@ -109,8 +112,8 @@ struct Conversation: View {
                     WebSearchToggle(enabled: $webSearch).disabled(waiting)
                     TextField(scope.agent ? "依頼や URL を入力" : "質問する", text: input, axis: .vertical)
                         .textFieldStyle(.plain).lineLimit(1...5).padding(.vertical, Space.sm)
-                    AsyncButton("送信", icon: "arrow.up.circle.fill") { try await ask() }
-                        .buttonStyle(.plain).labelStyle(.iconOnly).font(.title).disabled(!canSend || waiting)
+                    Button("送信", systemImage: "arrow.up.circle.fill") { send() }
+                        .buttonStyle(.plain).labelStyle(.iconOnly).font(.title).disabled(!canSend(draft))
                 }.padding(Space.sm)
                     .background(Ink.list, in: RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Ink.line))
@@ -125,12 +128,16 @@ struct Conversation: View {
             }
     }
 
+    private func questionBubble(_ text: String) -> some View {
+        Text(text).textSelection(.enabled).padding(Space.md)
+            .background(Ink.hover, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.leading, Space.xl).frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
     @ViewBuilder private func message(_ item: Message) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             if item.role == "user" {
-                Text(item.text).textSelection(.enabled).padding(Space.md)
-                    .background(Ink.hover, in: RoundedRectangle(cornerRadius: 16))
-                    .padding(.leading, Space.xl).frame(maxWidth: .infinity, alignment: .trailing)
+                questionBubble(item.text)
             } else if let agent = item.agent, item.web == nil, item.pending != true {
                 AgentReply(item: item, turn: agent)
             } else if item.pending == true {
@@ -150,8 +157,9 @@ struct Conversation: View {
         }
     }
 
-    private var canSend: Bool {
-        let question = draft.trimmed
+    private func canSend(_ text: String) -> Bool {
+        guard !waiting && !sending else { return false }
+        let question = text.trimmed
         if scope.agent { return !question.isEmpty && question.utf16.count <= 3000 && providers.contains(destination) }
         return !question.isEmpty && question.utf16.count <= 6000 && providers.contains(destination)
             && (!selected.isEmpty || scope.issueId != nil)
@@ -188,37 +196,59 @@ struct Conversation: View {
             })
     }
 
-    private func ask() async throws {
-        sending = true
-        defer { sending = false }
-        if scope.agent {
-            struct Request: Encodable, Sendable {
-                let provider, question: String
-                let thread: String?
-                let web: Bool
-            }
-            let body = Request(provider: destination, question: draft.trimmed, thread: thread, web: webSearch)
-            let reply: Message = try await library.api.post("agent", body)
-            reader.agentThread = reply.thread
-            reader.agentDraft = ""
-            await library.sync()
-            return
-        }
-        let request = Question(
-            usage: usage, web: webSearch,
-            provider: destination, question: reader.question.trimmed, thread: reader.thread,
-            articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
-            revision: scope.revision, issueId: scope.issueId, history: carried.isEmpty ? nil : Array(carried),
-            paragraph: scope.paragraph)
-        do {
-            let answer: Message = try await library.api.post("chat", request)
-            reader.thread = answer.thread
-            reader.question = ""
+    private func send(_ suggestion: String? = nil) {
+        let text = suggestion ?? draft
+        guard canSend(text) else { return }
+        reader.sendChat(text, in: scope, web: webSearch, fromDraft: suggestion == nil,
+            ids: scope.ids.filter { selected.contains($0) }, excerpt: scope.selection == nil ? nil : excerpt,
+            history: carried.isEmpty ? nil : Array(carried)) {
             carried.removeAll()
+        }
+    }
+}
+
+extension Reader {
+    func sendChat(_ text: String, in scope: Discussion, web: Bool, fromDraft: Bool,
+                  ids: [String], excerpt: String? = nil, history: [String]? = nil,
+                  onSent: @escaping @MainActor () -> Void = {}) {
+        let usage = scope.revision == nil ? "library" : "article"
+        let provider = library.preferred(usage)
+        let prior = scope.agent ? agentThread : thread
+        let prompt = text.trimmed
+        guard sendingQuestion == nil, library.state.settings.generalProviders.contains(provider),
+              !prompt.isEmpty, prompt.utf16.count <= (scope.agent ? 3000 : 6000) else { return }
+        sendingQuestion = (scope.id, prompt)
+        Task {
+            defer { sendingQuestion = nil }
+            do {
+                let reply: Message
+                if scope.agent {
+                    struct Request: Encodable, Sendable {
+                        let provider, question: String
+                        let thread: String?
+                        let web: Bool
+                    }
+                    reply = try await library.api.post("agent", Request(provider: provider, question: prompt, thread: prior, web: web))
+                } else {
+                    let body = Question(usage: usage, web: web, provider: provider, question: prompt, thread: prior,
+                        articleIds: ids, selection: excerpt, revision: scope.revision, issueId: scope.issueId,
+                        history: history, paragraph: scope.paragraph)
+                    reply = try await library.api.post("chat", body)
+                }
+                if case .chat(let active) = panel, active.id == scope.id {
+                    if scope.agent {
+                        agentThread = reply.thread
+                        if fromDraft && agentDraft == text { agentDraft = "" }
+                    } else {
+                        thread = reply.thread
+                        if fromDraft && question == text { question = "" }
+                    }
+                    onSent()
+                }
+            } catch {
+                library.notice = error.localizedDescription
+            }
             await library.sync()
-        } catch {
-            await library.sync()
-            throw error
         }
     }
 }

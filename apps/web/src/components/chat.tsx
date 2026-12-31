@@ -1,5 +1,5 @@
 import { ArrowUp, ArrowUpRight, Bookmark, Copy, Globe } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
 import { dateLabel, op, safeUrl, title as articleTitle } from "../lib/library";
@@ -472,9 +472,71 @@ export function useWebSearch(disabled: boolean) {
   };
 }
 
+function useChatInput(
+  initial: string | undefined,
+  enabled: boolean,
+  limit: number,
+  lastId: string | undefined,
+  submit: (text: string, web: boolean) => Promise<void>
+) {
+  const { busy, notice, run } = useAction();
+  const { web, webToggle } = useWebSearch(busy || !enabled);
+  const [question, setQuestion] = useState(initial ?? "");
+  const [pending, setPending] = useState<{ text: string; after?: string }>();
+  const canSend = (text: string) =>
+    enabled && !busy && Boolean(text.trim()) && text.trim().length <= limit;
+  const send = (suggestion?: string) => {
+    const text = (suggestion ?? question).trim();
+    if (!canSend(text)) {
+      return;
+    }
+    return run(async () => {
+      setPending({ text, after: lastId });
+      await submit(text, web);
+      if (suggestion === undefined) {
+        setQuestion("");
+      }
+    });
+  };
+  // Only a click on a brief creates a chat with an initial question.
+  const started = useRef(false);
+  const sendInitial = useEffectEvent(() => {
+    void send();
+  });
+  useEffect(() => {
+    if (initial && !started.current) {
+      started.current = true;
+      sendInitial();
+    }
+  }, [initial]);
+  return {
+    busy,
+    notice,
+    question,
+    setQuestion,
+    // Sync may publish the new messages before the request finishes.
+    outgoing: pending?.after === lastId ? pending?.text : undefined,
+    canSend,
+    send,
+    webToggle,
+  };
+}
+
+function validDestination(
+  panel: ChatPanel,
+  source: SourceOption["body"] | undefined,
+  providers: string[],
+  provider: string
+) {
+  return (
+    providers.includes(provider) &&
+    Boolean(panel.agent || source) &&
+    (source?.selection?.length ?? 0) <= 8000
+  );
+}
+
 function useChat(panel: ChatPanel) {
   const reader = useReader();
-  const { busy, notice, run } = useAction();
   const providers = generalProviders(reader.library.settings);
   const [thread, setThread] = useState(panel.thread);
   const messages = reader.library.messages
@@ -484,7 +546,6 @@ function useChat(panel: ChatPanel) {
   const usage = panel.article ? ("article" as const) : ("library" as const);
   const provider = usePreferred(usage);
   const waiting = Boolean(messages.at(-1)?.pending);
-  const { web, webToggle } = useWebSearch(busy || waiting);
   useEffect(() => {
     if (!waiting) {
       return;
@@ -497,55 +558,53 @@ function useChat(panel: ChatPanel) {
     return () => window.clearInterval(timer);
   }, [waiting]);
   const [scope, setScope] = useState(0);
-  const [question, setQuestion] = useState(panel.question ?? "");
   const [history, setHistory] = useState<string[]>([]);
   const switched = Boolean(previous && previous !== provider);
   const choices = panel.agent ? [] : documents(panel, messages, reader);
   const source = choices[scope]?.body;
-  const send = () =>
-    run(async () => {
+  const input = useChatInput(
+    panel.suggestion,
+    !waiting && validDestination(panel, source, providers, provider),
+    panel.agent ? 3000 : 6000,
+    messages.at(-1)?.id,
+    async (text, web) => {
       const answer = panel.agent
         ? await request<Message>("agent", {
             provider,
             web,
-            question: question.trim(),
+            question: text,
             thread,
           })
         : await request<Message>("chat", {
             provider,
             usage,
             web,
-            question: question.trim(),
+            question: text,
             thread: switched && !history.length ? undefined : thread,
             history: switched ? history : undefined,
             ...source,
           });
-      setQuestion("");
       setThread(answer.thread);
       setHistory([]);
       await sync();
-    });
+    }
+  );
   return {
+    ...input,
     agent: panel.agent,
-    webToggle,
     providers,
-    waiting,
-    busy,
-    notice,
     messages,
     provider,
     scope,
     setScope,
-    question,
-    setQuestion,
     history,
     setHistory,
     switched,
     choices,
     source,
-    send,
   };
 }
+
 function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
   const { provider, providers, busy, scope, setScope, choices, source } = chat;
   const { preview, open } = useReader();
@@ -587,20 +646,6 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
     </div>
   );
 }
-function invalidQuestion({
-  agent,
-  source,
-  question,
-  providers,
-  provider,
-}: ReturnType<typeof useChat>) {
-  return (
-    (!agent && !source) ||
-    !providers.includes(provider) ||
-    !question.trim() ||
-    (source?.selection?.length ?? 0) > 8000
-  );
-}
 function chatTitle(panel: ChatPanel) {
   if (panel.agent) {
     return "AI アシスタント";
@@ -612,7 +657,7 @@ function AgentIntro({ chat }: { chat: ReturnType<typeof useChat> }) {
   if (!chat.providers.includes(chat.provider)) {
     return <p className="hint">AI の設定でプロファイルを確認してください。</p>;
   }
-  if (chat.messages.length) {
+  if (chat.busy || chat.messages.length) {
     return null;
   }
   return (
@@ -623,41 +668,34 @@ function AgentIntro({ chat }: { chat: ReturnType<typeof useChat> }) {
   );
 }
 
-function ChatPrompts({
-  chat,
-  focus,
-}: {
-  chat: ReturnType<typeof useChat>;
-  focus: () => void;
-}) {
-  const { busy, question, setQuestion } = chat;
+function ChatPrompts({ chat }: { chat: ReturnType<typeof useChat> }) {
+  if (chat.busy || chat.messages.length) {
+    return null;
+  }
+  const prompts = chat.agent
+    ? [
+        "未読の記事を探して",
+        "いまの設定を教えて",
+        "定時便の時刻を 08:00 に変更して",
+      ]
+    : ["要点を教えて", "具体例で説明して", "背景を知りたい"];
   return (
-    <>
-      {" "}
-      {!question && !busy && !chat.messages.length && (
-        <div className="chat-prompts">
-          {(chat.agent
-            ? [
-                "未読の記事を探して",
-                "いまの設定を教えて",
-                "定時便の時刻を 08:00 に変更して",
-              ]
-            : ["要点を教えて", "具体例で説明して", "背景を知りたい"]
-          ).map((text) => (
-            <button
-              type="button"
-              key={text}
-              onClick={() => {
-                setQuestion(text);
-                focus();
-              }}
-            >
-              {text}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
+    <div className="chat-prompts">
+      {prompts.map((text) => (
+        <button
+          type="button"
+          key={text}
+          title="AI に送信"
+          disabled={!chat.canSend(text)}
+          onClick={() => {
+            void chat.send(text);
+          }}
+        >
+          {text}
+          <ArrowUp aria-hidden="true" size={16} />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -665,10 +703,12 @@ export function Chat({ panel }: { panel: ChatPanel }) {
   const chat = useChat(panel);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    input.current?.focus();
-  }, []);
+    if (!panel.suggestion) {
+      input.current?.focus();
+    }
+  }, [panel.suggestion]);
   const { busy, question, setQuestion } = chat;
-  const invalid = invalidQuestion(chat) || chat.waiting || busy;
+  const invalid = !chat.canSend(question);
   return (
     <Sheet title={chatTitle(panel)} side>
       <form
@@ -688,9 +728,9 @@ export function Chat({ panel }: { panel: ChatPanel }) {
         {!panel.agent && chat.switched && <Transfer {...chat} />}
         <Transcript
           messages={chat.messages}
-          sending={busy ? question : undefined}
+          sending={busy ? chat.outgoing : undefined}
         />
-        <ChatPrompts chat={chat} focus={() => input.current?.focus()} />
+        <ChatPrompts chat={chat} />
         {chat.notice}
         <div className="chat-input">
           {chat.webToggle}

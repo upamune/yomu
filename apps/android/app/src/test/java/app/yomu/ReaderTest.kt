@@ -10,6 +10,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun suggestionsSendOnlyTheTappedTextAndNeverConsumeTheDraft() {
+        val current = Reading(context = "agent", agentDraft = "未送信", draft = "記事の質問", webSearch = false)
+        val sent = current.withChatDraft("未読の記事を探して")
+        val request = sent.chatRequest("mock", emptyList(), null)
+        assertEquals("未読の記事を探して", request.getValue("question").jsonPrimitive.content)
+        assertFalse(request.getValue("web").jsonPrimitive.boolean)
+        assertEquals(current.copy(thread = "t"), current.afterChat(sent, "t", fromDraft = false))
+        assertEquals(current.copy(thread = "t"), current.afterChat(current, "t", fromDraft = false))
+        assertEquals("", current.afterChat(current, "t", fromDraft = true).agentDraft)
+        val other = current.copy(context = "article")
+        assertEquals(other, other.afterChat(sent, "t", fromDraft = false))
+    }
+
     @Test fun webSearchDefaultsOnAndKeepsTheChoiceForBothChatRequests() {
         val agent = Reading(context = "agent", agentDraft = "未読の記事を探して")
         val request = agent.chatRequest("mock", emptyList(), null)

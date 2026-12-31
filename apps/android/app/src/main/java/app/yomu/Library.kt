@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -614,9 +615,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                             if (brief.books.isNotEmpty()) Text("紹介された本　"+brief.books.joinToString("、"), Modifier.padding(Space.md))
                             brief.questions.forEach { q ->
                                 HorizontalDivider()
-                                Row(Modifier.fillMaxWidth().clickable {
-                                    if (r.draft.isBlank()) m.update(r.copy(draft = q, thread = null, selection = null))
-                                    m.chat("article")
+                                Row(Modifier.fillMaxWidth().clickable(enabled = m.sending == null, role = Role.Button, onClickLabel = "AI に送信") {
+                                    m.askFromBrief(a, q)
                                 }.heightIn(min = ReaderSize.androidTouch).padding(Space.md),
                                     horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                                     Icon(Glyph.Sparkles, null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
