@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.1.26](https://github.com/upamune/yomu/compare/v0.1.25...v0.1.26) - 2026-12-31
+
+### その他の変更
+- chibitempo の参照を Pulse（@upamune/pulse）に置き換える by @upamune in https://github.com/upamune/yomu/pull/21
+- Upgrade engine/runner Blood pin from 0.0.26 to 0.0.28 by @upamune in https://github.com/upamune/yomu/pull/25
+
 ## [v0.1.25](https://github.com/upamune/yomu/compare/v0.1.24...v0.1.25) - 2026-12-30
 
 ## [v0.1.24](https://github.com/upamune/yomu/compare/v0.1.23...v0.1.24) - 2026-12-30
