@@ -53,6 +53,7 @@
                 YOMU_WHISPER_CLI = "${pkgs.whisper-cpp}/bin/whisper-cli";
                 YOMU_FFMPEG = "${pkgs.ffmpeg-headless}/bin/ffmpeg";
                 YOMU_BLOOD_ROOT = tools.blood;
+                YOMU_PULSE_BLOOD_ROOT = tools.pulseBlood;
                 YOMU_CCCC = "${tools.cccc}/bin/cccc";
                 # mise is only the task runner here. Do not install personal
                 # tools or replace the runtimes pinned by flake.lock.
