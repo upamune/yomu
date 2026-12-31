@@ -14,10 +14,10 @@ import { Sheet } from "../src/components/common";
 import { ArticleList } from "../src/components/list";
 import { Annotation, Notes, Research } from "../src/components/notebook";
 import { AudioWorkspace } from "../src/components/playback";
+import { Review } from "../src/components/proposals";
 import { Shelf } from "../src/components/shelf";
 import { Story } from "../src/components/story";
 import { Discover } from "../src/components/subscriptions";
-import { Editor, Review, WikiPage } from "../src/components/wiki";
 import { optimistic } from "../src/lib/library";
 import {
   articlesIn,
@@ -74,9 +74,6 @@ function PreviewMenu({ panel }: { panel: Panel }) {
     }
     case "chat": {
       return <Chat panel={panel} />;
-    }
-    case "wiki": {
-      return <Editor {...panel} />;
     }
     case "proposal": {
       return <Review proposal={panel.proposal} />;
@@ -170,7 +167,6 @@ function usePreview(
           "palette",
           "keys",
           "chat",
-          "wiki",
           "proposal",
         ].includes(next.kind)
       ) {
@@ -223,8 +219,7 @@ export function List() {
 }
 
 export function LibraryExample({ font = "normal" }: { font?: string }) {
-  const { active, results, place, navigate, library } = useReader();
-  const page = library.pages.find((row) => row.id === place.item);
+  const { active, results, place, navigate } = useReader();
   const appearance = useContext(Appearance);
   const [focus, setFocus] = useState(false);
   const index = results.findIndex((row) => row.id === active?.id);
@@ -240,13 +235,12 @@ export function LibraryExample({ font = "normal" }: { font?: string }) {
       className="workspace"
       data-font={font}
       data-focused={focus}
-      data-open={Boolean(active || page)}
+      data-open={Boolean(active)}
     >
       <Commands move={step} back={() => (focus ? setFocus(false) : back())} />
       <Shelf {...appearance} />
       <List />
       <main className="reader">
-        {page && <WikiPage page={page} back={back} />}
         {active && (
           <Story
             key={active.id}
@@ -261,9 +255,7 @@ export function LibraryExample({ font = "normal" }: { font?: string }) {
             onLatest={() => navigate({ item: active.id })}
           />
         )}
-        {!(page || active) && (
-          <div className="blank">記事を選択してください。</div>
-        )}
+        {!active && <div className="blank">記事を選択してください。</div>}
       </main>
     </div>
   );

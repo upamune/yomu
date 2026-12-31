@@ -1,3 +1,4 @@
+import { articleInput, readingInput } from "../../services/mcp/reading.ts";
 import { createGenerator } from "ts-json-schema-generator";
 import { writeFileSync } from "node:fs";
 import { format } from "prettier";
@@ -7,7 +8,6 @@ import { settingsPatch } from "../../services/host/library.ts";
 import { podcastQuery } from "../../services/host/podcast.ts";
 import { refreshInput } from "../../services/host/article-refresh.ts";
 import { subscription, laterInput } from "../../services/host/collector.ts";
-import { patch } from "../../services/ai/wiki.ts";
 import { translationJobInput } from "../../services/ai/translation-jobs.ts";
 import { translationInput } from "../../services/ai/translate.ts";
 import { evidenceInput } from "../../services/ai/evidence.ts";
@@ -148,7 +148,6 @@ endpoint(
 endpoint("agent", "post", "agent", input(agentInput), ref("Message"));
 endpoint("agentDecision", "post", "agent/decision", input(decisionInput), ref("Message"));
 endpoint("chat", "post", "chat", input(chatInput), ref("Message"));
-endpoint("suggest", "post", "wiki", input(patch), ref("Proposal"));
 endpoint("settings", "put", "settings", input(settingsPatch), ref("Settings"));
 endpoint(
   "approve",
@@ -157,6 +156,10 @@ endpoint(
   obj({ id: string, accept: { type: "boolean" } }),
   obj({}),
 );
+endpoint("listReading","post","reading",input(readingInput),ref("ReadingPage"));
+endpoint("readingArticle","post","reading/article",input(articleInput),ref("Article"));
+for (const path of ["reading","reading/article"])
+  paths["/v1/"+path].post.security = [{mcp:[]}];
 const spec = {
   openapi: "3.1.0",
   info: { title: "yomu sync and reading", version: "1.0.0" },
@@ -164,6 +167,7 @@ const spec = {
   security: [{ device: [] }, { web: [], csrf: [] }],
   components: {
     securitySchemes: {
+      mcp: {type:"http",scheme:"bearer"},
       device: { type: "http", scheme: "bearer" },
       web: { type: "apiKey", in: "cookie", name: "yomu" },
       csrf: { type: "apiKey", in: "header", name: "X-Yomu" },

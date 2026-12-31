@@ -99,14 +99,6 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(old.cite(1, quote: "七時") == nil)
 }
 
-@Test func rejectsEscapingMarkdownPaths() throws {
-    for path in ["../secret.md", "/abs.md", "a/../../b.md", "wiki//a.md", "wiki/t:evil.md", "secret.key"] {
-        #expect(throws: Problem.self) { try MarkdownFolder(files: [path: "bad"]) }
-    }
-    #expect(MarkdownFolder.safePath("wiki/topics/冬ダイヤ.md"))
-    #expect(MarkdownFolder.safePath("raw/abc/5.md"))
-}
-
 @Test func scheduleInputRejectsBadValuesAndMergesDuplicates() throws {
     let times = try parseTimes("12:15, 07:30、12:15", zone: "Asia/Tokyo")
     #expect(times == ["07:30", "12:15"])

@@ -87,7 +87,7 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
     fun snapshot(): Snapshot = confirmed ?: Snapshot(
         cursor = one("cursor")?.toLong() ?: 0,
         settings = one("settings")?.let { wire.decodeFromString<Settings>(it) } ?: Settings(),
-        articles = list("articles"), sources = list("sources"), pages = list("pages"),
+        articles = list("articles"), sources = list("sources"),
         proposals = list("proposals"), issues = list("issues"), messages = list("messages"),
         deliveries = list("deliveries")
     ).also { confirmed = it }
@@ -111,12 +111,11 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
     fun apply(delta: Snapshot, sent: List<Op>, conflicts: List<Op>) {
         val updated = confirmed?.merged(delta)
         writableDatabase.transaction {
-            val kinds = setOf("articles", "sources", "pages", "proposals", "issues", "messages", "deliveries")
+            val kinds = setOf("articles", "sources", "proposals", "issues", "messages", "deliveries")
             if (delta.reset) kinds.forEach { delete("records", "kind=?", arrayOf(it)) }
             delta.deleted.filter { it.kind in kinds }.forEach { delete("records", "kind=? AND id=?", arrayOf(it.kind, it.id)) }
             delta.articles.forEach { save("articles", it.id, wire.encodeToString(it)) }
             delta.sources.forEach { save("sources", it.id, wire.encodeToString(it)) }
-            delta.pages.forEach { save("pages", it.id, wire.encodeToString(it)) }
             delta.issues.forEach { save("issues", it.id, wire.encodeToString(it)) }
             delta.messages.forEach { save("messages", it.id, wire.encodeToString(it)) }
             delta.proposals.forEach { save("proposals", it.id, wire.encodeToString(it)) }

@@ -6,10 +6,10 @@ import { Chat, Threads } from "./chat";
 import { Sheet } from "./common";
 import { Delivery, Issues } from "./delivery";
 import { Annotation, Notes, Research } from "./notebook";
+import { Review } from "./proposals";
 import { Devices, Evaluation, Settings } from "./settings";
 import { Shelf } from "./shelf";
 import { Discover, JoinFeed, SourceSettings } from "./subscriptions";
-import { Editor, Review } from "./wiki";
 
 const simple: Partial<Record<Panel["kind"], () => React.JSX.Element>> = {
   notes: Notes,
@@ -54,9 +54,6 @@ function DetailPanel({ panel, dark, toggle }: Parameters<typeof Panels>[0]) {
           <Shelf dark={dark} toggle={toggle} />
         </Sheet>
       );
-    }
-    case "wiki": {
-      return <Editor {...panel} />;
     }
     case "proposal": {
       return <Review proposal={panel.proposal} />;

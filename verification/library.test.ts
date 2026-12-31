@@ -271,11 +271,7 @@ test("expire ordinary text and its index without losing citations, saves, or ded
     paragraph: 0,
     quote: "こんばんは",
   };
-  db.run(
-    "INSERT INTO edits VALUES('wiki',1,?,?)",
-    JSON.stringify({ citations: [citation] }),
-    now,
-  );
+  db.put("messages", {id:"msg",thread:"t",provider:"mock",role:"user",text:"出航",citations:[citation],at:now});
   title = "改版";
   await c.refresh(s.id);
   const saved = await c.subscribe({ url: "https://example.org/other" });
@@ -614,6 +610,32 @@ test("reader keeps heading ranks and paragraph positions across feeds and standa
   assert.equal(rss.paragraphs[0], "New routes");
   assert.deepEqual(rss.headings, { 0: 2, 2: 3, 4: 6 });
   assert.deepEqual(rss.codeBlocks, { 3: "" });
+});
+
+test("technical headings, notes and code survive reader scoring without permalink glyphs", () => {
+  const prose = "The route follows the coast before turning north. ".repeat(12);
+  for (const body of ["Short", prose]) {
+    const result = articleText(
+      `<article><p>${body}</p>
+        <h2 id="share-routes">Share routes <a href="#share-routes">#</a></h2>
+        <p>Plan the next leg.</p>
+        <aside role="note" class="callout"><p>Check the tide.</p></aside>
+        <h3 id="shared-files">Shared files <a href="#shared-files">¶</a></h3>
+        <pre><code># keep this</code></pre>
+        <aside>Promo</aside><div class="share-buttons">Copy</div>
+        <aside role="note" hidden>Hidden</aside></article>`,
+      "https://example.org/port",
+    );
+    assert.deepEqual(result.headings, { 1: 2, 4: 3 });
+    assert.deepEqual(result.paragraphs.slice(1), [
+      "Share routes",
+      "Plan the next leg.",
+      "Check the tide.",
+      "Shared files",
+      "# keep this",
+    ]);
+    assert.ok(Object.hasOwn(result.codeBlocks ?? {}, 5));
+  }
 });
 
 test("the reader scores the main story and retains only its structure and literal code", () => {

@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-import { normalize, op, suggestions, title } from "../lib/library";
+import { op, suggestions, title } from "../lib/library";
 import type { Article, ArticleEdit } from "../lib/library";
 import { enqueue, request, sync, persistEdits } from "../lib/session";
 import { useReader, viewTitle } from "../lib/view";
@@ -26,12 +26,6 @@ export function Search() {
   const { library, navigate, place, open } = useReader();
   const [query, setQuery] = useState(place.q ?? "");
   const term = query.trim();
-  const normalized = normalize(term);
-  const pages = term
-    ? library.pages.filter((page) =>
-        normalize(`${page.title} ${page.markdown}`).includes(normalized)
-      )
-    : [];
   const articles = term ? suggestions(library.articles, term) : [];
   return (
     <Sheet title="ライブラリを検索">
@@ -53,7 +47,7 @@ export function Search() {
               open();
             }
           }}
-          placeholder="記事の本文、タグ、Wiki…"
+          placeholder="記事の本文、タグ…"
           value={query}
           maxLength={300}
           onChange={(event) => setQuery(event.target.value)}
@@ -64,17 +58,6 @@ export function Search() {
           </Action>
         </div>
       </form>
-      {pages.length > 0 && <h3>Wiki</h3>}
-      {pages.map((page) => (
-        <button
-          type="button"
-          className="row"
-          key={page.id}
-          onClick={() => navigate({ view: "wiki", item: page.id })}
-        >
-          {title(page.title)}
-        </button>
-      ))}
       {articles.length > 0 && <h3>記事</h3>}
       {articles.map((article) => (
         <button

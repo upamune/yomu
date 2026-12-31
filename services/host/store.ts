@@ -1,3 +1,5 @@
+import { migrateReading } from "./migrate-reading.ts";
+import { indexReading } from "./reading-index.ts";
 import { chmodSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
@@ -37,7 +39,6 @@ const kinds = [
   "sources",
   "articles",
   "issues",
-  "pages",
   "messages",
   "proposals",
   "deliveries",
@@ -139,6 +140,7 @@ export class Store {
         ) === "yomu-v1",
       );
     }
+    migrateReading(this);
     this.run(
       "INSERT OR IGNORE INTO series VALUES ('main',0,?,NULL)",
       this.now(),
@@ -228,11 +230,10 @@ export class Store {
   }
   // Return a request-local reader. Current permissions and reading state
   // belong to the article, while the quoted text belongs to the pinned revision.
-  articles(refs: { articleId: string; revision?: number }[]) {
-    const current = this.many(
-      "articles",
-      refs.map((r) => r.articleId),
-    );
+  articles(
+    refs: { articleId: string; revision?: number }[],
+    current = this.many("articles", refs.map((r) => r.articleId)),
+  ) {
     // Multiple notes and citations often pin the same body. Send just one
     // (article, revision) pair to SQLite, never the quotes or notes.
     const older = new Map<string, { articleId: string; revision: number }>();
@@ -287,7 +288,11 @@ export class Store {
       kind,
     ).map((r) => JSON.parse(r.body));
   }
-  put<K extends Kind>(kind: K, value: Item<K>) {
+  put<K extends Kind>(kind: K, value: Item<K>): void {
+    if (kind === "articles") {
+      if (!this.db.isTransaction) return this.atomic(() => this.put(kind, value));
+      indexReading(this, value as Article);
+    }
     this.run(
       "REPLACE INTO library(kind,id,body) VALUES(?,?,?)",
       kind,
@@ -310,7 +315,6 @@ export class Store {
       sources: [],
       messages: [],
       issues: [],
-      pages: [],
       proposals: [],
       deliveries: [],
     };

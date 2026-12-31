@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS series(id TEXT PRIMARY KEY,cursor INTEGER,last INTEGE
 CREATE TABLE IF NOT EXISTS slots(series TEXT,slot INTEGER,lo INTEGER,hi INTEGER,generation INTEGER,lease INTEGER,batch TEXT,state TEXT,PRIMARY KEY(series,slot));
 CREATE TABLE IF NOT EXISTS issue_items(issue TEXT,article TEXT,revision INTEGER,PRIMARY KEY(issue,article));
 CREATE TABLE IF NOT EXISTS outbox(id TEXT PRIMARY KEY,channel TEXT,destination TEXT,event TEXT,status TEXT,payload TEXT,attempts INTEGER DEFAULT 0,due INTEGER,UNIQUE(event,channel,destination));
-CREATE TABLE IF NOT EXISTS edits(id TEXT,version INTEGER,body TEXT,at INTEGER,PRIMARY KEY(id,version));
 CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY,action TEXT,expires INTEGER);
 CREATE TABLE IF NOT EXISTS usage(month TEXT PRIMARY KEY,reserved INTEGER);
 CREATE TABLE IF NOT EXISTS ai_jobs(id TEXT PRIMARY KEY,provider TEXT,request TEXT,expires INTEGER,response TEXT);
@@ -74,3 +73,10 @@ CREATE TABLE IF NOT EXISTS translation_parts (
   first INTEGER NOT NULL, content TEXT NOT NULL, PRIMARY KEY(job,first)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS feed_bindings(item TEXT PRIMARY KEY,article TEXT NOT NULL UNIQUE,permalink TEXT NOT NULL);
+
+-- A compact cursor per article/annotation. No copy of the text, notes or translations.
+CREATE TABLE IF NOT EXISTS reading_index(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, article TEXT NOT NULL, mark TEXT NOT NULL,
+  source TEXT NOT NULL, fingerprint TEXT NOT NULL, flags INTEGER NOT NULL,
+  changed INTEGER NOT NULL, UNIQUE(article,mark)
+);

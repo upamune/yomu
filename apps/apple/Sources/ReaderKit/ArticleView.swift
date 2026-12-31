@@ -12,6 +12,9 @@ struct ArticleView: View {
                     Button("記事が更新されました　最新版を開く") { reader.select(current, exact: true) }.padding(Space.sm)
                 }
                 ReaderText(article: article, current: current, bodySize: bodySize)
+                    .task(id: library.syncError == nil && current.content == "partial") {
+                        if current.revision == article.revision { await reader.expandExcerpt(current) }
+                    }
                     .id("\(article.id):\(article.revision)")
                     .onChange(of: current.revision) {
                         if current.content == "full", article.content != "full" || current.episode?.starts != nil, article.revision + 1 == current.revision {
@@ -144,15 +147,7 @@ private struct ReaderText: View {
                                 (video.automatic ? "書き起こし · 自動字幕" : "書き起こし · 公開字幕"))
                             .font(.callout).foregroundStyle(Ink.dim)
                     }
-                    if current.content == "excerpt" && article.revision == current.revision { Text("抜粋のみ").foregroundStyle(Ink.dim) }
-                    if current.content == "queued" || current.content == "fetching" {
-                        Text("本文を取得中…").foregroundStyle(Ink.dim).task {
-                            while !Task.isCancelled {
-                                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                                await library.sync()
-                            }
-                        }
-                    } else if current.revision == article.revision, let prepared = current.rss {
+                    if current.revision == article.revision, let prepared = current.rss {
                         BriefView(brief: prepared)
                     } else if (current.saved && article.revision == current.revision) || current.reading?.revision == article.revision, let brief = current.reading?.brief {
                         BriefView(brief: brief)
@@ -224,12 +219,6 @@ private struct ReaderText: View {
                                     }
                                     Button("この段落に質問") { reader.askHere(i) }
                                     if language == nil { Button("この段落を翻訳") { reader.translate("T", at: i) } }
-                                    Button("この段落を Wiki に追加") {
-                                        reader.panel = .note(
-                                            Note(
-                                                title: article.title, markdown: paragraph,
-                                                citations: [article.cite(i)].compactMap { $0 }))
-                                    }
                                 }
                                 .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                                 .id(i)
@@ -238,6 +227,18 @@ private struct ReaderText: View {
                             }
                         }
                     }.scrollTargetLayout()
+                    if current.revision == article.revision {
+                        if current.content == "queued" || current.content == "fetching" {
+                            Text("本文を取得中…").foregroundStyle(Ink.dim).task {
+                                while !Task.isCancelled {
+                                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                                    await library.sync()
+                                }
+                            }
+                        } else if current.content == "excerpt" || (current.content == "partial" && current.episode == nil) {
+                            Text("抜粋のみ").foregroundStyle(Ink.dim)
+                        }
+                    }
                     ForEach(Array((article.attachments ?? []).filter { $0 != article.episode?.audio }.enumerated()), id: \.offset) { i, attachment in
                         if let url = attachment.link { Link("添付ファイル \(i+1)　↗", destination: url) }
                     }
@@ -371,18 +372,6 @@ private struct Actions: View {
     @ViewBuilder private var tools: some View {
         TranslationMenu()
         IconButton("AI に質問", "sparkles", key: "A") { reader.askHere() }
-        Button {
-            reader.panel = .note(
-                Note(
-                    title: article.title, markdown: selected?.quote ?? article.title,
-                    citations: [selected ?? article.cite(0)].compactMap { $0 }))
-        } label: {
-            VStack(spacing: 1) {
-                Image(systemName: "book.closed").font(.body.weight(.medium))
-                Text("Wiki").font(.caption2)
-            }
-            .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
-        }.buttonStyle(.plain).help("Wiki に追加").accessibilityLabel("Wiki に追加")
         if let url = article.url.link {
             Link(destination: url) {
                 Image(systemName: "arrow.up.right.square")

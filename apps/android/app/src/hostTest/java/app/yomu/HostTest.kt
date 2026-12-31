@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 class HostTest {
-    @Test fun pairSyncReadQuoteApproveAndRevoke() {
+    @Test fun pairSyncReadQuoteAndRevoke() {
         val process = ProcessBuilder("node", "apps/android/qa/integration.mjs").apply {
             directory(File("../../..").canonicalFile)
             redirectError(ProcessBuilder.Redirect.INHERIT)
@@ -49,14 +49,6 @@ class HostTest {
             val citation = reply.citations.single()
             val original = api.article(citation.articleId, citation.revision)
             assertTrue(citation.quote in original.paragraphs[citation.paragraph])
-            val editor = Editor("朝のフェリー", reply.text, reply.citations)
-            val patch = wire.decodeFromJsonElement<Proposal>(api.request("/wiki", wire.encodeToJsonElement(editor).jsonObject))
-            assertEquals(patch.id, api.changes(update.cursor).proposals.single().id)
-            api.request("/approve", json("accept" to true, "id" to patch.id))
-            val reviewed = api.changes(update.cursor)
-            assertTrue(reviewed.proposals.isEmpty())
-            assertEquals(editor.markdown, reviewed.pages.single().markdown)
-            assertTrue(reviewed.deleted.contains(Deleted("proposals", patch.id)))
             api.request("/logout", json())
             assertEquals(401, assertThrows(RemoteError::class.java) { api.changes(0) }.code)
         } finally {

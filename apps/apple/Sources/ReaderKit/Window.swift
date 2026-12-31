@@ -188,7 +188,7 @@ struct Workspace: View {
         }
         .overlay(alignment: .bottom) {
             if shortcuts && reader.jumping {
-                Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター　W Wiki")
+                Text("G　A すべて　U 未読　S あとで読む　P ピックアップ　F スター")
                     .font(.caption).padding().background(.regularMaterial, in: .rect(cornerRadius: Radius.control))
                     .padding()
             }
@@ -253,7 +253,6 @@ struct Workspace: View {
                 Divider()
                 Button("次の記事") { reader?.navigate(1) }.keyboardShortcut(.downArrow, modifiers: [.command])
                 Button("前の記事") { reader?.navigate(-1) }.keyboardShortcut(.upArrow, modifiers: [.command])
-                Button("Wiki") { reader?.panel = .wiki }.keyboardShortcut("w", modifiers: [.command, .shift])
                 Button("設定と配信…") { reader?.panel = .preferences }.keyboardShortcut(",")
             }
         }

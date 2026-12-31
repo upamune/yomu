@@ -11,7 +11,6 @@ const jumps = {
   archive: "G E",
   duplicates: "G D",
   stars: "G F",
-  wiki: "G W",
 };
 export const shortcuts = {
   palette: `${modifier} K`,
@@ -65,7 +64,6 @@ export const commands: Record<Shortcut, string> = {
   picks: labels.picks,
   saved: labels.saved,
   stars: labels.stars,
-  wiki: labels.wiki,
 };
 export const jumpNames = Object.keys(jumps) as (keyof typeof jumps)[];
 export const groups: [string, Shortcut[]][] = [

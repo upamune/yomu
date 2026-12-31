@@ -50,7 +50,7 @@ Web でコードを入力してペアリングします。コードを発行す�
 docker compose exec -T host node services/host/admin.ts mcp my-reader articles 開発
 ```
 
-返った `deviceId` は失効用、`token` は MCP クライアント用です。この例は「開発」に属する購読元だけを読み取れます。最後のフォルダ引数を省くと全フォルダが対象です。権限は `articles`、`wiki`、`write`、`propose`、`subscribe` をカンマで列挙します。フォルダ限定の資格情報では Wiki 全体や購読追加、スケジュール変更を許可しません。提案の承認は登録端末で行います。
+返った `deviceId` は失効用、`token` は MCP クライアント用です。この例は「開発」に属する購読元だけを読み取れます。最後のフォルダ引数を省くと全フォルダが対象です。権限は `articles`、`conversations`、`write`、`propose`、`subscribe` をカンマで列挙します。[ハイライトの差分取得](../docs/llm-wiki.md) には `articles` のみを指定します。フォルダ限定の資格情報では会話履歴や購読追加、スケジュール変更を許可しません。提案の承認は登録端末で行います。
 
 Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer` にトークンを渡します。stdio では依存を導入した手元のリポジトリで `node services/mcp/stdio.ts` を起動します。クライアントの秘密設定から `YOMU_MCP_URL` に同じ HTTPS エンドポイント、`YOMU_MCP_TOKEN` にトークンを渡します。資格情報をリポジトリの設定ファイルに書き込みません。
 
@@ -58,9 +58,9 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 
 必要な接続先だけを有効にします。質問と選択した資料が送信されます。購読元で外部送信を禁止した記事や秘密 URL の購読は資料から除外してください。失敗しても別の接続先へ自動転送しません。
 
-- Ollama Cloud は下記のログイン済み CLI を使えます。API キーで直接接続する場合は `OLLAMA_API_KEY` と `OLLAMA_MODEL`、Fireworks は `FIREWORKS_API_KEY` と `FIREWORKS_MODEL` を設定します。API キー方式では用途ごとのモデルを各プレフィックスの `_CHAT_MODEL`、`_EDITION_MODEL`、`_WIKI_MODEL` で上書きできます。
+- Ollama Cloud は下記のログイン済み CLI を使えます。API キーで直接接続する場合は `OLLAMA_API_KEY` と `OLLAMA_MODEL`、Fireworks は `FIREWORKS_API_KEY` と `FIREWORKS_MODEL` を設定します。API キー方式では用途ごとのモデルを各プレフィックスの `_CHAT_MODEL`、`_EDITION_MODEL` で上書きできます。
 - 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
-- 定時便は `YOMU_EDITION_PROVIDER`、Wiki の生成は `YOMU_WIKI_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`claude`、`gemini`、`ollama` です。要約が間に合わないときは目次で発行します。
+- 定時便は `YOMU_EDITION_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`claude`、`gemini`、`ollama` です。要約が間に合わないときは目次で発行します。
 
 ### 翻訳用モデル
 
@@ -82,7 +82,7 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 
 ### Linux サーバーで AI を動かす
 
-Compose と同じ Linux マシンで、公式 CLI と Ollama を接続先ごとにユーザーサービスとして起動できます。Mac の電源が切れていても質問、翻訳、Wiki 作成、保存時の要約を処理できます。Android や iOS に API キーを入力する必要はありません。
+Compose と同じ Linux マシンで、公式 CLI と Ollama を接続先ごとにユーザーサービスとして起動できます。Mac の電源が切れていても質問、翻訳、保存時の要約を処理できます。Android や iOS に API キーを入力する必要はありません。
 
 1. Docker を使える一般ユーザーで Node.js 24、Bun、Python 3、systemd のユーザーサービスを用意します。ChatGPT は `codex login`、Claude は `claude auth login`、Gemini は `agy login` でログインします。Ollama Cloud は同じホストで Ollama を起動し、`ollama signin` でログインします。`ollama list` に使うモデルがなければ `ollama pull glm-5.2:cloud` でクラウド用のタグを登録します。
 2. ホストの `.env` に `YOMU_BRIDGE_PROVIDERS=chatgpt,claude,gemini,ollama-cloud` を設定します。使わない接続先はこの設定と下のインストールコマンドの両方から外してください。
@@ -164,7 +164,7 @@ Mac の停止中もホストは収集を続けます。対話の保留期限は 
 ## 日常の監視と保全
 
 - `./infra/monitor.sh` は稼働中のホストに対しヘルス、1 時間を超えた巡回遅延、配送保留、空き容量 10% 未満、ホストプロセスのメモリ 1 GiB 超過を確認します。異常時は非ゼロで終了します。登録済み端末からは `GET /v1/monitor` でも状態を取得できます。サービスの起動状態は `docker compose ps` で確認できます。
-- 公開購読の取得結果は圧縮・暗号化して合計 2 GB、最長 7 日間キャッシュします。90 日後に通常記事の本文を索引からも外します。ID、見出し、URL、印と既読状態、保存記事や Wiki の履歴・提案・会話が参照した版の本文は残ります。
+- 公開購読の取得結果は圧縮・暗号化して合計 2 GB、最長 7 日間キャッシュします。90 日後に通常記事の本文を索引からも外します。ID、見出し、URL、印と既読状態、保存記事やハイライト・提案・会話が参照した版の本文は残ります。
 - 別拠点をマウントし、`YOMU_BACKUPS` に保存先の絶対パス、`AGE_RECIPIENT` に age 公開鍵を指定して `./infra/backup.sh` を実行します。これらはホスト側シェルの環境変数です。日時付きの暗号化 SQLite ファイルを直近 7 世代保存します。取得キャッシュ、`.env`、署名鍵、Mac の認証情報は対象外です。`YOMU_KEY` と age 秘密鍵は別保管します。
 - 例としてサーバーの cron に以下を登録し、終了ステータスを監視します。マウント先は実際の環境に合わせてください。復元は月に 1 回、新しいボリュームで試します。
 
@@ -188,4 +188,4 @@ volumes:
     name: yomu-recovery-20261227
 ```
 
-復元時は旧端末、MCP、ブリッジ、専用 RSS の資格情報を失効させ、未確定の配送を保留し、メールと Webhook を無効にします。再登録後に Wiki の出典、既読、号、送信記録を照合します。以前の受信分と突き合わせてから外部配信を再開してください。
+復元時は旧端末、MCP、ブリッジ、専用 RSS の資格情報を失効させ、未確定の配送を保留し、メールと Webhook を無効にします。再登録後に ハイライトの出典、既読、号、送信記録を照合します。以前の受信分と突き合わせてから外部配信を再開してください。

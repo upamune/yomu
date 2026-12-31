@@ -55,7 +55,7 @@ def fixture(name):
                              level=["star", "highlight", "off", "off"][i % 4], manual="inherit", score=86,
                              reason="評価履歴なし", version=1))
     return dict(articles=articles, sources=list(sources.values()), settings=SETTINGS.copy(),
-                cursor=1, reset=True, deleted=[], issues=[], deliveries=[], pages=[], proposals=[], messages=[])
+                cursor=1, reset=True, deleted=[], issues=[], deliveries=[], proposals=[], messages=[])
 
 
 class Handler(BaseHTTPRequestHandler):

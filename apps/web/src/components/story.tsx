@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Highlighter,
-  BookPlus,
   ThumbsUp,
   ThumbsDown,
   ChevronDown,
@@ -21,7 +20,7 @@ import type { Article, ArticleInsert } from "../lib/library";
 import { currentParagraph, selectedPassage } from "../lib/passage";
 import { useReadingPosition } from "../lib/reading-position";
 import { enqueue, request } from "../lib/session";
-import { citationFor, useReader } from "../lib/view";
+import { useReader } from "../lib/view";
 import {
   OriginalLink,
   ShareButton,
@@ -190,21 +189,6 @@ export function Story({
     bilingual: () => reading.change("bilingual"),
     translated: () => reading.change("translated"),
   }));
-  const write = () => {
-    const citation = citationFor(
-      article,
-      picked.current?.paragraph ?? currentParagraph(ref.current)
-    );
-    const quote = picked.current?.value;
-    if (quote && article.paragraphs[citation.paragraph].includes(quote)) {
-      citation.quote = quote.slice(0, 240);
-    }
-    open({
-      kind: "wiki",
-      citations: citation.quote ? [citation] : [],
-      text: quote || "",
-    });
-  };
   const move = (
     <>
       <IconButton
@@ -253,13 +237,6 @@ export function Story({
           }
         />
         <IconButton
-          label="Wiki にクリップ"
-          onPointerDown={grab}
-          onClick={write}
-        >
-          <BookPlus />
-        </IconButton>
-        <IconButton
           label="ハイライトを追加"
           shortcut="annotate"
           onPointerDown={grab}
@@ -304,15 +281,6 @@ export function Story({
 
             <footer>
               <Feedback article={article} />
-              <button
-                className="clip-link"
-                type="button"
-                onPointerDown={grab}
-                onClick={write}
-              >
-                <BookPlus />
-                Wiki にクリップ
-              </button>
             </footer>
             {place.view === "saved" && article.saved && (
               <FinishLater article={article} />
@@ -501,10 +469,6 @@ function ArticleHeading({ article }: { article: Article }) {
         </aside>
       )}
       {article.video && <VideoCaption video={article.video} />}
-      {article.content === "excerpt" && <small>抜粋のみ</small>}
-      {(article.content === "queued" || article.content === "fetching") && (
-        <output>本文を取得中…</output>
-      )}
     </>
   );
 }
@@ -560,11 +524,29 @@ export function ArticleCopy({
           {inserts.get(index + 1)}
         </Fragment>
       ))}
-      {!article.paragraphs.length &&
-        !article.inserts?.length &&
-        !article.video && <Blank title="配信元から本文が届いていません。" />}
+      <ArticleEnd article={article} />
     </>
   );
+}
+
+function ArticleEnd({ article }: { article: Article }) {
+  if (article.content === "queued" || article.content === "fetching") {
+    return <output>本文を取得中…</output>;
+  }
+  if (
+    article.content === "excerpt" ||
+    (article.content === "partial" && !article.episode)
+  ) {
+    return <small>抜粋のみ</small>;
+  }
+  if (
+    !article.paragraphs.length &&
+    !article.inserts?.length &&
+    !article.video
+  ) {
+    return <Blank title="配信元から本文が届いていません。" />;
+  }
+  return null;
 }
 
 function OtherSources({ article }: { article: Article }) {

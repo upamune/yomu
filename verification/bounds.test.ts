@@ -215,22 +215,20 @@ test("the sync cursor resumes without skipping records, edits or deletions acros
   const db = new Store();
   t.after(() => db.db.close());
   const save = (id: string, title = id) =>
-    db.put("pages", {
+    db.put("messages", {
       id,
-      title,
-      version: 1,
+      thread:title, at:0, provider:"mock",role:"user",
       citations: [],
-      backlinks: [],
-      markdown: "あ".repeat(350_000),
+      text: "あ".repeat(350_000),
     });
   for (let i = 0; i < 17; i++) save(String(i));
   const page = db.changes(0);
   assert.equal(page.reset, true);
   assert.equal(page.more, true);
-  assert.equal(page.pages.length, 3);
-  const ids = new Set(page.pages.map((p) => p.id));
+  assert.equal(page.messages.length, 3);
+  const ids = new Set(page.messages.map((p) => p.id));
   save("0", "later");
-  db.remove("pages", "1");
+  db.remove("messages", "1");
   let cursor = page.cursor;
   let updated = false;
   for (let n = 0; n < 10; n++) {
@@ -238,9 +236,9 @@ test("the sync cursor resumes without skipping records, edits or deletions acros
     assert.ok(delta.cursor > cursor);
     assert.ok(!delta.reset);
     assert.ok(Buffer.byteLength(JSON.stringify(delta)) < 4 * 1024 * 1024);
-    for (const p of delta.pages) {
+    for (const p of delta.messages) {
       ids.add(p.id);
-      if (p.title === "later") updated = true;
+      if (p.thread === "later") updated = true;
     }
     for (const d of delta.deleted) ids.delete(d.id);
     cursor = delta.cursor;
@@ -250,6 +248,6 @@ test("the sync cursor resumes without skipping records, edits or deletions acros
   assert.equal(ids.size, 16);
   assert.ok(!ids.has("1"));
   assert.equal(db.changes(cursor).cursor, cursor);
-  assert.equal(db.changes(cursor).pages.length, 0);
+  assert.equal(db.changes(cursor).messages.length, 0);
   assert.ok(db.changes(cursor + 1).reset);
 });

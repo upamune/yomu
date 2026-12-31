@@ -22,8 +22,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 import java.io.IOException
 import java.util.UUID
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     val player = EpisodePlayer(app, viewModelScope, { target -> data.articles.find { it.id==target && it.episode!=null } }, { a, time -> capture(this,a,time) }) { id, seconds ->
@@ -105,8 +103,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var discovery by mutableStateOf<Discovery?>(null)
         private set
     var series by mutableStateOf<List<Series>>(emptyList())
-        private set
-    var audit by mutableStateOf<List<Audit>?>(null)
         private set
     var sample by mutableStateOf<Sample?>(null)
         private set
@@ -301,7 +297,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun jump(key: String): Boolean {
         jumping = false
         val target = jumps.entries.firstOrNull { it.value == key }?.key ?: return false
-        if (target == "wiki") navigate("wiki") else select(target)
+        select(target)
         return true
     }
 
@@ -395,7 +391,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 else -> select("all")
             }
             "chat", "annotation" -> navigate(r.returnTo)
-            "edit" -> navigate(if (r.returnTo == "library") "library" else "wiki")
             "devices", "sample", "delivery", "conflicts", "aiSettings" -> navigate("settings")
             "rssAI", "laterAI" -> navigate("aiSettings")
             else -> navigate("library")
@@ -477,7 +472,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         sample = null
         weeks = emptyList()
         series = emptyList()
-        audit = null
         offline = false
         withContext(disk) {
             clearSession(vault::clear) {
@@ -720,6 +714,19 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             wire.decodeFromJsonElement<List<Link>>(request("/preview", body).getValue("links"))
         }) { if (r.share == reading.share && r.render == reading.render) result(it) }
     }
+    suspend fun expandExcerpt(a: Article) {
+        val session = login ?: return
+        try {
+            withContext(Dispatchers.IO) {
+                Api(session.origin, session.token).raw("/article-refresh",
+                    json("id" to a.id, "revision" to a.revision, "action" to "expand"))
+            }
+            if (login == session) sync()
+        } catch (_: IOException) {
+            // Keep the cached excerpt usable offline. The next open can retry.
+        }
+    }
+
     fun refreshArticle(a: Article, action: String) {
         call(work = {
             wire.decodeFromJsonElement<Article>(request("/article-refresh",
@@ -797,7 +804,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
     fun chat(context: String) {
         val r = reading
-        val goBack = if (context == "article" && r.page in setOf("edit", "annotation", "wiki", "notes")) "library" else if (r.page == "chat" || r.page == "ask") r.returnTo else r.page
+        val goBack = if (context == "article" && r.page in setOf("annotation", "notes")) "library" else if (r.page == "chat" || r.page == "ask") r.returnTo else r.page
         update(r.copy(page = if (goBack == "library" && context == "article") "ask" else "chat", context = context, returnTo = goBack,
             thread = r.thread.takeIf { r.context == context }))
     }
@@ -855,7 +862,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             "paragraph" to if (r.context == "article") r.selection?.paragraph else null,
             "selection" to if (r.context == "article" && a != null) r.selection?.sourceQuote(a) else null,
             "revision" to if (r.context == "article") a?.revision else null,
-            "pageId" to if (r.context == "page") r.editor?.pageId else null,
             "issueId" to if (r.context == "issue") r.issueId else null
         )
         if (login == null) return
@@ -865,29 +871,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 update(reading.copy(thread = it.thread).withChatDraft(if (reading.chatDraft() == r.chatDraft()) "" else reading.chatDraft()))
         }
     }
-    fun quoteInWiki(a: Article) {
-        val passage = reading.selection
-        val index = passage?.paragraph ?: reading.paragraph.coerceAtLeast(0)
-        val excerpt = passage?.quote(a) ?: a.paragraphs.getOrNull(index)?.take(300)
-        val citations = excerpt?.let { listOf(Citation(a.id, a.revision, index, it)) }.orEmpty()
-        edit(text = excerpt?.let { "> $it\n\n" }.orEmpty(), citations = citations)
-    }
-    fun edit(page: Page? = null, text: String = "", citations: List<Citation> = emptyList()) {
-        val e = if (page == null) Editor(markdown = text, citations = citations)
-            else Editor(page.title, page.markdown, page.citations, page.id, page.version)
-        update(reading.copy(editor = e, page = "edit", returnTo = if (reading.page in setOf("library", "ask", "annotation")) "library" else "wiki"))
-    }
-    fun propose(editor: Editor) = call(work = { request("/wiki", wire.encodeToJsonElement(editor).jsonObject) }) {
-        if (editor == reading.editor) update(reading.copy(editor = null, page = "wiki"))
-        notice = "差分を確認してください"
-    }
-
-    fun generate(e: Editor, provider: String, ids: List<String>) = call(work = {
-        request("/wiki/generate", json("pageId" to e.pageId, "title" to e.title, "provider" to provider, "articleIds" to wire.encodeToJsonElement(ids)))
-    }) { navigate("wiki"); notice = "AI の提案と根拠を確認してください" }
-
-    fun inspectWiki() = call(false, { wire.decodeFromJsonElement<List<Audit>>(request("/wiki/audit").getValue("pages")) }) { audit = it }
-
     fun loadSeries() = call(false, {
         wire.decodeFromJsonElement<List<Series>>(request("/series").getValue("series"))
     }) { series = it }
@@ -930,29 +913,14 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         request("/opml", json("xml" to xml))
     }) { notice = "OPML を取り込みました（成功 ${it["count"]} 件、失敗 ${it["failed"]} 件）" }
 
-    fun export(uri: Uri, wiki: Boolean) = call(false, {
+    fun exportOpml(uri: Uri) = call(false, {
         val resolver = getApplication<Application>().contentResolver
-        val files = if (wiki) request("/export").getValue("files").jsonObject else null
-        require(files == null || files.keys.all(::safeWikiPath)) { "Wiki のファイル名が不正です" }
         val output = resolver.openOutputStream(uri, "wt") ?: error("保存先を開けません")
         output.use { stream ->
-            if (files != null) {
-                ZipOutputStream(stream).use { zip ->
-                    files.forEach { (path, value) ->
-                        zip.putNextEntry(ZipEntry(path))
-                        zip.write(value.jsonPrimitive.content.encodeToByteArray())
-                        zip.closeEntry()
-                    }
-                }
-            } else stream.write(raw("/opml").encodeToByteArray())
+            stream.write(raw("/opml").encodeToByteArray())
         }
     }) { notice = "書き出しました" }
 }
-
-internal fun safeWikiPath(path: String): Boolean =
-    path.endsWith(".md") && path.split('/').all { part ->
-        part.isNotEmpty() && part != "." && part != ".." && part.none { it == ':' || it == '\\' || it == '\u0000' }
-    }
 
 internal fun clearSession(credentials: () -> Unit, cache: () -> Unit) {
     try {

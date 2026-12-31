@@ -25,7 +25,6 @@ struct Sidebar: View {
                     menuRow("AI アシスタント", icon: "sparkles", target: .chat(Discussion(title: "AI アシスタント", agent: true)))
                     menuRow("ライブラリに質問", icon: "text.bubble", target: .research, key: "Q")
                     menuRow("定時便", icon: "newspaper", target: .issue)
-                    menuRow("Wiki", icon: "book.closed", target: .wiki, key: "G W")
                     menuRow("変更案（\(library.state.proposals.count)）", icon: "text.badge.checkmark", target: .proposals)
                     if !library.state.messages.isEmpty {
                         menuRow(

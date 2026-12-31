@@ -54,7 +54,6 @@ const snapshot: Snapshot = {
     webhook: route,
     providers: [],
   },
-  pages: [],
   proposals: [],
   messages: [],
   issues: [],

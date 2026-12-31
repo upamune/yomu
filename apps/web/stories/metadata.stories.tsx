@@ -2,8 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 
 import { Stamp } from "../src/components/common";
 import { ArticleMeta } from "../src/components/list";
+import { Citations } from "../src/components/proposals";
 import { Tags } from "../src/components/story";
-import { Citations } from "../src/components/wiki";
 import { citationFor } from "../src/lib/view";
 import { fixture } from "../src/testing/fixture";
 import { ExampleReader } from "./examples";
@@ -48,7 +48,7 @@ export const ManyTags: Example = {
   render: () => <Tags tags={worst.tags} />,
 };
 export const References: Example = {
-  name: "Wikiの出典",
+  name: "回答の出典",
   render: () => (
     <Citations items={[citationFor(articles[0]), citationFor(articles[2])]} />
   ),

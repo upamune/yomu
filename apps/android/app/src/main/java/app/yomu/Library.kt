@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -66,7 +67,7 @@ internal fun Menu(m: ReaderModel) {
     LinkRow(Glyph.Sparkles, "AI アシスタント") { m.chat("agent") }
     LinkRow(Glyph.Search, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
     LinkRow(Glyph.Clock, "定時便") { m.navigate("issues") }
-    LinkRow(Glyph.BookBookmark, "Wiki", shortcut = jumps["wiki"], count = data.proposals.size.takeIf { it > 0 }?.toString()) { m.navigate("wiki") }
+    if (data.proposals.isNotEmpty()) LinkRow(Glyph.GitCompare, "変更の提案", count = data.proposals.size.toString()) { m.navigate("proposals") }
     LinkRow(Glyph.Plus, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
     LinkRow(Glyph.Rss, "購読の管理") { m.navigate("sources") }
     LinkRow(Glyph.Settings, "設定", count = if (m.conflicts.isNotEmpty()) "要確認" else null) { m.navigate("settings") }
@@ -270,7 +271,6 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                 }
                 Action(Glyph.Sparkles, "表示中の記事に質問") { m.chat("results") }
                 Action(Glyph.Clock, "定時便") { m.navigate("issues") }
-                Action(Glyph.BookBookmark, "Wiki") { m.navigate("wiki") }
             }
         }
     }
@@ -420,6 +420,12 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                                       controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean, docked: Boolean) {
     val latest = m.data.articles.find { it.id == a.id }
     val progress = m.translation.progressLabel(a.paragraphs.size)
+    if (a.content == "partial" && a.episode == null && latest?.revision == a.revision && !m.offline) {
+        LaunchedEffect(a.id, a.revision) {
+            delay(300)
+            m.expandExcerpt(a)
+        }
+    }
     if (latest != null && latest.revision != a.revision) {
         LaunchedEffect(latest.revision) {
             if (latest.content == "full" && (a.content in setOf("partial","queued","fetching") || (a.episode?.starts == null && latest.episode?.starts != null)) && latest.revision == a.revision + 1) m.open(latest,exact = true)
@@ -559,8 +565,6 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                         else -> "書き起こし · 公開字幕"
                     })
                 }
-                if (a.content == "excerpt") Note("抜粋のみ")
-                if (a.content in setOf("queued","fetching")) Note("本文を取得中…")
                 (a.rss ?: a.reading?.brief?.takeIf { a.saved || a.reading.revision == a.revision })?.let { brief ->
                     var expanded by rememberSaveable(a.id, a.revision) { mutableStateOf(r.episodePane == EpisodePane.Summary) }
                     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(colors.surfaceContainer)) {
@@ -679,6 +683,11 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
             } else TranslationPair(index, m.translation, parallel, gap, content)
             DisposableEffect(index) { onDispose { layouts.remove(index); headers.remove(index) } }
         }
+        if (a.content in setOf("excerpt", "queued", "fetching") || (a.content == "partial" && a.episode == null)) item {
+            Box(Modifier.padding(horizontal = Space.xl, vertical = Space.md)) {
+                Note(if (a.content == "queued" || a.content == "fetching") "本文を取得中…" else "抜粋のみ")
+            }
+        }
         if (r.filter == "later" && a.saved) item {
             Button({ m.finishLater(a) }, Modifier.fillMaxWidth().padding(Space.xl)) {
                 Text(if (m.data.filtered(r).size > 1) "読み終えて次へ" else "読み終える")
@@ -716,8 +725,8 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
         val highlight = "ハイライト"
         val em = with(LocalDensity.current) { barCaptionSize.toDp() }
         val labelWidth = em * highlight.length + Space.sm
-        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 6
-        val highlightWidth = maxOf(maxWidth / (if (twoRows) 4 else 7), labelWidth)
+        val twoRows = maxWidth < labelWidth + (em * 2 + Space.lg) * 5
+        val highlightWidth = maxOf(maxWidth / (if (twoRows) 3 else 6), labelWidth)
         val navigation: @Composable RowScope.() -> Unit = {
             ReadingAction(Glyph.ChevronUp, "前へ", "前の記事", "K", enabled = index > 0) { m.open(list[index - 1]) }
             ReadingAction(Glyph.ChevronDown, "次へ", "次の記事", "J", enabled = index >= 0 && index < list.lastIndex) { m.open(list[index + 1]) }
@@ -730,9 +739,6 @@ private fun ArticleBar(m: ReaderModel, a: Article, list: List<Article>) {
             val asking = r.page == "ask"
             ReadingAction(Glyph.Sparkles, "AI", if (asking) "対話を閉じる" else "AI に質問", "A", active = asking) {
                 if (asking) m.back() else m.askHere()
-            }
-            ReadingAction(Glyph.BookPlus, "Wiki", "Wiki に引用を保存", active = r.page == "edit" || r.page == "wiki") {
-                if (r.page == "edit" || r.page == "wiki") m.back() else m.quoteInWiki(a)
             }
         }
         Column(Modifier.fillMaxWidth().padding(vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -776,8 +782,6 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
                     onClick = { expanded = false; m.change(a, "manual", JsonPrimitive(if (star) "off" else "star")) })
             }
             if (a.episode != null) {
-                DropdownMenuItem(text = { Text("Wiki に引用を保存") }, leadingIcon = { Icon(Glyph.BookPlus, null) },
-                    onClick = { expanded = false; m.quoteInWiki(a) })
                 DropdownMenuItem(text = { Text(if (a.saved) "保存を解除" else "あとで読む") }, leadingIcon = { Icon(Glyph.Bookmark, null) },
                     onClick = { expanded = false; m.change(a, "saved", JsonPrimitive(!a.saved)) })
                 DropdownMenuItem(text = { Text(if (a.read) "未読に戻す" else "既読にする") }, leadingIcon = { Icon(Glyph.CircleCheck, null) },

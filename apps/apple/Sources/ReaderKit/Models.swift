@@ -144,13 +144,6 @@ struct Citation: Hashable, Codable, Sendable {
     let quote: String
 }
 
-struct Page: Identifiable, Codable, Sendable {
-    let id, title, markdown: String
-    let version: Int
-    let citations: [Citation]
-    let backlinks: [String]
-}
-
 struct Proposal: Identifiable, Codable, Sendable {
     let id, kind, title, before, after: String
     let warnings: [String]
@@ -222,7 +215,6 @@ struct Snapshot: Codable, Sendable {
     var settings = Preferences()
     var articles: [Article] = []
     var sources: [Source] = []
-    var pages: [Page] = []
     var proposals: [Proposal] = []
     var messages: [Message] = []
     var issues: [Issue] = []
@@ -244,7 +236,6 @@ struct Snapshot: Codable, Sendable {
         settings = delta.settings
         apply("articles", &articles, delta.articles) { $0.published > $1.published }
         apply("sources", &sources, delta.sources) { $0.title < $1.title }
-        apply("pages", &pages, delta.pages) { $0.title < $1.title }
         apply("proposals", &proposals, delta.proposals)
         apply("messages", &messages, delta.messages) { $0.at < $1.at }
         apply("issues", &issues, delta.issues) { $0.at > $1.at }
@@ -374,14 +365,7 @@ struct Question: Encodable, Sendable {
     let articleIds: [String]
     let selection: String?
     let revision: Int?
-    let pageId, issueId: String?
+    let issueId: String?
     let history: [String]?
     var paragraph: Int? = nil
 }
-struct Patch: Encodable, Sendable {
-    let title, markdown: String
-    let base: Int
-    let citations: [Citation]
-    let pageId: String?
-}
-struct FileExport: Decodable, Sendable { let files: [String: String] }

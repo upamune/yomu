@@ -7,17 +7,16 @@
 // When more is true, request the next page using this cursor before acknowledging local edits.
 // POST /v1/operations {operations:Op[]} => {conflicts:ArticleOp[]}. GET changes after sending.
 // GET /v1/articles/:id?revision=1 => Article. GET /v1/search?q=... => {articles:Article[]}
-// POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}. GET /v1/export => {files:Record<string,string>}
+// POST /v1/logout {}. GET /v1/opml, POST /v1/opml {xml:string}.
 // POST /v1/discover {url,render?:boolean,fromArticleId?:string} => {feeds:{url,title}[],links:{url,title}[]}
-// POST /v1/article-refresh {id,revision,action:"extract"|"generate"|"summary"|"transcribe"} => Article.
+// POST /v1/article-refresh {id,revision,action:"expand"|"extract"|"generate"|"summary"|"transcribe"} => Article.
 // Refresh the public body, regenerate configured AI, or regenerate only the summary without changing translations.
 // POST /v1/later {url,saveNote?} => Article. Save a public page without subscribing.
 // POST /v1/subscribe {url,folder?:string,render?:boolean,examples?:string[],sourceId?:string,fromArticleId?:string} => Source; sourceId repairs, fromArticleId joins a single saved page to the selected feed.
 // POST /v1/translate {provider,articleId,revision,start?:number,single?:boolean,limit?:number} => Translation (zero-based start, limit 1–80 paragraphs)
 // POST /v1/evidence {question} => {citations:Citation[]} for local review before sending.
-// POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,pageId?:string,issueId?:string} => Message (assistant)
-// POST /v1/wiki {title,markdown,base:number,citations:Citation[],pageId?:string} => Proposal
-// POST /v1/approve {id:string,accept:boolean} or /v1/undo {pageId:string,base:number} => {}
+// POST /v1/chat {evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,paragraph?:number,revision?:number,issueId?:string} => Message (assistant)
+// POST /v1/approve {id:string,accept:boolean} => {}
 // PUT /v1/settings partial Settings and optional one-shot prepareUnread with rss => Settings; POST /v1/history/clear {} or {articleId}
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
@@ -161,14 +160,6 @@ export interface Citation {
   paragraph: number;
   quote: string;
 } // zero based
-export interface Page {
-  id: string;
-  title: string;
-  markdown: string;
-  version: number;
-  citations: Citation[];
-  backlinks: string[];
-}
 export interface Proposal {
   id: string;
   kind: string;
@@ -224,8 +215,7 @@ export type AIUse =
   | "edition"
   | "translation"
   | "article"
-  | "library"
-  | "wiki";
+  | "library";
 export type Reasoning = "none" | "low" | "high" | "max";
 export interface AIProfile {
   reasoning?: Reasoning;
@@ -263,7 +253,6 @@ export interface Snapshot {
   settings: Settings;
   articles: Article[];
   sources: Source[];
-  pages: Page[];
   proposals: Proposal[];
   messages: Message[];
   issues: Issue[];
@@ -273,6 +262,25 @@ export interface Snapshot {
 // Source edits use base 0. Folder membership is an ordered list, [] clears it.
 // See operations.ts for the validated field and value pairs.
 // Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','claude','gemini','ollama','mock'.
-// Web pair returns {deviceId}. QR contains code only. Export includes wiki/topics/<title>.md, index.md, log.md, raw/<article>/<revision>.md.
+// Web pair returns {deviceId}. QR contains code only.
 // Delivery.status queued|sending|accepted|held|failed; retry only held/failed.
 // GET /v1/sample => {id,title,source} (blind evaluation), POST /v1/rate {id,wanted:boolean} => {}. GET /v1/metrics => {weeks:{week:string,count:number,precision:number,miss:number,lift:number}[]}
+
+// POST /v1/reading and /v1/reading/article use read-only MCP credentials.
+// Merge changes by (articleId, mark.id). A deletion never carries the old text.
+export interface ReadingSource {
+  articleId: string;
+  revision: number;
+  title: string;
+  url: string;
+}
+export type ReadingItem =
+  | (ReadingSource & { kind:"article"; saved:boolean; starred:boolean; read:boolean; tags:string[] })
+  | (ReadingSource & { kind:"highlight"; mark:Highlight; original:string })
+  | {kind:"deleted"; articleId:string; markId:string}
+  | {kind:"message"; message:Message};
+export interface ReadingPage {
+  cursor: string;
+  more: boolean;
+  items: ReadingItem[];
+}

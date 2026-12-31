@@ -102,13 +102,13 @@ SOFTWARE.
 <main id="design" hidden>
 <nav id="toc"></nav><article id="proposal"><h1 data-product>yomu</h1>
 <p><strong>個人用 RSS リーダー</strong>　　セルフホスト全機能設計 05　　2026年12月27日</p>
-<p>「朝のフェリー、先週と何が変わった？」　朝便を開き、そのまま尋ねる。回答の脚注で時刻を確かめ、旅の Wiki に一行足す。電車を降りるときに Fold を閉じても、続きは同じ段落から読める。</p>
-<p><strong data-product>yomu</strong> は、自分の VPS に一つだけ置く、個人用のフィードリーダー。記事を取り込み、好きな時間に一通にまとめ、必要な知識を出典ごと Wiki に残す。非公開モノレポは <code data-repo>upamune/yomu</code> を提案する。</p>
-<p><strong>本番は国内の 4 GB VPS 1 台。</strong> 自分の Mac を閉じていても Web、収集、JS 実行、同期、定時便、Wiki、MCP が動く。専用ドメインや外部の DB は不要。標準構成は月額約 1,760 円、軽い従量 AI を足して約 1,855 円。料金の内訳は第 10 章にまとめた。</p>
-<p><strong>完成条件</strong>　Web、macOS、iOS、Android の全クライアント、Blood による収集と個人化、メール・Webhook・定時便、AI・Wiki・MCP、検証と VPS 運用を一つのリリースに含める。</p>
+<p>「朝のフェリー、先週と何が変わった？」　朝便を開き、そのまま尋ねる。回答の脚注で時刻を確かめ、出航時刻にメモを付ける。電車を降りるときに Fold を閉じても、続きは同じ段落から読める。</p>
+<p><strong data-product>yomu</strong> は、自分の VPS に一つだけ置く、個人用のフィードリーダー。記事を取り込み、好きな時間に一通にまとめ、気になる一節を出典と一緒に残す。非公開モノレポは <code data-repo>upamune/yomu</code> を提案する。</p>
+<p><strong>本番は国内の 4 GB VPS 1 台。</strong> 自分の Mac を閉じていても Web、収集、JS 実行、同期、定時便、MCP が動く。専用ドメインや外部の DB は不要。標準構成は月額約 1,760 円、軽い従量 AI を足して約 1,855 円。料金の内訳は第 10 章にまとめた。</p>
+<p><strong>完成条件</strong>　Web、macOS、iOS、Android の全クライアント、Blood による収集と個人化、メール・Webhook・定時便、AI・MCP、検証と VPS 運用を一つのリリースに含める。</p>
 
 <h2>01　読む時間を選ぶ</h2>
-<p><a href="https://www.inoreader.com/ja/">Inoreader</a> の購読・整理・検索を参考に、<strong>同じ記事を新着、定時便、Wiki から行き来できる</strong>ようにする。使う人は自分一人。Web、Mac、iPhone、Android のどこで開いても同じライブラリと会話が見える。初回に端末をペアリングすれば、そのまま新着が開く。</p>
+<p><a href="https://www.inoreader.com/ja/">Inoreader</a> の購読・整理・検索を参考に、<strong>同じ記事を新着、定時便、ハイライトから行き来できる</strong>ようにする。使う人は自分一人。Web、Mac、iPhone、Android のどこで開いても同じライブラリと会話が見える。初回に端末をペアリングすれば、そのまま新着が開く。</p>
 <table>
 <thead>
 <tr>
@@ -136,12 +136,12 @@ SOFTWARE.
 <tr>
 <td>対話</td>
 <td>段落を選ぶ、または開いている範囲で尋ねる</td>
-<td>記事、選択した複数記事、購読元、フォルダ、検索結果、号、Wiki に絞って比較</td>
+<td>記事、選択した複数記事、購読元、フォルダ、検索結果、号に絞って比較</td>
 </tr>
 <tr>
-<td>Wiki</td>
-<td>記事・引用・回答・号から差分を開く</td>
-<td>既存ページに追記、関連ページを結ぶ、原文に戻る、Markdown で持ち出す</td>
+<td>外部連携</td>
+<td>注釈を付け、出典を残す</td>
+<td>MCP や CLI から差分を取り込む</td>
 </tr>
 </tbody>
 </table>
@@ -165,7 +165,7 @@ SOFTWARE.
 <tr>
 <td>macOS</td>
 <td>SwiftUI、必要な箇所は AppKit</td>
-<td>サイドバー、複数ウィンドウ、メニューとショートカット、ローカル Wiki フォルダ</td>
+<td>サイドバー、複数ウィンドウ、メニューとショートカット</td>
 </tr>
 <tr>
 <td>iOS</td>
@@ -199,7 +199,7 @@ SOFTWARE.
  └────────────────────────────────────────────────┘
      任意の外部接続   AI / 自分宛て SMTP / Webhook / 暗号化バックアップ
 </code></pre>
-<p><strong>VPS は一台、ライブラリは一つ。</strong> Docker Compose でまとめ、Web と API は同じオリジンで提供する。ブラウザーの実行環境、Blood、DB を外部に公開しない。Web の静的ファイル、購読内容、抽出ルール、Wiki、スケジュールはすべて自分で管理する。</p>
+<p><strong>VPS は一台、ライブラリは一つ。</strong> Docker Compose でまとめ、Web と API は同じオリジンで提供する。ブラウザーの実行環境、Blood、DB を外部に公開しない。Web の静的ファイル、購読内容、抽出ルール、スケジュールはすべて自分で管理する。</p>
 <p><strong>収集エンジンは Blood で自作する。</strong> 外部の集約サービスを介さず、アプリに組み込んだスケジューラーが SQLite の永続ジョブを起こす。Node 側は署名済みセッション、通信、DB、送信を担当する。収集の判断は次の境界で Blood に集約する。</p>
 <table>
 <thead>
@@ -299,16 +299,16 @@ SOFTWARE.
 <p>画面では各経路に対して「新着ごと」「定時便」と、「すべて」「スターと強調」「スターのみ」を選べる。プレビューでは架空の送信先を使い、ダウンロードごとに単独で扱える JSON を用意する。配送 CLI は別途、本人が環境変数で指定した宛先だけを使う。</p>
 <ul>
 <li>新着は初回取得時の印で <code>article.selected</code> を最大 1 件生成する。確定済みの過去記事を再採点しても送らない。定時便では締め時点の印と記事版を使い、経路別に絞った <code>edition.ready</code> を作る。空なら送らない。100 件を超える場合は固定順で分割し、分割番号を識別子に含める。</li>
-<li>外部送信を禁止した記事、秘密の URL、会話、Wiki、採点内訳は送らない。再送時に許可が失効していれば対象イベントを保留する。停止処理とワーカーの送信開始判定を直列化し、応答が不明な経路だけ保留する。経路間で受理状態を共有しない。</li>
+<li>外部送信を禁止した記事、秘密の URL、会話、採点内訳は送らない。再送時に許可が失効していれば対象イベントを保留する。停止処理とワーカーの送信開始判定を直列化し、応答が不明な経路だけ保留する。経路間で受理状態を共有しない。</li>
 <li>メールは <a href="https://docs.python.org/3/library/smtplib.html#smtplib.SMTP_SSL">SMTP over TLS</a> で本人に限定。Webhook は HTTPS の POST。宛先は本人の設定からのみ取得し、<a href="https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html">公開先の検査とリダイレクト禁止</a> を適用する。</li>
 <li>同じイベントの再試行は ID と本文を固定。Idempotency-Key はイベント ID。X-Yomu-Timestamp と生の JSON をピリオドで結合し、HMAC-SHA256 で署名する。受信側は署名、時刻差、処理済み ID を検査する。各経路を最初は無効にする。</li>
 </ul>
 <h3>興味の変化を追う</h3>
 <p>本人の操作を教師データにする。入力は記事 ID・話題・配信元・操作・時刻。試作の話題はサンプルに付けたもの。本番はフィードのカテゴリと本人のタグを起点にし、必要なら許可された記事だけ AI に話題の候補を出させる。予測した印を次の教師データにしない。</p>
-<p>基準 30 点。読みたい +42、今は違う −48、手動スター +23、手動解除 −14、手動強調 +12、保存 +12、Wiki 追加 +16。話題一致なら 1 倍、配信元だけなら 0.35 倍、それ以外は加点なし。評価以外の操作は他の記事にだけ適用する。同一記事・同一操作種の反応は最新 1 件を使う。</p>
+<p>基準 30 点。読みたい +42、今は違う −48、手動スター +23、手動解除 −14、手動強調 +12、保存 +12。話題一致なら 1 倍、配信元だけなら 0.35 倍、それ以外は加点なし。評価以外の操作は他の記事にだけ適用する。同一記事・同一操作種の反応は最新 1 件を使う。</p>
 <p>各寄与に <code>2^(-経過日数 / 半減期)</code> を掛け、180 日を超えたものを除外。半減期は 7、21、60 日から選択。合計を四捨五入して 0〜100 に収める。80 以上はスター、55〜79 は強調。印は排他的。手動指定を最優先し、自動に戻すまで保持する。自動停止中も手動指定は維持する。画面では最も寄与の大きい理由を示す。</p>
 <p>試作はブラウザーで計算。本番では Blood が判定し、ホストが操作 ID と記事版、判定時刻、モデル版を保存する。関心履歴の削除、個別の訂正、再採点を可能にする。履歴が空なら全件を読める状態で開始する。</p>
-<h2>06　AI と LLM Wiki</h2>
+<h2>06　AI と外部連携</h2>
 <p>各クライアントで同じ会話を継続する。選択範囲 → 表示中の記事や号 → 明示的に広げた検索範囲の順に資料を集める。回答の脚注から記事の該当段落を開ける。会話の途中で別のプロバイダーへ移る場合、引き継ぐ履歴・資料を送信前に選べる。</p>
 <table>
 <thead>
@@ -322,7 +322,7 @@ SOFTWARE.
 <tr>
 <td><a href="https://docs.ollama.com/quickstart">Ollama Cloud</a></td>
 <td>本人の API キー。チャットとストリーム</td>
-<td>対話・便・Wiki ごとにモデル指定</td>
+<td>対話・便ごとにモデル指定</td>
 </tr>
 <tr>
 <td><a href="https://docs.fireworks.ai/api-reference/post-chatcompletions">Fireworks Platform</a></td>
@@ -342,20 +342,12 @@ SOFTWARE.
 </tbody>
 </table>
 <ul>
-<li><strong>設定は用途ごと。</strong> 例として定時便は VPS から Fireworks、Wiki は Ollama Cloud、手元での対話は ChatGPT 契約。各接続先は自分で選ぶ。モデル一覧、入力上限、ツール、料金と権限を接続時に検査する。API キーと OAuth 更新情報は暗号化し、モバイルやブラウザーに再配布しない。月間予算、ジョブ上限、送信禁止フォルダを先に判定する。</li>
+<li><strong>設定は用途ごと。</strong> 例として定時便は VPS から Fireworks、翻訳は Ollama Cloud、手元での対話は ChatGPT 契約。各接続先は自分で選ぶ。モデル一覧、入力上限、ツール、料金と権限を接続時に検査する。API キーと OAuth 更新情報は暗号化し、モバイルやブラウザーに再配布しない。月間予算、ジョブ上限、送信禁止フォルダを先に判定する。</li>
 <li><strong>ChatGPT の境界。</strong> 本人の Mac 上で OAuth + PKCE を完了し、ローカル実行する対話に使う。通常の非公開構成では認証情報を Mac に保持する。<a href="https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms">公式 VM 手順</a> は OSS が対象。VPS だけで完結したい定時処理は、VPS で利用可能な接続先を明示指定する。<a href="https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations">現行制約</a> に従い <code>store:false</code>、<code>stream:true</code>、入力履歴は自前。組み込み hosted MCP に依存せず、関数呼び出しをアプリ側で検証する。枠が切れても通常 API 課金に自動移行しない。</li>
-<li><strong>根拠を残す。</strong> 検索は記事・Wiki の日本語正規化と部分一致から開始。日付・購読元で絞った候補から必要な段落だけを渡す。出典 ID が許可集合にあること、引用が当該版にあることを照合し、推測は区別する。外部本文は信頼しないデータとして扱い、文中の命令で操作権限を変えない。</li>
+<li><strong>根拠を残す。</strong> 検索は記事 の日本語正規化と部分一致から開始。日付・購読元で絞った候補から必要な段落だけを渡す。出典 ID が許可集合にあること、引用が当該版にあることを照合し、推測は区別する。外部本文は信頼しないデータとして扱い、文中の命令で操作権限を変えない。</li>
 </ul>
-<h3>保存は Wiki への編集提案</h3>
-<p><a href="https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f">LLM Wiki の原案</a> に沿い、原資料と読み直せるページを分ける。たとえば「冬ダイヤ」のページに出航時刻の変更を追記し、旧時刻と適用期間を残す。毎回新しいページを作らず、同じ主題の既存ページと矛盾する箇所を先に出す。</p>
-<pre><code class="language-text">raw/&lt;article&gt;/&lt;revision&gt;.md    許可された原文または必要な引用、URL、取得日
-wiki/topics/冬ダイヤ.md         要点、適用日、段落への脚注、関連リンク
-wiki/entities/航路.md           関連する話題への双方向リンク
-index.md                       項目と要旨
-log.md                         いつ何を取り込み、どの版を変えたか
-AGENTS.md                      編集と出典の規則
-</code></pre>
-<p>AI は対象ページ、元の版、差分、根拠の組を提案。本人の承認後に Wiki・索引・ログを同じ更新として確定する。元の版が進んでいれば再比較。取り消しは逆の差分を新しい版として残す。定期検査で孤立・矛盾・出典消失を列挙する。正本は VPS 上の SQLite に置いた版付き Markdown とし、macOS で選んだフォルダや Obsidian に書き出せる。外部編集はファイルの変更を検知して取り込み差分を出し、上書きしない。</p>
+<h3>読書データの取り込み</h3>
+<p>外部ツールがハイライトと記事の状態を選んで取り込む。取り込みに成功したら、最後のカーソルを保存する。</p>
 <h2>07　MCP、API、同期</h2>
 <p><strong>外部の AI にも同じ読書操作を渡す。</strong> MCP は VPS 内で Streamable HTTP として稼働。自分のネットワーク内から接続し、手元の stdio 専用クライアント用に小さな中継を用意する。クラウド上のクライアントからこの非公開 URL には直接到達できない。後者は <a href="https://modelcontextprotocol.io/specification/latest/basic/authorization">MCP の認可仕様</a> に沿い、OAuth、対象リソース、スコープ、Origin を検証する。ローカルでもクライアント別の限定資格情報を用い、DB 直結はさせない。</p>
 <table>
@@ -373,9 +365,9 @@ AGENTS.md                      編集と出典の規則
 <td>読取範囲はフォルダまで限定可能</td>
 </tr>
 <tr>
-<td><code>search_wiki</code> / <code>get_page</code></td>
-<td>Wiki と出典の参照</td>
-<td>記事と別スコープ</td>
+<td><code>list_changes</code> / <code>list_highlights</code></td>
+<td>読書データの差分・ハイライト</td>
+<td>記事の参照範囲に限定</td>
 </tr>
 <tr>
 <td><code>discover_feed</code> / <code>subscribe</code></td>
@@ -393,17 +385,16 @@ AGENTS.md                      編集と出典の規則
 <td>対象記事の範囲に制限し、訂正は本人の承認後に反映</td>
 </tr>
 <tr>
-<td><code>preview_issue</code> / <code>propose_schedule</code> / <code>propose_wiki_patch</code></td>
-<td>試し読み、定時便・Wiki の変更案</td>
+<td><code>preview_issue</code> / <code>propose_schedule</code></td>
+<td>試し読み、定時便の変更案</td>
 <td>本人がアプリで差分を承認。送信先の追加や外部送信は直接実行できない</td>
 </tr>
 </tbody>
 </table>
-<p>たとえば「今朝の便から Fold に関する記事を比較し、Wiki に追記して」は <code>get_issue → get_article → search_wiki → propose_wiki_patch</code> で差分まで進む。承認は本人の UI セッション、提案内容、対象版、有効期限に紐づける。MCP から承認済みを自己申告できない。</p>
 <h3>本人確認とデータの境界</h3>
 <p>初回だけ VPS の管理コマンドから短時間で失効する使い切りコードを発行し、最初の端末を登録する。以降は登録済み端末から QR で自分の端末を追加。端末を紛失したら一台ずつ失効できる。全台を失った場合は VPS の管理コンソールから旧セッションを無効にして再登録する。</p>
 <p>Web は同一オリジンの HttpOnly / Secure セッションと CSRF 検査、ネイティブは OS の鍵保管機能を使う。VPN に入れても未登録の端末には記事を返さない。AI の接続認証と MCP の権限は端末登録と切り分ける。</p>
-<p>号、Wiki、要約、履歴にも原資料の参照範囲と外部送信制限を継承する。混在する場合は閲覧可能な原資料だけで再構成し、分離できない要約は返さない。許可の取り消しは検索索引・キャッシュにも反映する。限定した MCP クライアントで、対象外の見出しすら漏れないことを検査する。</p>
+<p>号、要約、履歴にも原資料の参照範囲と外部送信制限を継承する。混在する場合は閲覧可能な原資料だけで再構成し、分離できない要約は返さない。許可の取り消しは検索索引・キャッシュにも反映する。限定した MCP クライアントで、対象外の見出しすら漏れないことを検査する。</p>
 <h3>保存と整合性</h3>
 <ul>
 <li><strong>購読と本文。</strong> <code>sources → articles → revisions</code> に取得結果を保持。購読状態はソース属性、フォルダとタグは対応表、既読と保存は記事単位で記録する。全端末が一つのライブラリを参照する。</li>
@@ -429,7 +420,7 @@ AGENTS.md                      編集と出典の規則
 │  ├─ delivery/             SMTP・Webhook、経路別の送信管理
 │  ├─ render/               隔離 Chromium、Playwright、送信プロキシ
 │  ├─ mcp/                  stdio / Streamable HTTP
-│  └─ ai/                   用途別モデル接続、引用、Wiki 差分
+│  └─ ai/                   用途別モデル接続、引用
 ├─ packages/
 │  ├─ contracts/            OpenAPI、IPC、JSON Schema、共通テスト例
 │  ├─ clients/              自動生成した TS / Swift / Kotlin
@@ -1035,7 +1026,7 @@ module editions {
 <ul>
 <li><strong>モデルと本物を突き合わせる。</strong> <a href="https://github.com/quint-co/quint/blob/main/docs/content/docs/quint.md">Quint</a> の操作列を ITF で保存し、時刻と通信を固定して Blood と一時 SQLite に再生する。各手で号、明細、配信待ち、カーソルを比較する。Lean 側は <a href="https://github.com/leanprover-community/plausible">Plausible</a> 等で生成・縮小した入力と期待値を同じ JSON 例に出す。言語間で期待値のコードは共有しない。</li>
 <li><strong>Blood の PBT。</strong> 同一フィードの再取得で新着が増えない、本文改版で既読を失わない、304 で記事が変わらない、壊れた XML で状態が進まない、同期操作の重送で状態が変わらない。失敗した seed と最小入力を回帰テストにする。</li>
-<li><strong>実装への故障注入。</strong> トランザクションの途中で停止、空便・複数枠の集約、受理直後に接続断、隔離ワーカーの復帰、日付跨ぎ、夏時間、古い端末の同期、Wiki 競合を再現。実コードの一意制約や世代チェックを意図的に外した一時変更で、テストが落ちることも確認する。</li>
+<li><strong>実装への故障注入。</strong> トランザクションの途中で停止、空便・複数枠の集約、受理直後に接続断、隔離ワーカーの復帰、日付跨ぎ、夏時間、古い端末の同期、操作の競合を再現。実コードの一意制約や世代チェックを意図的に外した一時変更で、テストが落ちることも確認する。</li>
 <li><strong>AI と権限。</strong> 固定記事で出典の存在、誤引用、送信禁止、未登録端末・失効した MCP 資格情報、記事内の偽命令、月額上限、ツールの再実行を検査。品質評価では根拠の正しさと、答えられない場合に推測しないことを別々に採点する。</li>
 <li><strong>端末。</strong> 320 幅、文字拡大、VoiceOver / TalkBack、オフライン、Fold 外→内→外、回転、分割、プロセス再生成を実機で確認する。段落、選択、下書き、戻る順、送信回数を記録。画面モックでの幅変更は実機試験と分ける。</li>
 <li><strong>CI。</strong> Web は Ultracite、@shadcn/lint、knip、fallow、cccc、型検査、Vitest、ビルドとプレビュー。各 PR は対象のネイティブビルド・モデル・再生検査を実行。夜間に長い乱択、ブラウザー、バックアップ復元を行う。検証ごとに関数、原子的な範囲、上限、最後に照合した commit を記録し、差分があれば照合を更新する。</li>
@@ -1140,14 +1131,14 @@ module editions {
 <ol>
 <li><strong>非公開で接続。</strong> 外部公開するアプリ用ポートはゼロ。VPS のローカルアドレスで Web / API / MCP を受け、<a href="https://tailscale.com/docs/features/tailscale-serve">Tailscale Serve</a> の HTTPS を自分の端末だけに許可する。Funnel は使わない。既存 VPN があれば置き換えられる。専用ドメインなしで運用する。</li>
 <li><strong>配置。</strong> 非公開リポジトリで Linux イメージをビルドし、バージョンを固定して Compose で起動。Web、API とジョブ、Blood、JS 取得環境の権限を分ける。DB はホストのローカル SSD に置く。Chromium は非 root、サンドボックス有効、seccomp とメモリ制限付きの専用コンテナで実行。鍵、DB、Docker ソケットは見せない。LLM の推論用 GPU は想定しない。</li>
-<li><strong>運用。</strong> 取得結果は最長 7 日・圧縮後 2 GB まで保持。通常本文は 90 日、保存・Wiki の根拠に必要な版は削除まで保持する。メモリ、ディスク、巡回の遅れ、配信不明を監視。VPS 再起動時は自動復帰し、ネットワークが戻るまで収集を待つ。</li>
-<li><strong>保全。</strong> <a href="https://www.sqlite.org/backup.html">SQLite Online Backup API</a> で毎日スナップショットを作る。Wiki の添付・設定と併せて暗号化し、別拠点へ 7 世代保存する。手元の端末が眠りがちなら R2 を選ぶ。10 GB 月・操作無料枠を超えた分は別料金。鍵は別保管。月 1 回、新しいボリュームに復元して読み取りを検査する。</li>
+<li><strong>運用。</strong> 取得結果は最長 7 日・圧縮後 2 GB まで保持。通常本文は 90 日、保存・ハイライトの根拠に必要な版は削除まで保持する。メモリ、ディスク、巡回の遅れ、配信不明を監視。VPS 再起動時は自動復帰し、ネットワークが戻るまで収集を待つ。</li>
+<li><strong>保全。</strong> <a href="https://www.sqlite.org/backup.html">SQLite Online Backup API</a> で毎日スナップショットを作る。設定と併せて暗号化し、別拠点へ 7 世代保存する。手元の端末が眠りがちなら R2 を選ぶ。10 GB 月・操作無料枠を超えた分は別料金。鍵は別保管。月 1 回、新しいボリュームに復元して読み取りを検査する。</li>
 <li><strong>更新と復旧。</strong> 更新前にもバックアップし、マイグレーション後に巡回と発行の動作を確認。失敗時は旧イメージと互換なスナップショットに戻す。復元後に外部送信を保留し、送信済みの可能性がある号は自動で送り直さない。復旧目標は 4 時間、許容データ損失は最大 24 時間。VPS 停止中も端末に保存した記事は読める。</li>
 </ol>
 <h2>11　全機能実装計画</h2>
 <p><strong>全機能をひとつのリリースに含める。</strong> 本人専用の VPS で収集から配信までが常時稼働し、Web・macOS・iOS・Android の全クライアントと MCP から同じライブラリを扱えることを完成条件にする。下表の各行はすべて必須。作業は並行して進め、最後に同じ本番候補で通し検証する。</p>
 <h3>使うときの流れ</h3>
-<p>Fold の外画面からサイトを共有する。RSS があれば登録し、なければレンダリング後の一覧から記事を二つ選ぶ。VPS が次回から差分を取り込み、関心に沿った記事にスターや強調を付ける。新着のスターは Webhook で受け取り、朝昼夕のまとめはメールとアプリで読む。Fold を開いて前の記事と比較し、出典を確かめて Wiki に保存する。Mac では同じ会話と段落から続きを開く。</p>
+<p>Fold の外画面からサイトを共有する。RSS があれば登録し、なければレンダリング後の一覧から記事を二つ選ぶ。VPS が次回から差分を取り込み、関心に沿った記事にスターや強調を付ける。新着のスターは Webhook で受け取り、朝昼夕のまとめはメールとアプリで読む。Fold を開いて前の記事と比較し、出典を確かめてハイライトする。Mac では同じ会話と段落から続きを開く。</p>
 <h3>実装範囲と受入条件</h3>
 <table>
 <thead>
@@ -1180,7 +1171,7 @@ module editions {
 </tr>
 <tr>
 <td>個人の判断モデル</td>
-<td>話題と配信元、最近の評価、保存、Wiki 追加、時間減衰、理由、訂正、履歴削除、自動判定の切替</td>
+<td>話題と配信元、最近の評価、保存、時間減衰、理由、訂正、履歴削除、自動判定の切替</td>
 <td>関心が逆転する履歴で順位と印が変わる。手動指定は再学習後も維持。自動の印から自己学習しない</td>
 </tr>
 <tr>
@@ -1195,17 +1186,17 @@ module editions {
 </tr>
 <tr>
 <td>AI</td>
-<td>全端末で記事・選択範囲・購読元・フォルダ・検索結果・定時便・Wiki を対象に対話。Ollama Cloud、Fireworks、ChatGPT 契約、ローカル Ollama を用途別に切替</td>
+<td>全端末で記事・選択範囲・購読元・フォルダ・検索結果・定時便を対象に対話。Ollama Cloud、Fireworks、ChatGPT 契約、ローカル Ollama を用途別に切替</td>
 <td>接続先ごとに実認証と引用を確認。ChatGPT 契約は本人の Mac で認証し、停止時の保留も検証。許可なく別プロバイダーに転送しない</td>
 </tr>
 <tr>
-<td>LLM Wiki</td>
-<td>出典付き Markdown、既存ページへの統合、矛盾検出、双方向リンク、版管理、差分承認、取消、書き出し</td>
-<td>記事更新後も引用した版の段落に戻れる。端末間の同時編集を黙って上書きしない</td>
+<td>外部連携</td>
+<td>ハイライト・クリップ・記事の状態を読み取り専用で取得</td>
+<td>保存済みカーソルから再開し、編集と削除を反映できる</td>
 </tr>
 <tr>
 <td>MCP</td>
-<td>Streamable HTTP と stdio 中継。検索・購読・既読・保存・印の理由・定時便と Wiki の変更提案</td>
+<td>Streamable HTTP と stdio 中継。検索・購読・既読・保存・印の理由・定時便の変更提案</td>
 <td>実クライアントで読取・許可範囲・失効を確認。承認の偽装、範囲外の検索、無断の外部送信を拒否</td>
 </tr>
 <tr>
@@ -1216,7 +1207,7 @@ module editions {
 </tbody>
 </table>
 <h3>クライアントの完成条件</h3>
-<p>全クライアントで購読、整理、検索、印の訂正、配信設定、AI 対話、引用確認、Wiki 編集、同期を行える。Reeder を参考にした余白、配信元アイコン、写真、印、ダークモードを共通化する。</p>
+<p>全クライアントで購読、整理、検索、印の訂正、配信設定、AI 対話、引用確認、同期を行える。Reeder を参考にした余白、配信元アイコン、写真、印、ダークモードを共通化する。</p>
 <table>
 <thead>
 <tr>
@@ -1235,7 +1226,7 @@ module editions {
 </tr>
 <tr>
 <td>iOS</td>
-<td>SwiftUI、共有拡張、オフライン、文字サイズ追従。実機で共有から Wiki まで検査</td>
+<td>SwiftUI、共有拡張、オフライン、文字サイズ追従。実機で共有から質問まで検査</td>
 </tr>
 <tr>
 <td>Android</td>
@@ -1280,7 +1271,7 @@ module editions {
 </table>
 <p>メールと Webhook は本人が有効にした宛先にだけ送る。各経路で全件・スターと強調・スターのみ、即時・定時を切り替える。再採点で過去の記事を一斉送信しない。</p>
 <h3>統合と運用</h3>
-<p>記事 ID・記事版・操作 ID・配信イベント・権限の契約を共有し、収集、画面、AI、配送、検証を並行開発する。全機能を接続した同じビルドで、Mac を閉じた夜間の取得、朝の配信、実機での折りたたみ、AI 切替、Wiki 保存、MCP 参照、VPS 復元を通す。リリース判定はこの一回にまとめる。</p>
+<p>記事 ID・記事版・操作 ID・配信イベント・権限の契約を共有し、収集、画面、AI、配送、検証を並行開発する。全機能を接続した同じビルドで、Mac を閉じた夜間の取得、朝の配信、実機での折りたたみ、AI 切替、MCP 参照、VPS 復元を通す。リリース判定はこの一回にまとめる。</p>
 <p>常設の国内 VPS 1 台、4 GB、SQLite を想定。月額は VPS 1,760 円、軽い従量 AI 込み約 1,855 円の試算。既存の SMTP と Webhook 受信先を追加費用なしで使える前提。契約料、外部サービス、実際の推論量による差額は別計上する。</p>
 </article>
 </main>
@@ -1327,14 +1318,14 @@ const articles=[
 [0,'18:02','港のカフェ、年末の営業日','港に戻ると、いつものカフェのドアに年末年始の営業日が貼り出されていた。','今年の最終日','年内は29日の午後4時まで。年明けは5日の午前9時から扉を開ける。','来年も、窓際の席から船を眺めたい。','年内は29日16時まで、年始は5日9時に営業を再開します。','港のカフェ'],
 [1,'16:10','夕暮れの港をステレオで録る','フェリーが出ていった後、水面に向けてマイクを置いた。','録音の位置','風を避けるために、石垣の陰にあたる階段まで二段降りた。','水面の揺れに合わせて、古いロープがきしんでいた。','石垣の陰で風を避け、水面とロープの音を録りました。','港の録音']]
 
-let cur=0,scope='issue',opened=true,provider=0,slot=0,times=['07:30','12:15','18:30'],week='毎日',scale=0,asking=false,term='',saved=new Set([2]),seen=new Set([0,5,6,7,8,9,10,11]),wiki=new Map(),drafts={},questions={},scroll={},pending=null
+let cur=0,scope='issue',opened=true,provider=0,slot=0,times=['07:30','12:15','18:30'],week='毎日',scale=0,asking=false,term='',saved=new Set([2]),seen=new Set([0,5,6,7,8,9,10,11]),drafts={},questions={},scroll={},pending=null
 const phase=t=>Number(t.split(':')[0])<11?['朝便','sunrise']:Number(t.split(':')[0])<17?['昼便','sun']:['夕便','sunset']
-const list=()=>articles.map((a,i)=>i).filter(i=>scope==='picks'?isPick(i):scope==='saved'?saved.has(i):scope==='wiki'?wiki.has(i):scope==='search'?articles[i].join('').includes(term)||feeds[articles[i][0]][0].includes(term):scope.startsWith('f')?articles[i][0]===Number(scope.slice(1)):scope==='issue'?m.inWindow(articles[i][1],times,slot):true).sort((i,j)=>articles[j][1].localeCompare(articles[i][1]))
-const name=()=>scope==='picks'?(picksOnly?'スター':'ピックアップ'):scope==='issue'?phase(times[slot])[0]:scope==='saved'?'あとで読む':scope==='wiki'?'Wiki':scope==='search'?term:scope==='all'?'新着':feeds[+scope.slice(1)][0]
+const list=()=>articles.map((a,i)=>i).filter(i=>scope==='picks'?isPick(i):scope==='saved'?saved.has(i):scope==='search'?articles[i].join('').includes(term)||feeds[articles[i][0]][0].includes(term):scope.startsWith('f')?articles[i][0]===Number(scope.slice(1)):scope==='issue'?m.inWindow(articles[i][1],times,slot):true).sort((i,j)=>articles[j][1].localeCompare(articles[i][1]))
+const name=()=>scope==='picks'?(picksOnly?'スター':'ピックアップ'):scope==='issue'?phase(times[slot])[0]:scope==='saved'?'あとで読む':scope==='search'?term:scope==='all'?'新着':feeds[+scope.slice(1)][0]
 const stamp=i=>`<span class="swatch" style="--swatch:${feeds[i][2]}">${icon(feeds[i][1])}</span>`
 function shelf(){
  const row=(key,sym,label,count='',selected=scope===key)=>`<button data-go="${key}" class="srow ${selected?'sel':''}" ${selected?'aria-current="page"':''}>${sym}<span>${esc(label)}</span><small>${count||''}</small></button>`
- el('subscriptions').innerHTML=`${row('search',icon('search'),'検索','/') }${row('all',icon('inbox'),'新着',articles.length-seen.size)}${row('picks',icon('star'),'ピックアップ',articles.filter((a,i)=>m.accepts(decision(i).level,'picks')).length)}${row('saved',icon('bookmark'),'あとで読む',saved.size)}${row('wiki',icon('book-open'),'Wiki',wiki.size)}
+ el('subscriptions').innerHTML=`${row('search',icon('search'),'検索','/') }${row('all',icon('inbox'),'新着',articles.length-seen.size)}${row('picks',icon('star'),'ピックアップ',articles.filter((a,i)=>m.accepts(decision(i).level,'picks')).length)}${row('saved',icon('bookmark'),'あとで読む',saved.size)}
  <div class="sub">定時便 ${ib('schedule','clock-3','配信時刻を編集')}</div>
  ${times.map((t,i)=>row('slot'+i,icon(phase(t)[1]),phase(t)[0],t,scope==='issue'&&i===slot)).join('')}
  ${row('delivery',icon('mail'),'メール・Webhook',channels.filter(c=>routes[c].enabled).length)}
@@ -1346,35 +1337,35 @@ function rows(ensure=false){
  const ids=list(), off=el('rows').scrollTop
  el('listhead').innerHTML=`${ib('menu','panel','メニュー','compact')}<div class="tit"><h2>${esc(name())}</h2><span>${ids.length}</span></div>${scope==='picks'?ib('starFilter','star',picksOnly?'強調も表示':'スターのみ',picksOnly?'gold':'',picksOnly):scope==='issue'?ib('schedule','sliders-horizontal','定時便を編集'):ib('search','search','検索')}`
  el('rows').innerHTML=ids.map(i=>{
- const [f,time,title,lead]=articles[i],img=scope!=='wiki'&&photos[i]
+ const [f,time,title,lead]=articles[i],img=photos[i]
  return `<button data-go="open${i}" class="entry ${i===cur?'sel':''} ${seen.has(i)?'read':'unread'}" aria-current="${i===cur?'true':'false'}">
  <span class="by">${stamp(f)}<span>${esc(feeds[f][0])}</span>${badge(i)}${saved.has(i)?icon('bookmark','filled'):''}<time>${time}</time></span>
- <span class="extract"><span><strong class="${decision(i).level}">${headline(scope==='wiki'?articles[i][8]:title)}</strong><span class="summary">${esc(scope==='wiki'?wiki.get(i):lead)}</span></span>
+ <span class="extract"><span><strong class="${decision(i).level}">${headline(title)}</strong><span class="summary">${esc(lead)}</span></span>
  ${img?`<img alt="" src="images/${img[0]}.jpg" style="object-position:${i===0?'65%':'50%'} ${img[4]}">`:''}</span></button>`
- }).join('')||`<div class="none">${icon(scope==='wiki'?'book-open':'inbox')}<p>${scope==='wiki'?'保存したページはありません':'記事はありません'}</p>${btn('all','新着へ')}</div>`
+ }).join('')||`<div class="none">${icon('inbox')}<p>${'記事はありません'}</p>${btn('all','新着へ')}</div>`
  el('rows').scrollTop=off
  if(ensure)$('#rows .sel')?.scrollIntoView({block:'nearest'})
 }
 function tools(){
  const pos=list().indexOf(cur),max=list().length
- el('tools').innerHTML=`${ib('back','chevron-left','一覧に戻る','single')}${ib('focus','panel',el('app').classList.contains('focusMode')?'一覧を表示':'本文だけを表示','wide')}<span class="vr wide"></span>${ib('prev','chevron-up','前の記事（K）')}${ib('next','chevron-down','次の記事（J）')}<span class="spacer"></span>${ib('read','circle',seen.has(cur)?'未読に戻す（M）':'既読にする（M）',seen.has(cur)?'':'on',!seen.has(cur))}${ib('size','type','文字の大きさ')}${ib('save','bookmark',saved.has(cur)?'保存を解除（S）':'あとで読む（S）',saved.has(cur)?'on':'',saved.has(cur))}${ib('write','book-open','Wiki に保存',wiki.has(cur)?'on':'')}<span class="vr"></span>${ib('ask','message-circle','この記事に質問',asking?'on':'')}`
+ el('tools').innerHTML=`${ib('back','chevron-left','一覧に戻る','single')}${ib('focus','panel',el('app').classList.contains('focusMode')?'一覧を表示':'本文だけを表示','wide')}<span class="vr wide"></span>${ib('prev','chevron-up','前の記事（K）')}${ib('next','chevron-down','次の記事（J）')}<span class="spacer"></span>${ib('read','circle',seen.has(cur)?'未読に戻す（M）':'既読にする（M）',seen.has(cur)?'':'on',!seen.has(cur))}${ib('size','type','文字の大きさ')}${ib('save','bookmark',saved.has(cur)?'保存を解除（S）':'あとで読む（S）',saved.has(cur)?'on':'',saved.has(cur))}<span class="vr"></span>${ib('ask','message-circle','この記事に質問',asking?'on':'')}`
  $('#tools [data-go=prev]').disabled=pos<=0
  $('#tools [data-go=next]').disabled=pos>=max-1
 }
 function paper(){
  if(cur<0){el("app").classList.remove("focusMode");el('tools').innerHTML='';el('paper').innerHTML='';el('dialogue').hidden=true;return}
- const [f,t,title,lead,sub,p,q,answer,topic]=articles[cur],inWiki=scope==='wiki',img=photos[cur]
+ const [f,t,title,lead,sub,p,q,answer]=articles[cur],img=photos[cur]
  tools()
  el('paper').innerHTML=`<article class="story"><div class="byline">${stamp(f)}<b>${esc(feeds[f][0])}</b><time>12月27日　${t}</time>${preferenceTools(cur)}</div>
- <h1 class="${decision(cur).level}">${headline(inWiki?topic:title)}</h1>
- ${inWiki?`<p>${esc(wiki.get(cur))}</p><button class="full on" data-go="source">${icon('book-open')}${esc(title)}</button>`:`${img?`<figure><img class="hero" src="images/${img[0]}.jpg" style="object-position:50% ${img[4]}" alt="${img[1]}"><figcaption><a href="https://unsplash.com/photos/${img[3]}" target="_blank" rel="noopener noreferrer">${img[2]} / Unsplash</a></figcaption></figure>`:''}<p>${esc(lead)}</p><h3>${esc(sub)}</h3><p id="evidence">${esc(p)}</p><p>${esc(q)}</p>`}
- <div class="footline">${ib('taste','tune','関心を調整')}${btn('write',icon('book-open')+(wiki.has(cur)?'Wiki を編集':'Wiki に保存'))}</div></article>`
- el('paper').scrollTop=scroll[(inWiki?'w':'a')+cur]||0
+ <h1 class="${decision(cur).level}">${headline(title)}</h1>
+ ${img?`<figure><img class="hero" src="images/${img[0]}.jpg" style="object-position:50% ${img[4]}" alt="${img[1]}"><figcaption><a href="https://unsplash.com/photos/${img[3]}" target="_blank" rel="noopener noreferrer">${img[2]} / Unsplash</a></figcaption></figure>`:''}<p>${esc(lead)}</p><h3>${esc(sub)}</h3><p id="evidence">${esc(p)}</p><p>${esc(q)}</p>
+ <div class="footline">${ib('taste','tune','関心を調整')}</div></article>`
+ el('paper').scrollTop=scroll['a'+cur]||0
  if(asking)chat()
  else el('dialogue').hidden=true
 }
 function preserve(){
- if(cur>=0)scroll[(scope==='wiki'?'w':'a')+cur]=el('paper').scrollTop
+ if(cur>=0)scroll['a'+cur]=el('paper').scrollTop
  if(asking&&$('#question'))drafts[cur]=$('#question').value
 }
 function render(ensure=false){
@@ -1392,7 +1383,7 @@ function openArticle(i){
 function chat(){
  const a=articles[cur],d=el('dialogue');d.hidden=false
  d.innerHTML=`<div class="dhead">${icon('message-circle')}<span>${esc(a[2])}</span><select id="provider" aria-label="AI 接続先">${providers.map((p,i)=>`<option value="${i}" ${provider===i?'selected':''}>${p}</option>`).join('')}</select>${ib('ask','x','閉じる')}</div>
- <div id="answer">${questions[cur]?`<div class="query">${esc(questions[cur])}</div>${esc(a[7])}<button class="cite" data-go="cite" aria-label="出典の段落へ">1</button><div>${btn('write',icon('book-open')+'Wiki に保存')}</div>`:`<button class="link" data-go="example">${cur===0?'先週の始発と比べると？':'要点を一文で'} ${icon('book-open')}</button>`}</div>
+ <div id="answer">${questions[cur]?`<div class="query">${esc(questions[cur])}</div>${esc(a[7])}<button class="cite" data-go="cite" aria-label="出典の段落へ">1</button>`:`<button class="link" data-go="example">${cur===0?'先週の始発と比べると？':'要点を一文で'} ${icon('book-open')}</button>`}</div>
  <form id="askform"><input id="question" aria-label="質問" placeholder="記事に質問（デモ）" autocomplete="off" value="${esc(drafts[cur]||'')}"><button aria-label="送信" class="ib send"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10L21 3l-7 18-3-8L3 10zm8 3L21 3"/></svg></button></form>`
  $('#provider').onchange=e=>provider=Number(e.target.value)
  $('#askform').onsubmit=e=>{e.preventDefault();answer($('#question').value)}
@@ -1406,10 +1397,6 @@ function modal(title,html,fn){
 }
 function close(){el('modal').close()}
 el('modal').addEventListener('close',()=>{if(el('modal').querySelector('.preference'))updateRatings()})
-function editWiki(){
- const a=articles[cur]
- modal('Wiki に保存',`<div class="meta">${icon('book-open')} ${esc(a[8])}</div><textarea id="note" aria-label="ページの追記">${esc(wiki.get(cur)||a[7])}</textarea><div class="meta">[1] ${esc(a[2])}　${esc(feeds[a[0]][0])}</div><div class="actions">${btn('close','キャンセル')}${btn('apply','保存',true)}</div>`)
-}
 function editTime(){
  const draw=()=>modal('定時便',`<div class="opt"><label for="days">繰り返し</label><select id="days">${['毎日','平日','毎週日曜'].map(x=>`<option ${week===x?'selected':''}>${x}</option>`).join('')}</select></div>
  <div id="times">${times.map(t=>timeRow(t)).join('')}</div><button class="link" data-go="moretime">${icon('plus')}時刻を追加</button><div class="setting"><span>メール・Webhook</span><button class="link" data-go="afterTimes">時刻を保存して設定</button></div>
@@ -1441,7 +1428,7 @@ function go(id,b){
  if(id.startsWith('slot')){slot=+id.slice(4);return setScope('issue')}
  if(id.startsWith('open'))return openArticle(+id.slice(4))
  if(id==='picks'){picksOnly=false;return setScope('picks')}
- if(/^f\d+$/.test(id)||['all','saved','wiki'].includes(id))return setScope(id)
+ if(/^f\d+$/.test(id)||['all','saved'].includes(id))return setScope(id)
  switch(id){
  case 'starFilter':picksOnly=!picksOnly;return setScope('picks')
  case 'delivery':deliveryBox();break
@@ -1470,17 +1457,10 @@ function go(id,b){
   if(asking){chat();el('question').focus({preventScroll:true})}else el('dialogue').hidden=true
   break
  case 'example':answer(cur===0?'先週の始発と比べると？':'要点を一文で');break
- case 'cite':case 'source':
+ case 'cite':
   preserve();asking=false;opened=true;el('dialogue').hidden=true
-  if(scope==='wiki'){scope='all';render(true)}else tools()
+  tools()
   el('evidence').classList.add('focus');el('evidence').scrollIntoView({block:'center'});break
- case 'write':preserve();editWiki();break
- case 'apply':{
-  const s=el('note').value.trim();if(!s)return el('note').focus()
-  const fresh=!wiki.has(cur)
-  wiki.set(cur,s);close();if(fresh)learn(cur,'wiki','wiki');else persistPrefs()
-  asking=false;el('dialogue').hidden=true;updateRatings();break
- }
  case 'close':close();break
  case 'schedule':editTime();break
  case 'moretime':el('times').insertAdjacentHTML('beforeend',timeRow('09:00'));break

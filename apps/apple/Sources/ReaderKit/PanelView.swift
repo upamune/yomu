@@ -49,8 +49,6 @@ struct PanelView: View {
         case .feedback(let article): Feedback(article: article)
         case .keys: KeyGuide()
         case .chat(let discussion): Conversation(scope: discussion)
-        case .wiki: WikiList()
-        case .note(let note): WikiEditor(note: note)
         case .tags(let article): TagForm(article: article)
         case .proposals: ProposalList()
         case .review(let proposal): ReviewProposal(proposal: proposal)

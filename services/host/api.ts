@@ -1,6 +1,6 @@
+import { listReading, readingArticle } from "../mcp/reading.ts";
 import { planAgent, decideAgent } from "../ai/agent.ts";
 import { searchShows } from "./podcast.ts";
-import { profile } from "../ai/profiles.ts";
 import { intake } from "./intake.ts";
 import { subscriptions } from "../ai/subscription.ts";
 import { monitor } from "./retention.ts";
@@ -36,7 +36,7 @@ import {
   completeJob,
   closeJob,
 } from "../ai/chat.ts";
-import { approve, audit, exportWiki, propose, undo } from "../ai/wiki.ts";
+import { approve } from "../ai/proposals.ts";
 import { mcp } from "../mcp/server.ts";
 import { rss, retry } from "../delivery/jobs.ts";
 const id = z.string().min(1).max(150);
@@ -143,6 +143,16 @@ export function api(
       return;
     }
     const bearer = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+    if (key === "POST /v1/reading" || key === "POST /v1/reading/article") {
+      const caller = authorize(db, bearer || "", "mcp");
+      const input = await read(req);
+      return output(
+        res,
+        path.endsWith("/article")
+          ? readingArticle(db, caller, input)
+          : listReading(db, caller, input),
+      );
+    }
     if (path === "/mcp") {
       const user = authorize(db, bearer || "", "mcp");
       if (method !== "POST") {
@@ -356,57 +366,11 @@ export function api(
         return output(res, await decideAgent(db, collector, user.id, body));
       case "POST /v1/chat":
         return output(res, await ask(db, body));
-      case "POST /v1/wiki/generate": {
-        const page = body.pageId
-          ? need(db.get("pages", id.parse(body.pageId)))
-          : undefined;
-        const title = id.parse(body.title);
-        const answer = await ask(
-          db,
-          {
-            ...body,
-            provider:
-              body.provider ||
-              profile(db.settings, "wiki")?.provider ||
-              process.env.YOMU_WIKI_PROVIDER,
-            question:
-              "既存記述と新資料を統合して Markdown 本文を作成。変更前の値と適用期間を残す。題名 " +
-              title,
-          },
-          "WIKI",
-        );
-        return output(
-          res,
-          db.atomic(() =>
-            propose(db, {
-              title,
-              pageId: page?.id,
-              base: page?.version || 0,
-              markdown: answer.text,
-              citations: [...(page?.citations || []), ...answer.citations],
-            }),
-          ),
-        );
-      }
-      case "POST /v1/wiki":
-        return output(
-          res,
-          db.atomic(() => propose(db, body)),
-        );
       case "POST /v1/approve":
         return output(
           res,
           approve(db, id.parse(body.id), z.boolean().parse(body.accept)),
         );
-      case "POST /v1/undo":
-        return output(
-          res,
-          undo(db, id.parse(body.pageId), integer.parse(body.base)),
-        );
-      case "GET /v1/wiki/audit":
-        return output(res, { pages: audit(db) });
-      case "GET /v1/export":
-        return output(res, exportWiki(db));
       case "PUT /v1/settings":
         return output(res, await catalog.withModels(configure(db, body)));
       case "POST /v1/history/clear": {

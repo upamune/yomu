@@ -1,7 +1,7 @@
 // Both the reader and the property tests use these pure functions.
 const YomuModel = (() => {
   const day = 86400000
-  const weights = { more: 42, less: -48, star: 23, off: -14, highlight: 12, saved: 12, wiki: 16 }
+  const weights = { more: 42, less: -48, star: 23, off: -14, highlight: 12, saved: 12 }
   const levels = ['inherit','star','highlight','off']
   function resolve(score, enabled, manual = 'inherit') {
     if (manual !== 'inherit' && levels.includes(manual)) return manual

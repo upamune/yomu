@@ -91,10 +91,6 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val folderNames get() = (listOf(folder) + extraFolders).filter { it.isNotBlank() }.distinct()
 }
 @Serializable data class Citation(val articleId: String, val revision: Int, val paragraph: Int, val quote: String)
-@Serializable data class Page(
-    val id: String, val title: String, val markdown: String, val version: Int,
-    val citations: List<Citation>, val backlinks: List<String>
-)
 @Serializable data class Proposal(
     val id: String, val kind: String, val title: String, val before: String, val after: String,
     val warnings: List<String>, val citations: List<Citation>
@@ -144,7 +140,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 @Serializable data class Snapshot(
     val cursor: Long = 0, val reset: Boolean = false, val deleted: List<Deleted> = emptyList(),
     val settings: Settings = Settings(), val articles: List<Article> = emptyList(), val sources: List<Source> = emptyList(),
-    val pages: List<Page> = emptyList(), val proposals: List<Proposal> = emptyList(), val messages: List<Message> = emptyList(),
+    val proposals: List<Proposal> = emptyList(), val messages: List<Message> = emptyList(),
     val issues: List<Issue> = emptyList(), val deliveries: List<Delivery> = emptyList(),
     val more: Boolean = false
 )
@@ -158,7 +154,6 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 @Serializable data class Device(val id: String, val name: String)
 @Serializable data class Sample(val id: String, val title: String, val source: String)
 @Serializable data class Series(val id: String, val title: String, val kind: String, val query: String, val folder: String? = null, val times: List<String>, val weekdays: List<Int>, val zone: String)
-@Serializable data class Audit(val id: String, val orphan: Boolean, val missing: List<String>, val invalid: List<Citation>)
 @Serializable data class Week(val week: String, val count: Int, val precision: Double?, val miss: Double?, val lift: Double?)
 @Serializable data class Login(val origin: String, val token: String, val deviceId: String)
 
@@ -171,18 +166,13 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
         return if (lo < 0 || hi > text.length || lo == hi) null else text.substring(lo, hi)
     }
 
-    // Translated offsets never correspond to source offsets used by chat or Wiki.
+    // Translated offsets never correspond to source offsets used by chat.
     fun sourceQuote(a: Article) = if (translation == null) quote(a) else a.paragraphs.getOrNull(paragraph)
 
     fun highlight(a: Article) = quote(a)?.takeIf { it.isNotBlank() }?.let {
         Highlight(UUID.randomUUID().toString(), a.revision, paragraph, minOf(start, end), it, translation = translation)
     }
 }
-
-@Serializable data class Editor(
-    val title: String = "", val markdown: String = "", val citations: List<Citation> = emptyList(),
-    val pageId: String? = null, val base: Int = 0
-)
 
 @Serializable data class TranslationSession(
     val provider: String, val model: String, val mode: Char, val single: Int? = null, val id: String? = null,
@@ -203,7 +193,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val revision: Int = 0, val paragraph: Int = -1, val offset: Int = 0, val selection: Passage? = null,
     val detail: Boolean = false, val thread: String? = null, val draft: String = "",
     val agentDraft: String = "",
-    val context: String = "article", val editor: Editor? = null, val issueId: String? = null,
+    val context: String = "article", val issueId: String? = null,
     val saveDraft: String = "", val share: String = "", val addFeed: Boolean = false, val fromArticleId: String? = null, val repairId: String? = null, val render: Boolean = false, val folder: String = "",
     val returnTo: String = "library", val articleReturn: String = "library", val compareId: String? = null, val images: Boolean = true
 )
@@ -234,7 +224,6 @@ internal fun Snapshot.merged(delta: Snapshot): Snapshot {
         cursor = delta.cursor, settings = delta.settings,
         articles = merge("articles", articles, delta.articles) { it.id },
         sources = merge("sources", sources, delta.sources) { it.id },
-        pages = merge("pages", pages, delta.pages) { it.id },
         issues = merge("issues", issues, delta.issues) { it.id },
         messages = merge("messages", messages, delta.messages) { it.id },
         proposals = merge("proposals", proposals, delta.proposals) { it.id },

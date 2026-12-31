@@ -206,7 +206,6 @@ class ReaderTest {
         val profile = AiProfile("p", "精読", "claude", "sonnet")
         val settings = Settings(providers = listOf("mock"), ai = AiConfig(profiles = listOf(profile)).assign("default", "p"))
         assertNull(settings.profileFor("article"))
-        assertEquals(profile, settings.copy(providers = listOf("claude")).profileFor("wiki"))
         assertNull(Settings(providers = listOf("mock")).profileFor("article"))
     }
 
@@ -341,7 +340,7 @@ class ReaderTest {
     @Test fun restorePinnedSelectionThreadAndDraft() {
         val state = Reading(page = "chat", query = "港", firstId = "a", articleId = item.id,
             revision = item.revision, paragraph = 1, offset = 1, selection = Passage(1, 3, 1),
-            thread = "t", draft = "いつですか", editor = Editor("旅", "下書き", base = 3))
+            thread = "t", draft = "いつですか")
         val restored = wire.decodeFromString<Reading>(wire.encodeToString(state))
         assertEquals(state, restored)
         assertEquals("の港", restored.selection?.quote(item))

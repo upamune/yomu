@@ -40,7 +40,6 @@ const labels: Record<string, string> = {
   star: "手動スター",
   off: "手動解除",
   highlight: "手動強調",
-  wiki: "Wiki 追加",
   saved: "保存",
 };
 export function signal(db: Store, a: Article, action: string, kind?: string) {

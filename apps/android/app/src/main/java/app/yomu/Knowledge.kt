@@ -26,7 +26,6 @@ internal fun Issues(m: ReaderModel) {
                 if (issue.summary.isNotBlank()) Text(issue.summary, lineHeight = 26.sp)
                 FlowRow {
                     TextButton({ m.chat("issue") }) { Text("この号に質問") }
-                    TextButton({ m.edit(text = issue.summary) }) { Text("Wiki へ") }
                 }
                 issue.items.forEachIndexed { i, item ->
                     TextButton({ m.cite(item.articleId, item.revision) }) { Text("${i + 1}. ${item.title}") }
@@ -38,28 +37,8 @@ internal fun Issues(m: ReaderModel) {
 }
 
 @Composable
-internal fun Wiki(m: ReaderModel) {
-    var query by rememberSaveable { mutableStateOf("") }
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { it?.let { m.export(it, true) } }
-    Screen("Wiki", m, {
-        Action(Glyph.Download, "Markdown を書き出す") { save.launch("yomu-wiki.zip") }
-        Action(Glyph.Plus, "ページを追加") { m.edit() }
-    }) {
-        TextButton(m::inspectWiki) { Text("孤立や出典切れを調べる") }
-        m.audit?.let { audit ->
-            val issues = audit.filter { it.orphan || it.missing.isNotEmpty() || it.invalid.isNotEmpty() }
-            Note("確認が必要なページ ${issues.size} 件")
-            issues.forEach { issue ->
-                val page = m.data.pages.find { it.id == issue.id }
-                if (page != null) {
-                    TextButton({ m.edit(page) }) { Text(page.title) }
-                    if (issue.orphan) Note("他のページとつながっていません")
-                    if (issue.invalid.isNotEmpty()) Note("出典切れ ${issue.invalid.size} 件")
-                    if (issue.missing.isNotEmpty()) Note("リンク先なし ・ " + issue.missing.joinToString("、"))
-                }
-            }
-        }
-        if (m.reading.editor != null) TextButton({ m.navigate("edit") }) { Text("下書きに戻る") }
+internal fun Proposals(m: ReaderModel) {
+    Screen("変更の提案", m) {
         m.data.proposals.forEach { p ->
             Section(p.title)
             Note("承認待ち ・ ${p.kind}")
@@ -77,66 +56,6 @@ internal fun Wiki(m: ReaderModel) {
             }
             HorizontalDivider()
         }
-        Field("ページを検索", query, { query = it })
-        if (m.data.pages.isEmpty()) Note("記事の本文や回答を選んで、出典を残したまま Wiki を作成できます。")
-        m.data.pages.filter { normalize(query) in normalize(it.title + "\n" + it.markdown) }.sortedBy { it.title }.forEach { p ->
-            LinkRow(Glyph.BookBookmark, p.title, count = "v${p.version}") { m.edit(p) }
-            Note(p.markdown.take(160))
-        }
-    }
-}
-
-@Composable
-internal fun WikiEditor(m: ReaderModel) {
-    val r = m.reading
-    val e = r.editor ?: return
-    val existing = m.data.pages.firstOrNull { it.id == e.pageId }
-    var undo by remember { mutableStateOf(false) }
-    fun set(next: Editor) = m.update(m.reading.copy(editor = next))
-    Screen(if (existing == null) "ページを作成" else "第${e.base}版を編集", m, {
-        if (existing != null) Action(Glyph.Sparkles, "このページに質問") { m.chat("page") }
-    }) {
-        if (existing != null && e.base != existing.version) {
-            Text("別の端末で第${existing.version}版に更新されています。下書きを確認してください。", color = colors.error)
-            Text(existing.markdown)
-            TextButton({ set(e.copy(base = existing.version, citations = (existing.citations + e.citations).distinct())) }) { Text("この版を元に再提案") }
-        }
-        Field("ページ名", e.title, { set(e.copy(title = it)) })
-        if (existing == null && m.data.pages.isNotEmpty()) {
-            var merge by rememberSaveable { mutableStateOf(false) }
-            TextButton({ merge = !merge }) { Text("既存ページに追記する") }
-            if (merge) m.data.pages.forEach { p ->
-                TextButton({ set(Editor(p.title, p.markdown + "\n\n" + e.markdown, (p.citations + e.citations).distinct(), p.id, p.version)) }) { Text(p.title) }
-            }
-        }
-        Field("Markdown", e.markdown, { set(e.copy(markdown = it)) }, 7)
-        Note("[[ページ名]] で関連ページをつなげます。")
-        References(m, e.citations)
-        if (existing?.backlinks?.isNotEmpty() == true) {
-            Section("このページへのリンク")
-            existing.backlinks.forEach { id ->
-                val page = m.data.pages.find { it.id == id || it.title == id }
-                TextButton({ m.edit(page) }, enabled = page != null) { Text(page?.title ?: id) }
-            }
-        }
-        Button({ m.propose(e) }, enabled = e.title.isNotBlank() && e.markdown.isNotBlank() && m.busy == 0 &&
-            (existing == null || existing.version == e.base)) { Text("差分を確認") }
-        val ids = e.citations.map { it.articleId }.distinct()
-        if (ids.isNotEmpty() && m.data.settings.generalProviders.isNotEmpty()) {
-            Section("AI で統合する")
-            Note("出典の最新の本文と既存ページを送信します。編集中の下書きは残ります。")
-            val provider = m.preferred("wiki")
-            ProfileNote(m, "wiki")
-            OutlinedButton({ provider?.let { m.generate(e, it, ids) } },
-                enabled = e.title.isNotBlank() && m.busy == 0 && ids.size <= 50 && provider in m.data.settings.generalProviders) {
-                Text("提案を作成（${ids.size} 記事）")
-            }
-        }
-        if (existing != null && existing.version > 1) TextButton({ undo = true }) { Text("直前の変更を取り消す") }
-    }
-    if (undo) Confirm("変更を取り消す", "前の内容を新しい版として保存します。", "取り消す", { undo = false }) {
-        m.post("/undo", json("pageId" to e.pageId, "base" to e.base))
-        m.update(r.copy(page = "wiki", editor = null))
     }
 }
 
@@ -197,8 +116,7 @@ internal fun KnowledgePanel(m: ReaderModel) {
     when (m.reading.page) {
         "notes" -> Notebook(m)
         "annotation" -> AnnotationEditor(m)
-        "wiki" -> Wiki(m)
-        "edit" -> WikiEditor(m)
+        "proposals" -> Proposals(m)
     }
 }
 

@@ -65,7 +65,6 @@ export function merge(
     deliveries: combine("deliveries", current.deliveries, delta.deliveries),
     messages: combine("messages", current.messages, delta.messages),
     proposals: combine("proposals", current.proposals, delta.proposals),
-    pages: combine("pages", current.pages, delta.pages),
   };
 }
 
@@ -170,7 +169,7 @@ export function safeUrl(url?: string) {
     // Invalid URLs are omitted at the rendering boundary.
   }
 }
-export function normalize(text: string) {
+function normalize(text: string) {
   return text.normalize("NFKC").toLocaleLowerCase("ja-JP").trim();
 }
 export function articleMatcher(search: string) {

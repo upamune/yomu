@@ -186,10 +186,7 @@ test("podcast controls fit small screens and keep seek and chapter times", async
   await boundaries(page);
 });
 
-for (const [button, field] of [
-  ["ハイライトを追加", "注釈"],
-  ["Wiki にクリップ", "本文（Markdown）"],
-] as const) {
+for (const [button, field] of [["ハイライトを追加", "注釈"]] as const) {
   test(`keep ${field} beside the article across folding`, async ({ page }) => {
     await page.setViewportSize({ width: 862, height: 806 });
     await page.goto("/?data=demo");

@@ -114,7 +114,7 @@ test("sync validates every field before applying a batch or returning a stale co
   assert.equal(db.article(a.id).read, false);
 });
 
-test("owner pairing, revocation, cookie boundary, old paragraph, approval, undo, secret RSS", async (t) => {
+test("owner pairing, revocation, cookie boundary, old paragraph, secret RSS", async (t) => {
   const { db, collector, update } = fixture();
   const server = api(db, collector).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -165,48 +165,11 @@ test("owner pairing, revocation, cookie boundary, old paragraph, approval, undo,
   assert.equal(translation.paragraphs[0], "確認訳　" + a.paragraphs[0]);
   const msg = await call("chat", chat);
   assert.equal(msg.citations[0].quote, "午後3時");
-  const proposal = {
-    title: "冬ダイヤ",
-    base: 0,
-    markdown: "午後3時",
-    citations: msg.citations,
-  };
-  const p = await call("wiki", proposal);
-  const stale = await call("wiki", proposal);
-  await call("approve", { id: p.id, accept: true });
-  assert.equal(
-    (await request("approve", { id: stale.id, accept: true })).status,
-    409,
-  );
   update();
   await call("refresh", { id: s.id });
   assert.equal(
     (await call("articles/" + a.id + "?revision=1")).paragraphs[0],
     "港を出るのは午後3時",
-  );
-  const page = (await call("changes")).pages[0];
-  const next = await call("wiki", {
-    ...proposal,
-    base: 1,
-    pageId: page.id,
-    markdown: "午後4時",
-  });
-  assert.ok(next.warnings.length);
-  await call("approve", { id: next.id, accept: true });
-  await call("undo", { pageId: page.id, base: 2 });
-  assert.equal((await call("changes")).pages[0].version, 3);
-  assert.match(
-    (await call("export")).files["wiki/topics/冬ダイヤ.md"],
-    /午後3時/,
-  );
-  assert.equal(
-    (
-      await request("wiki", {
-        ...proposal,
-        citations: [{ ...msg.citations[0], quote: "偽の引用" }],
-      })
-    ).status,
-    409,
   );
   const feed = (await call("rss", { query: "変更" })).path;
   assert.match(await (await fetch(base.slice(0, -4) + feed)).text(), /変更/);

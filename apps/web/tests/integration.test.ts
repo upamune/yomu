@@ -173,16 +173,9 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(dialog).toContainText("確認用");
 
-    await dialog.getByRole("button", { name: "Wiki に保存" }).click();
-    await page.getByLabel("ページ名").fill("旅の予定");
-    await button("差分を確認").click();
-
-    await expect(dialog.locator("ins")).toContainText("明日の始発");
-
-    await button("承認して反映").click();
-    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
-
-    await expect(story).toContainText("旅の予定");
+    await dialog.locator(".answer summary").first().click();
+    await dialog.locator(".reference").first().click();
+    const citationUrl = page.url();
 
     await page.locator(".shelf").getByRole("button", { name: /紀行/u }).click();
     await button("一覧の操作").click();
@@ -192,8 +185,8 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(page.locator(".entry").first()).toContainText("第2版");
 
     await button("閉じる").click();
-    await page.locator(".shelf").getByRole("button", { name: /Wiki/u }).click();
-    await story.locator(".reference").first().click();
+
+    await page.goto(citationUrl);
 
     await expect(story).toContainText("第1版");
     await expect(story.locator(".cited")).toContainText("明日の始発");
@@ -769,6 +762,61 @@ test("subscribe from a saved page without losing its permalink, notes or full te
       "出航の一時間前から雨。"
     );
     expect(new URL(page.url()).searchParams.get("item")).toBe(id);
+  } finally {
+    host.kill();
+  }
+});
+
+test("opening an RSS excerpt loads the full story without adding it to read later", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs", "--excerpt"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first();
+    await pair(page, data.toString().trim());
+    await button("購読を追加").click();
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await button("フィードを探す").click();
+    await button("購読する").click();
+
+    await expect(page.locator(".entry")).toHaveCount(1);
+
+    await page.setViewportSize({ width: 390, height: 840 });
+    const expansions: string[] = [];
+    page.on("request", (req) => {
+      if (req.url().endsWith("/article-refresh")) {
+        expansions.push(req.postDataJSON().action);
+      }
+    });
+    await page.locator(".entry").click();
+    const first = page.locator("[data-paragraph]").first();
+
+    await expect(first).toHaveText("朝の港に着きました。");
+
+    const y = await first.evaluate((el) => el.getBoundingClientRect().top);
+
+    await expect(page.locator("article.story")).toContainText(
+      "対岸に着きました。"
+    );
+    await expect(page.locator("[data-paragraph]").nth(2)).toHaveText(
+      "航路の共有"
+    );
+    expect(await first.evaluate((el) => el.getBoundingClientRect().top)).toBe(
+      y
+    );
+
+    await page.reload();
+
+    await expect(page.locator("article.story")).toContainText(
+      "対岸に着きました。"
+    );
+    expect(expansions).toEqual(["expand"]);
   } finally {
     host.kill();
   }

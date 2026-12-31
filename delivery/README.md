@@ -35,7 +35,7 @@ python3 delivery/yomu_send.py event.json --channel email --send
 python3 delivery/yomu_send.py event.json --channel webhook --send
 ```
 
-メールはプレーンテキストで、記事名・公開元・元記事の URL とスター・注目の印を載せる。Webhook は入力ファイルそのものを POST する。本文、会話、Wiki はいずれの配送にも含めない。
+メールはプレーンテキストで、記事名・公開元・元記事の URL とスター・注目の印を載せる。Webhook は入力ファイルそのものを POST する。本文、会話 はいずれの配送にも含めない。
 
 ## イベントと受信側
 

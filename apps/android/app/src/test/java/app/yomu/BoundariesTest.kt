@@ -66,13 +66,6 @@ class BoundariesTest {
         }
     }
 
-    @Test fun markdownPathsHaveOnlyPortableSegments() {
-        assertTrue(safeWikiPath("wiki/topics/港.md"))
-        assertTrue(safeWikiPath("AGENTS.md"))
-        for (name in listOf("/a.md", "C:/a.md", "a:b.md", "a\u0000b.md", "a\\b.md",
-            "./a.md", "a//b.md", "../a.md", "a.txt", "a.md/")) assertFalse(name, safeWikiPath(name))
-    }
-
     @Test fun signingOutAttemptsBothCleanupsEvenIfOneFails() {
         for (fail in listOf("key", "cache")) {
             val actions = mutableListOf<String>()

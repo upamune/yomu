@@ -821,21 +821,12 @@ button.entry {
   }
 }
 @container (width < 21rem) {
-  .story footer .clip-link {
-    padding-inline: 0;
-  }
   .feedback > span {
     font-size: var(--type-meta);
   }
 }
 .feedback button[aria-pressed="true"] {
   background-color: var(--focus);
-}
-.story .clip-link {
-  color: var(--link);
-  min-height: var(--size-touch);
-  font-weight: 550;
-  padding-inline: var(--space-sm);
 }
 .story footer svg.lucide {
   width: 17px;

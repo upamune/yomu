@@ -5,7 +5,6 @@ import type {
   Article,
   Highlight,
   Citation,
-  Page,
   Proposal,
   Snapshot,
   Source,
@@ -28,13 +27,11 @@ export type Panel =
   | { kind: "add"; source?: Source; later?: boolean; from?: Article }
   | { kind: "source"; source: Source }
   | { kind: "taste" | "article"; article: Article }
-  | { kind: "wiki"; page?: Page; citations?: Citation[]; text?: string }
   | { kind: "proposal"; proposal: Proposal }
   | {
       kind: "chat";
       agent?: boolean;
       article?: Article;
-      page?: Page;
       selection?: string;
       paragraph?: number;
       thread?: string;
@@ -103,7 +100,6 @@ export const labels: Record<string, string> = {
   podcasts: "ポッドキャスト",
   archive: "読了",
   duplicates: "重複記事",
-  wiki: "Wiki",
   search: "検索結果",
   muted: "ミュート",
 };
@@ -172,7 +168,6 @@ export function articlesIn(
     stars: (row) => row.level === "star",
     saved: (row) => row.saved,
     podcasts: (row) => Boolean(row.episode),
-    wiki: () => false,
   };
   const include = Object.hasOwn(filters, view) ? filters[view] : () => true;
   const order = (a: Article) => {

@@ -31,7 +31,7 @@ struct Conversation: View {
     }
     private var usage: String { scope.revision == nil ? "library" : "article" }
     private var providers: [String] { library.state.settings.generalProviders }
-    private var historyOnly: Bool { !scope.agent && scope.ids.isEmpty && scope.issueId == nil && scope.pageId == nil }
+    private var historyOnly: Bool { !scope.agent && scope.ids.isEmpty && scope.issueId == nil }
 
     private var destination: String { library.preferred(usage) }
     private var waiting: Bool { messages.last?.pending == true }
@@ -81,7 +81,7 @@ struct Conversation: View {
                 }
             }
             if historyOnly {
-                Text("記事・定時便・Wiki から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
+                Text("記事・定時便 から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
             } else {
                 if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
                 HStack(alignment: .bottom) {
@@ -118,9 +118,6 @@ struct Conversation: View {
                 if !item.citations.isEmpty {
                     DisclosureGroup("出典 \(item.citations.count) 件") { Citations(items: item.citations) }
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Button("Wiki に保存", systemImage: "book.closed") {
-                        reader.panel = .note(Note(title: scope.title, markdown: item.text, citations: item.citations))
-                    }.buttonStyle(.plain).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             if !scope.agent && !historyOnly && item.provider != destination {
@@ -134,7 +131,7 @@ struct Conversation: View {
         let question = draft.trimmed
         if scope.agent { return !question.isEmpty && question.utf16.count <= 3000 && providers.contains(destination) }
         return !question.isEmpty && question.utf16.count <= 6000 && providers.contains(destination)
-            && (!selected.isEmpty || scope.pageId != nil || scope.issueId != nil)
+            && (!selected.isEmpty || scope.issueId != nil)
             && (scope.selection == nil
                 || (!excerpt.isEmpty && excerpt.utf16.count <= 8000 && scope.selection?.contains(excerpt) == true))
     }
@@ -187,7 +184,7 @@ struct Conversation: View {
             usage: usage,
             provider: destination, question: reader.question.trimmed, thread: reader.thread,
             articleIds: scope.ids.filter { selected.contains($0) }, selection: scope.selection == nil ? nil : excerpt,
-            revision: scope.revision, pageId: scope.pageId, issueId: scope.issueId, history: carried.isEmpty ? nil : Array(carried),
+            revision: scope.revision, issueId: scope.issueId, history: carried.isEmpty ? nil : Array(carried),
             paragraph: scope.paragraph)
         do {
             let answer: Message = try await library.api.post("chat", request)
@@ -290,17 +287,6 @@ private struct IssueDetail: View {
             Section(issue.title) {
                 if !issue.summary.isEmpty { Text(issue.summary).lineSpacing(5).textSelection(.enabled) }
                 Button("この号に質問") { reader.panel = .chat(Discussion(title: issue.title, issueId: issue.id)) }
-                AsyncButton("Wiki に追加") {
-                    var references: [Citation] = []
-                    for item in issue.items.prefix(300) {
-                        if let citation = try await library.revision(item.articleId, item.revision).cite(0) {
-                            references.append(citation)
-                        }
-                    }
-                    let headlines = issue.items.map { "- " + $0.title }.joined(separator: "\n")
-                    reader.panel = .note(
-                        Note(title: issue.title, markdown: issue.summary + "\n\n" + headlines, citations: references))
-                }
             }
             Section("目次") {
                 ForEach(issue.items, id: \.articleId) { item in
