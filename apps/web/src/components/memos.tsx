@@ -22,29 +22,27 @@ const filters = ["すべて", "メモ", "ハイライト"] as const;
 type Filter = (typeof filters)[number];
 
 function timeline(article: Article, filter: Filter, query: string) {
-  const entries: Entry[] = [];
+  const needle = query.trim().normalize("NFKC").toLowerCase();
   const match = (s: string) =>
-    s
-      .normalize("NFKC")
-      .toLowerCase()
-      .includes(query.trim().normalize("NFKC").toLowerCase());
+    s.normalize("NFKC").toLowerCase().includes(needle);
+  const entries: Entry[] = [];
   if (filter !== "ハイライト") {
     for (const item of article.memos ?? []) {
-      if (match(item.text)) {
-        entries.push({ type: "メモ", item });
-      }
+      entries.push({ type: "メモ", item });
     }
   }
   if (filter !== "メモ") {
     for (const item of article.highlights ?? []) {
-      if (match(`${item.quote} ${item.note}`)) {
-        entries.push({ type: "ハイライト", item });
-      }
+      entries.push({ type: "ハイライト", item });
     }
   }
-  return entries.toSorted(
-    (a, b) => (b.item.createdAt ?? 0) - (a.item.createdAt ?? 0)
-  );
+  return entries
+    .filter((entry) =>
+      entry.type === "メモ"
+        ? match(entry.item.text)
+        : match(`${entry.item.quote} ${entry.item.note}`)
+    )
+    .toSorted((a, b) => (b.item.createdAt ?? 0) - (a.item.createdAt ?? 0));
 }
 function label(entry: Entry) {
   if (entry.type === "ハイライト") {

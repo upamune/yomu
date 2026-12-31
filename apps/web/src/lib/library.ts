@@ -264,17 +264,23 @@ function annotate(article: Article, value: Highlight | string): Article {
   }
   return { ...article, highlights };
 }
+function updateMemo(
+  article: Article,
+  value: NonNullable<Article["memos"]>[number] | string
+): Article {
+  const id = typeof value === "string" ? value : value.id;
+  const rest = (article.memos ?? []).filter((m) => m.id !== id);
+  const memos =
+    typeof value === "string"
+      ? rest
+      : [value, ...rest].toSorted((a, b) => b.createdAt - a.createdAt);
+  return { ...article, memos };
+}
 function updateReading(article: Article, { field, value }: Op): Article {
   const at = article.reading?.at ?? article.published;
   switch (field) {
     case "memo": {
-      const id = typeof value === "string" ? value : value.id;
-      const rest = (article.memos ?? []).filter((m) => m.id !== id);
-      const memos =
-        typeof value === "string"
-          ? rest
-          : [value, ...rest].toSorted((a, b) => b.createdAt - a.createdAt);
-      return { ...article, memos };
+      return updateMemo(article, value);
     }
     case "saved": {
       return {

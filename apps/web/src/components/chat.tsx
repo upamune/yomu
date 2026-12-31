@@ -353,9 +353,46 @@ function WebSources({ web }: { web: WebResult }) {
   );
 }
 
-export function Answer({ row }: { row: Message }) {
+function SaveAnswer({ row }: { row: Message }) {
   const { notify, panel, open } = useReader();
   const article = panel?.kind === "chat" ? panel.article : undefined;
+  if (!article || row.role === "user" || !row.text.trim()) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      aria-label="回答をメモに追加"
+      title="回答をメモに追加"
+      onClick={async () => {
+        if (row.text.length > 4000) {
+          notify("メモは4,000文字までです");
+          return;
+        }
+        if (
+          await persistEdits(
+            op(article, {
+              field: "memo",
+              value: {
+                id: crypto.randomUUID(),
+                kind: "ai",
+                text: row.text.trim(),
+                createdAt: Date.now(),
+              },
+            })
+          )
+        ) {
+          open({ kind: "memos" });
+        }
+      }}
+    >
+      <NotebookPen />
+    </button>
+  );
+}
+
+export function Answer({ row }: { row: Message }) {
+  const { notify } = useReader();
   if (row.agent && !row.web && !row.pending) {
     return <AgentReply row={row} turn={row.agent} />;
   }
@@ -390,36 +427,7 @@ export function Answer({ row }: { row: Message }) {
       </Markdown>
       {row.web && <WebSources web={row.web} />}
       <div className="answer-tools">
-        {article && row.role !== "user" && row.text.trim() && (
-          <button
-            type="button"
-            aria-label="回答をメモに追加"
-            title="回答をメモに追加"
-            onClick={async () => {
-              if (row.text.length > 4000) {
-                notify("メモは4,000文字までです");
-                return;
-              }
-              if (
-                await persistEdits(
-                  op(article, {
-                    field: "memo",
-                    value: {
-                      id: crypto.randomUUID(),
-                      kind: "ai",
-                      text: row.text.trim(),
-                      createdAt: Date.now(),
-                    },
-                  })
-                )
-              ) {
-                open({ kind: "memos" });
-              }
-            }}
-          >
-            <NotebookPen />
-          </button>
-        )}
+        <SaveAnswer row={row} />
         {row.citations.length > 0 && (
           <details>
             <summary>出典 {row.citations.length} 件</summary>
