@@ -25,6 +25,12 @@ export function checkBatch(count: number) {
   );
 }
 
+export function endsInExcerpt(paragraphs: string[]) {
+  return /(?:…|\.\.\.|read more|continue reading|続きを読む|もっと読む)\s*(?:[\]）】»→])?\s*$/i.test(
+    paragraphs.at(-1) ?? "",
+  );
+}
+
 export function checkedText(paragraphs: string[]) {
   need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
   let bytes = 0;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkedText } from "./intake.ts";
+import type { Reader } from "./reader.ts";
 import { request } from "./net.ts";
 import type { articleText } from "./parse.ts";
 import { need, Problem } from "./store.ts";
@@ -62,10 +63,30 @@ const preview = z.object({
 export async function readThreads(
   target: NonNullable<ReturnType<typeof threadsLink>>,
   fetch: typeof request = request,
+  reader?: Reader,
 ): Promise<{ final: string; item: ReturnType<typeof articleText> }> {
   const reply = await fetch(api + new URLSearchParams({ url: target.url }), {
     Accept: "application/json",
-  });
+  }).catch(() => undefined);
+  if (reader && (!reply || reply.status === 429 || reply.status >= 500)) {
+    const result = await reader(target.url);
+    const meta = result?.metadata;
+    if (meta && result?.finalUrl) {
+      // Render the post itself. Reader Markdown also contains profile photos,
+      // reaction counts and the sign-in prompt.
+      return postFromPreview(target, {
+        status: "success",
+        data: {
+          publisher: meta["og:site_name"],
+          url: result.finalUrl,
+          title: meta["og:title"],
+          description: meta["og:description"],
+          image: meta["og:image"] ? { url: meta["og:image"] } : null,
+        },
+      });
+    }
+  }
+  if (!reply) throw new Problem(unavailable, 502);
   if (reply.status === 429)
     throw new Problem(
       "Threads の取得上限に達しました。時間をおいてお試しください",
@@ -78,6 +99,12 @@ export async function readThreads(
   } catch {
     throw new Problem(unavailable, 422);
   }
+  return postFromPreview(target, json);
+}
+function postFromPreview(
+  target: NonNullable<ReturnType<typeof threadsLink>>,
+  json: unknown,
+): { final: string; item: ReturnType<typeof articleText> } {
   const result = preview.safeParse(json);
   if (!result.success) throw new Problem(unavailable, 422);
   const { data } = result.data;

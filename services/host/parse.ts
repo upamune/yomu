@@ -539,6 +539,20 @@ function content(raw: string, base: string, title?: string) {
     image: link(first(body, "img")?.attribs.src, base) || undefined,
   };
 }
+// A reader response already has an article boundary. Reuse the same DOM
+// cleanup and indexing as native articles, without a second density pass.
+export function readerBody(html: string, url: string, title: string) {
+  const doc = parse(html, { treeAdapter: adapter });
+  const body = first(doc, "body") ?? doc;
+  cleanArticle(body);
+  need(
+    findAll(() => true, body.children).length <= 30000,
+    "記事の要素が多すぎます",
+    413,
+  );
+  return htmlParagraphs(body.children, url, title);
+}
+
 export function articleText(
   raw: string,
   url: string,

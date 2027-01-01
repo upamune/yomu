@@ -1,5 +1,6 @@
 import {
   addResearch,
+  fetchPage,
   hideLinks,
   research,
   webSearch,
@@ -7,6 +8,7 @@ import {
   toolInstructions,
   type WebTool,
 } from "./web-tools.ts";
+import { jinaReader } from "../host/reader.ts";
 import { episodeExcerpts } from "./episode.ts";
 import { events, waitFor } from "./notifications.ts";
 import {
@@ -719,7 +721,15 @@ async function enrich(
           title: "航路案内",
           content: "朝の便は七時です。",
         })
-      : undefined,
+      : (url) =>
+          fetchPage(
+            url,
+            undefined,
+            jinaReader(db, () => {
+              checkTurn(db, turn);
+              return true;
+            }),
+          ),
   );
   checkTurn(db, turn);
   turn.web = addResearch(turn.prompt, findings);

@@ -11,6 +11,8 @@ import {
   type Source,
   type FeedDiscovery,
 } from "../../packages/contracts/api.ts";
+import { canShareSource, jinaReader, readArticle } from "./reader.ts";
+import { endsInExcerpt } from "./intake.ts";
 import { isThreadsImage, readThreads } from "./threads.ts";
 import { decode, fetchSite, request, validateURL, type Reply } from "./net.ts";
 import {
@@ -143,6 +145,8 @@ export class Collector {
   constructor(db: Store, fetch = fetchSite, render = rendered) {
     this.db = db;
     this.fetch = fetch;
+    this.readerApi =
+      fetch === fetchSite ? request : (url, headers) => fetch(url, headers);
     this.render = render;
   }
   recoverPages() {
@@ -165,6 +169,10 @@ export class Collector {
     });
   }
   threadsApi = request;
+  readerApi: typeof request;
+  private reader(allowed?: () => boolean) {
+    return jinaReader(this.db, allowed, this.readerApi);
+  }
   fetchImage(src: string) {
     return isThreadsImage(src) ? this.threadsApi(src) : this.fetch(src);
   }
@@ -172,12 +180,17 @@ export class Collector {
   bluesky = readBluesky;
   post = readPost;
   video = readVideo;
-  private async fetchArticle(url: string) {
+  private async fetchArticle(
+    url: string,
+    allowed?: () => boolean,
+    excerpt?: string[],
+  ) {
+    const reader = this.reader(allowed);
     const page = publicPage(url);
     const target = socialLink(page);
     const extract = async (resolved: NonNullable<typeof target>) => {
       if (resolved.kind === "threads")
-        return readThreads(resolved, this.threadsApi);
+        return readThreads(resolved, this.threadsApi, reader);
       return {
         final: resolved.url,
         item: await {
@@ -195,7 +208,7 @@ export class Collector {
     if (redirect) return extract(redirect);
     const raw = gate(response);
     need(html(raw), "記事ページの URL を指定してください", 422);
-    const item = articleText(raw, final);
+    const item = await readArticle(raw, page, response, reader, excerpt);
     need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
     return { item, final };
   }
@@ -270,7 +283,28 @@ export class Collector {
     const before = current();
     need(!before.episode, "エピソードの書き起こしを使ってください", 422);
     need(before.url, "元の記事の URL がありません", 422);
-    const { item } = await this.fetchArticle(before.url);
+    const { item } = await this.fetchArticle(
+      before.url,
+      () => {
+        const a = current();
+        const source = db.get("sources", a.sourceId);
+        return (
+          a.url === before.url &&
+          a.sourceId === before.sourceId &&
+          !!source &&
+          canShareSource(source)
+        );
+      },
+      before.content === "excerpt" || before.content === "partial"
+        ? before.paragraphs
+        : undefined,
+    );
+    need(
+      !endsInExcerpt(item.paragraphs) ||
+        item.paragraphs.join("").length >= before.paragraphs.join("").length,
+      "抜粋しか取得できなかったため元の本文を残しました",
+      422,
+    );
     await highlightCode([item]);
     return db.atomic(() => {
       const a = current();
@@ -309,12 +343,22 @@ export class Collector {
         source.status !== "停止"
       );
     };
+    const stillAllowed = () => {
+      const a = db.get("articles", job.id);
+      return (
+        !!a &&
+        a.content === "fetching" &&
+        a.revision === job.revision &&
+        a.sourceId === job.sourceId &&
+        !!allowed(a)
+      );
+    };
     let page: ReturnType<typeof articleText> | undefined;
     try {
       need(allowed(job));
       const candidate: ReturnType<typeof articleText> = job.episode
         ? await episodePage(job, this.fetch)
-        : (await this.fetchArticle(job.url)).item;
+        : (await this.fetchArticle(job.url, stillAllowed, job.paragraphs)).item;
       if (
         job.episode ||
         candidate.video?.starts.length ||
@@ -680,7 +724,15 @@ export class Collector {
       if (remaining-- <= 0) continue;
       try {
         const response = await this.fetch(item.url);
-        const page = articleText(gate(response), response.url);
+        const page = await readArticle(
+          gate(response),
+          item.url,
+          response,
+          this.reader(() => {
+            const latest = this.db.get("sources", s.id);
+            return canShareSource(s) && (!latest || canShareSource(latest));
+          }),
+        );
         item.paragraphs = page.paragraphs;
         item.inserts = page.inserts;
         item.headings = page.headings;

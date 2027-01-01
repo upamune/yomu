@@ -6,7 +6,13 @@ import {
   rssProvider,
 } from "./auto-read.ts";
 import { selectionChanged, allowedSource } from "./selection.ts";
-import { intake, checkedText, checkIntake, checkBatch } from "./intake.ts";
+import {
+  intake,
+  checkedText,
+  checkIntake,
+  checkBatch,
+  endsInExcerpt,
+} from "./intake.ts";
 import { enabled } from "../ai/chat.ts";
 import {
   aiPatch,
@@ -249,9 +255,7 @@ export function ingest(
                 (e.partial !== false &&
                   e.paragraphs.length <= 3 &&
                   e.paragraphs.join("").length < 900) ||
-                /(?:…|\.\.\.|read more|続きを読む)\s*$/i.test(
-                  e.paragraphs.at(-1) || "",
-                ))
+                endsInExcerpt(e.paragraphs))
             ? old?.saved
               ? "queued"
               : "partial"

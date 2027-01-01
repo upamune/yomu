@@ -21,6 +21,7 @@
     "domutils": "4.1.2",
     "ipaddr.js": "2.5.0",
     "linkedom": "0.18.15",
+    "marked": "18.4.5",
     "parse5": "8.1.1",
     "parse5-htmlparser2-tree-adapter": "8.0.2",
     "playwright": "1.66.1",

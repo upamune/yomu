@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import type { WebResearch, WebSource } from "../../packages/contracts/api.ts";
 import { decode, fetchSite, publicAddress, validateURL } from "../host/net.ts";
-import { articleText } from "../host/parse.ts";
+import { readArticle, type Reader } from "../host/reader.ts";
 import { need, Problem } from "../host/store.ts";
 import { ollamaOrigin } from "./ollama.ts";
 
@@ -158,6 +158,7 @@ export async function webSearch(raw: string, key?: string) {
 export async function fetchPage(
   url: string,
   load = fetchSite,
+  reader?: Reader,
 ): Promise<Document> {
   const reply = await load(publicURL(url));
   const final = publicURL(reply.url);
@@ -181,7 +182,7 @@ export async function fetchPage(
   const article =
     type === "text/plain" || type === "text/markdown"
       ? { title: "", paragraphs: [raw] }
-      : articleText(raw, final);
+      : await readArticle(raw, url, reply, reader);
   const content = clean(article.paragraphs.join(" "), 10000);
   need(content, "本文を取得できませんでした", 422);
   return {
