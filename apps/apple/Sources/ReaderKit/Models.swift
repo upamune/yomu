@@ -37,6 +37,22 @@ struct Episode: Codable, Sendable {
     let starts: [Int]?
     let chapters: [PodcastChapter]?
     var noteLinks: [String: [EpisodeLink]]? = nil
+
+    func cue(at second: Int) -> Int? {
+        guard let starts else { return nil }
+        var lower = 0, upper = starts.count
+        while lower < upper {
+            let mid = (lower + upper) / 2
+            if starts[mid] <= second { lower = mid + 1 } else { upper = mid }
+        }
+        return lower == 0 ? nil : lower - 1
+    }
+
+    static func speaker(in text: String) -> NSRange? {
+        guard let end = text.firstIndex(of: "　"), text.index(after: end) < text.endIndex else { return nil }
+        let length = text[..<end].utf16.count
+        return (1...75).contains(length) ? NSRange(location: 0, length: length) : nil
+    }
 }
 
 struct ReadingBrief: Codable, Sendable {

@@ -1,6 +1,8 @@
 package app.yomu
 
 import android.content.res.Configuration
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -10,6 +12,26 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun transcriptSpeakerKeepsUtf16PositionsAndUsesAccentOnlyOnCurrentTurn() {
+        val name = "Alex 🚢 Lee"
+        val line = name + "　Next stop."
+        fun render(text: String, active: Boolean) = buildAnnotatedString {
+            append(text)
+            styleSpeaker(text, active, Color.Red)
+        }
+        val cue = render(line, true)
+        assertEquals(line, cue.text)
+        val speaker = cue.spanStyles.single()
+        assertEquals(0, speaker.start)
+        assertEquals(name.length, speaker.end)
+        assertEquals(FontWeight.Bold, speaker.item.fontWeight)
+        assertEquals(Color.Red, speaker.item.color)
+        assertEquals(Color.Unspecified, render(line, false).spanStyles.single().item.color)
+        for (text in listOf("No speaker.", "　本文", "Alex　", "a".repeat(76) + "　Text")) {
+            assertTrue(render(text, true).spanStyles.isEmpty())
+        }
+    }
+
     @Test fun chapterBoundariesFollowThePlayedSecond() {
         val chapters = listOf(Chapter(15, "入港"), Chapter(120, "出航"), Chapter(3744, "到着"))
         assertEquals(-1, chapters.chapterAt(14))

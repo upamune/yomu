@@ -390,8 +390,10 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         if (page == "sample") loadSample()
         if (page == "delivery") loadSeries()
     }
+    // Browsing is a choice in the open transcript, not a playback preference.
+    var browsingTranscript by mutableStateOf(false)
     fun episodePane(pane: EpisodePane) {
-        if (pane != EpisodePane.Notes) player.follow = false
+        browsingTranscript = pane == EpisodePane.Summary
         update(reading.copy(episodePane = pane, page = "library", detail = true))
     }
 
@@ -641,6 +643,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         val current = data.articles.find { it.id == a.id } ?: return
         val previous = a.position?.takeIf { it.revision == a.revision }
         val same = reading.articleId == a.id && reading.revision == a.revision && paragraph == null
+        if (!exact || !same) browsingTranscript = citation || paragraph != null
         pinned = a
         viewModelScope.launch(disk) { db.pin(a) }
         update(reading.copy(page = "library", articleId = a.id, revision = a.revision, detail = true,
@@ -675,7 +678,9 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             paragraph in current.paragraphs.indices) {
             if (!keepChat) back()
             if (current.episode != null) {
+                browsingTranscript = true
                 update(reading.copy(episodePane = EpisodePane.Notes, paragraph = paragraph, offset = 0))
+                citationJumps.tryEmit(paragraph)
             } else citationJumps.tryEmit(paragraph)
             return
         }

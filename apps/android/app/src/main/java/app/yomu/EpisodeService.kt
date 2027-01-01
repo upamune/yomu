@@ -90,7 +90,6 @@ internal class EpisodePlayer(private val app: Context, scope: CoroutineScope, pr
         headset=!headset
         history.edit().putBoolean("headset",headset).apply()
     }
-    var follow by mutableStateOf(false)
     fun queued() = queue.mapNotNull(lookup)
     private fun setNext(ids:List<String>) {
         queue=ids
@@ -234,7 +233,6 @@ internal class EpisodePlayer(private val app: Context, scope: CoroutineScope, pr
         persist()
         controller?.stop()
         controller?.clearMediaItems()
-        follow = false
         id = null
         playing = false
         loading = false

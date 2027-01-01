@@ -18,7 +18,7 @@ struct SelectablePassage {
     let seek: (Int) -> Void
 
     init(_ line: String, index: Int, translated: Bool, secondary: Bool, size: CGFloat, rank: Int?,
-         article: Article, highlights: [Highlight]?, reader: Reader) {
+         article: Article, highlights: [Highlight]?, reader: Reader, currentCue: Bool) {
         let style = NSMutableParagraphStyle()
         style.lineSpacing = size * (rank == nil ? 0.54 : 0.2)
         let font = PassageFont.systemFont(ofSize: size * (rank.map { ReaderType.headingScale[$0 - 1] } ?? 1),
@@ -26,6 +26,11 @@ struct SelectablePassage {
         let body = NSMutableAttributedString(string: line, attributes: [
             .font: font, .paragraphStyle: style, .foregroundColor: PassageColor(secondary ? Ink.dim : Ink.ink)
         ])
+        // Style the existing range so selections still address the publisher's text.
+        if article.episode?.starts?.indices.contains(index) == true, let range = Episode.speaker(in: line) {
+            body.addAttribute(.font, value: PassageFont.systemFont(ofSize: size, weight: .bold), range: range)
+            if currentCue { body.addAttribute(.foregroundColor, value: PassageColor(Ink.link), range: range) }
+        }
         let revision = article.revision
         for h in highlights ?? [] where h.revision == revision && h.paragraph == index {
             if let range = h.range(in: line, translated: translated) {

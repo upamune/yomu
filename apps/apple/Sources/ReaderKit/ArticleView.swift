@@ -169,11 +169,30 @@ private struct CueTime: View {
     }
 }
 
+// Observe the one-second clock here. Only a change of turn updates the reader.
+private struct TranscriptClock: ViewModifier {
+    let article: Article
+    let audio: EpisodeAudio
+    @Binding var cue: Int?
+
+    func body(content: Content) -> some View {
+        let current = audio.owns(article) ? article.episode?.cue(at: audio.second) : nil
+        content.onChange(of: current, initial: true) { _, next in cue = next }
+    }
+}
+
 private struct ReaderText: View {
     @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
     @Environment(Library.self) var library
-    @State private var position: Int?
+    // ForEach also gives chapters, media and attachments integer IDs starting at zero.
+    private struct ParagraphTarget: Hashable { let index: Int }
+    @State private var position: ParagraphTarget?
+    @State private var cue: Int?
+    @State private var browsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var playing: Bool { article.episode != nil && audio.owns(article) && audio.active }
+    private var following: Bool { playing && !browsing && cue != nil }
     private var audio: EpisodeAudio { library.audio }
     let article, current: Article
     let bodySize: CGFloat
@@ -184,7 +203,7 @@ private struct ReaderText: View {
                 VStack(alignment: .leading, spacing: Space.xl) {
                     if article.episode == nil { header }
                     if let episode = article.episode {
-                        ListeningControls(article: article, current: current, episode: episode, audio: audio)
+                        ListeningControls(article: article, current: current, episode: episode, audio: audio).id("episode-player")
                     }
                     if let video = article.video {
                         Text(video.starts.isEmpty ? "字幕がないため、動画の説明を表示しています" :
@@ -223,6 +242,7 @@ private struct ReaderText: View {
                                             if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
                                                 HStack(spacing: Space.md) {
                                                     CueTime(article: article, audio: audio, start: starts[i], end: starts.indices.contains(i + 1) ? starts[i + 1] : Int.max) {
+                                                        browsing = false
                                                         audio.play(article, at: starts[i], in: library)
                                                     }
                                                     Button("ハイライト", systemImage: "highlighter") {
@@ -240,10 +260,10 @@ private struct ReaderText: View {
                                             let only = reader.translation.mode == "3" && reader.translation.lines[i] != nil
                                             SelectablePassage(reader.translation.original(paragraph, at: i), index: i,
                                                 translated: only, secondary: false, size: bodySize, rank: rank,
-                                                article: article, highlights: current.highlights, reader: reader)
+                                                article: article, highlights: current.highlights, reader: reader, currentCue: cue == i)
                                             if let translated = reader.translation.secondLine(i) {
                                                 SelectablePassage(translated, index: i, translated: true, secondary: true,
-                                                    size: bodySize, rank: rank, article: article, highlights: current.highlights, reader: reader)
+                                                    size: bodySize, rank: rank, article: article, highlights: current.highlights, reader: reader, currentCue: cue == i)
                                             }
                                         }
                                         .padding(.top, rank.map { $0 <= 2 ? bodySize : bodySize * 0.5 } ?? 0)
@@ -261,7 +281,7 @@ private struct ReaderText: View {
                                     .onTapGesture { reader.selectedParagraph = reader.selectedParagraph == i ? nil : i }
                                     .accessibilityAction(named: "この段落を選択") { reader.selectedParagraph = i }
                             }
-                            .id(i)
+                            .id(ParagraphTarget(index: i))
                             ForEach(items[i+1] ?? [], id: \.offset) { index, item in
                                 InlineMedia(article: article, index: index, item: item)
                             }
@@ -292,16 +312,42 @@ private struct ReaderText: View {
                     .frame(maxWidth: bodySize * 37 + 48, alignment: .leading).frame(maxWidth: .infinity)
             }
             .scrollPosition(id: $position, anchor: .top)
-            .onChange(of: reader.selectedParagraph) { _, next in if let next { proxy.scrollTo(next) } }
+            .modifier(TranscriptClock(article: article, audio: audio, cue: $cue))
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting, article.episode?.starts != nil { browsing = true }
+            }
+            .onChange(of: following ? cue : nil) { old, next in
+                guard let next, article.paragraphs.indices.contains(next) else { return }
+                let nearby = old.map { abs(next - $0) == 1 } ?? false
+                withAnimation(nearby && !reduceMotion ? .easeOut(duration: 0.26) : nil) {
+                    proxy.scrollTo(ParagraphTarget(index: next), anchor: .top)
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if playing, cue != nil {
+                    Button(browsing ? "再生位置に戻る" : "プレーヤーへ",
+                           systemImage: browsing ? "waveform" : "arrow.up") {
+                        browsing.toggle()
+                        if browsing { proxy.scrollTo("episode-player", anchor: .top) }
+                    }
+                    .buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44)
+                    .background(.regularMaterial)
+                }
+            }
+            .onChange(of: reader.selectedParagraph) { _, next in
+                if let next { browsing = true; proxy.scrollTo(ParagraphTarget(index: next)) }
+            }
             .onAppear {
+                if reader.selectedParagraph != nil { browsing = true }
                 if let target = reader.paragraph, article.paragraphs.indices.contains(target) {
-                    proxy.scrollTo(target, anchor: .top)
+                    proxy.scrollTo(ParagraphTarget(index: target), anchor: .top)
                 }
             }
             .task(id: position) {
-                guard let position, article.revision == current.revision else { return }
+                guard let position = position?.index, !following, article.revision == current.revision else { return }
                 reader.paragraph = position
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard !following else { return }
                 let next = ReadingPosition(revision: article.revision, paragraph: position, offset: 0)
                 if next != current.position { library.update(current, "position", .position(next)) }
             }

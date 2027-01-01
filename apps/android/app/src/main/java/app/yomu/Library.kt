@@ -525,26 +525,24 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (parallel) TranslationLabels()
             key(a.id, a.revision, this@BoxWithConstraints.maxWidth, scale, parallel, pane == EpisodePane.Summary) { Body(m, a, parallel, docked) }
+            if (a.episode?.starts != null) ReturnToCue(m, a, Modifier.padding(vertical = Space.xs))
         }
     }
     if (controls && (a.episode == null || m.reading.selection != null)) ArticleBar(m, a, list)
 }
 
 @Composable
-private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean) {
+private fun ColumnScope.Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean) {
     val r = m.reading
     val anchor = remember { if (r.episodePane == EpisodePane.Summary) -1 else r.paragraph.coerceIn(-1, a.paragraphs.lastIndex) }
     val offset = remember { r.offset }
     val rows = remember(a.inserts, r.images) { ArticleRows(a, r.images) }
     val scroll = remember(rows) { LazyListState(rows.rowFor(anchor)) }
-    if (a.episode != null) {
-        LaunchedEffect(scroll, a.id) {
-            snapshotFlow { if(m.player.follow && m.player.id==a.id) a.episode.at(m.player.elapsed) else -1 }
-                .collect { index -> if (index>=0) scroll.scrollToItem(rows.rowFor(index)) }
-        }
-        LaunchedEffect(scroll, a.id) {
-            scroll.interactionSource.interactions.collect { if (it is androidx.compose.foundation.interaction.DragInteraction.Start) m.player.follow=false }
-        }
+    val cue by remember(a.id, a.revision) {
+        derivedStateOf { if (m.player.id == a.id) a.episode?.at(m.player.elapsed) ?: -1 else -1 }
+    }
+    if (a.episode?.starts != null) {
+        FollowTranscript(m, a, rows, scroll) { cue }
     }
     val layouts = remember { mutableStateMapOf<Int, TextLayoutResult>() }
     val headers = remember { mutableMapOf<Int, Int>() }
@@ -555,22 +553,24 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
         }
     }
     LaunchedEffect(scroll) {
-        if (anchor >= 0 && offset > 0) {
-            val layout = snapshotFlow { layouts[anchor] }.filterNotNull().first()
-            val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
-            scroll.scrollToItem(rows.rowFor(anchor), headers.getOrDefault(anchor, 0) + layout.getLineTop(line).toInt())
+        if (anchor >= 0 && offset > 0 && !m.following(a)) {
+            val layout = snapshotFlow { layouts[anchor] to m.following(a) }.first { it.first != null || it.second }.first
+            if (layout != null && !m.following(a)) {
+                val line = layout.getLineForOffset(offset.coerceAtMost(layout.layoutInput.text.length))
+                scroll.scrollToItem(rows.rowFor(anchor), headers.getOrDefault(anchor, 0) + layout.getLineTop(line).toInt())
+            }
         }
         // Reflow can move the first character within a line. Only actual reading
         // gestures should publish a new position, never the restore itself.
         snapshotFlow {
-            if (!scroll.isScrollInProgress) return@snapshotFlow null
+            if (!scroll.isScrollInProgress || m.following(a)) return@snapshotFlow null
             val p = rows.paragraphAt(scroll.firstVisibleItemIndex) ?: return@snapshotFlow null
             val layout = layouts[p]
             val char = layout?.getLineStart(layout.getLineForVerticalPosition((scroll.firstVisibleItemScrollOffset - headers.getOrDefault(p, 0)).coerceAtLeast(0).toFloat())) ?: 0
             p.coerceAtMost(a.paragraphs.lastIndex) to char
         }.filterNotNull().distinctUntilChanged().collect { (p, char) -> m.progress(a, p, if (m.translation.mode == '3' && a.codeLanguage(p) == null) 0 else char) }
     }
-    LazyColumn(Modifier.widthIn(max = if (parallel) 1080.dp else 728.dp).fillMaxSize(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(Modifier.widthIn(max = if (parallel) 1080.dp else 728.dp).weight(1f).fillMaxWidth(), state = scroll, contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
             Column(Modifier.padding(horizontal = Space.xl, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
                 if (!docked) Text(a.title.ifBlank { "無題" }, style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading), fontSize = 26.sp, lineHeight = 37.sp, fontWeight = FontWeight.Bold)
@@ -638,6 +638,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
             }
             val index = rows.paragraphAt(row) ?: return@items
             val paragraph = a.paragraphs[index]
+            val seconds = a.episode?.starts?.getOrNull(index)
+            val active = seconds != null && cue == index
             val language = a.codeLanguage(index)
             val rank = a.heading(index)
             val gap = when (rank) {
@@ -659,9 +661,10 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                 val links = if (translated == null && a.episode?.starts == null)
                     a.episode?.noteLinks?.get(index.toString()).orEmpty().filter { it.fits(text) } else emptyList()
                 val linkColor = colors.primary
-                val marked = remember(a.highlights, a.revision, index, translated, text, spans, palette, links, linkColor) {
+                val marked = remember(a.highlights, a.revision, index, translated, text, spans, palette, links, linkColor, active) {
                     buildAnnotatedString {
                         append(text)
+                        if (seconds != null) styleSpeaker(text, active, linkColor)
                         if (spans != null) applySyntax(spans, palette)
                         for (link in links) addStyle(SpanStyle(color = linkColor,
                             textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), link.start, link.end)
@@ -676,7 +679,10 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                     onValueChange = {
                         val s = it.selection
                         // Focus changes during a fold must not clear the selected quote.
-                        if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
+                        if (!s.collapsed) {
+                            if (seconds != null) m.browsingTranscript = true
+                            m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
+                        }
                     }, modifier = Modifier.fillMaxWidth().episodeTaps(m, a, text, links) { layouts[index] }.appendTextContextMenuComponents {
                         fun hasSelection(): Boolean {
                             val current = m.reading
@@ -706,8 +712,8 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                     else TextStyle(fontSize = ReaderType.reading, lineHeight = 33.sp, color = colors.onSurface),
                     readOnly = true, onTextLayout = { if (primary) layouts[index] = it })
             }
-            a.episode?.starts?.getOrNull(index)?.let { seconds ->
-                Cue(m, a, index, seconds, Modifier.onSizeChanged { headers[index] = it.height })
+            if (seconds != null) {
+                Cue(m, a, index, seconds, active, Modifier.onSizeChanged { headers[index] = it.height })
             }
             a.video?.starts?.getOrNull(index)?.let { seconds ->
                 val context = LocalContext.current

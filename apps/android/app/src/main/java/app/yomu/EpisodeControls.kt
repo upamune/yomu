@@ -30,8 +30,7 @@ internal fun MiniPlayer(m: ReaderModel, a: Article) {
             Text(a.title, maxLines=1,overflow=TextOverflow.Ellipsis,style=MaterialTheme.typography.labelLarge)
             Text(if(p.error) "再生できません" else playbackTime(p.elapsed),style=MaterialTheme.typography.labelSmall,color=colors.onSurfaceVariant)
         }
-        if (here && p.follow) Action(Glyph.AudioLines,"追従を停止") {p.follow=false}
-        else Skip(p,a,-10)
+        Skip(p,a,-10)
         PlayButton(p, a, compact = true)
         Skip(p,a,30)
         if (!here) Action(Glyph.X,"再生を終了") { p.stop() }
@@ -39,13 +38,14 @@ internal fun MiniPlayer(m: ReaderModel, a: Article) {
 }
 
 @Composable
-internal fun Cue(m: ReaderModel,a: Article,index:Int,seconds:Int,modifier:Modifier) {
-    val p=m.player
-    val active by remember(a.id,a.revision,index) { derivedStateOf { p.id==a.id && a.episode?.at(p.elapsed)==index } }
+internal fun Cue(m: ReaderModel, a: Article, index: Int, seconds: Int, active: Boolean, modifier: Modifier) {
     val marked = a.highlights.any { it.revision == a.revision && it.paragraph == index && it.seconds != null }
     val time = playbackTime(seconds)
     Row(modifier.padding(horizontal=Space.lg), verticalAlignment=Alignment.CenterVertically) {
-        TextButton({ p.start(a,seconds) }, colors=ButtonDefaults.textButtonColors(
+        TextButton({
+            m.browsingTranscript = false
+            m.player.start(a, seconds)
+        }, contentPadding = PaddingValues(horizontal = Space.md), colors=ButtonDefaults.textButtonColors(
             contentColor=if(active) colors.primary else colors.onSurfaceVariant,
             containerColor=if(active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
             Icon(if(active) Glyph.AudioLines else Glyph.CirclePlay,"ここから再生",Modifier.size(18.dp))
@@ -88,9 +88,6 @@ internal fun Article.speechLabel(): String? {
 
 @Composable
 internal fun EpisodeNotes(m: ReaderModel, a: Article, ep: Episode, docked: Boolean) {
-    val p = m.player
-    val active = p.id == a.id
-    val selected = ep.at(p.position(a))
     val processing = a.speech in setOf("queued", "running") || a.content in setOf("queued", "fetching")
     val captioned = ep.starts != null
     if (!captioned || processing || a.speech=="failed") {
@@ -106,10 +103,6 @@ internal fun EpisodeNotes(m: ReaderModel, a: Article, ep: Episode, docked: Boole
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
             if (docked) Spacer(Modifier.weight(1f))
             else Text(if(ep.generated)"自動書き起こし" else "書き起こし",Modifier.weight(1f),fontWeight=FontWeight.Bold)
-            if(selected>=0 && active) TextButton({
-                p.follow=!p.follow
-                if (p.follow) m.citationJumps.tryEmit(selected)
-            },colors=ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) {Text(if(p.follow)"追従を停止" else "再生に追従")}
             if(ep.description!=null) {
                 var details by rememberSaveable { mutableStateOf(false) }
                 TextButton({details=true},colors=ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) {Text("番組説明")}
@@ -166,7 +159,7 @@ internal fun EpisodeContents(m: ReaderModel, a: Article, ep: Episode, chapters: 
                     Row(Modifier.fillMaxWidth().semantics { selected = here }
                         .clip(MaterialTheme.shapes.small)
                         .background(if (here) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .clickable(role = Role.Button) { m.player.start(a,entry.start);dismiss() }
+                        .clickable(role = Role.Button) { m.browsingTranscript = false; m.player.start(a,entry.start);dismiss() }
                         .heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.sm, vertical = Space.md),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
                         Text(playbackTime(entry.start), Modifier.widthIn(min = 64.dp), color = if (here) colors.primary else colors.onSurfaceVariant,

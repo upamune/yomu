@@ -218,7 +218,7 @@ struct ListeningControls: View {
     private var busy: Bool { ["queued", "running"].contains(current.speech ?? "") }
     private var second: Int { audio.owns(article) ? audio.second : (current.played ?? 0) }
     private var length: Int { audio.owns(article) ? audio.length : (episode.duration ?? 0) }
-    private var index: Int { episode.starts?.lastIndex(where: { $0 <= second }) ?? 0 }
+    private var index: Int { episode.cue(at: second) ?? 0 }
 
     private var cover: some View {
         ZStack {

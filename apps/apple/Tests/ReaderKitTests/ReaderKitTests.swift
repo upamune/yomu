@@ -339,3 +339,20 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(url.target(in: address)?.1.absoluteString == address)
     #expect(url.target(in: "file:///tmp/private-file") == nil)
 }
+
+@Test func transcriptSpeakerPreservesSelectionAndCurrentTurnUsesElapsedTime() {
+    let name = "Alex 🚢 Lee"
+    let text = name + "　Next stop."
+    #expect(Episode.speaker(in: text) == NSRange(location: 0, length: name.utf16.count))
+    #expect(SelectablePassage.excerpt(NSRange(location: name.utf16.count + 1, length: 4), in: text) == "Next")
+    for line in ["No speaker.", "　本文", "Alex　", String(repeating: "a", count: 76) + "　Text"] {
+        #expect(Episode.speaker(in: line) == nil)
+    }
+    let episode = Episode(audio: "https://example.test/ferry.mp3", duration: nil, transcriptUrl: nil,
+                          description: nil, starts: [2, 30, 30, 3744], chapters: nil)
+    #expect(episode.cue(at: 0) == nil)
+    #expect(episode.cue(at: 2) == 0)
+    #expect(episode.cue(at: 30) == 2)
+    #expect(episode.cue(at: 4000) == 3)
+    #expect(episode.cue(at: 29) == 0)
+}
