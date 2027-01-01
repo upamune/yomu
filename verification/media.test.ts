@@ -20,19 +20,22 @@ function reply(
   return { url, status, headers, bytes: Buffer.from(body) };
 }
 
-test("a CDN denying robots.txt admits only images, sharing one lookup across concurrent requests", async () => {
+test("manual reads and images share a robots lookup without granting access to background jobs", async () => {
   const requests: string[] = [];
   const load = createSiteFetcher(async (url) => {
     requests.push(new URL(url).pathname);
     return reply(url, url.endsWith("/robots.txt") ? 403 : 200);
   });
-  await Promise.all([load(cdn + "/1.jpg", image), load(cdn + "/2.jpg", image)]);
+  await Promise.all([
+    load(cdn + "/1.jpg", image),
+    load(cdn + "/article", { kind: "manual" }),
+  ]);
   await assert.rejects(load(cdn + "/feed"), /robots/);
   await assert.rejects(
     load(cdn + "/audio", { kind: "audio", write: async () => {} }),
     /robots/,
   );
-  assert.deepEqual(requests, ["/robots.txt", "/1.jpg", "/2.jpg"]);
+  assert.deepEqual(requests, ["/robots.txt", "/1.jpg", "/article"]);
 });
 
 test("a CDN can publish new rules after a short 403 cache interval", async (t) => {

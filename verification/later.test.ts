@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
+import { createSiteFetcher } from "../services/host/net.ts";
 import { apply, configure, ingest } from "../services/host/library.ts";
 import { prepareNext, recoverBriefs } from "../services/ai/brief.ts";
 import { bridgeJob, completeJob } from "../services/ai/chat.ts";
@@ -88,6 +89,154 @@ test("save a single page without polling, double events or implicit AI", async (
   assert.equal(saved.sourceId, source.id);
   assert.equal(db.all("articles").length, 2);
 });
+test("manual save and reload can read a public page even if robots.txt returns 403", async (t) => {
+  const db = new Store();
+  t.after(() => db.db.close());
+  let text = "港に着いた。";
+  const load = createSiteFetcher(async (href) => {
+    assert.equal(db.db.isTransaction, false);
+    return {
+      url: href,
+      status: href.endsWith("/robots.txt") ? 403 : 200,
+      headers: {},
+      bytes: Buffer.from(`<article><p>${text}</p></article>`),
+    };
+  });
+  const c = new Collector(db, load);
+  await assert.rejects(load(url), /robots/);
+  const a = await c.later({ url }, "phone");
+  assert.deepEqual(a.paragraphs, [text]);
+  text = "船が出た。";
+  const refreshed = await c.refreshArticle({
+    id: a.id,
+    revision: 1,
+    action: "extract",
+  });
+  assert.deepEqual(refreshed.paragraphs, [text]);
+  await assert.rejects(load(url), /robots/);
+});
+
+test("an inaccessible page is saved once as a link with its memo and can recover without losing either", async (t) => {
+  const db = translationStore();
+  t.after(() => db.db.close());
+  configure(db, { later: { minimum: 0, provider: "mock" } });
+  let status = 403;
+  const c = new Collector(
+    db,
+    createSiteFetcher(async (href) => ({
+      url: href,
+      status: href.endsWith("/robots.txt") ? 403 : status,
+      headers: {},
+      bytes: Buffer.from(
+        status === 403
+          ? "<html>Access denied</html>"
+          : "<article><h1>海の便り</h1><p>船が出た。</p></article>",
+      ),
+    })),
+  );
+  c.readerApi = async () =>
+    assert.fail("restricted pages must not be forwarded");
+  const input = { url: url + "?ref=one", shared: true, saveNote: "週末に読む" };
+  const a = await c.later(input, "phone");
+  assert.equal(a.saved, true);
+  assert.equal(a.url, input.url);
+  assert.ok(!a.title.includes("ref=one"));
+  assert.equal(a.memos?.[0].text, input.saveNote);
+  assert.deepEqual(a.paragraphs, []);
+  assert.equal(a.reading?.brief, undefined);
+  assert.equal(db.one("SELECT 1 FROM saved_translations"), undefined);
+  assert.equal(await c.expandNext(), false);
+  assert.equal((await c.later(input, "phone")).id, a.id);
+  assert.equal(db.all("articles").length, 1);
+  const retry = { id: a.id, revision: 1, action: "extract" };
+  await assert.rejects(c.refreshArticle(retry), /アクセス制限/);
+  status = 200;
+  const updated = await c.refreshArticle(retry);
+  assert.equal(updated.title, "海の便り");
+  assert.equal(db.find("海の便り")[0]?.id, a.id);
+  assert.equal(
+    db.one("SELECT title FROM headlines WHERE id=?", a.id)?.title,
+    updated.title,
+  );
+  assert.deepEqual(updated.paragraphs, ["船が出た。"]);
+  assert.deepEqual(updated.memos, a.memos);
+  assert.equal(updated.saved, true);
+  assert.equal(updated.revision, 2);
+  status = 403;
+  await assert.rejects(
+    c.refreshArticle({ ...retry, revision: 2 }),
+    /アクセス制限/,
+  );
+  assert.deepEqual(db.article(a.id).paragraphs, updated.paragraphs);
+});
+
+test("a disallowed redirect saves only the requested link, without fetching the destination", async (t) => {
+  const db = new Store();
+  t.after(() => db.db.close());
+  const requested: string[] = [];
+  const c = new Collector(
+    db,
+    createSiteFetcher(async (href) => {
+      requested.push(href);
+      const robots = href.endsWith("/robots.txt");
+      return {
+        url: href,
+        status: robots ? 200 : 302,
+        headers: { location: "/private/1" },
+        bytes: Buffer.from("User-agent: *\nDisallow: /private/"),
+      };
+    }),
+  );
+  const saved = await c.later({ url }, "phone");
+  assert.deepEqual(requested, ["https://example.org/robots.txt", url]);
+  assert.equal(saved.url, url);
+  assert.deepEqual(saved.paragraphs, []);
+});
+
+test("missing text permits bookmarking but invalid destinations still fail the save", async (t) => {
+  const db = new Store();
+  t.after(() => db.db.close());
+  const c = new Collector(
+    db,
+    createSiteFetcher(async (href) => {
+      const login = href.endsWith("/login");
+      const redirect = href.endsWith("/redirect");
+      const rules = href.endsWith("/robots.txt");
+      return {
+        url: href,
+        status: rules
+          ? href.includes("busy.example.org")
+            ? 503
+            : 404
+          : redirect
+            ? 302
+            : 200,
+        headers: { location: "file:///not-public" },
+        bytes: Buffer.from(
+          login ? '<html><input type="password"></html>' : "<html></html>",
+        ),
+      };
+    }),
+  );
+  c.readerApi = async () => {
+    throw Error("offline");
+  };
+  for (const href of [url, url + "/login", "https://busy.example.org/story"]) {
+    const saved = await c.later({ url: href }, "phone");
+    assert.equal(saved.saved, true);
+    assert.deepEqual(saved.paragraphs, []);
+  }
+  await assert.rejects(
+    c.later({ url: url + "/redirect" }, "phone"),
+    /公開 HTTP/,
+  );
+  await assert.rejects(
+    new Collector(db).later({ url: "https://127.0.0.1/local" }, "phone"),
+    /非公開/,
+  );
+  assert.equal(db.all("articles").length, 3);
+});
+
 test("one generation per save, citations and permissions checked around model calls", async () => {
   const db = new Store();
   configure(db, { later: { minimum: 0, provider: "mock" } });

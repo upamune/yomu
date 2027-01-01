@@ -69,7 +69,8 @@ export function saveLater(
   if (a.saved) return;
   const at = db.now();
   const targetProfile = profile(settings, "translation");
-  if (targetProfile) {
+  const awaitingText = a.content && a.content !== "full";
+  if (targetProfile && (a.paragraphs.length || awaitingText)) {
     db.run(
       "INSERT OR REPLACE INTO saved_translations(article,provider,model,reasoning) VALUES(?,?,?,?)",
       a.id,

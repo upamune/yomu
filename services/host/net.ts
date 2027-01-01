@@ -127,8 +127,13 @@ export async function request(
     req.end(post);
   });
 }
+// Only an unavailable page can become a link-only bookmark. URL, network
+// boundary, redirect and size validation errors must still reach the caller.
+export class PageUnavailable extends Problem {}
+
 type SiteRequest =
   | { kind?: "document"; headers?: Record<string, string>; origin?: string }
+  | { kind: "manual" }
   | { kind: "image" }
   | { kind: "audio"; write: (chunk: Buffer) => Promise<void> };
 
@@ -136,10 +141,8 @@ export function createSiteFetcher(send: typeof request = request) {
   async function loadRules(path: string) {
     const res = await send(path);
     if (res.status === 403) return "forbidden" as const;
-    need(
-      res.status === 200 || [404, 410].includes(res.status),
-      "robots.txt を確認できません",
-    );
+    if (![200, 404, 410].includes(res.status))
+      throw new PageUnavailable("robots.txt を確認できません");
     return robotsParser(path, res.status === 200 ? res.bytes.toString() : "");
   }
 
@@ -163,10 +166,12 @@ export function createSiteFetcher(send: typeof request = request) {
     // Some public CDNs return 403 for a missing robots.txt (RFC 9309 section 2.3.1.3).
     if (rules === "forbidden") {
       entry.until = Math.min(entry.until, Date.now() + 60_000);
-      need(kind === "image", "robots.txt を確認できません");
+      if (kind !== "image" && kind !== "manual")
+        throw new PageUnavailable("robots.txt を確認できません");
       return;
     }
-    need(rules.isAllowed(u.href, "Yomu") !== false, "巡回が許可されていません");
+    if (rules.isAllowed(u.href, "Yomu") === false)
+      throw new PageUnavailable("巡回が許可されていません");
   }
 
   return async function fetchSite(raw: string, options: SiteRequest = {}) {

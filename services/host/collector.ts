@@ -14,7 +14,14 @@ import {
 import { canShareSource, jinaReader, readArticle } from "./reader.ts";
 import { endsInExcerpt } from "./intake.ts";
 import { isThreadsImage, readThreads } from "./threads.ts";
-import { decode, fetchSite, request, validateURL, type Reply } from "./net.ts";
+import {
+  decode,
+  fetchSite,
+  PageUnavailable,
+  request,
+  validateURL,
+  type Reply,
+} from "./net.ts";
 import {
   type Extract,
   type Feed,
@@ -71,15 +78,16 @@ const masked = (url: string) => {
 };
 function gate(res: Reply) {
   if ([401, 403].includes(res.status))
-    throw new Problem("アクセス制限のため停止しました", 403);
-  need(res.status === 200, "取得できませんでした", 502);
+    throw new PageUnavailable("アクセス制限のため停止しました", 403);
+  if (res.status !== 200)
+    throw new PageUnavailable("取得できませんでした", 502);
   const text = decode(res);
   if (
     /<input[^>]*type=["']?password|<title>[^<]*(captcha|just a moment)/i.test(
       text,
     )
   )
-    throw new Problem("ログイン・認証が必要です", 403);
+    throw new PageUnavailable("ログイン・認証が必要です", 403);
   return text;
 }
 export class Collector {
@@ -191,6 +199,7 @@ export class Collector {
   video = readVideo;
   private async fetchArticle(
     url: string,
+    kind: "manual" | "document",
     allowed?: () => boolean,
     excerpt?: string[],
   ) {
@@ -211,14 +220,15 @@ export class Collector {
       };
     };
     if (target) return extract(target);
-    const response = await this.fetch(page);
+    const response = await this.fetch(page, { kind });
     const final = publicPage(response.url);
     const redirect = socialLink(final);
     if (redirect) return extract(redirect);
     const raw = gate(response);
     need(html(raw), "記事ページの URL を指定してください", 422);
     const item = await readArticle(raw, page, response, reader, excerpt);
-    need(item.paragraphs.length, "記事の本文を取得できませんでした", 422);
+    if (!item.paragraphs.length)
+      throw new PageUnavailable("記事の本文を取得できませんでした", 422);
     return { item, final };
   }
   async refreshArticle(input: unknown) {
@@ -294,6 +304,7 @@ export class Collector {
     need(before.url, "元の記事の URL がありません", 422);
     const { item } = await this.fetchArticle(
       before.url,
+      "manual",
       () => {
         const a = current();
         const source = db.get("sources", a.sourceId);
@@ -367,7 +378,14 @@ export class Collector {
       need(allowed(job));
       const candidate: ReturnType<typeof articleText> = job.episode
         ? await episodePage(job, this.fetch)
-        : (await this.fetchArticle(job.url, stillAllowed, job.paragraphs)).item;
+        : (
+            await this.fetchArticle(
+              job.url,
+              "document",
+              stillAllowed,
+              job.paragraphs,
+            )
+          ).item;
       if (
         job.episode ||
         candidate.video?.starts.length ||
@@ -468,7 +486,17 @@ export class Collector {
       });
     const known = existing(url) ?? (raw !== url ? existing(raw) : undefined);
     if (known) return save(known);
-    const { item, final } = await this.fetchArticle(url);
+    const { item, final } = await this.fetchArticle(url, "manual").catch(
+      (error) => {
+        if (!(error instanceof PageUnavailable)) throw error;
+        // Keep the user's URL, never the redirect target or an access-denied page.
+        const { hostname, pathname } = new URL(url);
+        return {
+          final: url,
+          item: { title: hostname + pathname, paragraphs: [] },
+        };
+      },
+    );
     await highlightCode([item]);
     const site = new URL(final);
     const sourceId = singleSource(site);

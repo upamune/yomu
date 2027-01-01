@@ -24,7 +24,7 @@ export function applyPage(
   page: ReturnType<typeof articleText>,
   manual = false,
 ) {
-  const { id, title, url, author, attachments, revision: old } = a;
+  const { id, url, attachments, revision: old } = a;
   const { paragraphs, inserts, headings, codeBlocks, syntax, video } = page;
   need(
     !a.video?.starts.length || video?.starts.length,
@@ -32,7 +32,11 @@ export function applyPage(
     422,
   );
   const image = page.image || a.image;
+  const firstRead =
+    manual && !a.paragraphs.length && db.get("sources", a.sourceId)?.single;
   const update = {
+    title: firstRead && page.title ? page.title.slice(0, 500) : a.title,
+    author: firstRead ? (page.author ?? a.author) : a.author,
     paragraphs,
     episode: page.episode,
     video,
@@ -53,9 +57,7 @@ export function applyPage(
   const revision = old + 1;
   const body = JSON.stringify({
     id,
-    title,
     url,
-    author,
     attachments,
     ...update,
     revision,
@@ -98,6 +100,7 @@ export function applyPage(
     a.rss = provider ? { ...provider, status: "queued" } : undefined;
   }
   Object.assign(a, update, { revision, content: "full" });
+  if (firstRead) db.run("UPDATE headlines SET title=? WHERE id=?", a.title, id);
   db.index(a);
   return true;
 }
