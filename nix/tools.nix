@@ -6,7 +6,7 @@ let
     {
       aarch64-darwin = {
         blood = "macos-arm64";
-        bloodHash = "sha256-ZwN/SxPW6OrP2fMg2sKgL59v45MmO+0G0CuigdstnuE=";
+        bloodHash = "sha256-+dCMZiMuzyCsm1dlPpVW/R8h6VbnLK4rp8+CnjA+foY=";
         pulseBloodHash = "sha256-0FepiXMal11o2jIqXO5Ua3Lf9aBVOumn3wvzzb4r8Cg=";
         lean = "darwin_aarch64";
         leanHash = "sha256-7Gi4Q+0bryehkIpR2TDjsnLu20zpyJQUt+rHaSuiNZc=";
@@ -15,7 +15,7 @@ let
       };
       aarch64-linux = {
         blood = "linux-arm64";
-        bloodHash = "sha256-ZXYQ82osCwQUimUfLxMI9Y7zBOEfKZGkt+CtIgfbG84=";
+        bloodHash = "sha256-fYnDc7kyrjGMAiZE5xAfqaLNeS/yk+dgEsGavMW1ECU=";
         pulseBloodHash = "sha256-Xft1E8lRuAaqMsr2wr/t79B+UJVxY0Yk9fJwYq0hmHA=";
         lean = "linux_aarch64";
         leanHash = "sha256-bOlWzi0rm1BAdbuxDjDKHXdrC7iz0rZ7PCj2ZuoSSuI=";
@@ -24,7 +24,7 @@ let
       };
       x86_64-linux = {
         blood = "linux-x86_64";
-        bloodHash = "sha256-ZyL0jsBAcBdZXAU5aCB3EyOFYHcQ8WV+N2aISmSDNls=";
+        bloodHash = "sha256-m3lTfWCWdHl56h1j2SoUqs1KBBq44bTG6OdDKatCEIM=";
         pulseBloodHash = "sha256-SNhVlUCDERKuNdVpnbmQ7sUXZWbu6OOsKVBf005iweY=";
         lean = "linux";
         leanHash = ci.leanHash;
@@ -104,10 +104,10 @@ let
 in
 {
   blood = mkBlood {
-    version = "0.0.28";
-    rev = "c3b7430d145ebedb7248e0b92a86780d14c8c211";
+    version = "0.0.29";
+    rev = "e81cbcb1b714fe58b5f7105029795fb684385674";
     compilerHash = platform.bloodHash;
-    sourceHash = "sha256-tbh+6n9L6Hv1QZS2aXeyrL0HxFZ59/w9d1cv7JrcmAQ=";
+    sourceHash = "sha256-kK2stWWgl6gzTDgZbkTlrM4NrYP9rh+NggU0KYHgY+k=";
   };
 
   # Pulse v0.1.3 pins Blood 0.0.26; drop once Pulse upgrades to 0.0.28.
