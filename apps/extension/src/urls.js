@@ -1,4 +1,4 @@
-// A Chrome host permission covers every port. Check the exact origin again
+// A host permission covers every port. Check the exact origin again
 // before handing a URL or memo to the web session.
 export function destination(value) {
   try {

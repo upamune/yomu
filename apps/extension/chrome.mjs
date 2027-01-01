@@ -60,7 +60,7 @@ const origin = (process.env.YOMU_ORIGIN =
   "http://127.0.0.1:" + server.address().port);
 const folder = mkdtempSync(join(tmpdir(), "yomu-chrome-"));
 const extension = join(folder, "extension");
-cpSync(join(import.meta.dirname, "dist"), extension, { recursive: true });
+cpSync(join(import.meta.dirname, "dist", "chrome"), extension, { recursive: true });
 const file = join(extension, "manifest.json");
 const manifest = JSON.parse(readFileSync(file));
 assert.equal(manifest.host_permissions, undefined);

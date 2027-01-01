@@ -1,8 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { destination, pageURL, permission } from "../apps/chrome/src/urls.js";
+import {
+  destination,
+  pageURL,
+  permission,
+} from "../apps/extension/src/urls.js";
 
-test("Chrome grants only the chosen host and keeps the exact port for requests", () => {
+test("Extension grants only the chosen host and keeps the exact port for requests", () => {
   assert.equal(
     destination("https://Reader.example.org/"),
     "https://reader.example.org",
@@ -24,7 +28,7 @@ test("Chrome grants only the chosen host and keeps the exact port for requests",
   }
 });
 
-test("Chrome skips private links, strips fragments and respects the save limit", () => {
+test("Extension skips private links, strips fragments and respects the save limit", () => {
   const origin = "https://reader.example.org";
   const page = "https://example.org/article";
   assert.equal(pageURL(page + "?part=2#note", origin), page + "?part=2");

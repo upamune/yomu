@@ -88,11 +88,11 @@ jobs:
           bun run typecheck
           bun run test
           bun run build
-          bunx playwright install --with-deps chromium
+          bunx playwright install --with-deps chromium firefox
           bun run test:ui
           bun run build-storybook
           bun run test-storybook
-      - run: mise run chrome:check
+      - run: mise run extensions:check
   apple:
     # Avoid hosted Arm runner capacity timeouts before the build starts.
     runs-on: macos-26-intel

@@ -75,10 +75,10 @@ run = "./infra/macos/local.sh status"
 description = "Verify assets and finish the existing tagpr draft"
 run = "node infra/release/publish.mjs"
 
-[tasks.chrome]
-description = "Build the unpacked Chrome extension and release ZIP"
-run = "python3 apps/chrome/build.py"
+[tasks.extensions]
+description = "Build the Chrome and Firefox extensions and release ZIPs"
+run = "python3 apps/extension/build.py"
 
-[tasks."chrome:check"]
-depends = ["chrome"]
-run = "node apps/chrome/test.mjs"
+[tasks."extensions:check"]
+depends = ["extensions"]
+run = ["node apps/extension/chrome.mjs", "node apps/extension/firefox.mjs"]

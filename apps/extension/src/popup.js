@@ -1,9 +1,10 @@
+import { ext } from "./browser.js";
 const $ = (selector) => document.querySelector(selector);
-const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+const [tab] = await ext.tabs.query({ active: true, currentWindow: true });
 const note = $("#note");
 const submit = $("#memo button");
 const action = $("#action");
-const settings = () => chrome.runtime.openOptionsPage();
+const settings = () => ext.runtime.openOptionsPage();
 $("#settings").onclick = settings;
 $("#title").textContent = tab?.title?.trim() || "無題のページ";
 $("#title").title = $("#title").textContent;
@@ -32,7 +33,7 @@ async function send(memo = false) {
   note.readOnly = memo;
   updateSubmit();
   display("saving", memo ? "メモを保存中…" : "保存中…");
-  const result = await chrome.runtime
+  const result = await ext.runtime
     .sendMessage({
       type: "save",
       tabId: tab?.id,
@@ -54,11 +55,11 @@ async function send(memo = false) {
         "saved",
         memo ? "メモを保存しました" : "あとで読むに保存済み",
         "記事を開く",
-        () => chrome.tabs.create({ url: article }),
+        () => ext.tabs.create({ url: article }),
       );
       break;
     case "setup":
-      explain("保存先を設定し、Chrome で yomu にログインしてください。");
+      explain("保存先を設定し、yomu にログインしてください。");
       display("setup", "初回設定", "設定", settings);
       break;
     case "invalid":
@@ -72,7 +73,7 @@ async function send(memo = false) {
         "ログインしたら、この記事に戻ってもう一度アイコンを押してください。",
       );
       display("login", "ログインが必要です", "yomu を開く", () =>
-        chrome.tabs.create({ url: origin }),
+        ext.tabs.create({ url: origin }),
       );
       break;
     default:

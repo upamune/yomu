@@ -23,6 +23,7 @@ export function manifest(version, dir) {
   const names = [
     "yomu-" + version + "-" + code + ".apk",
     "yomu-" + version + "-chrome.zip",
+    "yomu-" + version + "-firefox.zip",
     "yomu-" + version + "-macos-universal.zip",
     "yomu-" + version + "-ios-unsigned.ipa",
     ...["linux-arm64", "linux-x86_64", "macos-arm64"].map(
@@ -110,6 +111,7 @@ async function publish(tag) {
   verifyRef();
   const notes = [
     "Chrome は chrome.zip を展開し、chrome://extensions のデベロッパーモードで「パッケージ化されていない拡張機能を読み込む」を選びます。",
+    "Firefox は about:debugging の「この Firefox」から firefox.zip を一時的に読み込めます（未署名、再起動まで）。",
     "Android は Obtainium に https://github.com/" +
       repo +
       " を登録すると更新できます。",

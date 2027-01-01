@@ -1,27 +1,28 @@
+import { ext } from "./browser.js";
 import { destination, pageURL, permission } from "./urls.js";
 
 const marked = new Set();
-chrome.tabs.onRemoved.addListener((tabId) => marked.delete(tabId));
-chrome.tabs.onUpdated.addListener((tabId, change) => {
+ext.tabs.onRemoved.addListener((tabId) => marked.delete(tabId));
+ext.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status !== "loading" || !marked.delete(tabId)) return;
-  chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-  chrome.action
+  ext.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+  ext.action
     .setTitle({
       tabId,
-      title: chrome.runtime.getManifest().action.default_title,
+      title: ext.runtime.getManifest().action.default_title,
     })
     .catch(() => {});
 });
 
-chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({
+ext.runtime.onInstalled.addListener(async ({ reason }) => {
+  await ext.contextMenus.removeAll();
+  ext.contextMenus.create({
     id: "later",
     title: "リンクを yomu に保存",
     contexts: ["link"],
     targetUrlPatterns: ["https://*/*", "http://*/*"],
   });
-  if (reason === "install") await chrome.runtime.openOptionsPage();
+  if (reason === "install") await ext.runtime.openOptionsPage();
 });
 
 // Runs in the extension's isolated world on yomu only. Browser-managed
@@ -60,7 +61,7 @@ async function post(origin, entry) {
 // offline.js asset opens as a plain text document without starting
 // a second reader, syncing the library or changing the reading position.
 async function submit(origin, entry) {
-  const tabs = await chrome.tabs.query({
+  const tabs = await ext.tabs.query({
     url: permission(origin).origins,
     status: "complete",
   });
@@ -74,7 +75,7 @@ async function submit(origin, entry) {
   const bridge = origin + "/offline.js#" + crypto.randomUUID();
   const temporary = reader
     ? null
-    : await chrome.tabs.create({
+    : await ext.tabs.create({
         url: bridge,
         active: false,
       });
@@ -82,17 +83,21 @@ async function submit(origin, entry) {
   try {
     if (temporary) {
       const deadline = Date.now() + 15000;
+      let navigating = false;
       while (true) {
-        const tab = await chrome.tabs.get(tabId);
+        const tab = await ext.tabs.get(tabId);
+        // Firefox can report a complete blank tab before navigation starts.
+        if (tab.status === "loading" || tab.pendingUrl) navigating = true;
         if (tab.status === "complete" && !tab.pendingUrl) {
-          if (!tab.url || tab.url !== bridge) return { state: "login" };
-          break;
+          if (tab.url === bridge) break;
+          if (navigating || tab.url) return { state: "login" };
         }
-        if (Date.now() > deadline) return { state: "failed" };
+        if (Date.now() > deadline)
+          return { state: navigating ? "failed" : "login" };
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
-    const [frame] = await chrome.scripting.executeScript({
+    const [frame] = await ext.scripting.executeScript({
       target: { tabId },
       func: post,
       args: [origin, entry],
@@ -100,14 +105,14 @@ async function submit(origin, entry) {
     return frame?.result ?? { state: "failed" };
   } finally {
     if (temporary) {
-      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      const tab = await ext.tabs.get(tabId).catch(() => null);
       if (
         tab &&
         !tab.active &&
         (!tab.url || tab.url === bridge) &&
         (!tab.pendingUrl || tab.pendingUrl === bridge)
       )
-        await chrome.tabs.remove(tabId).catch(() => {});
+        await ext.tabs.remove(tabId).catch(() => {});
     }
   }
 }
@@ -125,22 +130,22 @@ async function badge(tabId, state) {
   marked.add(tabId);
   const text = state === "saved" ? "✓" : state === "saving" ? "…" : "!";
   await Promise.all([
-    chrome.action.setBadgeText({ tabId, text }),
-    chrome.action.setBadgeBackgroundColor({
+    ext.action.setBadgeText({ tabId, text }),
+    ext.action.setBadgeBackgroundColor({
       tabId,
       color: text === "!" ? "#ad2b1e" : "#23644c",
     }),
-    chrome.action.setTitle({ tabId, title: "yomu · " + messages[state] }),
+    ext.action.setTitle({ tabId, title: "yomu · " + messages[state] }),
   ]).catch(() => {});
 }
 
 async function save({ tabId, url, note, expectedOrigin }) {
-  const { origin } = await chrome.storage.local.get("origin");
+  const { origin } = await ext.storage.local.get("origin");
   if (
     !origin ||
     destination(origin) !== origin ||
     (expectedOrigin && expectedOrigin !== origin) ||
-    !(await chrome.permissions.contains(permission(origin)))
+    !(await ext.permissions.contains(permission(origin)))
   )
     return { state: "setup" };
   const page = pageURL(url, origin);
@@ -159,18 +164,17 @@ async function capture(request) {
   return result;
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+ext.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId !== "later" || !tab?.id) return;
   const result = await capture({ tabId: tab.id, url: info.linkUrl });
-  if (result.state === "setup") await chrome.runtime.openOptionsPage();
-  if (result.state === "login")
-    await chrome.tabs.create({ url: result.origin });
+  if (result.state === "setup") await ext.runtime.openOptionsPage();
+  if (result.state === "login") await ext.tabs.create({ url: result.origin });
 });
 
 // The worker owns the request so dismissing the popup won't abort a save.
-chrome.runtime.onMessage.addListener((message, sender, respond) => {
+ext.runtime.onMessage.addListener((message, sender, respond) => {
   if (
-    sender.url !== chrome.runtime.getURL("popup.html") ||
+    sender.url !== ext.runtime.getURL("popup.html") ||
     message.type !== "save"
   )
     return;

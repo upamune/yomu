@@ -17,8 +17,7 @@
       "suggested_key": { "default": "Alt+Shift+Y" }
     }
   },
-  "background": { "service_worker": "worker.js", "type": "module" },
-  "options_page": "options.html",
+  "options_ui": { "page":"options.html", "open_in_tab":true },
   "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
   "optional_host_permissions": [
     "https://*/*",
