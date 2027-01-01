@@ -8,7 +8,7 @@ const version = JSON.parse(
   await readFile(resolve(src, "package.json")),
 ).version;
 const names =
-  `Headphones Play RotateCcw RotateCw ListMusic Moon AudioLines Archive ArrowLeft ArrowUp BookBookmark Bookmark Captions ChartColumn Check CheckCheck ChevronDown ChevronRight ChevronUp Circle CircleCheck CirclePlay Clock CloudExclamationPoint CloudOff Code Copy Download EllipsisVertical ExternalLink FileText Folder GitCompare Globe Highlighter RotateCcwClock Inbox Keyboard Languages Layers Link Maximize2 Menu MonitorSmartphone Newspaper NotebookPen PanelLeftClose PanelLeftOpen Pause Pencil Plus QrCode RefreshCw Rss Search Settings Share2 SlidersHorizontal Sparkles SquarePen Star Tag VolumeOff X`.split(
+  `Headphones Play RotateCcw RotateCw ListMusic Moon AudioLines Archive ArrowLeft ArrowUp BookBookmark Bookmark Captions ChartColumn Check CheckCheck ChevronDown ChevronLeft ChevronRight ChevronUp Circle CircleCheck CirclePlay Clock CloudExclamationPoint CloudOff Code Copy Download EllipsisVertical ExternalLink FileText Folder GitCompare Globe Highlighter RotateCcwClock Inbox Keyboard Languages Layers Link Maximize2 Menu MonitorSmartphone Newspaper NotebookPen PanelLeftClose PanelLeftOpen Pause Pencil Plus QrCode RefreshCw Rss Search Settings Share2 SlidersHorizontal Sparkles SquarePen Star Tag VolumeOff X`.split(
     " ",
   );
 function path([tag, v]) {
@@ -68,7 +68,7 @@ for (const name of names) {
   // Relative moves start at the SVG origin for each separate element.
   const data = icon.node.map(path).join("M0 0");
   if (/undefined|NaN|[\n"]/.test(data)) throw Error(name);
-  kotlin += `    val ${name} by vector("${data}"${["ArrowLeft", "ChevronRight"].includes(name) ? ", mirror = true" : ["Play", "Pause"].includes(name) ? ", filled = true" : ""})\n`;
+  kotlin += `    val ${name} by vector("${data}"${["ArrowLeft", "ChevronLeft", "ChevronRight"].includes(name) ? ", mirror = true" : ["Play", "Pause"].includes(name) ? ", filled = true" : ""})\n`;
   if (["Bookmark", "Star"].includes(name))
     kotlin += `    val ${name === "Bookmark" ? "Saved" : "Starred"} by vector("${data}", filled = true)\n`;
 }

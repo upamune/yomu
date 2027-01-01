@@ -81,6 +81,8 @@ export interface Episode {
   duration?: number;
   transcriptUrl?: string;
   chaptersUrl?: string;
+  // UTF-16 offsets by note paragraph. Once transcribed, description is one string at index 0.
+  noteLinks?: Record<string, { start: number; end: number; seconds?: number }[]>;
   chapters?: { start: number; title: string }[];
   language?: string;
   starts?: number[];

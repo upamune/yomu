@@ -174,6 +174,47 @@ struct ListeningControls: View {
     let episode: Episode
     let audio: EpisodeAudio
     @State private var drag: Double?
+    @State private var expandedChapters = false
+    private var chapters: [PodcastChapter] {
+        episode.chapters ?? (current.rss ?? current.reading?.brief)?.chapters ?? []
+    }
+    private var chapter: Int { chapters.lastIndex(where: { $0.start <= second }) ?? -1 }
+    private func jump(_ i: Int) {
+        guard chapters.indices.contains(i) else { return }
+        audio.play(article, at: chapters[i].start, in: library)
+    }
+    private var chapterBar: some View {
+        let i = chapter
+        return HStack(spacing: Space.sm) {
+            Button { jump(i - 1) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 44)
+            }.accessibilityLabel("前のチャプター").disabled(i <= 0)
+            Button { expandedChapters.toggle() } label: {
+                VStack(spacing: Space.xs) {
+                    Text(i < 0 ? "全 \(chapters.count) 章" : "\(i + 1) / \(chapters.count)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(Ink.dim)
+                    Text(i < 0 ? "チャプター" : chapters[i].title).lineLimit(1).foregroundStyle(Ink.link)
+                }.frame(maxWidth: .infinity, minHeight: 44)
+            }.accessibilityHint("チャプター一覧")
+            Button { jump(i + 1) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 44)
+            }.accessibilityLabel("次のチャプター").disabled(i + 1 >= chapters.count)
+        }.buttonStyle(.borderless).tint(Ink.soft)
+    }
+    private func showNotes(_ text: String) -> some View {
+        var value = AttributedString(text)
+        for link in episode.noteLinks?["0"] ?? [] {
+            if let (range, url) = link.target(in: text), let bounds = Range(range, in: value) {
+                value[bounds].link = url
+            }
+        }
+        return Text(value).textSelection(.enabled).tint(Ink.link)
+            .environment(\.openURL, OpenURLAction { url in
+                guard let seconds = EpisodeLink.time(url) else { return .systemAction }
+                audio.play(article, at: seconds, in: library)
+                return .handled
+            })
+    }
     private var busy: Bool { ["queued", "running"].contains(current.speech ?? "") }
     private var second: Int { audio.owns(article) ? audio.second : (current.played ?? 0) }
     private var length: Int { audio.owns(article) ? audio.length : (episode.duration ?? 0) }
@@ -194,6 +235,7 @@ struct ListeningControls: View {
         VStack(spacing: Space.md) {
             Text(article.title).font(.title2.bold()).multilineTextAlignment(.center).textSelection(.enabled)
             Text(article.source).foregroundStyle(Ink.dim)
+            if !chapters.isEmpty { chapterBar }
             VStack(spacing: Space.xs) {
                 Slider(value: Binding(get: { drag ?? Double(min(second, length)) }, set: { drag = $0 }),
                        in: 0...Double(max(length, 1)), onEditingChanged: { editing in
@@ -240,15 +282,23 @@ struct ListeningControls: View {
                     transport
                 }
             }.frame(maxWidth: .infinity)
-            let brief = current.rss ?? current.reading?.brief
-            if let chapters = episode.chapters ?? brief?.chapters, !chapters.isEmpty {
-                DisclosureGroup("チャプター") {
-                    ForEach(Array(chapters.enumerated()), id: \.offset) { _, chapter in
-                        Button(timeLabel(chapter.start) + "　" + chapter.title) { audio.play(article, at: chapter.start, in: library) }
+            if !chapters.isEmpty {
+                let active = chapter
+                DisclosureGroup("チャプター", isExpanded: $expandedChapters) {
+                    ForEach(Array(chapters.enumerated()), id: \.offset) { i, entry in
+                        Button { jump(i) } label: {
+                            HStack(spacing: Space.md) {
+                                Text(timeLabel(entry.start)).font(.callout.monospacedDigit()).frame(minWidth: 62, alignment: .leading)
+                                Text(entry.title).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                                if i == active { Image(systemName: "waveform").accessibilityLabel("現在のチャプター") }
+                            }.padding(.horizontal, Space.sm).frame(minHeight: 44)
+                                .background(i == active ? Ink.focus : Color.clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                                .contentShape(Rectangle())
+                        }.buttonStyle(.plain).foregroundStyle(i == active ? Ink.link : Ink.soft)
                     }
                 }
             }
-            if let text = episode.description { DisclosureGroup("番組説明") { Text(text) } }
+            if let text = episode.description { DisclosureGroup("番組説明") { showNotes(text) } }
             if busy {
                 if let done = current.speechSeconds, let total = episode.duration, total > 0 {
                     ProgressView(value: Double(min(done, total)), total: Double(total)) {

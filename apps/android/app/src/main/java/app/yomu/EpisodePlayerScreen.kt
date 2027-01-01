@@ -102,10 +102,31 @@ private fun Cover(m: ReaderModel, a: Article) {
 }
 
 @Composable
+private fun ChapterNavigation(p: EpisodePlayer, a: Article, chapters: List<Chapter>, browse: () -> Unit) {
+    val index by remember(a.id, a.played, chapters) { derivedStateOf { chapters.chapterAt(p.position(a)) } }
+    val current = chapters.getOrNull(index)
+    Row(Modifier.fillMaxWidth().padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Action(Glyph.ChevronLeft, "前のチャプター", enabled = index > 0) {
+            chapters.getOrNull(index - 1)?.let { p.start(a, it.start) }
+        }
+        Column(Modifier.weight(1f).clickable(onClickLabel = "チャプター一覧を開く", onClick = browse)
+            .heightIn(min = ReaderSize.androidTouch), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center) {
+            Text(if (index < 0) "全 ${chapters.size} 章" else "${index + 1} / ${chapters.size}",
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(current?.title ?: "チャプター", color = colors.primary, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 21.sp)
+        }
+        Action(Glyph.ChevronRight, "次のチャプター", enabled = index < chapters.lastIndex) {
+            chapters.getOrNull(index + 1)?.let { p.start(a, it.start) }
+        }
+    }
+}
+
+@Composable
 private fun PlayerDeck(m: ReaderModel, a: Article, ep: Episode, chapters: List<Chapter>, browse: () -> Unit) {
     val p = m.player
     val active = p.id == a.id
-    val current by remember(a.id, a.played, chapters) { derivedStateOf { chapters.lastOrNull { it.start <= p.position(a) } } }
     Column(Modifier.fillMaxWidth().padding(vertical = Space.sm), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.fillMaxWidth().clickable(onClickLabel = "エピソードの詳細") { m.episodePane(EpisodePane.Notes) }
             .padding(horizontal = Space.xs), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -115,12 +136,8 @@ private fun PlayerDeck(m: ReaderModel, a: Article, ep: Episode, chapters: List<C
             Text(a.source, color = colors.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp,
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (chapters.isNotEmpty()) {
-            TextButton(browse) {
-                Text(current?.title ?: "チャプター", Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(Glyph.ChevronRight, null, Modifier.size(16.dp))
-            }
-        } else Spacer(Modifier.height(Space.lg))
+        if (chapters.isNotEmpty()) ChapterNavigation(p, a, chapters, browse)
+        else Spacer(Modifier.height(Space.lg))
         a.speechLabel()?.let { label ->
             if (a.speech == "failed") {
                 TextButton({ m.refreshArticle(a, "transcribe") }) { Text(label) }

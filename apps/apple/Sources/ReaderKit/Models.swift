@@ -9,12 +9,34 @@ struct PodcastChapter: Codable, Sendable {
     let title: String
 }
 
+struct EpisodeLink: Codable, Sendable {
+    let start, end: Int
+    let seconds: Int?
+
+    func target(in text: String) -> (NSRange, URL)? {
+        guard start >= 0, end > start, end <= text.utf16.count else { return nil }
+        let range = NSRange(location: start, length: end - start)
+        guard let bounds = Range(range, in: text) else { return nil }
+        if let seconds, seconds >= 0, let url = URL(string: "yomu-cue://play/\(seconds)") {
+            return (range, url)
+        }
+        guard let url = String(text[bounds]).link else { return nil }
+        return (range, url)
+    }
+
+    static func time(_ url: URL) -> Int? {
+        guard url.scheme == "yomu-cue", url.host == "play" else { return nil }
+        return Int(url.lastPathComponent)
+    }
+}
+
 struct Episode: Codable, Sendable {
     let audio: String
     let duration: Int?
     let transcriptUrl, description: String?
     let starts: [Int]?
     let chapters: [PodcastChapter]?
+    var noteLinks: [String: [EpisodeLink]]? = nil
 }
 
 struct ReadingBrief: Codable, Sendable {

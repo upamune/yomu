@@ -1,3 +1,4 @@
+import { withNotes } from "./chapters.ts";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Article } from "../../packages/contracts/api.ts";
@@ -38,7 +39,7 @@ export function applyPage(
     title: firstRead && page.title ? page.title.slice(0, 500) : a.title,
     author: firstRead ? (page.author ?? a.author) : a.author,
     paragraphs,
-    episode: page.episode,
+    episode: page.episode && withNotes(page.episode, paragraphs),
     video,
     quotedPost: page.quotedPost,
     inserts,

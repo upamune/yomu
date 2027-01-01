@@ -327,3 +327,15 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(post.url?.absoluteString == "https://bsky.app/profile/\(key)")
     #expect(QuotedPost(paragraph: 1, name: "港", handle: "port.test", id: "//site.test").url == nil)
 }
+
+@Test func podcastDescriptionKeepsSeekLinksLocalAndChecksUTF16Ranges() throws {
+    let text = "⛵️ 0:00"
+    let cue = EpisodeLink(start: 3, end: 7, seconds: 0)
+    let (_, target) = try #require(cue.target(in: text))
+    #expect(EpisodeLink.time(target) == 0)
+    #expect(cue.target(in: "0:00") == nil)
+    let address = "https://example.org/port"
+    let url = EpisodeLink(start: 0, end: address.utf16.count, seconds: nil)
+    #expect(url.target(in: address)?.1.absoluteString == address)
+    #expect(url.target(in: "file:///tmp/private-file") == nil)
+}

@@ -656,10 +656,15 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                 val selection = r.selection?.takeIf {
                     it.paragraph == index && it.translation == translated && it.quote(a) != null
                 }
-                val marked = remember(a.highlights, a.revision, index, translated, text, spans, palette) {
+                val links = if (translated == null && a.episode?.starts == null)
+                    a.episode?.noteLinks?.get(index.toString()).orEmpty().filter { it.fits(text) } else emptyList()
+                val linkColor = colors.primary
+                val marked = remember(a.highlights, a.revision, index, translated, text, spans, palette, links, linkColor) {
                     buildAnnotatedString {
                         append(text)
                         if (spans != null) applySyntax(spans, palette)
+                        for (link in links) addStyle(SpanStyle(color = linkColor,
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline), link.start, link.end)
                         for (mark in a.highlights) {
                             if (mark.matches(a.revision, index, text, translated != null)) {
                                 addStyle(SpanStyle(background = Color(0x55F7C144)), mark.start, mark.start + mark.quote.length)
@@ -672,7 +677,7 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                         val s = it.selection
                         // Focus changes during a fold must not clear the selected quote.
                         if (!s.collapsed) m.update(m.reading.copy(selection = Passage(index, s.start, s.end, translated)))
-                    }, modifier = Modifier.fillMaxWidth().appendTextContextMenuComponents {
+                    }, modifier = Modifier.fillMaxWidth().episodeTaps(m, a, text, links) { layouts[index] }.appendTextContextMenuComponents {
                         fun hasSelection(): Boolean {
                             val current = m.reading
                             return current.articleId == a.id && current.revision == a.revision &&

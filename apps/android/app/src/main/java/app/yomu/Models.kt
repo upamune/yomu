@@ -45,9 +45,16 @@ internal fun json(vararg fields: Pair<String, Any?>) = buildJsonObject {
     val before: Int, val kind: String, val label: String, val url: String? = null,
     val caption: String = "", val lines: List<String> = emptyList()
 )
+@Serializable data class NoteLink(val start: Int, val end: Int, val seconds: Int? = null) {
+    fun fits(text: String) = start >= 0 && end > start && end <= text.length && (seconds == null || seconds >= 0)
+}
+
+internal fun List<Chapter>.chapterAt(second: Int) = indexOfLast { it.start <= second }
+
 @Serializable data class Chapter(val start: Int, val title: String)
 @Serializable data class Episode(
     val audio: String, val duration: Int? = null, val transcriptUrl: String? = null,
+    val noteLinks: Map<String,List<NoteLink>> = emptyMap(),
     val chapters: List<Chapter> = emptyList(), val starts: List<Int>? = null,
     val generated: Boolean = false, val description: String? = null
 ) {

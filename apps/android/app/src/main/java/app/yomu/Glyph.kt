@@ -37,6 +37,7 @@ internal object Glyph {
     val Check by vector("M20 6 9 17l-5-5")
     val CheckCheck by vector("M18 6 7 17l-5-5M0 0m22 10-7.5 7.5L13 16")
     val ChevronDown by vector("m6 9 6 6 6-6")
+    val ChevronLeft by vector("m15 18-6-6 6-6", mirror = true)
     val ChevronRight by vector("m9 18 6-6-6-6", mirror = true)
     val ChevronUp by vector("m18 15-6-6-6 6")
     val Circle by vector("M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0")

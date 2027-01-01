@@ -156,9 +156,38 @@ test("podcast controls fit small screens and keep seek and chapter times", async
 
   expect(await time()).toBe(40);
 
-  await player.getByText("チャプター").click();
+  const previous = player.getByRole("button", { name: "前のチャプター" });
+  const next = player.getByRole("button", { name: "次のチャプター" });
+  const rail = player.locator(".chapter-nav");
+  const height = await rail.evaluate((el) => el.clientHeight);
+  await previous.click();
 
-  await expect(player.getByText(/乗り場/u)).toBeVisible();
+  expect(await time()).toBe(0);
+  await expect(previous).toBeDisabled();
+
+  await next.click();
+  await next.click();
+
+  expect(await time()).toBe(70);
+  await expect(next).toBeDisabled();
+  expect(await rail.evaluate((el) => el.clientHeight)).toBe(height);
+
+  await player.getByRole("button", { name: "チャプター一覧を開く" }).click();
+  const list = player.locator(".chapters");
+
+  await expect(list.locator('[aria-current="time"]')).toContainText("到着");
+
+  await list.getByText("出発").click();
+  await player.getByText("番組説明").click();
+  await player.getByRole("button", { name: "00:40" }).click();
+
+  expect(await time()).toBe(40);
+  await expect(list.locator('[aria-current="time"]')).toContainText("乗り場");
+  await expect(
+    player.getByRole("link", { name: "https://example.org/port" })
+  ).toHaveAttribute("href", "https://example.org/port");
+
+  await boundaries(page);
 
   await expect(
     page

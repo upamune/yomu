@@ -2133,6 +2133,30 @@
           "chaptersUrl": {
             "type": "string"
           },
+          "noteLinks": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "number"
+                  },
+                  "end": {
+                    "type": "number"
+                  },
+                  "seconds": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "start",
+                  "end"
+                ]
+              }
+            }
+          },
           "chapters": {
             "type": "array",
             "items": {

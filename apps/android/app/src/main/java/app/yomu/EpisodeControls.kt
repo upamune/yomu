@@ -4,11 +4,13 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +114,7 @@ internal fun EpisodeNotes(m: ReaderModel, a: Article, ep: Episode, docked: Boole
                 var details by rememberSaveable { mutableStateOf(false) }
                 TextButton({details=true},colors=ButtonDefaults.textButtonColors(contentColor = colors.onSurface)) {Text("番組説明")}
                 if(details) AlertDialog({details=false},confirmButton={TextButton({details=false}){Text("閉じる")}},
-                    text={Text(ep.description,Modifier.verticalScroll(rememberScrollState()))})
+                    title = { Text("番組説明") }, text = { EpisodeDescription(m, a, ep.description) { details=false } })
             }
         }
     }
@@ -130,14 +132,21 @@ internal fun EpisodeContents(m: ReaderModel, a: Article, ep: Episode, chapters: 
     val clips=a.highlights.filter { "クリップ" in it.tags }.mapNotNull { mark->
         mark.seconds?.let { Chapter(it,"クリップ　"+mark.quote) }
     }
-    val items=remember(query,ep,clips,chapters) {
-        (chapters+clips+ep.starts.orEmpty().mapIndexedNotNull { i,t->a.paragraphs.getOrNull(i)?.let {Chapter(t,it)} })
-            .filter { it.title.contains(query,ignoreCase=true) }
+    val active by remember(a.id, chapters, a.played) { derivedStateOf { chapters.chapterAt(m.player.position(a)) } }
+    val sections = remember(query, ep, clips, chapters, a.revision) {
+        val transcript = ep.starts.orEmpty().mapIndexedNotNull { i,t -> a.paragraphs.getOrNull(i)?.let { Chapter(t,it) } }
+        listOf("チャプター" to chapters, "クリップ" to clips, "書き起こし" to transcript)
+            .map { (name, rows) -> name to rows.filter { it.title.contains(query, ignoreCase = true) } }
+            .filter { it.second.isNotEmpty() }
     }
     Column(Modifier.fillMaxWidth().padding(Space.lg)) {
         OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),placeholder={Text("章・クリップ・書き起こしを検索")},singleLine=true)
         val queue=m.player.queued()
-        LazyColumn(Modifier.fillMaxWidth().heightIn(min=180.dp,max=580.dp)) {
+        // Leave one chapter of context. Playback must not displace someone browsing the list.
+        val scroll = key(a.id, query) {
+            rememberLazyListState(if (query.isEmpty() && queue.isEmpty() && active >= 3) active else 0)
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(min=180.dp,max=580.dp), state = scroll) {
             if (query.isBlank() && queue.isNotEmpty()) {
                 item { Section("このあと再生") }
                 itemsIndexed(queue) { _,next ->
@@ -147,12 +156,24 @@ internal fun EpisodeContents(m: ReaderModel, a: Article, ep: Episode, chapters: 
                     }
                 }
             }
-            if (items.isEmpty() && (queue.isEmpty()||query.isNotBlank())) item { Text(if(query.isEmpty())"書き起こしやクリップがここに並びます" else "該当する箇所はありません",Modifier.padding(vertical=Space.xl)) }
-            itemsIndexed(items) { _,entry->
-                Row(Modifier.fillMaxWidth().clickable { m.player.start(a,entry.start);dismiss() }.padding(vertical=Space.md),
-                    horizontalArrangement=Arrangement.spacedBy(Space.md)) {
-                    Text(playbackTime(entry.start),color=colors.primary)
-                    Text(entry.title)
+            if (sections.isEmpty() && (queue.isEmpty() || query.isNotBlank())) {
+                item { Text(if(query.isEmpty())"書き起こしやクリップがここに並びます" else "該当する箇所はありません",Modifier.padding(vertical=Space.xl)) }
+            }
+            for ((name, entries) in sections) {
+                item { Section(name) }
+                itemsIndexed(entries) { _, entry ->
+                    val here = name == "チャプター" && entry == chapters.getOrNull(active)
+                    Row(Modifier.fillMaxWidth().semantics { selected = here }
+                        .clip(MaterialTheme.shapes.small)
+                        .background(if (here) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(role = Role.Button) { m.player.start(a,entry.start);dismiss() }
+                        .heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.sm, vertical = Space.md),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+                        Text(playbackTime(entry.start), Modifier.widthIn(min = 64.dp), color = if (here) colors.primary else colors.onSurfaceVariant,
+                            fontSize = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                        Text(entry.title, Modifier.weight(1f), fontWeight = if (here) FontWeight.SemiBold else FontWeight.Normal)
+                        if (here) Icon(Glyph.AudioLines,"現在のチャプター",Modifier.size(18.dp),tint=colors.primary)
+                    }
                 }
             }
         }

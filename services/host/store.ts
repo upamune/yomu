@@ -1,3 +1,4 @@
+import { migrateChapters } from "./chapters.ts";
 import { migrateReading } from "./migrate-reading.ts";
 import { indexReading } from "./reading-index.ts";
 import { chmodSync } from "node:fs";
@@ -142,6 +143,7 @@ export class Store {
       );
     }
     migrateReading(this);
+    migrateChapters(this);
     this.run(
       "INSERT OR IGNORE INTO series VALUES ('main',0,?,NULL)",
       this.now(),

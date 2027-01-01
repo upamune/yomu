@@ -10,6 +10,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun chapterBoundariesFollowThePlayedSecond() {
+        val chapters = listOf(Chapter(15, "入港"), Chapter(120, "出航"), Chapter(3744, "到着"))
+        assertEquals(-1, chapters.chapterAt(14))
+        assertEquals(0, chapters.chapterAt(15))
+        assertEquals(1, chapters.chapterAt(3743))
+        assertEquals(2, chapters.chapterAt(3744))
+        assertTrue(NoteLink(0, 4, 0).fits("0:00"))
+        assertFalse(NoteLink(0, 5, 0).fits("0:00"))
+    }
+
     @Test fun suggestionsSendOnlyTheTappedTextAndNeverConsumeTheDraft() {
         val current = Reading(context = "agent", agentDraft = "未送信", draft = "記事の質問", webSearch = false)
         val sent = current.withChatDraft("未読の記事を探して")

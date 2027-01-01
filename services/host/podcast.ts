@@ -303,7 +303,7 @@ export async function episodePage(
       chapters,
       generated,
       starts: data.starts,
-      description: ep.description ?? a.paragraphs.join("\n\n").slice(0, 4000),
+      description: ep.description ?? a.paragraphs.join("\n\n").slice(0, 32000),
     },
   };
 }

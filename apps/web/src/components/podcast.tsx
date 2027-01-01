@@ -4,14 +4,17 @@ import {
   Headphones,
   CirclePlay,
   AudioLines,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, useRef } from "react";
 
 import { op, safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue } from "../lib/session";
 import { useReader } from "../lib/view";
 import { SafeImage } from "./common";
+import { NoteText } from "./episode-notes";
 import { useArticleRefresh } from "./later";
 import { Transport, useTransport, usePlayback, timeLabel } from "./playback";
 
@@ -99,6 +102,20 @@ export function PodcastPlayer({ article, episode }: Props) {
   const { notify, open, preview } = useReader();
   const url = safeUrl(episode.audio);
   const player = useTransport();
+  const list = useRef<HTMLDetailsElement>(null);
+  const chapters = chapterList(article);
+  const elapsed = player.position(article);
+  const index = chapters.findLastIndex((chapter) => chapter.start <= elapsed);
+  function browse() {
+    if (list.current) {
+      list.current.open = true;
+      const active = list.current.querySelector<HTMLElement>(
+        '[aria-current="time"]'
+      );
+      (active ?? list.current.querySelector("summary"))?.focus();
+      list.current.scrollIntoView({ block: "nearest" });
+    }
+  }
   const position = () => player.position(article);
   const duration = player.length(article);
   const current = () =>
@@ -122,6 +139,12 @@ export function PodcastPlayer({ article, episode }: Props) {
       </div>
       <h1 dir="auto">{article.title}</h1>
       <div className="listen-show">{article.source}</div>
+      <ChapterNavigation
+        chapters={chapters}
+        index={index}
+        browse={browse}
+        seek={(second) => player.play(article, second)}
+      />
       <input
         aria-label="再生位置"
         type="range"
@@ -179,35 +202,94 @@ export function PodcastPlayer({ article, episode }: Props) {
         ) : null}
       </div>
       <SpeechAction article={article} />
-      <EpisodeIndex article={article} episode={episode} />
-    </section>
-  );
-}
-function EpisodeIndex({ article, episode }: Props) {
-  const player = usePlayback();
-  const brief = article.rss ?? article.reading?.brief;
-  const chapters = episode.chapters ?? brief?.chapters ?? [];
-  return (
-    <>
       {chapters.length > 0 && (
-        <details>
+        <details ref={list} className="chapters">
           <summary>チャプター</summary>
-          {chapters.map((c) => (
+          {chapters.map((chapter, n) => (
             <button
               type="button"
-              key={c.start + c.title}
-              onClick={() => player.play(article, c.start)}
+              key={chapter.start + chapter.title}
+              aria-current={index === n ? "time" : undefined}
+              onClick={() => player.play(article, chapter.start)}
             >
-              {timeLabel(c.start)}　{c.title}
+              <span>{timeLabel(chapter.start)}</span>
+              <span>{chapter.title}</span>
+              {index === n && <AudioLines size={16} />}
             </button>
           ))}
         </details>
       )}
+      <EpisodeIndex article={article} episode={episode} />
+    </section>
+  );
+}
+function chapterList(article: Article) {
+  return (
+    article.episode?.chapters ??
+    (article.rss ?? article.reading?.brief)?.chapters ??
+    []
+  );
+}
+function ChapterNavigation({
+  chapters,
+  index,
+  browse,
+  seek,
+}: {
+  chapters: ReturnType<typeof chapterList>;
+  index: number;
+  browse: () => void;
+  seek: (second: number) => void;
+}) {
+  if (!chapters.length) {
+    return null;
+  }
+  const current = chapters[index];
+  return (
+    <div className="chapter-nav">
+      <button
+        type="button"
+        aria-label="前のチャプター"
+        disabled={index < 1}
+        onClick={() => seek(chapters[index - 1].start)}
+      >
+        <ChevronLeft size={20} />
+      </button>
+      <button
+        type="button"
+        aria-label="チャプター一覧を開く"
+        onClick={browse}
+        title={current?.title}
+      >
+        <small>
+          {index < 0
+            ? `全 ${chapters.length} 章`
+            : `${index + 1} / ${chapters.length}`}
+        </small>
+        <span>{current?.title ?? "チャプター"}</span>
+      </button>
+      <button
+        type="button"
+        aria-label="次のチャプター"
+        disabled={index + 1 >= chapters.length}
+        onClick={() => seek(chapters[index + 1].start)}
+      >
+        <ChevronRight size={20} />
+      </button>
+    </div>
+  );
+}
+function EpisodeIndex({ article, episode }: Props) {
+  const brief = article.rss ?? article.reading?.brief;
+  return (
+    <>
       <Clips article={article} />
       {episode.description && (
         <details>
           <summary>番組説明</summary>
-          {episode.description}
+          <div className="episode-notes">
+            <NoteText article={article} text={episode.description} index={0} />
+          </div>
         </details>
       )}
       <People brief={brief} />

@@ -1,3 +1,4 @@
+import { withNotes } from "./chapters.ts";
 import type { Article, Source } from "../../packages/contracts/api.ts";
 import type { Entry } from "./parse.ts";
 import { digest, need, type Store } from "./store.ts";
@@ -77,6 +78,7 @@ function mergeEpisode(a: Article, e: Entry) {
     transcriptUrl: e.episode.transcriptUrl ?? prior?.transcriptUrl,
     language: e.episode.language ?? prior?.language,
   };
+  a.episode = withNotes(a.episode, a.paragraphs);
   a.image ??= e.image;
   if (a.saved && a.episode.transcriptUrl && !a.episode.starts && !a.speech)
     a.content = "queued";

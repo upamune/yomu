@@ -1,3 +1,4 @@
+import { withNotes } from "./chapters.ts";
 import { reconcileFeed } from "./join-feed.ts";
 import {
   pendingRss,
@@ -216,6 +217,18 @@ export function ingest(
         "記事 ID が衝突しました",
         409,
       );
+      if (data.episode) {
+        const episode = withNotes(data.episode, data.paragraphs);
+        if (episode !== data.episode) {
+          const extra =
+            Buffer.byteLength(JSON.stringify(episode)) -
+            Buffer.byteLength(JSON.stringify(data.episode));
+          if (batchBytes + extra <= intake.batchBytes) {
+            batchBytes += extra;
+            data.episode = episode;
+          }
+        }
+      }
       // Give the text of every item priority over optional colour spans.
       if (data.syntax) {
         const extra =

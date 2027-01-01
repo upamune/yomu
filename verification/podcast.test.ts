@@ -1,3 +1,4 @@
+import { migrateChapters, withNotes } from "../services/host/chapters.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -334,4 +335,89 @@ test("saving an episode page reads the publisher's timed turns and keeps speaker
   assert.equal(page.status, "ready");
   assert.equal(page.paragraphs.length, b.episode?.starts?.length);
   assert.match(page.paragraphs.at(-1)!, /Part 347/);
+});
+
+test("outline times in notes are seekable before and after the transcript replaces the description", async (t) => {
+  const notes = [
+    "OUTLINE:",
+    "(00:00) – Departure",
+    "(08:46) – At sea",
+    "[1:01:43] Arrival",
+    "🏝 Visit https://example.org/port.",
+    "More at https://user:pass@example.org/",
+    "1:33:89 invalid",
+    "2:00:00 outside",
+  ];
+  const db = new Store();
+  t.after(() => db.db.close());
+  const xml =
+    '<rss xmlns:itunes="urn:i" xmlns:podcast="urn:p"><channel><title>港</title><item><title>船旅</title><guid>boat</guid><description><![CDATA[' +
+    notes.join("<br/>") +
+    ']]></description><enclosure url="https://example.org/boat.mp3" type="audio/mpeg"/><itunes:duration>1:10:00</itunes:duration><podcast:transcript type="text/vtt" url="https://example.org/boat.vtt"/></item></channel></rss>';
+  const c = new Collector(db, async (url) => ({
+    url,
+    headers: {},
+    status: 200,
+    bytes: Buffer.from(url.endsWith(".vtt") ? captions : xml),
+  }));
+  const s = await c.subscribe({ url: base });
+  const [a] = db.all("articles");
+  const expected = [
+    { start: 0, title: "Departure" },
+    { start: 526, title: "At sea" },
+    { start: 3703, title: "Arrival" },
+  ];
+  assert.deepEqual(a.episode?.chapters, expected);
+  assert.equal(Object.values(a.episode?.noteLinks ?? {}).flat().length, 4);
+  await c.refreshArticle({ id: a.id, revision: a.revision, action: "expand" });
+  await c.expandNext();
+  const full = db.article(a.id);
+  assert.deepEqual(full.episode?.starts, [0, 30]);
+  const desc = full.episode!.description!;
+  const links = full.episode!.noteLinks![0];
+  assert.deepEqual(
+    links.map((l) => desc.slice(l.start, l.end)),
+    ["00:00", "08:46", "1:01:43", "https://example.org/port"],
+  );
+  assert.deepEqual(
+    links.map((l) => l.seconds),
+    [0, 526, 3703, undefined],
+  );
+  assert.deepEqual(full.episode?.chapters, expected);
+  await c.refresh(s.id);
+  assert.equal(db.article(a.id).revision, full.revision);
+  const manual = [{ start: 15, title: "Official" }];
+  assert.deepEqual(
+    withNotes({ audio: "a", chapters: manual }, notes).chapters,
+    manual,
+  );
+  assert.equal(
+    withNotes({ audio: "a" }, ["Detour at 09:20", "10:00 only one"]).chapters,
+    undefined,
+  );
+});
+test("backfilling a long outline moves the sync cursor only once and preserves progress and the current transcript", async (t) => {
+  const { db, article, id } = await setup(false);
+  t.after(() => db.db.close());
+  const old = article();
+  const description = Array.from(
+    { length: 18 },
+    (_, i) => `(${i}:00) – Port ${i}`,
+  ).join("\n\n");
+  db.put("articles", {
+    ...old,
+    played: 163,
+    episode: { audio: old.episode!.audio, starts: [0], description },
+  });
+  db.run("DELETE FROM config WHERE key='episodeNotes'");
+  const cursor = db.changes(0).cursor;
+  migrateChapters(db);
+  const next = db.changes(cursor);
+  assert.equal(next.articles.length, 1);
+  assert.equal(next.articles[0].episode?.chapters?.length, 18);
+  assert.equal(db.article(id).played, 163);
+  assert.equal(db.article(id).revision, old.revision);
+  assert.deepEqual(db.article(id).paragraphs, old.paragraphs);
+  migrateChapters(db);
+  assert.equal(db.changes(next.cursor).articles.length, 0);
 });

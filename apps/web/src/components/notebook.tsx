@@ -13,6 +13,7 @@ import { persistEdits, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Answer, useWebSearch } from "./chat";
 import { Sheet, useAction, Blank } from "./common";
+import { NoteText } from "./episode-notes";
 import { Action } from "./ui/controls";
 
 interface Entry {
@@ -75,8 +76,24 @@ export function MarkedText({
         m.translation === (translated ? text : undefined) &&
         text.startsWith(m.quote, m.start)
     ) ?? [];
+  function plain(from: number, to: number) {
+    const ep = article.episode;
+    if (!translated && !ep?.starts && ep?.noteLinks?.[index]) {
+      return (
+        <NoteText
+          key={from}
+          article={article}
+          index={index}
+          text={text}
+          from={from}
+          to={to}
+        />
+      );
+    }
+    return syntaxText(text, spans, from, to);
+  }
   if (!marks.length) {
-    return syntaxText(text, spans, 0, text.length);
+    return plain(0, text.length);
   }
   const ends = new Set([0, text.length]);
   for (const m of marks) {
@@ -88,7 +105,6 @@ export function MarkedText({
     <>
       {cuts.slice(1).map((end, i) => {
         const start = cuts[i];
-        const piece = syntaxText(text, spans, start, end);
         const mark = marks.find(
           (m) => m.start <= start && m.start + m.quote.length >= end
         );
@@ -99,11 +115,11 @@ export function MarkedText({
               title={mark.note || "ハイライトを編集"}
               onClick={() => open({ kind: "annotation", article, mark })}
             >
-              {piece}
+              {syntaxText(text, spans, start, end)}
             </button>
           </mark>
         ) : (
-          piece
+          plain(start, end)
         );
       })}
     </>

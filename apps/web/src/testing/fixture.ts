@@ -395,7 +395,18 @@ export function fixture(mode: string): Snapshot {
           audio: "https://example.org/ferry.wav",
           duration: 80,
           starts: [0, 20, 40, 60],
-          chapters: [{ start: 40, title: "乗り場" }],
+          chapters: [
+            { start: 0, title: "出発" },
+            { start: 40, title: "乗り場" },
+            { start: 70, title: "到着" },
+          ],
+          description: "(00:40) 乗り場\nhttps://example.org/port",
+          noteLinks: {
+            0: [
+              { start: 1, end: 6, seconds: 40 },
+              { start: 12, end: 36 },
+            ],
+          },
         },
         played: 20,
       };

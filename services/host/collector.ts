@@ -263,7 +263,7 @@ export class Collector {
           !a.saved &&
           !a.rss &&
           !a.muted &&
-          a.url &&
+          (a.url || a.episode?.transcriptUrl) &&
           allowedSource(db.get("sources", a.sourceId))
         ) {
           a.content = "queued";

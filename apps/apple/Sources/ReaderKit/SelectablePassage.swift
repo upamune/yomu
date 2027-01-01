@@ -15,6 +15,7 @@ struct SelectablePassage {
     let ask: (String) -> Void
     let mark: (String, Int) -> Void
     let translate: () -> Void
+    let seek: (Int) -> Void
 
     init(_ line: String, index: Int, translated: Bool, secondary: Bool, size: CGFloat, rank: Int?,
          article: Article, highlights: [Highlight]?, reader: Reader) {
@@ -31,8 +32,18 @@ struct SelectablePassage {
                 body.addAttribute(.backgroundColor, value: PassageColor(Color.yellow.opacity(0.35)), range: NSRange(range, in: line))
             }
         }
+        if !translated, article.episode?.starts == nil {
+            for link in article.episode?.noteLinks?[String(index)] ?? [] {
+                if let (range, url) = link.target(in: line) {
+                    body.addAttribute(.link, value: url, range: range)
+                }
+            }
+        }
         text = body
         let current = { reader.pinned?.id == article.id && reader.pinned?.revision == revision }
+        seek = { second in
+            if current() { reader.library.audio.play(article, at: second, in: reader.library) }
+        }
         ask = { if current() { reader.askHere(index, selection: $0, translated: translated) } }
         mark = { quote, start in
             guard current() else { return }
@@ -59,6 +70,10 @@ extension SelectablePassage: UIViewRepresentable {
     final class Actions: NSObject, UITextViewDelegate {
         var passage: SelectablePassage
         init(_ passage: SelectablePassage) { self.passage = passage }
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+            guard case let .link(url) = textItem.content, let seconds = EpisodeLink.time(url) else { return defaultAction }
+            return UIAction { [weak self] _ in self?.passage.seek(seconds) }
+        }
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
                       suggestedActions: [UIMenuElement]) -> UIMenu? {
             let source = passage
@@ -94,6 +109,11 @@ extension SelectablePassage: UIViewRepresentable {
 extension SelectablePassage: NSViewRepresentable {
     final class PassageView: NSTextView {
         var passage: SelectablePassage?
+        override func clicked(onLink link: Any, at charIndex: Int) {
+            if let url = link as? URL, let seconds = EpisodeLink.time(url) {
+                passage?.seek(seconds)
+            } else { super.clicked(onLink: link, at: charIndex) }
+        }
         override func menu(for event: NSEvent) -> NSMenu? {
             let menu = super.menu(for: event) ?? NSMenu()
             guard let source = passage else { return menu }
