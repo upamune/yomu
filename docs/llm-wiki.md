@@ -10,7 +10,7 @@ yomu のハイライトや保存記事を、手元のツールから必要なと
 docker compose exec -T host node services/host/admin.ts mcp my-notes articles 開発
 ```
 
-接続先は yomu のオリジンに `/mcp` を付けた URL です。MCP クライアントは Streamable HTTP の Authorization ヘッダーに Bearer トークンを指定します。返された `token` は秘密管理ツールに入れ、失効に必要な `deviceId` も手元に保管してください。端末用の登録コードは使いません。
+接続先は yomu のオリジンに `/mcp` を付けた URL です。MCP クライアントは Streamable HTTP の Authorization ヘッダーに Bearer トークンを指定します。返された `token` は秘密管理ツールに入れ、失効に必要な `deviceId` も手元に保管してください。端末用のワンタイムコードは使いません。
 
 CLI なら Node.js 24 と [bin/yomu](../bin/yomu) だけで動きます。リポジトリのルートで `nix develop` に入るか、次のように PATH の通った場所に配置します。
 

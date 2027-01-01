@@ -303,7 +303,10 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
         <IconButton label="設定" onClick={() => open({ kind: "settings" })}>
           <Settings2 />
         </IconButton>
-        <IconButton label="登録端末" onClick={() => open({ kind: "devices" })}>
+        <IconButton
+          label="端末の管理"
+          onClick={() => open({ kind: "devices" })}
+        >
           <ShieldCheck />
         </IconButton>
         <IconButton

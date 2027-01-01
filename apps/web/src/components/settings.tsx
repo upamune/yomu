@@ -1,12 +1,12 @@
 import { useLocalStorage } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, LogOut, RefreshCw, Trash } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 
 import { logout, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Blank, Sheet, useAction } from "./common";
+import { DeviceCode } from "./device-code";
 import { Archive } from "./subscriptions";
 import { Action, IconButton } from "./ui/controls";
 
@@ -122,7 +122,7 @@ export function Settings() {
         className="row"
         onClick={() => open({ kind: "devices" })}
       >
-        登録端末
+        端末の管理
       </button>
       <button
         type="button"
@@ -185,13 +185,14 @@ interface DevicesResult {
 export function Devices() {
   const { deviceId } = useReader();
   const { busy, run, notice } = useAction();
-  const [code, setCode] = useState("");
   const list = useQuery({
     queryKey: ["devices"],
     queryFn: () => request<DevicesResult>("devices"),
   });
   return (
-    <Sheet title="登録端末">
+    <Sheet title="端末の管理">
+      <DeviceCode />
+      <h3>登録済みの端末</h3>
       {list.isError && <p role="alert">端末を取得できません。</p>}
       {list.data?.devices.map((row) => (
         <div className="row" key={row.id}>
@@ -220,29 +221,6 @@ export function Devices() {
         </div>
       ))}
       {notice}
-      {code && (
-        <div className="code">
-          <QRCodeSVG value={code} marginSize={4} />
-          <p>{code}</p>
-          <small>
-            使い切りコードです。自分の端末以外には共有しないでください。
-          </small>
-        </div>
-      )}
-      <div className="actions">
-        <Action
-          primary
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              const result = await request<{ code: string }>("code", {});
-              setCode(result.code);
-            })
-          }
-        >
-          登録コードを発行
-        </Action>
-      </div>
     </Sheet>
   );
 }

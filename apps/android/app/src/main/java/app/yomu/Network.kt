@@ -121,3 +121,8 @@ internal class Api(private val base: String, private val token: String? = null) 
 
     fun article(id: String, revision: Int): Article = wire.decodeFromString(raw("/articles/${java.net.URLEncoder.encode(id, "UTF-8")}?revision=$revision"))
 }
+
+internal fun pairingDigits(value: String): String? =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFKC)
+        .filterNot { it.isWhitespace() || it == '-' }
+        .uppercase().takeIf { it.length <= 16 && it.all { c -> c in '0'..'9' || c in 'A'..'F' } }

@@ -356,3 +356,12 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(episode.cue(at: 4000) == 3)
     #expect(episode.cue(at: 29) == 0)
 }
+
+@Test func pairingCodeAcceptsClipboardGroupsAndFormatsPartialInput() {
+    #expect(PairingCode.digits("０１２３-4567 89ab\ncdef") == "0123456789ABCDEF")
+    #expect(PairingCode.grouped("0123456789ABCDEF") == "0123 4567 89AB CDEF")
+    #expect(PairingCode.grouped("1234") == "1234")
+    #expect(PairingCode.grouped("12345") == "1234 5")
+    #expect(PairingCode.digits("0123456789abcdef0") == nil)
+    #expect(PairingCode.digits("https://example.org") == nil)
+}

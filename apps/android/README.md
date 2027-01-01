@@ -10,7 +10,7 @@ Android 9 以降に対応した Kotlin / Jetpack Compose アプリ。登録済�
 
 ![Obtainium で yomu を追加](obtainium.png)
 
-[最新の安定版](https://github.com/upamune/yomu/releases/latest) には署名済み APK が 1 個あります。配布用のパッケージ名は `app.yomu`、署名証明書の SHA-256 は `f18d0a3eb702026d72559f1cb14a2838e9f7d3aceb0f48948bdc945ba928f614` です。Debug 版は別アプリで、登録情報や未送信の操作は引き継ぎません。サーバーへの登録には別途使い切りコードが必要です。
+[最新の安定版](https://github.com/upamune/yomu/releases/latest) には署名済み APK が 1 個あります。配布用のパッケージ名は `app.yomu`、署名証明書の SHA-256 は `f18d0a3eb702026d72559f1cb14a2838e9f7d3aceb0f48948bdc945ba928f614` です。Debug 版は別アプリで、登録情報や未送信の操作は引き継ぎません。サーバーへの登録には別途ワンタイムコードが必要です。
 
 ## AI プロバイダー
 
@@ -69,7 +69,7 @@ cd apps/android
 ./gradlew -PwithHost :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
 ```
 
-- `-PwithHost` を付けると、[HostTest](app/src/hostTest/java/app/yomu/HostTest.kt) が Node の API と Blood を起動します。一時 SQLite を使い、ネットワーク取得は固定データ、AI は mock に差し替えています。登録コードの再利用拒否、同期、既読の重送、引用、端末失効を検査します。
+- `-PwithHost` を付けると、[HostTest](app/src/hostTest/java/app/yomu/HostTest.kt) が Node の API と Blood を起動します。一時 SQLite を使い、ネットワーク取得は固定データ、AI は mock に差し替えています。ワンタイムコードの再利用拒否、同期、既読の重送、引用、端末失効を検査します。
 - Android 単独の開発には `./gradlew :app:testDebugUnitTest :app:assembleDebug` が使えます。JVM テストは 9 件です。
 - Debug は `app.yomu.debug`、Release は `app.yomu` で別のデータを使います。Gradle の出力は未署名で、配布時に専用の署名機で署名します。
 
@@ -88,8 +88,8 @@ cd apps/android
 ## 使い始める
 
 1. アプリをインストールします。開発時は `./gradlew :app:installDebug` を使えます。
-2. 登録済みの端末の「設定 → 端末の登録・失効」で登録コードを発行します。初回はサーバーの管理コマンド `node services/host/admin.ts pair` を使います。
-3. サーバー URL にオリジンを入力します。登録コードは直接入力するか、カメラのボタンから QR を読み取ります。
+2. 登録済みの端末の「設定 → 端末の管理」でワンタイムコードを発行します。初回はサーバーの管理コマンド `node services/host/admin.ts pair` を使います。
+3. サーバー URL にオリジンを入力します。ワンタイムコードは直接入力するか、「QR コードを読み取る」でスキャンします。
 4. ブラウザーから URL を「共有 → yomu」で渡すか、記事一覧の「＋」から登録します。フィードがなければ一覧から記事を 2 件選び、抽出結果を確認して登録します。
 5. 本文の段落を長押しして選択し、下部のAI ボタンを押します。引用は記事の版と段落に結び付きます。選択解除には「×」を使います。
 
@@ -101,7 +101,7 @@ cd apps/android
 
 ## ローカルの結合試験
 
-リポジトリ直下で `node apps/android/qa/integration.mjs` を起動し、別の端末で `adb reverse tcp:4838 tcp:4838` を実行します。Debug 版のサーバーには `http://127.0.0.1:4838`、登録コードには起動時に表示される値を使います。平文 HTTP は Debug のループバックだけ許可しています。通常のサーバーでは HTTPS を使用します。
+リポジトリ直下で `node apps/android/qa/integration.mjs` を起動し、別の端末で `adb reverse tcp:4838 tcp:4838` を実行します。Debug 版のサーバーには `http://127.0.0.1:4838`、ワンタイムコードには起動時に表示される値を使います。平文 HTTP は Debug のループバックだけ許可しています。通常のサーバーでは HTTPS を使用します。
 
 ## 画面の回帰確認
 

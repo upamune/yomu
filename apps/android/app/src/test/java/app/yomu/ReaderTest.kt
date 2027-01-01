@@ -12,6 +12,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReaderTest {
+    @Test fun pairingIgnoresGroupingAndRejectsUnrelatedScans() {
+        assertEquals("0123456789ABCDEF", pairingDigits("０１２３-4567 89ab\ncdef"))
+        assertEquals("ABCD", pairingDigits("abCd"))
+        assertNull(pairingDigits("0123456789ABCDEF0"))
+        assertNull(pairingDigits("https://example.org"))
+    }
+
     @Test fun transcriptSpeakerKeepsUtf16PositionsAndUsesAccentOnlyOnCurrentTurn() {
         val name = "Alex 🚢 Lee"
         val line = name + "　Next stop."

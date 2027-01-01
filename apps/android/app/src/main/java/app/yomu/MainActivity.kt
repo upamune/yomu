@@ -13,6 +13,13 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material3.*
 import androidx.compose.material3.adaptive.collectFoldingFeaturesAsState
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
@@ -205,25 +212,59 @@ private fun App(m: ReaderModel) {
 @Composable
 private fun PairDevice(m: ReaderModel) {
     var server by rememberSaveable { mutableStateOf("") }
-    var code by rememberSaveable { mutableStateOf("") }
+    val code = remember { TextFieldState() }
+    var invalid by remember { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf(android.os.Build.MODEL) }
-    val scan = rememberLauncherForActivityResult(ScanContract()) { result -> result.contents?.let { code = it.trim() } }
+    val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
+        result.contents?.let {
+            val scanned = pairingDigits(it)
+            invalid = scanned?.length != 16
+            if (scanned != null && !invalid) code.setTextAndPlaceCursorAtEnd(scanned)
+        }
+    }
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.xl), Alignment.Center) {
         Column(Modifier.widthIn(max = 424.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.lg)) {
             YomuBrand(large = true)
             Text("自分のライブラリを開く", fontSize = ReaderType.title, fontWeight = FontWeight.SemiBold)
-            Note("管理画面か登録済みの端末で発行したコードを入力してください。")
+            Note("登録済みの端末で「端末の管理」を開き、ワンタイムコードを発行してください。")
             if (m.reading.share.isNotEmpty()) Note("共有された URL は登録後に確認できます。")
             OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth(), label = { Text("サーバー URL") },
                 placeholder = { Text("https://yomu.example.test") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("登録コード") }, singleLine = true,
-                trailingIcon = { Action(Glyph.QrCode, "QR を読み取る") {
-                    scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("登録コードをかざしてください").setBeepEnabled(false))
-                } })
+            OutlinedButton({
+                scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    .setPrompt("登録用 QR コードを枠に合わせてください").setBeepEnabled(false))
+            }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(Glyph.QrCode, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(Space.sm))
+                Text("QR コードを読み取る")
+            }
+            OutlinedTextField(state = code, modifier = Modifier.fillMaxWidth(),
+                label = { Text("ワンタイムコード") },
+                placeholder = { Text("0000 0000 0000 0000", fontFamily = FontFamily.Monospace) },
+                textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 17.sp),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters,
+                    keyboardType = KeyboardType.Ascii, autoCorrectEnabled = false),
+                inputTransformation = InputTransformation {
+                    val digits = pairingDigits(asCharSequence().toString())
+                    invalid = digits == null
+                    if (digits == null) revertAllChanges()
+                    else if (digits != asCharSequence().toString()) {
+                        val pos = pairingDigits(asCharSequence().subSequence(0, selection.end).toString())?.length ?: digits.length
+                        replace(0, length, digits)
+                        selection = androidx.compose.ui.text.TextRange(pos)
+                    }
+                },
+                outputTransformation = OutputTransformation {
+                    for (i in 12 downTo 4 step 4) if (length > i) replace(i, i, " ")
+                },
+                isError = invalid)
+            if (invalid) Text("数字と A〜F の16文字か、登録用 QR コードを使ってください。", color = colors.error)
             Field("端末名", name, { name = it })
-            Button({ m.pair(server, code, name) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                enabled = server.isNotBlank() && code.isNotBlank() && m.busy == 0) { Text("端末を登録") }
+            Button({ m.pair(server, code.text.toString(), name) }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                enabled = server.isNotBlank() && code.text.length == 16 && !invalid && m.busy == 0) { Text("端末を登録") }
+            Note("初めての端末では、サーバーで発行したコードを使います。")
             DebugControls(m)
         }
     }

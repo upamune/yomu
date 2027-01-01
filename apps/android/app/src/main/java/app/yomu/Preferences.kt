@@ -1,6 +1,15 @@
 package app.yomu
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.SystemClock
 import androidx.compose.foundation.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
@@ -38,7 +47,7 @@ internal fun Preferences(m: ReaderModel) {
         HorizontalDivider()
         LinkRow(Glyph.GitCompare, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
         LinkRow(Glyph.Clock, "定時便・メール・Webhook") { m.navigate("delivery") }
-        LinkRow(Glyph.MonitorSmartphone, "端末の登録・失効") { m.navigate("devices") }
+        LinkRow(Glyph.MonitorSmartphone, "端末の管理") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
         Section("ピックアップ")
@@ -145,17 +154,79 @@ internal fun DeliveryOptions(m: ReaderModel) {
     } }
 }
 
+private data class RegistrationCode(val value: String, val until: Long)
+
+@Composable
+private fun IssueCode(m: ReaderModel) {
+    var ticket by remember { mutableStateOf<RegistrationCode?>(null) }
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerLow) {
+        Column(Modifier.padding(Space.lg), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.md)) {
+            Text("新しい端末を追加", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            val current = ticket
+            if (current == null) {
+                Note("自分のスマートフォンやブラウザーで同じライブラリを開けます。コードは5分間、1回だけ使えます。")
+            } else {
+                key(current) { RegistrationTicket(current) }
+            }
+            val issue = {
+                val until = SystemClock.elapsedRealtime() + 300_000L
+                m.issueCode { ticket = RegistrationCode(it, until) }
+            }
+            if (current == null) {
+                Button(issue, enabled = m.busy == 0) {
+                    Icon(Glyph.QrCode, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(Space.sm))
+                    Text("ワンタイムコードを発行")
+                }
+            } else {
+                TextButton(issue, enabled = m.busy == 0) { Text("再発行") }
+                Note("再発行すると、前のコードは使えなくなります。")
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegistrationTicket(ticket: RegistrationCode) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    fun remaining() = (ticket.until - SystemClock.elapsedRealtime() + 999) / 1000
+    var left by remember { mutableLongStateOf(remaining()) }
+    LaunchedEffect(ticket) {
+        while (left > 0) {
+            delay(1000)
+            left = remaining()
+        }
+    }
+    if (left <= 0) {
+        Note("有効期限が切れました。もう一度発行してください。")
+        return
+    }
+    Note("新しい端末で QR コードを読み取るか、下の16文字を入力してください。")
+    val bitmap = remember(ticket) { BarcodeEncoder().encodeBitmap(ticket.value, BarcodeFormat.QR_CODE, 480, 480) }
+    Image(bitmap.asImageBitmap(), "登録用 QR コード", Modifier.size(184.dp))
+    SelectionContainer {
+        Text(ticket.value.chunked(4).joinToString(" "), fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
+    }
+    Note("残り %d:%02d · 1回のみ有効".format(left / 60, left % 60))
+    OutlinedButton({
+        val clip = ClipData.newPlainText("ワンタイムコード", ticket.value)
+        clip.description.extras = android.os.PersistableBundle().apply {
+            putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        copied = true
+    }) { Text(if (copied) "コピーしました" else "コードをコピー") }
+}
+
 @Composable
 internal fun Devices(m: ReaderModel) {
     var revoke by remember { mutableStateOf<Device?>(null) }
     Screen("端末の管理", m) {
-        Button(m::code, enabled = m.busy == 0) { Text("登録コードを発行") }
-        m.secret?.let { code ->
-            Note("自分の端末だけで利用できる使い切りコードです。")
-            val bitmap = remember(code) { BarcodeEncoder().encodeBitmap(code, BarcodeFormat.QR_CODE, 480, 480) }
-            Image(bitmap.asImageBitmap(), "登録用 QR コード", Modifier.size(210.dp))
-            SelectionContainer { Text(code) }
-        }
+        IssueCode(m)
+        Section("登録済みの端末")
         m.devices.forEach { d ->
             HorizontalDivider()
             Text(d.name)

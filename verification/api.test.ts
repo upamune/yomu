@@ -141,7 +141,10 @@ test("owner pairing, revocation, cookie boundary, old paragraph, secret RSS", as
   };
   assert.equal((await request("changes")).status, 401);
   const creds = { ...code(db), name: "Mac" };
-  const auth = await call("pair", creds);
+  const auth = await call("pair", {
+    ...creds,
+    code: creds.code.toLowerCase().match(/.{4}/gu)!.join(" - "),
+  });
   assert.equal((await request("pair", creds)).status, 401);
   headers.Authorization = "Bearer " + auth.token;
   const s = await call("subscribe", { url: "https://example.org/feed" });

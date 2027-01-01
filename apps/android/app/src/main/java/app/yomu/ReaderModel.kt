@@ -940,7 +940,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     fun removeSeries(id: String) = call(false, { request("/series/remove", json("id" to id)) }) { loadSeries() }
 
     fun loadDevices() = call(false, { wire.decodeFromJsonElement<List<Device>>(request("/devices").getValue("devices")) }) { devices = it }
-    fun code() = call(false, { request("/code", json()).getValue("code").jsonPrimitive.content }) { secret = it }
+    fun issueCode(show: (String) -> Unit) = call(false, { request("/code", json()).getValue("code").jsonPrimitive.content }) { show(it) }
     fun revoke(id: String) = call(false, { request("/revoke", json("id" to id)) }) { loadDevices() }
     fun rss(issues: Boolean) {
         val query = reading.query

@@ -10,7 +10,7 @@ async function pair(page: Page, code: string) {
   await expect(page.getByText("このブラウザーを登録")).toBeVisible();
 
   await page.screenshot({ path: ".local/pair.png" });
-  await page.getByLabel("使い切りコード").fill(code);
+  await page.getByLabel("ワンタイムコード").fill(code);
   await page.getByRole("button", { name: "ライブラリを開く" }).click();
 
   await expect(page.locator(".workspace")).toBeVisible();
@@ -469,10 +469,18 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await button("閉じる").click();
 
-    await button("登録端末").click();
-    await button("登録コードを発行").click();
+    await button("端末の管理").click();
+    await button("ワンタイムコードを発行").click();
 
-    await expect(dialog.locator(".code svg")).toBeVisible();
+    await expect(
+      dialog.getByRole("img", { name: "登録用 QR コード" })
+    ).toBeVisible();
+    await expect(dialog.locator(".code strong")).toHaveText(
+      /^[0-9A-F]{4}(?: [0-9A-F]{4}){3}$/u
+    );
+    await expect(dialog.getByText(/残り .*1回のみ有効/u)).toBeVisible();
+    await expect(button("コードをコピー")).toBeEnabled();
+    await expect(button("再発行")).toBeEnabled();
 
     await button("閉じる").click();
     await button("設定").click();
@@ -481,11 +489,11 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await page.waitForURL("http://127.0.0.1:3399/");
     await page.waitForLoadState();
 
-    await expect(page.getByLabel("使い切りコード")).toBeVisible();
+    await expect(page.getByLabel("ワンタイムコード")).toBeVisible();
 
     await page.reload();
 
-    await expect(page.getByLabel("使い切りコード")).toBeVisible();
+    await expect(page.getByLabel("ワンタイムコード")).toBeVisible();
   } finally {
     host.kill();
   }

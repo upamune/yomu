@@ -13,7 +13,7 @@ nix develop -c mise run mac:install
 - `L` で記事の URL を貼り、「あとで読むに追加」で保存します。サイトを購読する場合は「購読」タブで「フィードを探す」を押し、候補を選んで登録します。タブを切り替えても入力した URL は残ります。別のリーダーから移すときは「購読を移行する（OPML）」の「ファイルを読み込む」を使います。
 - `G` → `S` で保存した記事を開き、`E` で読み終えて次へ進みます。自動追加と要約の変更は `⌘ ,` の「あとで読む」から行います。
 - 初回は `qwen2.5:1.5b` をダウンロードします（約 986 MB）。AI を使う間は Ollama を起動しておきます。Ollama なしで導入する場合は `YOMU_LOCAL_OLLAMA_MODEL='' nix develop -c mise run mac:install` とします。固定記事だけで実モデルを試すには `nix develop -c node verification/local-ollama.mjs` を使います。
-- ログイン時にこのユーザーの LaunchAgent が API と [Web 版](http://127.0.0.1:43189/) を起動します。ブラウザーの登録には Mac アプリの「登録端末」から使い切りコードを発行します。ほかの端末からは接続できません。
+- ログイン時にこのユーザーの LaunchAgent が API と [Web 版](http://127.0.0.1:43189/) を起動します。ブラウザーの登録には Mac アプリの「端末の管理」からワンタイムコードを発行します。ほかの端末からは接続できません。
 - データは `~/Library/Application Support/yomu-local/` にあります。`library.sqlite` と鍵は公開せず、バックアップの際は停止後にディレクトリ全体を保管してください。端末の認証情報はログインキーチェーンに保存します。
 - `nix develop` 内で `mise run mac:status` は起動確認、`mac:stop` は常駐の停止と自動起動の解除、`mac:start` はその再開です。端末登録をやり直す場合は `mise run mac:pair` で新しいコードを手元の端末に発行し、サーバーに `http://127.0.0.1:43189` を指定します。
 

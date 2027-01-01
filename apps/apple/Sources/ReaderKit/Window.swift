@@ -45,6 +45,17 @@ private struct Registration: View {
     @Environment(Library.self) var library
     @State private var host = ""
     @State private var code = ""
+    @State private var invalid = false
+    private var entry: Binding<String> {
+        Binding(get: { PairingCode.grouped(code) }, set: { value in
+            if let digits = PairingCode.digits(value) {
+                code = digits
+                invalid = false
+            } else {
+                invalid = true
+            }
+        })
+    }
     #if os(macOS)
         @State private var name = "Mac"
     #else
@@ -58,7 +69,7 @@ private struct Registration: View {
             VStack(alignment: .leading, spacing: Space.xl) {
                 YomuBrand(large: true).padding(.bottom, Space.md)
                 Text("ライブラリに接続").font(.title2.bold())
-                Text("管理コマンドまたは登録済みの端末で発行した使い切りコードを入力します。")
+                Text("登録済みの端末で「端末の管理」を開き、ワンタイムコードを発行してください。")
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: Space.sm) {
                     Text("サーバー").font(.subheadline.weight(.medium))
@@ -67,12 +78,22 @@ private struct Registration: View {
                         #if os(iOS)
                             .keyboardType(.URL).textInputAutocapitalization(.never)
                         #endif
-                    Text("登録コード").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
-                    TextField("使い切りコード", text: $code).textContentType(.oneTimeCode).privacySensitive()
-                        .autocorrectionDisabled().accessibilityIdentifier("code")
                     #if os(iOS)
-                        ScanPairingCode(code: $code)
+                        ScanPairingCode(code: entry)
+                            .buttonStyle(.bordered).padding(.vertical, Space.tight)
                     #endif
+                    Text("ワンタイムコード").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
+                    TextField("0000 0000 0000 0000", text: entry)
+                        .font(.body.monospaced().weight(.medium))
+                        .textContentType(.oneTimeCode).privacySensitive()
+                        .autocorrectionDisabled().accessibilityIdentifier("code")
+                        .accessibilityLabel("ワンタイムコード")
+                        #if os(iOS)
+                            .keyboardType(.asciiCapable).textInputAutocapitalization(.characters)
+                        #endif
+                    if invalid {
+                        Text("数字と A〜F の16文字を入力してください。").font(.footnote).foregroundStyle(Ink.danger)
+                    }
                     Text("端末名").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
                     TextField("端末名", text: $name)
                 }.textFieldStyle(.roundedBorder).controlSize(.large)
@@ -92,7 +113,9 @@ private struct Registration: View {
                     }.frame(maxWidth: .infinity, minHeight: 28)
                 }.accessibilityIdentifier("register").keyboardShortcut(.defaultAction).controlSize(.large)
                     .buttonStyle(.borderedProminent).foregroundStyle(Ink.onLink)
-                    .disabled(busy || name.trimmed.isEmpty || code.trimmed.isEmpty || host.trimmed.isEmpty)
+                    .disabled(busy || name.trimmed.isEmpty || code.count != 16 || invalid || host.trimmed.isEmpty)
+                Text("初めての端末では、サーバーで発行したコードを使います。")
+                    .font(.footnote).foregroundStyle(.secondary)
             }.frame(maxWidth: 360, alignment: .leading).padding(Space.xl)
         }.background(Ink.paper).scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center, for: .alignment)
     }

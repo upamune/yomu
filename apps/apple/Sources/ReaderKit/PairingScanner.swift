@@ -1,3 +1,23 @@
+import Foundation
+
+enum PairingCode {
+    static func digits(_ value: String) -> String? {
+        let raw = value.precomposedStringWithCompatibilityMapping
+            .filter { !$0.isWhitespace && $0 != "-" }.uppercased()
+        guard raw.utf8.count <= 16, raw.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
+        return raw
+    }
+
+    static func grouped(_ digits: String) -> String {
+        var result = ""
+        for (index, digit) in digits.enumerated() {
+            if index > 0 && index.isMultiple(of: 4) { result.append(" ") }
+            result.append(digit)
+        }
+        return result
+    }
+}
+
 #if os(iOS)
     import SwiftUI
     import VisionKit
@@ -8,14 +28,14 @@
 
         var body: some View {
             if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                Button("QR コードから入力", systemImage: "qrcode.viewfinder") { showing = true }
+                Button("QR コードを読み取る", systemImage: "qrcode.viewfinder") { showing = true }
                     .sheet(isPresented: $showing) {
                         NavigationStack {
                             Scanner { value in
                                 if let value { code = value }
                                 showing = false
                             }
-                            .navigationTitle("登録コードを読み取る")
+                            .navigationTitle("QR コードを読み取る")
                             .navigationBarTitleDisplayMode(.inline)
                             .toolbar { Button("閉じる") { showing = false } }
                         }
@@ -54,9 +74,9 @@
             ) {
                 for item in addedItems {
                     if case .barcode(let barcode) = item, let value = barcode.payloadStringValue,
-                        value.utf8.count == 16, value.allSatisfy(\.isHexDigit)
+                        let digits = PairingCode.digits(value), digits.count == 16
                     {
-                        result(value)
+                        result(digits)
                         dataScanner.stopScanning()
                         return
                     }

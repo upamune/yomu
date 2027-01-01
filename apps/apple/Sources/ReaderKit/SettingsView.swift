@@ -173,11 +173,35 @@ private struct DeliveryList: View {
 struct DeviceList: View {
     @Environment(Library.self) var library
     @State private var code = ""
+    @State private var deadline = Date.distantPast
+    @State private var copied = false
     @State private var devices: [Device] = []
     @State private var revoke: Device?
     @State private var signOut = false
     var body: some View {
         Form {
+            Section("新しい端末を追加") {
+                VStack(spacing: Space.md) {
+                    if code.isEmpty {
+                        Text("自分のスマートフォンやブラウザーで同じライブラリを開けます。コードは5分間、1回だけ使えます。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ticket
+                    }
+                    AsyncButton(code.isEmpty ? "ワンタイムコードを発行" : "再発行",
+                                icon: code.isEmpty ? "qrcode" : "arrow.clockwise") {
+                        struct Pairing: Decodable { let code: String }
+                        let until = Date.now.addingTimeInterval(300)
+                        let value: Pairing = try await library.api.post("code", Empty())
+                        copied = false
+                        deadline = until
+                        code = value.code
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
+                    if !code.isEmpty {
+                        Text("再発行すると、前のコードは使えなくなります。").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, Space.sm)
+            }
             Section("登録済みの端末") {
                 ForEach(devices) { device in
                     HStack {
@@ -188,22 +212,6 @@ struct DeviceList: View {
                         } else {
                             Button("失効", role: .destructive) { revoke = device }
                         }
-                    }
-                }
-            }
-            Section("端末を追加") {
-                AsyncButton("使い切りコードを発行") {
-                    struct Pairing: Decodable { let code: String }
-                    let value: Pairing = try await library.api.post("code", Empty())
-                    code = value.code
-                }
-                if !code.isEmpty {
-                    Text(code).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
-                    if let image = qr {
-                        Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFit().frame(
-                            width: 170, height: 170
-                        )
-                        .padding().background(.white).privacySensitive()
                     }
                 }
             }
@@ -236,6 +244,40 @@ struct DeviceList: View {
         let result: Result = try await library.api.get("devices")
         devices = result.devices
     }
+    private var ticket: some View {
+        let image = qr
+        return TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = Int(ceil(deadline.timeIntervalSince(context.date)))
+            if seconds <= 0 {
+                Text("有効期限が切れました。もう一度発行してください。")
+            } else {
+                VStack(spacing: Space.md) {
+                    Text("新しい端末で QR コードを読み取るか、下の16文字を入力してください。")
+                        .foregroundStyle(.secondary)
+                    if let image {
+                        Image(decorative: image, scale: 1).resizable().interpolation(.none).scaledToFit()
+                            .frame(width: 164, height: 164).padding().background(.white, in: RoundedRectangle(cornerRadius: 10))
+                            .privacySensitive()
+                    }
+                    Text(PairingCode.grouped(code)).font(.title3.monospaced().weight(.semibold))
+                        .lineLimit(1).minimumScaleFactor(0.7).textSelection(.enabled).privacySensitive()
+                    Text(String(format: "残り %d:%02d · 1回のみ有効", seconds / 60, seconds % 60))
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    Button(copied ? "コピーしました" : "コードをコピー", systemImage: copied ? "checkmark" : "doc.on.doc") {
+                        #if os(macOS)
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(code, forType: .string)
+                        #else
+                            UIPasteboard.general.setItems([["public.utf8-plain-text": code]],
+                                options: [.localOnly: true, .expirationDate: deadline])
+                        #endif
+                        copied = true
+                    }.buttonStyle(.bordered)
+                }
+            }
+        }
+    }
+
     private var qr: CGImage? {
         let generator = CIFilter.qrCodeGenerator()
         generator.message = Data(code.utf8)

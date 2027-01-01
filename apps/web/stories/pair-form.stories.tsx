@@ -13,7 +13,7 @@ const meta = {
 export default meta;
 type Example = StoryObj<typeof meta>;
 
-const invalid = "登録コードを確認して、もう一度お試しください。";
+const invalid = "ワンタイムコードを確認して、もう一度お試しください。";
 
 function Registration() {
   const [busy, setBusy] = useState(false);

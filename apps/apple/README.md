@@ -6,7 +6,7 @@ iOS 18 以降と macOS 15 以降を対象にしています。`ReaderKit` が Sw
 
 1. リポジトリのルートでホストを起動し、同じデータベースを指定して `node services/host/admin.ts pair` でコードを発行します。
 2. Xcode 26 以降で `apps/apple/Yomu.xcodeproj` を開き、iPhone は `Yomu`、Mac は `YomuMac` を実行します。実機には自分の Team で署名します。iOS アプリと `Share` の両方に App Group `group.app.upamune.yomu` を登録してください。識別子を変更する場合は `Shared.entitlements`、`ShareController.swift`、`Library.swift` の値も合わせます。
-3. サーバーの HTTPS オリジンと使い切りコードを入力します。開発機と iOS シミュレーターは `http://127.0.0.1:4318` にも接続できます。端末の鍵を Keychain に保存するため、署名を無効にしたビルドはコンパイル確認専用です。
+3. サーバーの HTTPS オリジンとワンタイムコードを入力します。開発機と iOS シミュレーターは `http://127.0.0.1:4318` にも接続できます。端末の鍵を Keychain に保存するため、署名を無効にしたビルドはコンパイル確認専用です。
 4. 「購読を追加」で候補を検索します。iOS では Safari の共有シートから yomu に渡し、アプリを開くと候補を確認できます。共有拡張は URL を App Group の受信箱に保存します。購読を確定する操作はアプリ内で行います。
 5. 「設定と配信」から時刻・曜日・メールと Webhook の対象、定時便の追加、個人用 RSS、配信履歴、関心の半減期、評価、端末の失効を操作できます。外部の宛先と AI の接続情報はサーバーで構成してください。
 

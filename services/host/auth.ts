@@ -60,10 +60,10 @@ export function pair(db: Store, body: unknown) {
     need(
       db.run(
         "DELETE FROM pairing WHERE hash=? AND expires>?",
-        digest(data.code.trim().toUpperCase()),
+        digest(data.code.normalize("NFKC").replaceAll(/[\s-]/gu, "").toUpperCase()),
         db.now(),
       ).changes,
-      "登録コードが無効です",
+      "ワンタイムコードが正しくないか、期限が切れています。",
       401,
     );
     return {

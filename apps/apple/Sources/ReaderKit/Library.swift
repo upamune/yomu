@@ -136,7 +136,7 @@ final class Library {
                 }.value
                 let code = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard code.count == 16, code.allSatisfy({ $0.isHexDigit }) else {
-                    throw Problem("この Mac の登録コードを読み取れませんでした。")
+                    throw Problem("この Mac のワンタイムコードを読み取れませんでした。")
                 }
                 try await pair(Self.macAddress, code: code, name: "この Mac")
             } catch { notice = error.localizedDescription }

@@ -78,15 +78,15 @@ for (const width of [390, 1440]) {
   test(`pair button stays put during retry at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 840 });
     await show(page, "screens-pairform--try-registration");
-    await page.getByLabel("使い切りコード").fill("SAMPLE");
-    const button = page.locator(".pair button");
+    await page.getByLabel("ワンタイムコード").fill("0123456789abcdef");
+    const button = page.locator('.pair button[type="submit"]');
     const y = () => button.evaluate((el) => el.getBoundingClientRect().y);
     const start = await y();
     await button.click();
 
     await expect(button).toBeDisabled();
     expect(await y()).toBe(start);
-    await expect(page.getByRole("alert")).toContainText("登録コード");
+    await expect(page.getByRole("alert")).toContainText("ワンタイムコード");
     expect(await y()).toBe(start);
   });
 }
