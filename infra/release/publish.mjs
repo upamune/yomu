@@ -22,6 +22,7 @@ export function manifest(version, dir) {
   const code = major * 1000000 + minor * 1000 + patch;
   const names = [
     "yomu-" + version + "-" + code + ".apk",
+    "yomu-" + version + "-chrome.zip",
     "yomu-" + version + "-macos-universal.zip",
     "yomu-" + version + "-ios-unsigned.ipa",
     ...["linux-arm64", "linux-x86_64", "macos-arm64"].map(
@@ -108,6 +109,7 @@ async function publish(tag) {
   checkAssets(uploaded, assets);
   verifyRef();
   const notes = [
+    "Chrome は chrome.zip を展開し、chrome://extensions のデベロッパーモードで「パッケージ化されていない拡張機能を読み込む」を選びます。",
     "Android は Obtainium に https://github.com/" +
       repo +
       " を登録すると更新できます。",

@@ -18,8 +18,10 @@ test("publish requires all platforms, one Obtainium APK and matching remote dige
     create(file);
   assert.throws(() => manifest("1.2.3", dir));
   create("yomu-1.2.3-1002003.apk");
+  assert.throws(() => manifest("1.2.3", dir));
+  create("yomu-1.2.3-chrome.zip");
   const assets = manifest("1.2.3", dir);
-  assert.equal(assets.size, 7);
+  assert.equal(assets.size, 8);
   const remote = {
     assets: Array.from(assets, ([name, sha]) => ({
       name,

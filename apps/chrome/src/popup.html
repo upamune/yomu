@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <title>yomu に保存</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css" />
+  <link rel="stylesheet" href="style.css" />
+  <body class="popup" data-state="saving">
+    <header>
+      <a
+        id="library"
+        aria-label="あとで読むを開く"
+        target="_blank"
+        rel="noreferrer"
+        ><img src="icons/48.png" width="24" height="24" alt="" /><img
+          class="logo"
+          src="wordmark.svg"
+          width="56"
+          height="18"
+          alt="yomu"
+      /></a>
+      <button
+        id="settings"
+        class="icon"
+        type="button"
+        aria-label="接続設定"
+        title="接続設定"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 7h4m4 0h8M4 17h8m4 0h4" />
+          <circle cx="10" cy="7" r="2.5" />
+          <circle cx="14" cy="17" r="2.5" />
+        </svg>
+      </button>
+    </header>
+    <main>
+      <div id="site" dir="auto"></div>
+      <h1 dir="auto" id="title"></h1>
+      <div class="entry">
+        <form id="memo">
+          <textarea
+            id="note"
+            rows="2"
+            maxlength="1000"
+            aria-label="保存メモ"
+            placeholder="メモを追加…"
+            dir="auto"
+          ></textarea>
+          <button
+            class="icon"
+            type="submit"
+            disabled
+            title="メモを保存"
+            aria-label="メモを保存"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 20V4m-7 7 7-7 7 7" />
+            </svg>
+          </button>
+        </form>
+        <p id="notice" hidden></p>
+      </div>
+      <footer>
+        <div role="status">
+          <span id="symbol" aria-hidden="true"></span
+          ><span id="status">保存中…</span>
+        </div>
+        <button type="button" id="action" hidden></button>
+      </footer>
+    </main>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

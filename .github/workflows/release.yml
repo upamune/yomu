@@ -126,6 +126,8 @@ jobs:
           merge-multiple: true
           path: .local/release-assets
       - uses: jdx/mise-action@v5.7.1
+      - name: Package the Chrome extension from the same tag
+        run: mise run chrome
       - name: Check all assets and complete the tagpr draft
         env:
           GH_TOKEN: ${{ github.token }}
