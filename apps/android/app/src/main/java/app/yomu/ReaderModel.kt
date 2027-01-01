@@ -358,6 +358,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     // Presentation state belongs to this revision, across pane and WebView changes.
     var showingOriginal by mutableStateOf(false)
     val expandedInserts = mutableStateMapOf<Int, Boolean>()
+    var imageRetry by mutableStateOf(0)
+        private set
 
     fun update(value: Reading) {
         val r = if (value.articleId != reading.articleId || value.revision != reading.revision) {
@@ -761,7 +763,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             } else if (action == "transcribe") {
                 notice = "書き起こしを開始しました。閉じても続きます"
             } else if (action == "extract") {
-                notice = "本文に変更はありません"
+                imageRetry++
+                notice = "記事を再読み込みしました"
             } else {
                 if (action == "generate") {
                     resetTranslation()

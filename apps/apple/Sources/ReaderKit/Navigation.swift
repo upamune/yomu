@@ -101,6 +101,7 @@ final class Reader {
     var jumpTask: Task<Void, Never>?
     var translation = ReadingText()
     private(set) var refreshingArticle = false
+    private(set) var imageRetry = 0
 
     enum ArticleUpdate: String, Encodable, Sendable {
         case expand, extract, generate, summary, transcribe
@@ -137,7 +138,8 @@ final class Reader {
                     select(updated, exact: true)
                     library.notice = "本文を更新しました"
                 } else if action == .extract {
-                    library.notice = "本文に変更はありません"
+                    imageRetry += 1
+                    library.notice = "記事を再読み込みしました"
                 } else {
                     if action == .generate { translation = ReadingText() }
                     library.notice = "生成を開始しました"

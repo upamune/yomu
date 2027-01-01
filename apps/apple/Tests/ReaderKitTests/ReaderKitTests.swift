@@ -211,6 +211,10 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     cache.removeAllObjects()
     _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
     #expect(await requests.count == 3)
+    _ = await cache.thumbnail(key: "feed/icon", maximum: 64, retry: true) { try await requests.load() }
+    #expect(await requests.count == 4)
+    _ = await cache.thumbnail(key: "feed/icon", maximum: 64) { try await requests.load() }
+    #expect(await requests.count == 4)
 }
 
 @Test func profileSharingAndModelSpecificTranslation() throws {

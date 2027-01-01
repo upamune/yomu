@@ -7,10 +7,17 @@ import {
   Headphones,
   Orbit,
   Rss,
+  RefreshCw,
   Waves,
   X,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 import { safeUrl } from "../lib/library";
@@ -50,6 +57,8 @@ export function useAction() {
     ) : null,
   };
 }
+export const ArticleImageRetry = createContext<number | undefined>(undefined);
+
 export function SafeImage({
   url,
   target,
@@ -63,12 +72,30 @@ export function SafeImage({
   className?: string;
   fallback?: ReactNode;
 }) {
-  const [failed, setFailed] = useState("");
+  const retry = useContext(ArticleImageRetry);
+  const [failed, setFailed] = useState<{
+    src: string;
+    retry: number | undefined;
+  }>();
   const original = safeUrl(url);
   const { mediaUrl } = useReader();
   const src = original && mediaUrl(target, original);
-  if (!src || failed === src) {
+  if (!src) {
     return fallback;
+  }
+  if (failed?.src === src && failed.retry === retry) {
+    return retry === undefined ? (
+      fallback
+    ) : (
+      <button
+        type="button"
+        className={className}
+        onClick={() => setFailed(undefined)}
+      >
+        <RefreshCw aria-hidden size={18} />
+        画像を再読み込み
+      </button>
+    );
   }
   return (
     <img
@@ -77,7 +104,7 @@ export function SafeImage({
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(src)}
+      onError={() => setFailed({ src, retry })}
     />
   );
 }

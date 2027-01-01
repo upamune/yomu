@@ -179,12 +179,9 @@ private struct ReaderText: View {
                         BriefView(brief: brief)
                     }
                     let items = Dictionary(grouping: (article.inserts ?? []).enumerated(), by: { $0.element.before })
-                    if article.episode == nil, article.inserts?.contains(where: { $0.kind == "photo" }) != true {
-                        Media("article", id: article.id, key: article.image, maximum: 1500) { image in
-                            if let image {
-                                image.resizable().scaledToFit().clipShape(.rect(cornerRadius: Radius.row))
-                            }
-                        }.accessibilityHidden(true)
+                    if article.episode == nil, let cover = article.image,
+                        article.inserts?.contains(where: { $0.kind == "photo" }) != true {
+                        ReaderPhoto(kind: "article", id: article.id, key: cover)
                     }
                     LazyVStack(alignment: .leading, spacing: bodySize * 1.1) {
                         ForEach(items[0] ?? [], id: \.offset) { index, item in
@@ -417,7 +414,7 @@ private struct Actions: View {
             if current.revision == article.revision {
                 Section {
                     if article.episode == nil, article.url.link != nil {
-                        Button("本文を再取得", systemImage: "arrow.clockwise") { reader.refreshArticle(.extract) }
+                        Button("記事を再読み込み", systemImage: "arrow.clockwise") { reader.refreshArticle(.extract) }
                     }
                     let brief = current.rss ?? current.reading?.brief
                     Group {

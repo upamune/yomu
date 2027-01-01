@@ -13,7 +13,7 @@ import {
   PanelLeft,
   PanelLeftClose,
 } from "lucide-react";
-import { Fragment, useImperativeHandle, useRef } from "react";
+import { Fragment, useImperativeHandle, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { dateLabel, op, safeUrl, title } from "../lib/library";
@@ -29,7 +29,7 @@ import {
   UnreadButton,
   StarButton,
 } from "./article-buttons";
-import { Blank, SafeImage, Stamp } from "./common";
+import { ArticleImageRetry, Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
 import { timeLabel, usePlayback } from "./playback";
 import { PodcastPlayer } from "./podcast";
@@ -136,6 +136,7 @@ export function Story({
 }) {
   const { open, place, tools } = useReader();
   const reading = useTranslation(article);
+  const [imageRetry, setImageRetry] = useState(0);
   const ref = useReadingPosition(article, place.p);
   const picked = useRef<ReturnType<typeof selectedPassage>>(undefined);
   const url = safeUrl(article.url);
@@ -191,6 +192,7 @@ export function Story({
     annotate,
     translate,
     resetTranslation: reading.reset,
+    retryImages: () => setImageRetry((attempt) => attempt + 1),
     original: () => reading.change("original"),
     bilingual: () => reading.change("bilingual"),
     translated: () => reading.change("translated"),
@@ -286,7 +288,9 @@ export function Story({
           )}
           <div className={article.episode ? "episode-notes" : undefined}>
             <Byline article={article} />
-            <ArticleCopy article={article} p={place.p} reading={reading} />
+            <ArticleImageRetry value={imageRetry}>
+              <ArticleCopy article={article} p={place.p} reading={reading} />
+            </ArticleImageRetry>
             <Tags tags={article.tags} />
 
             <footer>
@@ -404,7 +408,6 @@ function ArticleMedia({
           target={`inline/${article.revision}/${index}/${encodeURIComponent(article.id)}`}
           alt={item.label}
           url={item.url}
-          fallback={<small>画像を読み込めません</small>}
         />
         {(item.caption || item.label) && (
           <figcaption>{item.caption || item.label}</figcaption>

@@ -58,6 +58,7 @@ export type Panel =
         | "review";
     };
 export type ReadingTools = Record<
+  | "retryImages"
   | "resetTranslation"
   | "original"
   | "bilingual"

@@ -349,9 +349,49 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await button("閉じる").click();
 
     await button("記事の操作").click();
-    await button("本文を再取得").click();
+    await button("記事を再読み込み").click();
 
     await expect(page.locator(".story")).toContainText("朝の到着です。");
+
+    const photo = page.locator(".reader-photo");
+    const retry = photo.getByRole("button", { name: "画像を再読み込み" });
+
+    await expect(retry).toBeVisible();
+
+    const caption = photo.locator("figcaption");
+    const captionTop = () =>
+      caption.evaluate((el) => el.getBoundingClientRect().top);
+    await retry.scrollIntoViewIfNeeded();
+    const beforeRetry = await captionTop();
+    const failed = page.waitForResponse("**/v1/media/inline/**");
+    await retry.click();
+    const missing = await failed;
+
+    expect(missing.status()).toBe(404);
+    await expect(retry).toBeVisible();
+    expect(await captionTop()).toBeCloseTo(beforeRetry, 0);
+
+    await page.route("**/v1/media/inline/**", (route) =>
+      route.fulfill({
+        path: "../../prototype/images/ferry.jpg",
+        contentType: "image/jpeg",
+      })
+    );
+    await button("記事の操作").click();
+    const beforeReload = await captionTop();
+    await button("記事を再読み込み").click();
+
+    await expect(photo.locator("img")).toBeVisible();
+    await expect
+      .poll(() =>
+        photo
+          .locator("img")
+          .evaluate((img: HTMLImageElement) => img.naturalWidth)
+      )
+      .toBeGreaterThan(0);
+    expect(await captionTop()).toBeCloseTo(beforeReload, 0);
+
+    await page.unroute("**/v1/media/inline/**");
 
     await button("記事のメモ（B）").click();
 

@@ -623,7 +623,9 @@ private fun Body(m: ReaderModel, a: Article, parallel: Boolean, docked: Boolean)
                     }
                 }
                 if (a.tags.isNotEmpty()) Note(a.tags.joinToString("  ") { "#$it" })
-                if (a.episode == null && r.images && a.image != null && !rows.hasPhotos) Photo(m, "article/${a.id}", Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(Radius.row)))
+                if (a.episode == null && r.images && a.image != null && !rows.hasPhotos) {
+                    ReaderPhoto(m, "article/${a.id}", null, Modifier.fillMaxWidth().aspectRatio(1.65f), ContentScale.Crop)
+                }
                 if (a.paragraphs.isEmpty() && a.inserts.isEmpty() && a.video == null) Note("本文は配信元でご確認ください。")
             }
         }
@@ -849,7 +851,7 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
                 onClick = { expanded = false; m.adjusting = true })
             if (latest) {
                 HorizontalDivider()
-                if (a.episode == null) DropdownMenuItem(text = { Text("本文を再取得") },
+                if (a.episode == null) DropdownMenuItem(text = { Text("記事を再読み込み") },
                     leadingIcon = { Icon(Glyph.RefreshCw, null) },
                     enabled = ready && a.url.isNotBlank(),
                     onClick = { expanded = false; m.refreshArticle(a, "extract") })

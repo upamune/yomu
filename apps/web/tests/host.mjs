@@ -65,7 +65,7 @@ function fetchFixture(url) {
   }
   if (String(url) === "https://example.org/essay") {
     const extra = fetchedEssay
-      ? "<h2>客室</h2><button>送信</button><p>朝の到着です。</p>"
+      ? "<h2>客室</h2><button>送信</button><p>朝の到着です。</p><figure><img src='/boat.jpg' alt='白い船'><figcaption>港に着いた船</figcaption></figure>"
       : "";
     fetchedEssay = true;
     return Promise.resolve({

@@ -735,13 +735,21 @@ button.entry {
   margin: var(--space-lg) 0;
   overflow-wrap: anywhere;
 }
-.reader-photo > :first-child {
+.reader-photo > :is(img, button) {
   display: block;
   width: 100%;
   aspect-ratio: 1.6;
   border-radius: var(--radius-row);
   background: var(--rail);
   object-fit: contain;
+}
+button.hero,
+.reader-photo > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--dim);
+  font-size: var(--type-label);
 }
 .reader-photo figcaption,
 .reader-details summary small {

@@ -50,19 +50,39 @@ internal class ArticleRows(article: Article, images: Boolean) {
 private val timestamp = Regex("""^(?:(?:\d{1,2}:)?\d{1,2}:\d{2})(?=\s)""")
 
 @Composable
+internal fun ReaderPhoto(
+    m: ReaderModel,
+    path: String,
+    label: String?,
+    modifier: Modifier,
+    scale: ContentScale = ContentScale.Fit,
+) {
+    // Dropping the error restarts Coil without remounting successful photos or the article.
+    var failed by remember(path, m.deviceId, m.imageRetry) { mutableStateOf(false) }
+    val request = remember(path, m.deviceId) { m.image(path) }
+    Box(modifier.clip(RoundedCornerShape(Radius.row)).background(colors.surfaceContainer),
+        contentAlignment = Alignment.Center) {
+        if (failed) {
+            Row(Modifier.fillMaxSize().clickable(role = androidx.compose.ui.semantics.Role.Button) { failed = false }
+                .padding(Space.sm), horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.RefreshCw, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Note("画像を再読み込み")
+            }
+        } else {
+            AsyncImage(request, label, imageLoader = m.images, modifier = Modifier.fillMaxSize(),
+                contentScale = scale, onError = { failed = true })
+        }
+    }
+}
+
+@Composable
 internal fun InlineMedia(m: ReaderModel, a: Article, index: Int) {
     val item = a.inserts[index]
     val path = "inline/${a.revision}/$index/${a.id}"
     Column(Modifier.fillMaxWidth().padding(horizontal = Space.xl, vertical = Space.sm)) {
         if (item.kind == "photo") {
-            var failed by remember(path) { mutableStateOf(false) }
-            val image = remember(path, m.deviceId) { m.image(path) }
-            Box(Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(Radius.row))
-                .background(colors.surfaceContainer), contentAlignment = Alignment.Center) {
-                if (failed) Note("画像を読み込めません")
-                else AsyncImage(image, item.label, imageLoader = m.images, modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit, onError = { failed = true })
-            }
+            ReaderPhoto(m, path, item.label, Modifier.fillMaxWidth().aspectRatio(1.6f))
             if (item.caption.isNotBlank() || item.label.isNotBlank()) {
                 Spacer(Modifier.height(Space.tight))
                 Note(item.caption.ifBlank { item.label })

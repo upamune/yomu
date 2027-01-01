@@ -21,11 +21,11 @@ final class ReaderImages {
         misses.removeAllObjects()
     }
 
-    func thumbnail(key: String, maximum: Int, load: @escaping @Sendable () async throws -> Data) async -> CGImage? {
+    func thumbnail(key: String, maximum: Int, retry: Bool = false, load: @escaping @Sendable () async throws -> Data) async -> CGImage? {
         let id = "\(maximum):\(key)"
         let name = id as NSString
         if let hit = cache.object(forKey: name) { return hit }
-        if let retry = misses.object(forKey: name), retry.timeIntervalSinceNow > 0 { return nil }
+        if !retry, let until = misses.object(forKey: name), until.timeIntervalSinceNow > 0 { return nil }
         if let ongoing = pending[id] { return await ongoing.value }
 
         let work = Task.detached(priority: .utility) { () -> CGImage? in
@@ -46,6 +46,7 @@ final class ReaderImages {
         guard !work.isCancelled else { return nil }
         pending[id] = nil
         if let image {
+            misses.removeObject(forKey: name)
             cache.setObject(image, forKey: name, cost: image.bytesPerRow * image.height)
         } else {
             misses.setObject(NSDate(timeIntervalSinceNow: 30), forKey: name)
@@ -58,29 +59,68 @@ final class ReaderImages {
 struct Media<Content: View>: View {
     @Environment(Library.self) private var library
     @State private var image: CGImage?
+    @State private var failed = false
+    @State private var attempt = 0
+    private let imageRetry: Int?
     private let path: String
     private let imageKey: String?
     private let maximum: Int
     private let content: (Image?) -> Content
 
-    init(_ kind: String, id: String, key: String?, maximum: Int, @ViewBuilder content: @escaping (Image?) -> Content)
+    init(_ kind: String, id: String, key: String?, maximum: Int, imageRetry: Int? = nil, @ViewBuilder content: @escaping (Image?) -> Content)
     {
         self.path = "/v1/media/\(kind)/" + (id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
         self.imageKey = key
         self.maximum = maximum
+        self.imageRetry = imageRetry
         self.content = content
     }
 
     var body: some View {
         content(image.map { Image(decorative: $0, scale: 2) })
-            .task(id: path + (imageKey ?? "")) {
+            .overlay {
+                if failed, imageRetry != nil {
+                    Button {
+                        attempt += 1
+                    } label: {
+                        Label("画像を再読み込み", systemImage: "arrow.clockwise")
+                            .font(.callout).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).foregroundStyle(.secondary)
+                }
+            }
+            .onChange(of: imageRetry) {
+                if failed { attempt += 1 }
+            }
+            .task(id: "\(path):\(imageKey ?? ""):\(attempt)") {
+                failed = false
                 image = nil
                 guard let imageKey, let api = try? library.api else { return }
-                let result = await library.images.thumbnail(key: path + ":" + imageKey, maximum: maximum) { [path] in
+                let result = await library.images.thumbnail(key: path + ":" + imageKey, maximum: maximum, retry: attempt > 0) { [path] in
                     try await api.load(path)
                 }
-                if !Task.isCancelled { image = result }
+                guard !Task.isCancelled else { return }
+                image = result
+                failed = result == nil
             }
+    }
+}
+
+struct ReaderPhoto: View {
+    @Environment(Reader.self) private var reader
+    let kind: String
+    let id: String
+    let key: String?
+    var label = ""
+
+    var body: some View {
+        Media(kind, id: id, key: key, maximum: 1500, imageRetry: reader.imageRetry) { image in
+            Color.secondary.opacity(0.06).aspectRatio(1.6, contentMode: .fit)
+                .overlay { image?.resizable().scaledToFit() }
+                .clipShape(.rect(cornerRadius: Radius.row))
+                .accessibilityLabel(label)
+                .accessibilityHidden(label.isEmpty)
+        }
     }
 }
 
@@ -92,12 +132,7 @@ struct InlineMedia: View {
     var body: some View {
         if item.kind == "photo" {
             VStack(alignment: .leading, spacing: Space.sm) {
-                Media("inline/\(article.revision)/\(index)", id: article.id, key: item.url, maximum: 1500) { image in
-                    Color.secondary.opacity(0.06).aspectRatio(1.6, contentMode: .fit)
-                        .overlay { image?.resizable().scaledToFit() }
-                        .clipShape(.rect(cornerRadius: Radius.row))
-                        .accessibilityLabel(item.label)
-                }
+                ReaderPhoto(kind: "inline/\(article.revision)/\(index)", id: article.id, key: item.url, label: item.label)
                 Text(item.caption?.isEmpty == false ? item.caption ?? "" : item.label)
                     .font(.caption).foregroundStyle(Ink.dim)
             }

@@ -228,9 +228,12 @@ export function useArticleRefresh(article: Article) {
         return;
       }
       open();
-      notify(
-        action === "extract" ? "本文に変更はありません" : "生成を開始しました"
-      );
+      if (action === "extract") {
+        tools?.current?.retryImages();
+        notify("記事を再読み込みしました");
+      } else {
+        notify("生成を開始しました");
+      }
     });
   return { refresh, disabled: busy || Boolean(preview), notice };
 }
@@ -269,7 +272,7 @@ export function RefreshArticle({ article }: { article: Article }) {
           onClick={() => refresh("extract")}
         >
           <RefreshCw />
-          本文を再取得
+          記事を再読み込み
         </button>
       )}
       <button
