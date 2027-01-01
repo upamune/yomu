@@ -254,6 +254,26 @@ function People({ brief }: { brief: Article["rss"] }) {
 function processingSpeech(article: Article) {
   return article.speech === "queued" || article.speech === "running";
 }
+function speechProgress(elapsed?: number, duration?: number) {
+  if (elapsed === undefined) {
+    return "書き起こしを準備中";
+  }
+  const total = duration ? ` / ${timeLabel(duration)}` : "";
+  return `書き起こし中　${timeLabel(elapsed)}${total}`;
+}
+function speechLabel({ article, episode }: Props, fetching: boolean) {
+  const elapsed = article.speechSeconds;
+  if (processingSpeech(article)) {
+    return speechProgress(elapsed, episode.duration);
+  }
+  if (fetching) {
+    return "書き起こしを取得中";
+  }
+  if (article.speech === "failed" && elapsed !== undefined) {
+    return `${timeLabel(elapsed)} から再開`;
+  }
+  return episode.transcriptUrl ? "書き起こしを取得" : "音声を書き起こす";
+}
 function SpeechAction({ article }: { article: Article }) {
   const { episode } = article;
   const { refresh, disabled, notice } = useArticleRefresh(article);
@@ -261,20 +281,7 @@ function SpeechAction({ article }: { article: Article }) {
   if (!episode) {
     return null;
   }
-  const elapsed = article.speechSeconds;
-  const progress =
-    elapsed === undefined
-      ? "書き起こしを準備中"
-      : `書き起こし中　${timeLabel(elapsed)}${episode.duration ? ` / ${timeLabel(episode.duration)}` : ""}`;
   const fetching = ["queued", "fetching"].includes(article.content ?? "");
-  let label = episode.transcriptUrl ? "書き起こしを取得" : "音声を書き起こす";
-  if (busy) {
-    label = progress;
-  } else if (fetching) {
-    label = "書き起こしを取得中";
-  } else if (article.speech === "failed" && elapsed !== undefined) {
-    label = `${timeLabel(elapsed)} から再開`;
-  }
   return (
     <>
       {!episode.starts && (
@@ -283,7 +290,7 @@ function SpeechAction({ article }: { article: Article }) {
           disabled={busy || disabled || fetching}
           onClick={() => refresh("transcribe")}
         >
-          {label}
+          {speechLabel({ article, episode }, fetching)}
         </button>
       )}
       {article.speech === "failed" && <p>書き起こしを取得できませんでした。</p>}
