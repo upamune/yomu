@@ -196,7 +196,12 @@ export function transcript(raw: string) {
     need(paragraphs.length, "書き起こしが空です");
     return { paragraphs, starts: [] as number[] };
   }
-  return normalizeCues(cues);
+  // Keep the publisher's speaker delimiter and turn boundaries. Subtitle
+  // grouping collapses whitespace and would join consecutive speakers.
+  return normalizeCues(
+    cues,
+    cues.some(([, text]) => /^[^　]{1,75}　/u.test(text)),
+  );
 }
 export function normalizeCues(cues: [number, string][], turns = false) {
   need(

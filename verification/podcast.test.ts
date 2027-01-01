@@ -2,6 +2,10 @@ import { migrateChapters, withNotes } from "../services/host/chapters.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
 import { parseFeed } from "../services/host/parse.ts";
@@ -420,4 +424,77 @@ test("backfilling a long outline moves the sync cursor only once and preserves p
   assert.deepEqual(db.article(id).paragraphs, old.paragraphs);
   migrateChapters(db);
   assert.equal(db.changes(next.cursor).articles.length, 0);
+});
+
+test("playback checkpoints across uploads follow the device, including rewind, completion and retry", async () => {
+  const { db, article, id } = await setup();
+  const base = article().version;
+  const at = (value: number, version = base) =>
+    operations.parse([
+      { id: randomUUID(), field: "played", value, target: id, base: version },
+    ]);
+  const forward = at(226);
+  const rewind = at(46);
+  const send = (ops: ReturnType<typeof at>, device = "web") =>
+    apply(db, device, ops).conflicts;
+  assert.deepEqual(send(forward), []);
+  // A second checkpoint was queued before the first response reached the player.
+  assert.deepEqual(send(rewind), []);
+  assert.deepEqual(send(forward), []);
+  assert.equal(article().played, 46);
+  assert.deepEqual(send(at(0)), []);
+  assert.equal(article().played, 0);
+  const other = at(100, article().version);
+  assert.deepEqual(send(other, "phone"), []);
+  const stale = at(0);
+  assert.deepEqual(send(stale), stale);
+  assert.deepEqual(send(stale), stale);
+  assert.deepEqual(send(at(100)), []);
+  assert.equal(article().played, 100);
+  assert.deepEqual(send(at(120, article().version)), []);
+  const first = [
+    { id: randomUUID(), target: id, field: "tags", value: ["a"], base },
+  ];
+  const second = [{ ...first[0], id: randomUUID(), value: ["b"] }];
+  assert.deepEqual(send(operations.parse(first)), []);
+  assert.deepEqual(send(operations.parse(second)), second);
+});
+
+test("JSON and VTT keep named turns separate even a second apart", () => {
+  const json = JSON.stringify([
+    { start: 0, speaker: "Ada", body: "Here." },
+    { start: 1, speaker: "Lin", body: "Yes." },
+  ]);
+  const vtt =
+    "WEBVTT\n\n00:00.000 --> 00:01.000\n<v Ada>Here.</v>\n\n00:01.000 --> 00:02.000\n<v Lin>Yes.</v>";
+  for (const input of [json, vtt]) {
+    assert.deepEqual(transcript(input), {
+      starts: [0, 1],
+      paragraphs: ["Ada　Here.", "Lin　Yes."],
+    });
+  }
+});
+
+test("upgrading existing playback clocks keeps their version and does not invent a device", () => {
+  const dir = mkdtempSync(join(tmpdir(), "yomu-clocks-"));
+  const path = join(dir, "test.sqlite");
+  const key = Buffer.alloc(32);
+  try {
+    const old = new DatabaseSync(path);
+    old.exec(
+      "CREATE TABLE clocks(id TEXT,field TEXT,version INTEGER,PRIMARY KEY(id,field)); INSERT INTO clocks VALUES('episode','played',37)",
+    );
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const db = new Store(path, key);
+      const row = db.one(
+        "SELECT version,writer FROM clocks WHERE id='episode'",
+      );
+      assert.equal(row?.version, 37);
+      assert.equal(row.writer, null);
+      db.db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -47,7 +47,7 @@ export function TranscriptCue({
   const Icon = active ? AudioLines : CirclePlay;
   const time = timeLabel(seconds);
   return (
-    <div className="cue-actions">
+    <div className="cue-actions" data-cue={index}>
       <button
         type="button"
         className="playback-time"

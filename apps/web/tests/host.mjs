@@ -97,6 +97,19 @@ const collector = new Collector(
   db,
   process.argv.includes("--excerpt") ? excerpt : fetchFixture
 );
+if (process.argv.includes("--episode")) {
+  const feed = new Collector(db, (url) =>
+    Promise.resolve({
+      url,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from(
+        '<rss xmlns:itunes="urn:i"><channel><title>港</title><item><title>島への航路</title><guid>island</guid><enclosure type="audio/mpeg" url="https://example.org/show.mp3"/><itunes:duration>01:30:00</itunes:duration></item></channel></rss>'
+      ),
+    })
+  );
+  await feed.subscribe({ url: "https://example.org/radio.xml", folder: "" });
+}
 const { prepareNext } = await import("../../../services/ai/brief.ts");
 setInterval(() => {
   void collector.expandNext();

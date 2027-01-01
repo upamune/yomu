@@ -100,6 +100,15 @@ export class Store {
       "utf8",
     );
     this.db.exec(schema);
+    // Older clocks have no known writer. Keep their version until the next edit.
+    this.atomic(() => {
+      if (
+        !this.one(
+          "SELECT 1 FROM pragma_table_info('clocks') WHERE name='writer'",
+        )
+      )
+        this.db.exec("ALTER TABLE clocks ADD COLUMN writer TEXT");
+    });
     if (
       !this.one(
         "SELECT 1 FROM pragma_table_info('translation_jobs') WHERE name='reasoning'",

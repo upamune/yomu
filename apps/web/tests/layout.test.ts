@@ -465,3 +465,95 @@ test("shared posts keep the cited author and both texts together across folds", 
 
   await boundaries(page);
 });
+
+test("interview follows the playing cue until the reader takes over", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("https://example.org/interview.wav", (route) =>
+    route.abort()
+  );
+  await page.goto("/?data=interview&item=a0");
+  await page.getByRole("button", { name: "本文だけを表示" }).first().click();
+  const audio = page.locator("audio");
+  const paper = page.locator(".paper");
+  const range = page.locator(".listen input");
+  const number = page.locator(".chapter-nav small");
+  const current = page.locator('.cue-actions [aria-current="time"]');
+  const resume = page.getByRole("button", { name: "再生位置に戻る" });
+  const tick = (second: number) =>
+    audio.evaluate((el, position) => {
+      if (el instanceof HTMLAudioElement) {
+        el.currentTime = position;
+        el.dispatchEvent(new Event("timeupdate"));
+      }
+    }, second);
+  await audio.evaluate((el) => {
+    Object.defineProperties(el, {
+      readyState: { value: 4 },
+      paused: { value: false },
+      currentTime: { value: 300, writable: true },
+    });
+    if (el instanceof HTMLAudioElement) {
+      el.play = () => Promise.resolve();
+    }
+  });
+  await page.locator(".listen-play").click();
+
+  await expect(number).toHaveText("2 / 18");
+  await expect(current).toBeInViewport();
+  await expect(current).toHaveText("5:00");
+  await expect(current).toHaveCSS("padding-inline-start", "12px");
+  await expect(current).toHaveCSS("padding-inline-end", "12px");
+  await expect(page.locator('[data-paragraph="5"] .cue-speaker')).toHaveText(
+    "Alex Lee"
+  );
+  await expect(page.locator('[data-paragraph="5"]')).toHaveText(
+    /^Alex Lee　6区間/u
+  );
+
+  const top = await range.evaluate((e) => e.getBoundingClientRect().top);
+  await tick(4210);
+
+  await expect(number).toHaveText("15 / 18");
+  await expect(current).toHaveText("1:10:00");
+  await expect(current).toBeInViewport();
+  expect(
+    await range.evaluate((e) => e.getBoundingClientRect().top)
+  ).toBeCloseTo(top);
+
+  await page.mouse.move(980, 380);
+  await page.mouse.wheel(0, -640);
+
+  await expect(resume).toBeVisible();
+  await expect(current).not.toBeInViewport();
+
+  const manual = await paper.evaluate((e) => e.scrollTop);
+  await tick(3910);
+
+  await expect(current).toHaveText("1:05:00");
+  expect(await paper.evaluate((e) => e.scrollTop)).toBe(manual);
+
+  await resume.click();
+
+  await expect(current).toBeInViewport();
+  await expect(resume).toHaveCount(0);
+
+  await page.setViewportSize({ width: 320, height: 740 });
+
+  await expect(current).toBeInViewport();
+
+  await page.getByRole("button", { name: "プレーヤーへ" }).click();
+
+  await expect(range).toBeInViewport();
+  await expect(resume).toBeVisible();
+
+  await boundaries(page);
+
+  expect(await number.evaluate((e) => e.clientHeight)).toBeLessThan(30);
+
+  await resume.click();
+
+  await expect(current).toBeInViewport();
+});

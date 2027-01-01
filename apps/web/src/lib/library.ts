@@ -317,6 +317,27 @@ function updateReading(article: Article, { field, value }: Op): Article {
   }
 }
 
+// An accepted checkpoint supersedes older decisions for the same player.
+// Unsent checkpoints and actual rejections are not acknowledgements.
+function priorConflicts(
+  copy: LocalCopy,
+  sent: Set<string>,
+  rejected: ArticleOp[]
+) {
+  const failed = new Set(rejected.map((row) => row.id));
+  const checkpoints = new Set(
+    copy.pending
+      .filter(
+        (row) =>
+          row.field === "played" && sent.has(row.id) && !failed.has(row.id)
+      )
+      .map((row) => row.target)
+  );
+  return copy.conflicts.filter(
+    (row) => row.field !== "played" || !checkpoints.has(row.target)
+  );
+}
+
 export function commitPage(
   current: LocalCopy,
   delta: Snapshot,
@@ -330,7 +351,8 @@ export function commitPage(
     return { ...current, snapshot };
   }
   const pending = current.pending.filter((row) => !sent.has(row.id));
-  const combined = new Map(current.conflicts.map((row) => [row.id, row]));
+  const prior = priorConflicts(current, sent, conflicts);
+  const combined = new Map(prior.map((row) => [row.id, row]));
   for (const row of conflicts) {
     combined.set(row.id, row);
   }

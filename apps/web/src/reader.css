@@ -2498,6 +2498,65 @@ dialog:has(.ai-settings, .ai-back) {
   min-width: 44px;
   justify-content: center;
 }
+.cue-actions .playback-time {
+  padding-inline: var(--space-md);
+  white-space: nowrap;
+}
+.cue-speaker {
+  font-weight: 680;
+  color: var(--ink);
+  font-size: 0.94em;
+}
+.cue-actions:has([aria-current="time"]) + .passage .cue-speaker {
+  color: var(--link);
+}
+.reader .follow-transcript {
+  position: absolute;
+  inset-block-end: var(--space-xl);
+  inset-inline-end: var(--space-xl);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--paper);
+  background: var(--ink);
+  padding: var(--space-sm) var(--space-lg);
+  min-height: var(--size-touch);
+  border-radius: var(--radius-sheet);
+  font-size: var(--type-summary);
+}
+@container reader (width >= 738px) {
+  .reader .show-player {
+    display: none;
+  }
+}
+@media (max-width: 679px) {
+  .reader .follow-transcript {
+    inset-block-end: env(safe-area-inset-bottom);
+    inset-inline-end: var(--space-sm);
+    min-height: var(--size-touch);
+    color: var(--link);
+    background: var(--paper);
+    padding-inline: var(--space-sm);
+    white-space: nowrap;
+  }
+  .reader:has(.follow-transcript) .bottom-nav {
+    min-height: calc(45px + env(safe-area-inset-bottom));
+    padding-inline-end: 10rem;
+  }
+  @container reader (width < 18rem) {
+    .reader .follow-transcript {
+      min-width: var(--size-touch);
+      justify-content: center;
+    }
+    .reader .follow-transcript span {
+      display: none;
+    }
+    .reader:has(.follow-transcript) .bottom-nav {
+      padding-inline-end: calc(var(--size-touch) + var(--space-lg));
+    }
+  }
+}
 .story .cue-highlight {
   display: flex;
   align-items: center;
@@ -2565,18 +2624,21 @@ dialog:has(.ai-settings, .ai-back) {
   align-items: center;
   margin-block-start: var(--space-sm);
 }
-.chapter-nav button {
-  display: grid;
+.listen .chapter-nav button {
+  min-width: 0;
   min-height: 44px;
-  align-content: center;
-  justify-items: center;
+  justify-content: center;
+  overflow-wrap: normal;
   color: var(--soft);
 }
 .chapter-nav small {
+  flex: none;
+  white-space: nowrap;
   color: var(--dim);
   font-variant-numeric: tabular-nums;
 }
 .chapter-nav span {
+  min-width: 0;
   color: var(--link);
   font-weight: 550;
   max-width: 100%;

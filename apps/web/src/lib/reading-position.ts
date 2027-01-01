@@ -117,7 +117,10 @@ function trackPosition(
     }
   };
   const onScroll = () => {
-    if (scroller.scrollTop === restoredTop) {
+    if (
+      scroller.classList.contains("following-audio") ||
+      scroller.scrollTop === restoredTop
+    ) {
       return;
     }
     restoredTop = scroller.scrollTop;
@@ -131,7 +134,7 @@ function trackPosition(
   // Reflow can move a line without changing scrollTop. Keep the logical anchor
   // across a fold, a font change or a late image load without writing a new op.
   const align = () => {
-    if (anchor) {
+    if (anchor && !scroller.classList.contains("following-audio")) {
       restore(scroller, paragraphs, anchor);
       restoredTop = scroller.scrollTop;
     }

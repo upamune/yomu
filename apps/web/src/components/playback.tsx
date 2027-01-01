@@ -30,6 +30,7 @@ class Playback {
   el: HTMLAudioElement | null = null;
   article?: Article;
   private last = 0;
+  private saving?: Promise<void>;
   private target?: number;
   private seek(second: number) {
     const { el } = this;
@@ -105,7 +106,7 @@ class Playback {
     }
     this.article = a;
     const at = a.played ?? 0;
-    if (this.el?.paused && this.last !== at) {
+    if (!this.saving && this.el?.paused && this.last !== at) {
       this.last = at;
       this.seek(at);
       this.emit();
@@ -132,12 +133,21 @@ class Playback {
     }
     this.last = at;
     if (!this.preview) {
-      void enqueue(op(a, { field: "played", value: at }));
+      // Do not seek a paused element back to an older snapshot while the
+      // IndexedDB transaction for its latest checkpoint is still pending.
+      const saving = enqueue(op(a, { field: "played", value: at }));
+      this.saving = saving;
+      void saving.finally(() => {
+        if (this.saving === saving) {
+          this.saving = undefined;
+        }
+      });
     }
   }
   stop() {
     this.save(true);
     this.article = undefined;
+    this.saving = undefined;
     if (this.el) {
       this.el.pause();
       this.el.removeAttribute("src");
@@ -160,6 +170,7 @@ class Playback {
     }
     if (!this.owns(a)) {
       this.save(true);
+      this.saving = undefined;
       this.article = a;
       this.last = a.played ?? 0;
       el.src = url;

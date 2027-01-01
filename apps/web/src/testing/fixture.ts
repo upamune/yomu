@@ -303,6 +303,56 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
   return mode === "worst" ? stress(article, n) : article;
 }
 
+function sampleEpisode(article: Article, mode: string): Article {
+  if (mode === "interview") {
+    const paragraphs = Array.from(
+      { length: 90 },
+      (_item, k) =>
+        `${k % 2 ? "Alex Lee" : "伊藤 海"}　${k + 1}区間。 ${article.paragraphs.slice(2).join(" ")}`
+    );
+    return {
+      ...article,
+      paragraphs,
+      title: "海峡を渡る人たちと小さな船の話",
+      episode: {
+        audio: "https://example.org/interview.wav",
+        duration: 5400,
+        starts: paragraphs.map((_item, k) => k * 60),
+        chapters: Array.from({ length: 18 }, (_item, k) => ({
+          start: k * 300,
+          title:
+            k === 1
+              ? "Letters from the harbour, questions and reflections"
+              : `第${k + 1}区間`,
+        })),
+      },
+      played: 300,
+    };
+  }
+
+  return {
+    ...article,
+    episode: {
+      audio: "https://example.org/ferry.wav",
+      duration: 80,
+      starts: [0, 20, 40, 60],
+      chapters: [
+        { start: 0, title: "出発" },
+        { start: 40, title: "乗り場" },
+        { start: 70, title: "到着" },
+      ],
+      description: "(00:40) 乗り場\nhttps://example.org/port",
+      noteLinks: {
+        0: [
+          { start: 1, end: 6, seconds: 40 },
+          { start: 12, end: 36 },
+        ],
+      },
+    },
+    played: 20,
+  };
+}
+
 export function fixture(mode: string): Snapshot {
   const counts: Record<string, number> = { empty: 0, one: 1, huge: 1000 };
   const count = Object.hasOwn(counts, mode) ? counts[mode] : rows.length;
@@ -388,28 +438,8 @@ export function fixture(mode: string): Snapshot {
         },
       };
     }
-    if (mode === "podcast" && n === 0) {
-      return {
-        ...article,
-        episode: {
-          audio: "https://example.org/ferry.wav",
-          duration: 80,
-          starts: [0, 20, 40, 60],
-          chapters: [
-            { start: 0, title: "出発" },
-            { start: 40, title: "乗り場" },
-            { start: 70, title: "到着" },
-          ],
-          description: "(00:40) 乗り場\nhttps://example.org/port",
-          noteLinks: {
-            0: [
-              { start: 1, end: 6, seconds: 40 },
-              { start: 12, end: 36 },
-            ],
-          },
-        },
-        played: 20,
-      };
+    if (n === 0 && ["podcast", "interview"].includes(mode)) {
+      return sampleEpisode(article, mode);
     }
     return sampleArticle(article, mode, n);
   });

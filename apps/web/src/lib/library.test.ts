@@ -63,6 +63,34 @@ const snapshot: Snapshot = {
 };
 
 describe("差分同期", () => {
+  it("新しい再生位置が確定した回だけ古い競合を解消する", () => {
+    const previous = op(article, { field: "played", value: 0 });
+    const other = { ...previous, id: "another", target: "b" };
+    const tags = op(article, { field: "tags", value: ["港"] });
+    const resume = op(article, { field: "played", value: 245 });
+    const copy = {
+      deviceId: "web",
+      snapshot,
+      pending: [resume],
+      conflicts: [previous, other, tags],
+    };
+    const sent = new Set([resume.id]);
+
+    expect(commitPage(copy, snapshot, new Set(), []).conflicts).toStrictEqual(
+      copy.conflicts
+    );
+    expect(commitPage(copy, snapshot, sent, [resume]).conflicts).toContain(
+      previous
+    );
+
+    const next = { ...snapshot, articles: [{ ...article, played: 245 }] };
+
+    expect(commitPage(copy, next, sent, []).conflicts).toStrictEqual([
+      other,
+      tags,
+    ]);
+  });
+
   it("未送信のフォルダ変更は順序を保ち、空の配列で全解除する", () => {
     const source = {
       id: "s",

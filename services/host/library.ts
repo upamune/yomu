@@ -348,12 +348,17 @@ function clockField(op: ArticleOp) {
 
 // Article edits have a clock per field (per ID for highlights and memos). Subscriptions
 // never compete for an article version or enter the conflict queue.
-function editClocks(db: Store, ops: ArticleOp[]) {
+function editClocks(db: Store, device: string, ops: ArticleOp[]) {
   const current = new Map<string, number>();
   if (ops.length) {
+    // A player can enqueue the next checkpoint before the previous upload's
+    // acknowledgement. Only a different (or unknown) writer competes with it.
     const rows = db.rows<{ id: string; field: string; version: number }>(
-      "SELECT id,field,version FROM clocks WHERE id IN (SELECT value FROM json_each(?))",
+      `SELECT id,field,version FROM clocks
+       WHERE id IN (SELECT value FROM json_each(?))
+         AND (field <> 'played' OR writer IS NOT ?)`,
       JSON.stringify(ops.map((o) => o.target)),
+      device,
     );
     for (const r of rows) current.set(r.id + "/" + r.field, r.version);
   }
@@ -384,7 +389,13 @@ function editClocks(db: Store, ops: ArticleOp[]) {
   );
   function write(id: string, field: string, version: number) {
     current.set(id + "/" + field, version);
-    db.run("REPLACE INTO clocks VALUES(?,?,?)", id, field, version);
+    db.run(
+      "REPLACE INTO clocks(id,field,version,writer) VALUES(?,?,?,?)",
+      id,
+      field,
+      version,
+      field === "played" ? device : null,
+    );
   }
   return {
     accepts(a: Article, op: ArticleOp) {
@@ -448,7 +459,7 @@ export function apply(db: Store, device: string, ops: Op[]) {
       : undefined;
     const sources = db.many("sources", sourceIds);
     const scopes = new Set<Source>();
-    const clocks = editClocks(db, articleOps);
+    const clocks = editClocks(db, device, articleOps);
     for (const op of ops) {
       const { id, target } = op;
       const prior = seen.get(id);
@@ -478,7 +489,10 @@ export function apply(db: Store, device: string, ops: Op[]) {
       const { field, value, base } = op;
       const a = read(target);
       if (
-        (field === "read" || field === "saved" || field === "muted") &&
+        (field === "read" ||
+          field === "saved" ||
+          field === "muted" ||
+          field === "played") &&
         a[field] === value &&
         base < a.version
       )

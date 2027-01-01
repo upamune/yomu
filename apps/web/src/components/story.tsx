@@ -33,6 +33,7 @@ import { ArticleImageRetry, Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
 import { PodcastPlayer, TranscriptCue } from "./podcast";
 import { SelectionMenu } from "./selection-menu";
+import { TranscriptFollow } from "./transcript-follow";
 import {
   useTranslation,
   TranslationMenu,
@@ -302,6 +303,14 @@ export function Story({
           </div>
         </article>
       </div>
+      {article.episode && (
+        <TranscriptFollow
+          key={`${article.id}/${article.revision}/${place.p}`}
+          article={article}
+          root={ref}
+          linked={place.p !== undefined}
+        />
+      )}
       <div className="bottom-nav single">{move}</div>
     </>
   );

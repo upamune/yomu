@@ -54,6 +54,23 @@ function syntaxText(
   return nodes;
 }
 
+// Publisher transcripts separate the speaker and their words with U+3000.
+// Keep even the separator in the text so quote and highlight offsets survive.
+function spokenText(text: string, from: number, to: number) {
+  const end = text.indexOf("　");
+  if (end < 1 || end > 75 || from >= end) {
+    return text.slice(from, to);
+  }
+  return (
+    <>
+      <strong className="cue-speaker">
+        {text.slice(from, Math.min(end, to))}
+      </strong>
+      {text.slice(end, to)}
+    </>
+  );
+}
+
 export function MarkedText({
   article,
   index,
@@ -68,6 +85,11 @@ export function MarkedText({
   spans?: SyntaxSpan[];
 }) {
   const { open } = useReader();
+  function segment(from: number, to: number) {
+    return article.episode?.starts?.[index] === undefined
+      ? syntaxText(text, spans, from, to)
+      : spokenText(text, from, to);
+  }
   const marks =
     article.highlights?.filter(
       (m) =>
@@ -90,7 +112,7 @@ export function MarkedText({
         />
       );
     }
-    return syntaxText(text, spans, from, to);
+    return segment(from, to);
   }
   if (!marks.length) {
     return plain(0, text.length);
@@ -115,7 +137,7 @@ export function MarkedText({
               title={mark.note || "ハイライトを編集"}
               onClick={() => open({ kind: "annotation", article, mark })}
             >
-              {syntaxText(text, spans, start, end)}
+              {segment(start, end)}
             </button>
           </mark>
         ) : (

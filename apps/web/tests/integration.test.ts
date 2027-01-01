@@ -1124,3 +1124,77 @@ test("pasted public pages render a saveable source without changing the thread",
     host.kill();
   }
 });
+
+test("a rewind while the previous checkpoint is in flight survives reload without a conflict", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs", "--episode"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const release = new AbortController();
+  const held = once(release.signal, "abort");
+  const positions: number[] = [];
+  try {
+    const [data] = await once(host.stdout, "data");
+    await page.route("https://example.org/show.mp3", (route) => route.abort());
+    await page.route("**/v1/operations", async (route) => {
+      const response = await route.fetch();
+      const { operations } = route.request().postDataJSON();
+      const checkpoint = operations.find(
+        (row: { field: string }) => row.field === "played"
+      );
+      if (checkpoint) {
+        positions.push(checkpoint.value);
+        if (positions.length === 1) {
+          await held;
+        }
+      }
+      await route.fulfill({ response });
+    });
+    await pair(page, data.toString().trim());
+    await page.locator(".entry").first().click();
+    const audio = page.locator("audio");
+    await audio.evaluate((el) => {
+      Object.defineProperties(el, {
+        readyState: { value: 4 },
+        paused: { value: true, writable: true },
+        seeking: { value: false },
+        currentTime: { value: 0, writable: true },
+      });
+      if (el instanceof HTMLAudioElement) {
+        el.play = () => {
+          Object.assign(el, { paused: false });
+          el.dispatchEvent(new Event("playing"));
+          return Promise.resolve();
+        };
+      }
+    });
+    await page.locator(".listen-play").click();
+    await audio.evaluate((el) => {
+      Object.assign(el, { currentTime: 226 });
+      el.dispatchEvent(new Event("timeupdate"));
+    });
+
+    await expect.poll(() => positions).toEqual([226]);
+
+    await audio.evaluate((el) => {
+      Object.assign(el, { currentTime: 46, paused: true });
+      el.dispatchEvent(new Event("pause"));
+    });
+
+    await expect(page.locator(".entry").first()).toContainText("0:46 から再開");
+
+    release.abort();
+
+    await expect.poll(() => positions).toEqual([226, 46]);
+    await expect(page.getByText(/未同期/u)).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(page.locator(".listen-clock span").first()).toHaveText("0:46");
+    await expect(page.getByText(/競合を確認/u)).toHaveCount(0);
+  } finally {
+    release.abort();
+    host.kill();
+  }
+});
