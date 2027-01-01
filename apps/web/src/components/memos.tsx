@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 
 import type { Article, Highlight } from "../lib/library";
 import { op } from "../lib/library";
+import { withoutPanel } from "../lib/place";
 import { persistEdits } from "../lib/session";
 import { useReader } from "../lib/view";
 import { Sheet } from "./common";
@@ -18,8 +19,12 @@ type Memo = NonNullable<Article["memos"]>[number];
 type Entry =
   | { type: "メモ"; item: Memo }
   | { type: "ハイライト"; item: Highlight };
-const filters = ["すべて", "メモ", "ハイライト"] as const;
-type Filter = (typeof filters)[number];
+const filters = [
+  { label: "すべて", tab: undefined },
+  { label: "メモ", tab: "memos" },
+  { label: "ハイライト", tab: "highlights" },
+] as const;
+type Filter = (typeof filters)[number]["label"];
 
 function timeline(article: Article, filter: Filter, query: string) {
   const needle = query.trim().normalize("NFKC").toLowerCase();
@@ -115,7 +120,8 @@ function Row({ entry, article }: { entry: Entry; article: Article }) {
           className="memo-quote"
           onClick={() =>
             navigate({
-              ...place,
+              ...withoutPanel(place),
+              translation: undefined,
               item: article.id,
               revision: String(mark.revision),
               p: String(mark.paragraph),
@@ -169,9 +175,10 @@ function Row({ entry, article }: { entry: Entry; article: Article }) {
   );
 }
 function Timeline({ article }: { article: Article }) {
-  const { tools, memoDrafts } = useReader();
+  const { tools, memoDrafts, panel, open } = useReader();
   const [draft, setDraft] = useState(() => memoDrafts?.get(article.id) ?? "");
-  const [filter, setFilter] = useState<Filter>("すべて");
+  const tab = panel?.kind === "memos" ? panel.filter : undefined;
+  const filter = filters.find((f) => f.tab === tab)?.label ?? "すべて";
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -211,7 +218,7 @@ function Timeline({ article }: { article: Article }) {
       setQuery("");
       setSearch(false);
       if (filter === "ハイライト") {
-        setFilter("すべて");
+        open({ kind: "memos" });
       }
       scroll.current?.scrollTo(0, 0);
     }
@@ -219,13 +226,13 @@ function Timeline({ article }: { article: Article }) {
   return (
     <div className="memo-panel">
       <div className="memo-filter">
-        {filters.map((f) => (
+        {filters.map(({ label: f, tab: value }) => (
           <button
             type="button"
             key={f}
             aria-pressed={filter === f}
             onClick={() => {
-              setFilter(f);
+              open({ kind: "memos", filter: value });
               scroll.current?.scrollTo(0, 0);
             }}
           >

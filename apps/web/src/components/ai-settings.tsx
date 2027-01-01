@@ -445,15 +445,15 @@ interface ProfileEdit {
   target: AIUse | AIProfile;
 }
 export function AISettings({ initial }: { initial?: Section }) {
-  const [screen, setScreen] = useState<Section | ProfileEdit | undefined>(
-    initial
-  );
-  const { library } = useReader();
-  const back = () => setScreen(undefined);
-  if (typeof screen === "string") {
-    const Form = screen === "rss" ? RssSettings : LaterSettings;
+  const [screen, setScreen] = useState<ProfileEdit>();
+  const { library, open: show } = useReader();
+  const configure = (section?: Section) =>
+    show({ kind: "aiSettings", section });
+  const back = () => (initial ? configure() : setScreen(undefined));
+  if (initial) {
+    const Form = initial === "rss" ? RssSettings : LaterSettings;
     return (
-      <Sheet key={screen} title={sections[screen]}>
+      <Sheet key={initial} title={sections[initial]}>
         <Back back={back} />
         <Form onSaved={back} />
       </Sheet>
@@ -468,7 +468,7 @@ export function AISettings({ initial }: { initial?: Section }) {
   return (
     <Sheet title="AI の設定">
       <div className="ai-settings">
-        <ProfileList ai={ai} pick={open} edit={open} configure={setScreen} />
+        <ProfileList ai={ai} pick={open} edit={open} configure={configure} />
         <AddProfile edit={open} />
       </div>
     </Sheet>

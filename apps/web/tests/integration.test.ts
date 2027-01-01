@@ -553,9 +553,9 @@ test("RSS summaries and Japanese text arrive without saving, and translation wor
     ).toBeVisible();
 
     await page.reload();
-    await click("設定");
-    await click("AI の設定");
 
+    await expect(page).toHaveURL(/panel=aiSettings/u);
+    await expect(page.getByRole("dialog", { name: "AI の設定" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: /RSS の要約.*速さ優先/u })
     ).toBeVisible();
@@ -708,9 +708,9 @@ test("a shared default can be created, edited, overridden and cleared", async ({
     await expect(button(/^記事への質問 /u)).toContainText("質問専用");
 
     await page.reload();
-    await click("設定");
-    await click("AI の設定");
 
+    await expect(page).toHaveURL(/panel=aiSettings/u);
+    await expect(page.getByRole("dialog", { name: "AI の設定" })).toBeVisible();
     await expect(standard).toContainText("日常用");
     await expect(button(/^日常用 /u)).toContainText("mock-long");
 
@@ -787,9 +787,9 @@ test("Clef is offered only for selection and never enables automatic saves by it
     const device = dialog.getByLabel("この端末のデフォルト");
     await device.selectOption("mock");
     await page.reload();
-    await click("設定");
-    await click("AI の設定");
 
+    await expect(page).toHaveURL(/panel=aiSettings/u);
+    await expect(page.getByRole("dialog", { name: "AI の設定" })).toBeVisible();
     await expect(device).toHaveValue("mock");
 
     const selection = page.getByRole("button", { name: /記事の選別/u });
@@ -1038,6 +1038,17 @@ test("global assistant previews settings and registers a feed after confirmation
       "https://example.org/guide"
     );
     await expect(page.locator(".web-sources a")).toContainText("航路案内");
+    await expect(page).toHaveURL(/panel=agent.*thread=/u);
+    expect(decodeURIComponent(page.url())).not.toContain("最新の時刻表");
+
+    await page.reload();
+
+    await expect(page.locator(".chat-thread .message").first()).toHaveText(
+      "最新の時刻表を調べて"
+    );
+    expect(
+      prompts.filter((text) => text === "最新の時刻表を調べて")
+    ).toHaveLength(1);
 
     await send("定時便を 08:00 に変更して");
 
@@ -1195,6 +1206,64 @@ test("a rewind while the previous checkpoint is in flight survives reload withou
     await expect(page.getByText(/競合を確認/u)).toHaveCount(0);
   } finally {
     release.abort();
+    host.kill();
+  }
+});
+
+test("a reload follows the same host translation without restarting it", async ({
+  page,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string) =>
+      page.getByRole("button", { name, exact: true }).first().click();
+    await click("購読を追加");
+    await page
+      .getByLabel("サイトまたはフィードの URL")
+      .fill("https://example.org/feed");
+    await click("フィードを探す");
+    await click("購読する");
+    await page.locator(".entry").first().click();
+
+    await expect(page.locator("article.story")).toContainText("明日の始発");
+
+    const start = () =>
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/translation-jobs") &&
+          response.request().postDataJSON()?.action === "start"
+      );
+    const initial = start();
+    await page.keyboard.press("2");
+    const opened = await initial;
+    const first = await opened.json();
+
+    await expect(page).toHaveURL(/translation=bilingual/u);
+    expect(first.id).toBeTruthy();
+    expect(first.done).toBeLessThan(first.total);
+
+    const restored = start();
+    await page.reload();
+    const reloaded = await restored;
+    const second = await reloaded.json();
+
+    expect(second.id).toBe(first.id);
+    await expect(page.locator(".translation")).toHaveCount(first.total);
+
+    await page.keyboard.press("3");
+
+    await expect(page).toHaveURL(/translation=translated/u);
+
+    await page.reload();
+
+    await expect(page.locator('[data-translated="true"]')).toHaveCount(
+      first.total
+    );
+  } finally {
     host.kill();
   }
 });

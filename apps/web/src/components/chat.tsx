@@ -585,10 +585,27 @@ function validDestination(
   );
 }
 
+// A response may arrive after this sheet was closed. Only the mounted conversation
+// can put its new thread in the address bar. Never replay a suggested question.
+function useNewThread(panel: ChatPanel) {
+  const { open } = useReader();
+  const [created, setCreated] = useState<string>();
+  const show = useEffectEvent((thread: string) => {
+    open({ kind: "chat", agent: panel.agent, article: panel.article, thread });
+  });
+  useEffect(() => {
+    if (created) {
+      show(created);
+    }
+  }, [created]);
+  return setCreated;
+}
+
 function useChat(panel: ChatPanel) {
   const reader = useReader();
   const providers = generalProviders(reader.library.settings);
-  const [thread, setThread] = useState(panel.thread);
+  const { thread } = panel;
+  const setThread = useNewThread(panel);
   const messages = reader.library.messages
     .filter((row) => row.thread === thread)
     .toSorted((a, b) => a.at - b.at);
@@ -634,9 +651,11 @@ function useChat(panel: ChatPanel) {
             history: switched ? history : undefined,
             ...source,
           });
-      setThread(answer.thread);
-      setHistory([]);
       await sync();
+      if (thread !== answer.thread) {
+        setThread(answer.thread);
+      }
+      setHistory([]);
     }
   );
   return {

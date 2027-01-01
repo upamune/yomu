@@ -10,20 +10,13 @@ import type {
   Source,
   ArticleOp,
 } from "./library";
+import { displayAt } from "./place";
+import type { Place } from "./place";
 
-export interface Place {
-  view?: string;
-  filter?: string;
-  q?: string;
-  item?: string;
-  revision?: string;
-  p?: string;
-  mark?: string;
-  data?: string;
-}
+export type { Place } from "./place";
 export type Panel =
   | { kind: "aiSettings"; section?: "later" | "rss" }
-  | { kind: "memos" }
+  | { kind: "memos"; filter?: "memos" | "highlights" }
   | { kind: "annotation"; article: Article; mark: Highlight }
   | { kind: "add"; source?: Source; later?: boolean; from?: Article }
   | { kind: "source"; source: Source }
@@ -211,4 +204,24 @@ export function useLibraryIndex(library: Snapshot) {
     [library.articles]
   );
   return { sourcesById, articlesById };
+}
+
+export function useDisclosure(
+  article: Article,
+  key: "summary" | "chapters" | "description" | "clips"
+) {
+  const { place, navigate } = useReader();
+  const open = place[key] === "1";
+  return {
+    open,
+    onToggle(event: React.ToggleEvent<HTMLDetailsElement>) {
+      const visible = event.currentTarget.open;
+      if (open !== visible) {
+        navigate(
+          displayAt(place, article, { [key]: visible ? "1" : undefined }),
+          true
+        );
+      }
+    },
+  };
 }

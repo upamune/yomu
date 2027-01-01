@@ -12,7 +12,7 @@ import { useSyncExternalStore, useRef } from "react";
 import { op, safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue } from "../lib/session";
-import { useReader } from "../lib/view";
+import { useReader, useDisclosure } from "../lib/view";
 import { SafeImage } from "./common";
 import { NoteText } from "./episode-notes";
 import { useArticleRefresh } from "./later";
@@ -103,6 +103,7 @@ export function PodcastPlayer({ article, episode }: Props) {
   const url = safeUrl(episode.audio);
   const player = useTransport();
   const list = useRef<HTMLDetailsElement>(null);
+  const disclosure = useDisclosure(article, "chapters");
   const chapters = chapterList(article);
   const elapsed = player.position(article);
   const index = chapters.findLastIndex((chapter) => chapter.start <= elapsed);
@@ -203,7 +204,7 @@ export function PodcastPlayer({ article, episode }: Props) {
       </div>
       <SpeechAction article={article} />
       {chapters.length > 0 && (
-        <details ref={list} className="chapters">
+        <details {...disclosure} ref={list} className="chapters">
           <summary>チャプター</summary>
           {chapters.map((chapter, n) => (
             <button
@@ -280,12 +281,13 @@ function ChapterNavigation({
   );
 }
 function EpisodeIndex({ article, episode }: Props) {
+  const description = useDisclosure(article, "description");
   const brief = article.rss ?? article.reading?.brief;
   return (
     <>
       <Clips article={article} />
       {episode.description && (
-        <details>
+        <details {...description}>
           <summary>番組説明</summary>
           <div className="episode-notes">
             <NoteText article={article} text={episode.description} index={0} />
@@ -298,12 +300,13 @@ function EpisodeIndex({ article, episode }: Props) {
 }
 
 function Clips({ article }: Pick<Props, "article">) {
+  const clips = useDisclosure(article, "clips");
   const player = usePlayback();
   if (!article.highlights?.some((h) => h.seconds !== undefined)) {
     return null;
   }
   return (
-    <details>
+    <details {...clips}>
       <summary>クリップ</summary>
       {article.highlights.map(
         (h) =>

@@ -152,9 +152,19 @@ function trackPosition(
   };
 }
 
-export function useReadingPosition(article: Article, p?: string) {
+export function useReadingPosition(
+  article: Article,
+  p?: string,
+  single?: number
+) {
   const ref = useRef<HTMLDivElement>(null);
-  const initial = useRef(article.position);
+  // A direct paragraph-translation link has its own destination. Changing modes in
+  // the open reader should leave the line under the reader's eyes in place.
+  const initial = useRef(
+    single === undefined
+      ? article.position
+      : { revision: article.revision, paragraph: single, offset: 0 }
+  );
   const { id, revision } = article;
   const currentVersion = useEffectEvent(() => article.version);
   useLayoutEffect(() => {

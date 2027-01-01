@@ -11,9 +11,10 @@ import { useEffect, useState } from "react";
 
 import { op, title } from "../lib/library";
 import type { Article, Settings } from "../lib/library";
+import { withoutPanel } from "../lib/place";
 import { generalProviders, profileFor, providerLabel } from "../lib/provider";
 import { persistEdits, request, sync } from "../lib/session";
-import { useReader } from "../lib/view";
+import { useReader, useDisclosure } from "../lib/view";
 import type { Reader } from "../lib/view";
 import { useAction } from "./common";
 import { Action, IconButton } from "./ui/controls";
@@ -216,7 +217,8 @@ export function useArticleRefresh(article: Article) {
       if (updated.revision !== article.revision) {
         navigate(
           {
-            ...place,
+            ...withoutPanel(place),
+            translation: undefined,
             item: article.id,
             revision: String(updated.revision),
             p: undefined,
@@ -320,6 +322,7 @@ function RetryBrief({ article }: { article: Article }) {
 
 export function Brief({ article }: { article: Article }) {
   const { open } = useReader();
+  const summary = useDisclosure(article, "summary");
   const brief = currentBrief(article);
   useExpandExcerpt(article);
   useBriefRefresh(article);
@@ -327,7 +330,7 @@ export function Brief({ article }: { article: Article }) {
     return null;
   }
   return (
-    <details className="later-brief" key={article.id}>
+    <details {...summary} className="later-brief" key={article.id}>
       <summary>{briefLabel(brief, Boolean(article.rss?.translation))}</summary>
       {brief.status === "failed" && <RetryBrief article={article} />}
       {brief.summary ? (

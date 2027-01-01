@@ -492,8 +492,8 @@ export function JoinFeed({ from }: { from: Article }) {
     </Sheet>
   );
 }
-export function Discover({ source, later: initialLater = false }: AddProps) {
-  const [later, setLater] = useState(initialLater);
+export function Discover({ source, later = false }: AddProps) {
+  const { open } = useReader();
   const addingFeed = creatingFeed({ later, source });
   const [saveNote, setSaveNote] = useState("");
   const selection = useDiscovery({ source, later });
@@ -522,7 +522,7 @@ export function Discover({ source, later: initialLater = false }: AddProps) {
           busy={busy}
           change={(value) => {
             selection.clearError();
-            setLater(value);
+            open({ kind: "add", later: value });
           }}
         />
       )}

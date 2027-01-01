@@ -15,17 +15,15 @@ import type {
   Settings,
   TranslationProgress,
 } from "../lib/library";
+import { modes, displayAt } from "../lib/place";
+import type { Mode, Place } from "../lib/place";
 import { usePreferred, profileFor, providerTitle } from "../lib/provider";
-import { request } from "../lib/session";
+import { request, errorText } from "../lib/session";
 import { commands, matchKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
-import { useAction } from "./common";
 import { MarkedText } from "./notebook";
 import { IconButton } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
-
-const modes = ["original", "bilingual", "translated"] as const;
-type Mode = (typeof modes)[number];
 
 function preparedTranslation(article: Article, assigned?: AIProfile) {
   const { rss } = article;
@@ -51,31 +49,6 @@ function useDestination(settings: Settings, article: Article) {
     assigned?.reasoning,
   ]);
   return { provider, model, prepared, source };
-}
-interface TranslationView {
-  showSaved: boolean;
-  mode: Mode;
-  single?: number;
-  manual: Record<number, string>;
-  cursor?: number;
-}
-function initialView(source: string): TranslationView & { source: string } {
-  return { source, mode: "original", manual: {}, cursor: 0, showSaved: true };
-}
-// Keep the article mounted. Partial translations and late replies belong to one model.
-function useTranslationView(source: string) {
-  const [view, setView] = useState(() => initialView(source));
-  if (view.source !== source) {
-    setView(initialView(source));
-  }
-  function update(fields: Partial<TranslationView>) {
-    setView((current) =>
-      current.source === source
-        ? { ...current, ...fields, showSaved: false }
-        : current
-    );
-  }
-  return { ...view, update };
 }
 // Reopening a highlight is a local preview, independent of the current AI profile.
 function savedPassage(article: Article, id?: string, paragraph?: string) {
@@ -120,149 +93,210 @@ function paragraphUnavailable(
   }
 }
 
-function useSharedReading(source: string, article: Article, start: () => void) {
-  const { place } = useReader();
-  const opened = useRef("");
-  const begin = useEffectEvent(() => {
-    if (
-      article.saved &&
-      article.reading?.parallel &&
-      article.paragraphs.length > 0 &&
-      !place.mark &&
-      !place.revision &&
-      !place.p
-    ) {
-      start();
-    }
+function parallelByDefault(article: Article) {
+  return article.saved && article.reading?.parallel;
+}
+function displayMode(article: Article, place: Place, provider: string): Mode {
+  if (!provider || !article.paragraphs.length) {
+    return "original";
+  }
+  if (place.translation) {
+    return modes.find((mode) => mode === place.translation) ?? "original";
+  }
+  if (place.mark || place.p) {
+    return "original";
+  }
+  return parallelByDefault(article) ? "bilingual" : "original";
+}
+
+function singleIndex(article: Article, place: Place, provider: string) {
+  const index = Number(place.translation?.split("-")[1]);
+  if (
+    article.paragraphs[index] &&
+    !paragraphUnavailable(article, index, provider)
+  ) {
+    return index;
+  }
+}
+
+interface Progress {
+  source: string;
+  lines: Record<number, string>;
+  done: number;
+  error?: { target: number; text: string };
+}
+function emptyProgress(source: string): Progress {
+  return { source, lines: {}, done: 0 };
+}
+type TranslationSource = ReturnType<typeof useDestination>;
+
+async function* translationPages(
+  article: Article,
+  destination: TranslationSource,
+  target: number,
+  retry: boolean,
+  signal: AbortSignal
+): AsyncGenerator<TranslationProgress> {
+  // The host returns the existing durable job for this article, revision, profile and target.
+  let page = await request<TranslationProgress>("translation-jobs", {
+    action: "start",
+    articleId: article.id,
+    revision: article.revision,
+    provider: destination.provider,
+    model: destination.model || undefined,
+    paragraph: target < 0 ? undefined : target,
   });
-  useEffect(() => {
-    if (opened.current !== source) {
-      opened.current = source;
-      begin();
+  let allowRetry = retry;
+  while (!signal.aborted) {
+    yield page;
+    if (page.status === "ready" || signal.aborted) {
+      return;
     }
-  }, [source]);
+    const action = nextAction(page.status, allowRetry);
+    allowRetry = false;
+    // Each poll needs the preceding response's cursor and job ID.
+    // oxlint-disable-next-line no-await-in-loop
+    page = await request<TranslationProgress>("translation-jobs", {
+      id: page.id,
+      action,
+      after: page.done,
+    });
+  }
+}
+
+function mergePage(
+  progress: Progress,
+  page: TranslationProgress,
+  target: number
+): Progress {
+  const lines = { ...progress.lines };
+  for (const [i, text] of page.paragraphs.entries()) {
+    lines[page.start + i] = text;
+  }
+  return {
+    source: progress.source,
+    lines,
+    done: target < 0 ? page.done : progress.done,
+  };
+}
+
+// Switching between Japanese and parallel reading keeps the same subscription.
+// Leaving stops this tab's polling only. The server keeps the job.
+function useJob(
+  article: Article,
+  destination: TranslationSource,
+  target?: number
+) {
+  const { source } = destination;
+  const [progress, setProgress] = useState(() => emptyProgress(source));
+  const [retry, setRetry] = useState<{ source: string; target?: number }>();
+  const consumed = useRef<typeof retry>(undefined);
+  if (progress.source !== source) {
+    setProgress(emptyProgress(source));
+  }
+
+  const start = useEffectEvent(
+    async (index: number, signal: AbortSignal, resume: boolean) => {
+      try {
+        for await (const page of translationPages(
+          article,
+          destination,
+          index,
+          resume,
+          signal
+        )) {
+          if (!signal.aborted) {
+            setProgress((prev) => mergePage(prev, page, index));
+          }
+        }
+      } catch (error_) {
+        if (!signal.aborted) {
+          setProgress((prev) => ({
+            ...prev,
+            error: { target: index, text: errorText(error_) },
+          }));
+        }
+      }
+    }
+  );
+  const complete =
+    target === -1
+      ? progress.done >= article.paragraphs.length
+      : target === undefined || progress.lines[target] !== undefined;
+  useEffect(() => {
+    // Back/forward can reopen a paused translation. Only a click may resume it.
+    const requested = consumed.current === retry ? undefined : retry;
+    consumed.current = retry;
+    if (target === undefined || complete) {
+      return;
+    }
+    const controller = new AbortController();
+    void start(
+      target,
+      controller.signal,
+      requested?.source === source && requested.target === target
+    );
+    return () => controller.abort();
+  }, [source, target, complete, retry]);
+  const error =
+    progress.error?.target === target ? progress.error?.text : undefined;
+  return {
+    lines: progress.lines,
+    next: progress.done,
+    busy: !complete && !error,
+    error,
+    more: () => {
+      setProgress({ ...progress, error: undefined });
+      setRetry({ source, target });
+    },
+    reset: () => {
+      setProgress(emptyProgress(source));
+      setRetry({ source });
+    },
+  };
 }
 
 export function useTranslation(article: Article) {
-  const { library, notify, place } = useReader();
-  const { provider, model, prepared, source } = useDestination(
-    library.settings,
-    article
-  );
-  const { mode, single, manual, cursor, update, showSaved } =
-    useTranslationView(JSON.stringify([source, place.mark]));
-  const saved = showSaved
-    ? savedPassage(article, place.mark, place.p)
-    : undefined;
-  const cached =
-    prepared?.provider === provider ? prepared?.translation : undefined;
-  const lines = cached ?? manual;
-  const next = cached ? undefined : cursor;
-  const { run, busy, error } = useAction();
-
-  const generation = useRef("");
-  useEffect(() => {
-    generation.current = JSON.stringify([source, place.mark]);
-    return () => {
-      generation.current = "";
-    };
-  }, [source, place.mark]);
-  function load(start: number, only: boolean, retry = false) {
-    if (!provider) {
+  const { library, notify, place, navigate } = useReader();
+  const destination = useDestination(library.settings, article);
+  const { provider, prepared } = destination;
+  const saved = place.translation
+    ? undefined
+    : savedPassage(article, place.mark, place.p);
+  const mode = displayMode(article, place, provider);
+  const single = saved?.single ?? singleIndex(article, place, provider);
+  const cached = saved?.lines ?? prepared?.translation;
+  const target = mode === "original" ? single : -1;
+  const job = useJob(article, destination, cached ? undefined : target);
+  function show(translation: Place["translation"]) {
+    if (!provider && translation !== "original") {
       notify("翻訳にはサーバーで AI 接続先を設定してください。");
       return;
     }
-    void run(async () => {
-      const active = generation.current;
-      const first = await request<TranslationProgress>("translation-jobs", {
-        action: "start",
-        articleId: article.id,
-        revision: article.revision,
-        provider,
-        model: model || undefined,
-        paragraph: only ? start : undefined,
-      });
-      const combined = { ...manual };
-      async function follow(
-        page: TranslationProgress,
-        allowRetry: boolean
-      ): Promise<void> {
-        if (generation.current !== active) {
-          return;
-        }
-        for (const [i, text] of page.paragraphs.entries()) {
-          combined[page.start + i] = text;
-        }
-        const advance = page.status === "ready" ? undefined : page.done;
-        update({ manual: { ...combined }, cursor: only ? cursor : advance });
-        if (page.status === "ready") {
-          return;
-        }
-        const action = nextAction(page.status, allowRetry);
-        const pageAfter = await request<TranslationProgress>(
-          "translation-jobs",
-          { id: page.id, action, after: page.done }
-        );
-        return follow(pageAfter, false);
-      }
-      await follow(first, retry);
-    });
+    navigate(displayAt(place, article, { translation }));
   }
-  function change(value: Mode) {
-    if (value !== "original" && busy && single !== undefined) {
-      return;
-    }
-    if (!provider && value !== "original") {
-      notify("翻訳にはサーバーで AI 接続先を設定してください。");
-      return;
-    }
-    update({ mode: value, single: undefined });
-    if (value !== "original" && next === 0) {
-      load(0, false);
-    }
-  }
-  useSharedReading(source, article, () => {
-    if (provider) {
-      change("bilingual");
-    }
-  });
-
   function toggle(index: number) {
+    if (single === index) {
+      show("original");
+      return;
+    }
     const reason = paragraphUnavailable(article, index, provider);
     if (reason) {
       notify(reason);
-      return;
-    }
-    if (busy && single !== undefined && single !== index) {
-      return;
-    }
-    if (saved?.single === index || (single === index && lines[index])) {
-      update({ mode: "original", single: undefined });
-      return;
-    }
-    update({ mode: "original", single: index });
-    if (!lines[index]) {
-      load(index, true);
+    } else {
+      show(`paragraph-${index}`);
     }
   }
   return {
+    ...job,
     mode,
-    reset: () => {
-      generation.current = crypto.randomUUID();
-      update({ mode: "original", single: undefined, manual: {}, cursor: 0 });
-    },
-    prepared: Boolean(cached),
     single,
-    lines,
-    ...saved,
-    change,
+    lines: cached ?? job.lines,
+    change: show,
     toggle,
+    prepared: Boolean(prepared),
     provider,
     total: article.paragraphs.length,
-    busy,
-    error,
-    next,
-    more: () => load(single ?? next ?? 0, single !== undefined, true),
   };
 }
 type Reading = ReturnType<typeof useTranslation>;
@@ -291,7 +325,7 @@ export function TranslationMenu({
   reading: Reading;
   current: () => number;
 }) {
-  const { mode, single, change, toggle, busy, provider } = reading;
+  const { mode, single, change, toggle, provider } = reading;
   const [open, setOpen] = useState(false);
   const paragraph = useRef(0);
   const translated = mode !== "original" || single !== undefined;
@@ -349,10 +383,7 @@ export function TranslationMenu({
                 key={name}
                 type="button"
                 aria-pressed={mode === name && single === undefined}
-                disabled={
-                  name !== "original" &&
-                  (!provider || (busy && single !== undefined))
-                }
+                disabled={name !== "original" && !provider}
                 onClick={() => select(name)}
               >
                 <Check />

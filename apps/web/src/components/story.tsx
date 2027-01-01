@@ -137,7 +137,7 @@ export function Story({
   const { open, place, tools } = useReader();
   const reading = useTranslation(article);
   const [imageRetry, setImageRetry] = useState(0);
-  const ref = useReadingPosition(article, place.p);
+  const ref = useReadingPosition(article, place.p, reading.single);
   const picked = useRef<ReturnType<typeof selectedPassage>>(undefined);
   const url = safeUrl(article.url);
   const grab = () => {

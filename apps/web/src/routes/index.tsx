@@ -1,6 +1,10 @@
 import { useLocalStorage, useMediaQuery } from "@mantine/hooks";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useLocation,
+  useRouter,
+} from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 
 import { Commands } from "../components/commands";
@@ -14,6 +18,13 @@ import { Story, useRevision } from "../components/story";
 import { Action } from "../components/ui/controls";
 import { op } from "../lib/library";
 import type { Article, Snapshot } from "../lib/library";
+import {
+  displayAt,
+  panelAt,
+  readPlace,
+  withoutPanel,
+  withPanel,
+} from "../lib/place";
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
 import type { Panel, Place, Reader, ReadingTools } from "../lib/view";
 import {
@@ -27,25 +38,7 @@ const FixtureSwitch = import.meta.env.DEV
   ? lazy(() => import("../testing/switch"))
   : undefined;
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): Place => {
-    const result: Place = {};
-    for (const key of [
-      "view",
-      "filter",
-      "q",
-      "item",
-      "revision",
-      "p",
-      "mark",
-      "data",
-    ] as const) {
-      const value = search[key];
-      if (typeof value === "string" && value.length <= 2048) {
-        result[key] = value;
-      }
-    }
-    return result;
-  },
+  validateSearch: readPlace,
   component: Home,
 });
 
@@ -165,21 +158,79 @@ function useMarkRead(place: Place, current?: Article) {
     lastOpened.current = item;
   }, [item, current]);
 }
-function useNavigation(library: Snapshot, open: Reader["open"]) {
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    dismissPanel?: boolean;
+  }
+}
+
+function usePanels(place: Place, active?: Article) {
+  const go = Route.useNavigate();
+  const router = useRouter();
+  const dismiss = useLocation({
+    select: (location) => location.state.dismissPanel,
+  });
+  const [local, setLocal] = useState<{ place: Place; panel: Panel }>();
+  if (local && local.place !== place) {
+    setLocal(undefined);
+  }
+  const panel = local?.place === place ? local.panel : panelAt(place, active);
+  const close = () => {
+    if (local || !place.panel) {
+      return;
+    }
+    if (dismiss) {
+      router.history.back();
+    } else {
+      void go({
+        search: withoutPanel(place),
+        replace: true,
+        resetScroll: false,
+      });
+    }
+  };
+  const open: Reader["open"] = (next) => {
+    setLocal(undefined);
+    if (!next) {
+      close();
+      return;
+    }
+    const search = withPanel(place, next, active);
+    if (!search) {
+      setLocal({ place, panel: next });
+      return;
+    }
+    void go({
+      search,
+      replace: Boolean(place.panel),
+      state: { dismissPanel: !place.panel || dismiss },
+      resetScroll: false,
+    });
+  };
+  return { panel, open };
+}
+
+function useNavigation(library: Snapshot) {
   const go = Route.useNavigate();
   const place = Route.useSearch();
   const selection = useSelection(library, place);
   const { current, results, issue } = selection;
   const { article: active, error } = useArticle(selection, place);
   useMarkRead(place, current);
-  const [focus, setFocus] = useState(false);
+  const { panel, open } = usePanels(place, active);
+  const focus = place.focus === "1";
   const index = results.findIndex((row) => row.id === current?.id);
   const navigate = (next: Place, replace = false) => {
-    open();
-    if (!next.item) {
-      setFocus(false);
+    void go({
+      search: { ...next, data: place.data },
+      replace,
+      resetScroll: false,
+    });
+  };
+  const setFocus = (on: boolean) => {
+    if (active) {
+      navigate(displayAt(place, active, { focus: on ? "1" : undefined }));
     }
-    void go({ search: { ...next, data: place.data }, replace });
   };
   const { view, filter, q } = place;
   const select = (row: Article) => {
@@ -191,6 +242,7 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
       filter,
       q,
       item: row.id,
+      focus: place.focus,
       revision: revisionForUrl(row, pinned),
     });
   };
@@ -203,6 +255,8 @@ function useNavigation(library: Snapshot, open: Reader["open"]) {
   };
   return {
     ...selection,
+    panel,
+    open,
     place,
     active,
     error,
@@ -247,6 +301,8 @@ function ReadingPane({ nav }: { nav: Navigation }) {
         navigate({
           ...place,
           revision: String(current?.revision),
+          mark: undefined,
+          translation: undefined,
           p: undefined,
         })
       }
@@ -324,15 +380,14 @@ function Workspace({
   toggle: () => void;
 }) {
   const memoDrafts = useMemo(() => new Map<string, string>(), []);
-  const [panel, setPanel] = useState<Panel>();
-  const open = setPanel;
   const [toast, setToast] = useState("");
   const notify = setToast;
   const [font] = useLocalStorage({
     key: "reader-font",
     defaultValue: "normal",
   });
-  const nav = useNavigation(library, open);
+  const nav = useNavigation(library);
+  const { panel, open } = nav;
   const { place, results, active, navigate, select, current, focus } = nav;
   const tight = useMediaQuery("(max-width: 679px)");
   const move = (delta: number) => {
