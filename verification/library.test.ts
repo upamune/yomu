@@ -114,8 +114,11 @@ test("discovery keeps feed metadata, structured items and a stable path for a re
 test("conditional poll, retry, conflict, version pinning, offline replay and explicit unread", async () => {
   const db = new Store();
   let next = response(feed(), 200, { etag: "A" });
-  const c = new Collector(db, async (_, headers) => {
-    if (next.status === 304) assert.equal(headers?.["if-none-match"], "A");
+  const c = new Collector(db, async (_, options) => {
+    if (next.status === 304) {
+      assert(options && "headers" in options);
+      assert.equal(options.headers?.["if-none-match"], "A");
+    }
     return next;
   });
   const s = await c.subscribe({ url });

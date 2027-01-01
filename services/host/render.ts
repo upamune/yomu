@@ -17,7 +17,7 @@ export function egress() {
         raw += chunk;
         need(raw.length < 4096);
       }
-      const r = await fetchSite(raw, {}, auth.origin);
+      const r = await fetchSite(raw, { origin: auth.origin });
       need(r.status === 200);
       res.setHeader("Content-Type", r.headers["content-type"] || "text/plain");
       res.end(r.bytes);

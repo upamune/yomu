@@ -127,50 +127,73 @@ export async function request(
     req.end(post);
   });
 }
-const robots = new Map<string, { until: number; body: string }>();
-async function permit(u: URL) {
-  const path = u.origin + "/robots.txt";
-  let entry = robots.get(path);
-  if (!entry || entry.until < Date.now()) {
-    const res = await request(path);
+type SiteRequest =
+  | { kind?: "document"; headers?: Record<string, string>; origin?: string }
+  | { kind: "image" }
+  | { kind: "audio"; write: (chunk: Buffer) => Promise<void> };
+
+export function createSiteFetcher(send: typeof request = request) {
+  async function loadRules(path: string) {
+    const res = await send(path);
+    if (res.status === 403) return "forbidden" as const;
     need(
       res.status === 200 || [404, 410].includes(res.status),
       "robots.txt を確認できません",
     );
-    entry = {
-      until: Date.now() + 3600000,
-      body: res.status === 200 ? res.bytes.toString() : "",
-    };
-    if (robots.size >= 500) robots.clear();
-    robots.set(path, entry);
+    return robotsParser(path, res.status === 200 ? res.bytes.toString() : "");
   }
-  need(
-    robotsParser(path, entry.body).isAllowed(u.href, "Yomu") !== false,
-    "巡回が許可されていません",
-  );
-}
-export async function fetchSite(
-  raw: string,
-  headers: Record<string, string> = {},
-  origin?: string,
-  media?: (chunk: Buffer) => Promise<void>,
-) {
-  let url = validateURL(raw);
-  for (let i = 0; i < 5; i++) {
-    need(!origin || url.origin === origin, "許可外の接続先です");
-    await permit(url);
-    const result = await request(url.href, headers, undefined, media);
-    if (![301, 302, 303, 307, 308].includes(result.status)) return result;
-    const next = validateURL(new URL(need(result.headers.location), url).href);
-    need(next.protocol === "https:" || url.protocol === "http:");
-    if (next.origin !== url.origin) {
-      need(!url.search && !new URL(raw).search, "秘密 URL の転送は禁止です");
-      headers = {};
+
+  // Share the rules lookup, never the decision for a particular path or use.
+  const robots = new Map<
+    string,
+    { until: number; rules: ReturnType<typeof loadRules> }
+  >();
+  async function permit(u: URL, kind: SiteRequest["kind"]) {
+    const path = u.origin + "/robots.txt";
+    let entry = robots.get(path);
+    if (!entry || entry.until <= Date.now()) {
+      entry = { until: Date.now() + 3600000, rules: loadRules(path) };
+      if (robots.size >= 500) robots.clear();
+      robots.set(path, entry);
     }
-    url = next;
+    const rules = await entry.rules.catch((error) => {
+      if (robots.get(path) === entry) robots.delete(path);
+      throw error;
+    });
+    // Some public CDNs return 403 for a missing robots.txt (RFC 9309 section 2.3.1.3).
+    if (rules === "forbidden") {
+      entry.until = Math.min(entry.until, Date.now() + 60_000);
+      need(kind === "image", "robots.txt を確認できません");
+      return;
+    }
+    need(rules.isAllowed(u.href, "Yomu") !== false, "巡回が許可されていません");
   }
-  throw new Problem("転送回数の上限です");
+
+  return async function fetchSite(raw: string, options: SiteRequest = {}) {
+    const origin = "origin" in options ? options.origin : undefined;
+    let headers = "headers" in options ? (options.headers ?? {}) : {};
+    const media = options.kind === "audio" ? options.write : undefined;
+    let url = validateURL(raw);
+    for (let i = 0; i < 5; i++) {
+      need(!origin || url.origin === origin, "許可外の接続先です");
+      await permit(url, options.kind);
+      const result = await send(url.href, headers, undefined, media);
+      if (![301, 302, 303, 307, 308].includes(result.status)) return result;
+      const next = validateURL(
+        new URL(need(result.headers.location), url).href,
+      );
+      need(next.protocol === "https:" || url.protocol === "http:");
+      if (next.origin !== url.origin) {
+        need(!url.search && !new URL(raw).search, "秘密 URL の転送は禁止です");
+        headers = {};
+      }
+      url = next;
+    }
+    throw new Problem("転送回数の上限です");
+  };
 }
+export const fetchSite = createSiteFetcher();
+
 export function decode(reply: Reply) {
   const encoding =
     /charset=["']?([\w-]+)/i.exec(reply.headers["content-type"] || "")?.[1] ??

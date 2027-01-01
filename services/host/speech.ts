@@ -84,8 +84,9 @@ export async function recognizeSpeech(url: string, fetch = fetchSite) {
   const file = await open(path, "wx+", 0o600);
   try {
     await unlink(path);
-    const response = await fetch(url, {}, undefined, async (chunk) => {
-      await file.writeFile(chunk);
+    const response = await fetch(url, {
+      kind: "audio",
+      write: (chunk) => file.writeFile(chunk),
     });
     need(response.status === 200);
     const ff = spawn(

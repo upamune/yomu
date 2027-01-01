@@ -146,7 +146,7 @@ export class Collector {
     this.db = db;
     this.fetch = fetch;
     this.readerApi =
-      fetch === fetchSite ? request : (url, headers) => fetch(url, headers);
+      fetch === fetchSite ? request : (url, headers) => fetch(url, { headers });
     this.render = render;
   }
   recoverPages() {
@@ -173,8 +173,17 @@ export class Collector {
   private reader(allowed?: () => boolean) {
     return jinaReader(this.db, allowed, this.readerApi);
   }
+  private readonly pendingImages = new Map<string, Promise<Reply>>();
   fetchImage(src: string) {
-    return isThreadsImage(src) ? this.threadsApi(src) : this.fetch(src);
+    const pending = this.pendingImages.get(src);
+    if (pending) return pending;
+    const image = (
+      isThreadsImage(src)
+        ? this.threadsApi(src)
+        : this.fetch(src, { kind: "image" })
+    ).finally(() => this.pendingImages.delete(src));
+    this.pendingImages.set(src, image);
+    return image;
   }
   stackoverflow = readStackOverflow;
   bluesky = readBluesky;
@@ -796,7 +805,7 @@ export class Collector {
       const headers: Record<string, string> = {};
       if (poll.etag) headers["if-none-match"] = poll.etag;
       if (poll.modified) headers["if-modified-since"] = poll.modified;
-      res = await this.fetch(url, headers);
+      res = await this.fetch(url, { headers });
       const feed =
         res.status === 304
           ? undefined
