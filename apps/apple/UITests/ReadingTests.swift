@@ -78,7 +78,9 @@ final class ReadingTests: XCTestCase {
         host.typeText(origin)
         let pin = app.textFields["code"]
         pin.tap()
-        pin.typeText(code)
+        pin.typeText(code.lowercased())
+        let groups = NSPredicate(format: "identifier == 'code' AND value MATCHES %@", "[A-F0-9]{4}( [A-F0-9]{4}){3}")
+        XCTAssertTrue(app.textFields.matching(groups).firstMatch.waitForExistence(timeout: 3))
         app.buttons["register"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'headline.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))

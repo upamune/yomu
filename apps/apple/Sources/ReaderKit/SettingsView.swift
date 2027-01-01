@@ -185,19 +185,10 @@ struct DeviceList: View {
                     if code.isEmpty {
                         Text("自分のスマートフォンやブラウザーで同じライブラリを開けます。コードは5分間、1回だけ使えます。")
                             .foregroundStyle(.secondary)
+                        issue.buttonStyle(.borderedProminent).controlSize(.large)
                     } else {
                         ticket
-                    }
-                    AsyncButton(code.isEmpty ? "ワンタイムコードを発行" : "再発行",
-                                icon: code.isEmpty ? "qrcode" : "arrow.clockwise") {
-                        struct Pairing: Decodable { let code: String }
-                        let until = Date.now.addingTimeInterval(300)
-                        let value: Pairing = try await library.api.post("code", Empty())
-                        copied = false
-                        deadline = until
-                        code = value.code
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
-                    if !code.isEmpty {
+                        issue.buttonStyle(.borderless)
                         Text("再発行すると、前のコードは使えなくなります。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, Space.sm)
@@ -244,6 +235,18 @@ struct DeviceList: View {
         let result: Result = try await library.api.get("devices")
         devices = result.devices
     }
+    private var issue: some View {
+        AsyncButton(code.isEmpty ? "ワンタイムコードを発行" : "再発行",
+                    icon: code.isEmpty ? "qrcode" : "arrow.clockwise") {
+            struct Pairing: Decodable { let code: String }
+            let until = Date.now.addingTimeInterval(300)
+            let value: Pairing = try await library.api.post("code", Empty())
+            copied = false
+            deadline = until
+            code = value.code
+        }
+    }
+
     private var ticket: some View {
         let image = qr
         return TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -272,7 +275,7 @@ struct DeviceList: View {
                                 options: [.localOnly: true, .expirationDate: deadline])
                         #endif
                         copied = true
-                    }.buttonStyle(.bordered)
+                    }.buttonStyle(.borderedProminent).controlSize(.large)
                 }
             }
         }
