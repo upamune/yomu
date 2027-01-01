@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.1.35](https://github.com/upamune/yomu/compare/v0.1.34...v0.1.35) - 2027-01-01
+
+### その他の変更
+- Upgrade engine/runner Blood pin from 0.0.28 to 0.0.29 by @upamune in https://github.com/upamune/yomu/pull/34
+
 ## [v0.1.34](https://github.com/upamune/yomu/compare/v0.1.33...v0.1.34) - 2026-12-31
 
 ## [v0.1.33](https://github.com/upamune/yomu/compare/v0.1.32...v0.1.33) - 2026-12-31
