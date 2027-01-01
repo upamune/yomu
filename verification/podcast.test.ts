@@ -4,10 +4,20 @@ import { randomUUID } from "node:crypto";
 import { Store } from "../services/host/store.ts";
 import { Collector } from "../services/host/collector.ts";
 import { parseFeed } from "../services/host/parse.ts";
-import { transcript } from "../services/host/podcast.ts";
+import {
+  transcript,
+  normalizeCues,
+  episodePage,
+} from "../services/host/podcast.ts";
 import { configure, apply } from "../services/host/library.ts";
 import { operations } from "../packages/contracts/operations.ts";
 import { prepareNext } from "../services/ai/brief.ts";
+import {
+  claimTranslation,
+  finishTranslation,
+  translationJob,
+} from "../services/ai/translation-jobs.ts";
+import { invoke } from "../services/ai/chat.ts";
 import { episodeExcerpts } from "../services/ai/episode.ts";
 
 const base = "https://example.test/show.xml";
@@ -217,8 +227,6 @@ test("offline playback seeks in the same batch retain the last position without 
 });
 
 test("frequent pauses keep one start per paragraph and invalid captions fall back only on demand", async () => {
-  const { normalizeCues, episodePage } =
-    await import("../services/host/podcast.ts");
   const text = normalizeCues(
     Array.from({ length: 1200 }, (_, i) => [i * 8000, "line " + i]),
   );
@@ -237,4 +245,93 @@ test("frequent pauses keep one start per paragraph and invalid captions fall bac
     transcript(captions),
   );
   assert.equal(result.episode.generated, true);
+});
+
+test("saving an episode page reads the publisher's timed turns and keeps speaker names without ASR", async (t) => {
+  const db = new Store();
+  t.after(() => db.db.close());
+  configure(db, {
+    ai: {
+      revision: 0,
+      profiles: [
+        { id: "t", name: "Default", provider: "mock", model: "mock-fast" },
+      ],
+      assignments: { default: "t" },
+    },
+  });
+  const url = "https://example.test/ferry/";
+  const html =
+    '<html><article><h1>Ferry</h1><audio src="https://example.test/trip.mp3"></audio><p>Notes</p><a href="/ferry-transcript">Transcript</a></article></html>';
+  const turns = Array.from({ length: 348 }, (_, i) => {
+    const time = new Date(i * 28000).toISOString().slice(11, 19);
+    return (
+      '<div class="ts-segment"><span class="ts-name">Host</span><span class="ts-timestamp"><a>(' +
+      time +
+      ')</a></span><span class="ts-text">Part ' +
+      i +
+      ".</span></div>"
+    );
+  }).join("");
+  const c = new Collector(db, async (href) => ({
+    url: href,
+    status: 200,
+    headers: {},
+    bytes: Buffer.from(
+      href === url
+        ? html
+        : "<html><!-- header --><article>" + turns + "</article></html>",
+    ),
+  }));
+  const a = await c.later({ url, shared: true }, "phone");
+  assert.equal(a.episode?.transcriptUrl, url.slice(0, -1) + "-transcript");
+  assert.equal(await c.expandNext(), true);
+  const b = db.article(a.id);
+  assert.equal(b.episode?.generated, false);
+  // A save predating link discovery only knows the episode URL and audio.
+  const old = { ...a, episode: { ...a.episode!, transcriptUrl: undefined } };
+  const recovered = await episodePage(
+    old,
+    async (href) => ({
+      url: href,
+      status: 200,
+      headers: {},
+      bytes: Buffer.from(
+        href === url ? html : "<html><article>" + turns + "</article></html>",
+      ),
+    }),
+    async () => assert.fail("unexpected recognition"),
+  );
+  assert.deepEqual(recovered.episode.starts, b.episode?.starts);
+  assert.equal(recovered.episode.generated, false);
+  assert.equal(b.episode?.starts?.length, 348);
+  assert.equal(b.episode?.starts?.at(-1), 347 * 28);
+  assert.equal(b.paragraphs.at(-1), "Host　Part 347.");
+  assert.equal(await c.transcribeNext(), false);
+  const { id } = translationJob(db, {
+    action: "start",
+    articleId: a.id,
+    revision: b.revision,
+    provider: "mock",
+    model: "mock-fast",
+  });
+  for (let i = 0; i < b.paragraphs.length; i++) {
+    const run = randomUUID();
+    const part = claimTranslation(db, run);
+    if (!part) break;
+    assert.equal(part.id, id);
+    await finishTranslation(
+      db,
+      id,
+      run,
+      (store, provider, prompt, refs, purpose) => {
+        assert.equal(provider, "mock");
+        return invoke(store, provider, prompt, refs, purpose);
+      },
+      part.start,
+    );
+  }
+  const page = translationJob(db, { action: "poll", id });
+  assert.equal(page.status, "ready");
+  assert.equal(page.paragraphs.length, b.episode?.starts?.length);
+  assert.match(page.paragraphs.at(-1)!, /Part 347/);
 });

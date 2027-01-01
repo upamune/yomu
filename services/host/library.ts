@@ -240,6 +240,7 @@ export function ingest(
         ...old,
         ...data,
         speech: undefined,
+        speechSeconds: undefined,
         played:
           old?.episode?.audio === data.episode?.audio ? old?.played : undefined,
         content: e.episode
@@ -267,6 +268,8 @@ export function ingest(
         revision,
         version: (old?.version || 0) + 1,
       };
+      if (old?.speechSeconds !== undefined)
+        db.run("DELETE FROM speech_parts WHERE article=?", a.id);
       changed.push(a);
       const body = JSON.stringify({ ...data, revision });
       bytes += Buffer.byteLength(body);

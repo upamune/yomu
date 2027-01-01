@@ -445,7 +445,7 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                                       controls: Boolean, listHidden: Boolean?, hasOriginal: Boolean, docked: Boolean) {
     val latest = m.data.articles.find { it.id == a.id }
     val progress = m.translation.progressLabel(a.paragraphs.size)
-    if (a.content == "partial" && a.episode == null && latest?.revision == a.revision && !m.offline) {
+    if (a.content == "partial" && (a.episode == null || a.episode.transcriptUrl != null) && latest?.revision == a.revision && !m.offline) {
         LaunchedEffect(a.id, a.revision) {
             delay(300)
             m.expandExcerpt(a)
@@ -484,7 +484,7 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                 Spacer(Modifier.weight(1f))
                 ReadingModes(m, compact = true)
             } else {
-                Text("詳細", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Text(if (a.episode.starts != null) "書き起こし" else "詳細", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 ReadingModes(m, compact = true)
             }
             Action(Glyph.Sparkles, "番組に質問") { m.askHere() }

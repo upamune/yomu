@@ -233,7 +233,10 @@ export class Store {
   // belong to the article, while the quoted text belongs to the pinned revision.
   articles(
     refs: { articleId: string; revision?: number }[],
-    current = this.many("articles", refs.map((r) => r.articleId)),
+    current = this.many(
+      "articles",
+      refs.map((r) => r.articleId),
+    ),
   ) {
     // Multiple notes and citations often pin the same body. Send just one
     // (article, revision) pair to SQLite, never the quotes or notes.
@@ -267,6 +270,7 @@ export class Store {
         quotedPost: old.quotedPost,
         episode: old.episode,
         speech: undefined,
+        speechSeconds: undefined,
         inserts: old.inserts,
         headings: old.headings,
         codeBlocks: old.codeBlocks,
@@ -292,7 +296,8 @@ export class Store {
   }
   put<K extends Kind>(kind: K, value: Item<K>): void {
     if (kind === "articles") {
-      if (!this.db.isTransaction) return this.atomic(() => this.put(kind, value));
+      if (!this.db.isTransaction)
+        return this.atomic(() => this.put(kind, value));
       indexReading(this, value as Article);
     }
     this.run(

@@ -160,9 +160,19 @@ test("podcast controls fit small screens and keep seek and chapter times", async
 
   await expect(player.getByText(/乗り場/u)).toBeVisible();
 
+  await expect(
+    page
+      .locator(".cue-actions")
+      .last()
+      .getByRole("button", { name: /ハイライト/u })
+  ).toBeVisible();
+
   await page.locator("button.playback-time").last().click();
 
   expect(await time()).toBe(60);
+  await expect(
+    page.locator('button.playback-time[aria-current="time"]')
+  ).toHaveText("1:00");
 
   await player.getByLabel("再生速度").selectOption("1.5");
   await page.getByRole("button", { name: "一覧に戻る" }).first().click();

@@ -1,6 +1,7 @@
 import { attachSelected, singleSource } from "./join-feed.ts";
+import { resolveChannel, youtubeFeed } from "./youtube-channel.ts";
 import { episodePage } from "./podcast.ts";
-import { recognizeSpeech } from "./speech.ts";
+import { recognizeSpeech, speechCheckpoint } from "./speech.ts";
 import { matchesRss, pendingRss, rssProvider } from "./auto-read.ts";
 import { highlightCode } from "./syntax.ts";
 import { applyPage, regenerate, refreshInput } from "./article-refresh.ts";
@@ -121,12 +122,19 @@ export class Collector {
         if (page && allowed()) {
           if (applyPage(db, current, page, true)) current.version++;
           delete current.speech;
+          delete current.speechSeconds;
+          db.run("DELETE FROM speech_parts WHERE article=?", current.id);
         } else current.speech = "failed";
         db.put("articles", current);
       });
     try {
       need(allowed());
-      finish(await episodePage(a, this.fetch, this.recognize));
+      const checkpoint = speechCheckpoint(db, a, allowed);
+      finish(
+        await episodePage(a, this.fetch, (audio) =>
+          this.recognize(audio, this.fetch, checkpoint),
+        ),
+      );
     } catch {
       finish();
     }
@@ -155,6 +163,7 @@ export class Collector {
     this.fetch = fetch;
     this.readerApi =
       fetch === fetchSite ? request : (url, headers) => fetch(url, { headers });
+    this.youtubeApi = this.readerApi;
     this.render = render;
   }
   recoverPages() {
@@ -175,6 +184,13 @@ export class Collector {
         db.put("articles", a);
       }
     });
+  }
+  private youtubeApi: typeof request;
+  private loadFeed(url: string, headers?: Record<string, string>) {
+    const endpoint = youtubeFeed(url);
+    return endpoint
+      ? this.youtubeApi(endpoint, headers)
+      : this.fetch(url, { headers });
   }
   threadsApi = request;
   readerApi: typeof request;
@@ -242,7 +258,8 @@ export class Collector {
         if (
           a.revision === revision &&
           a.content === "partial" &&
-          !a.episode &&
+          !a.speech &&
+          (!a.episode || a.episode.transcriptUrl) &&
           !a.saved &&
           !a.rss &&
           !a.muted &&
@@ -348,7 +365,7 @@ export class Collector {
       return a;
     });
     if (!job) return false;
-    const opened = !job.saved && !pendingRss(job) && !job.episode;
+    const opened = !job.saved && !pendingRss(job);
     const allowed = (a: Article) => {
       const source = db.get("sources", a.sourceId);
       if (opened && !a.saved && !pendingRss(a))
@@ -357,7 +374,7 @@ export class Collector {
         source &&
         (a.saved ||
           (pendingRss(a) && matchesRss(a, rssProvider(db.settings, source)))) &&
-        !source.single &&
+        (!source.single || !!a.episode?.transcriptUrl) &&
         !source.blocked &&
         !source.url.includes("…") &&
         source.status !== "停止"
@@ -562,9 +579,15 @@ export class Collector {
     js = false,
     fromArticleId?: string,
   ): Promise<FeedDiscovery> {
-    const response = await this.fetch(url);
+    const channel = await resolveChannel(
+      validateURL(url),
+      this.fetch,
+      this.youtubeApi,
+    );
+    if (channel) url = channel;
+    const response = await this.loadFeed(url);
     let raw = gate(response);
-    if (!html(raw)) {
+    if (channel || !html(raw)) {
       const feed = parseFeed(raw, response.url);
       return {
         feeds: [
@@ -621,8 +644,11 @@ export class Collector {
     budget?: { remaining: number },
     extraFolders?: string[],
   ) {
-    const config = subscription.parse(input),
-      u = validateURL(config.url);
+    const config = subscription.parse(input);
+    const raw = validateURL(config.url);
+    const channel = await resolveChannel(raw, this.fetch, this.youtubeApi);
+    const u = channel ? new URL(channel) : raw;
+    if (channel) config.render = false;
     u.hash = "";
     const id = config.sourceId || digest(u.href);
     const prior = this.db.get("sources", id);
@@ -660,7 +686,7 @@ export class Collector {
       render: config.render,
       url: masked(url),
     };
-    const res = await this.fetch(url);
+    const res = await this.loadFeed(url);
     const { feed, rule } = await this.parse(
       gate(res),
       res.url,
@@ -833,7 +859,7 @@ export class Collector {
       const headers: Record<string, string> = {};
       if (poll.etag) headers["if-none-match"] = poll.etag;
       if (poll.modified) headers["if-modified-since"] = poll.modified;
-      res = await this.fetch(url, { headers });
+      res = await this.loadFeed(url, headers);
       const feed =
         res.status === 304
           ? undefined

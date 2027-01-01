@@ -3,10 +3,11 @@ import { once } from "node:events";
 import { open, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { fetchSite } from "./net.ts";
 import { normalizeCues, timedText } from "./podcast.ts";
-import { need } from "./store.ts";
+import { need, type Store } from "./store.ts";
+import type { Article } from "../../packages/contracts/api.ts";
 
 const rate = 16000,
   bytesPerSecond = rate * 2;
@@ -73,9 +74,104 @@ async function recognize(pcm: Buffer) {
     if (child.exitCode === null) child.kill("SIGKILL");
   }
 }
+type Cues = [number, string][];
+export function speechCheckpoint(
+  db: Store,
+  job: Article,
+  allowed: () => unknown,
+) {
+  const current = () => {
+    const a = db.article(job.id);
+    need(
+      a.revision === job.revision && a.speech === "running" && allowed(),
+      "書き起こしが無効になりました",
+      409,
+    );
+    return a;
+  };
+  return {
+    read(start: number, signature: string): Cues | undefined {
+      current();
+      const row = db.one(
+        "SELECT cues FROM speech_parts WHERE article=? AND revision=? AND start=? AND signature=?",
+        job.id,
+        job.revision,
+        start,
+        signature,
+      );
+      if (row) return JSON.parse(db.open(row.cues));
+    },
+    commit(start: number, end: number, signature: string, cues: Cues) {
+      db.atomic(() => {
+        const a = current();
+        db.run(
+          "INSERT OR REPLACE INTO speech_parts VALUES(?,?,?,?,?)",
+          job.id,
+          job.revision,
+          start,
+          signature,
+          db.seal(JSON.stringify(cues)),
+        );
+        a.speechSeconds = Math.floor(end / 1000);
+        db.put("articles", a);
+      });
+    },
+  };
+}
+type Checkpoint = ReturnType<typeof speechCheckpoint>;
+
+// Split by sample count, independent of pipe read sizes. Re-decode after a
+// restart and reuse only identical audio, including after a dynamic ad splice.
+export async function recognizeChunks(
+  stream: AsyncIterable<Buffer>,
+  checkpoint?: Checkpoint,
+  infer = recognize,
+) {
+  const pcm = Buffer.alloc(120 * bytesPerSecond);
+  const cues: Cues = [];
+  let start = 0,
+    used = 0,
+    bytes = 0;
+  async function flush() {
+    const part = pcm.subarray(0, used);
+    const end = start + (used * 1000) / bytesPerSecond;
+    need(end <= 8 * 3600_000, "音声が8時間を超えました", 413);
+    const signature = createHash("sha256").update(part).digest("hex");
+    const cached = checkpoint?.read(start, signature);
+    const result = cached ?? (await infer(part));
+    for (const [ms, text] of result) {
+      need(Number.isFinite(ms) && ms >= 0 && ms < end - start + 1000);
+      bytes += Buffer.byteLength(text);
+      need(
+        cues.length < 50000 && bytes <= 1024 * 1024,
+        "書き起こしが長すぎます",
+        413,
+      );
+      cues.push([start + ms, text]);
+    }
+    if (!cached) checkpoint?.commit(start, end, signature, result);
+    start = end;
+    used = 0;
+  }
+  for await (const chunk of stream) {
+    let offset = 0;
+    while (offset < chunk.length) {
+      const count = chunk.copy(pcm, used, offset);
+      offset += count;
+      used += count;
+      if (used === pcm.length) await flush();
+    }
+  }
+  if (used) await flush();
+  return normalizeCues(cues);
+}
 // Feed a bounded, unlinked file to the decoder. Neither subprocess gets a URL,
 // server credentials, an AI token, or a path derived from the subscription.
-export async function recognizeSpeech(url: string, fetch = fetchSite) {
+export async function recognizeSpeech(
+  url: string,
+  fetch = fetchSite,
+  checkpoint?: Checkpoint,
+) {
   need(process.env.YOMU_WHISPER_MODEL, "音声認識を設定してください");
   const path = join(
     process.env.YOMU_DB ? dirname(process.env.YOMU_DB) : tmpdir(),
@@ -116,7 +212,7 @@ export async function recognizeSpeech(url: string, fetch = fetchSite) {
       {
         env: env(),
         stdio: ["pipe", "pipe", "ignore"],
-        timeout: 10800000,
+        timeout: 12 * 3600_000,
         killSignal: "SIGKILL",
       },
     );
@@ -124,33 +220,10 @@ export async function recognizeSpeech(url: string, fetch = fetchSite) {
     const stream = file.createReadStream({ start: 0, autoClose: false });
     ff.stdin.on("error", () => {});
     stream.on("error", () => ff.kill("SIGKILL")).pipe(ff.stdin);
-    const cues: [number, string][] = [];
-    let offset = 0,
-      length = 0,
-      chunks: Buffer[] = [];
-    async function flush() {
-      if (!length) return;
-      const segments = await recognize(Buffer.concat(chunks));
-      for (const [ms, text] of segments) cues.push([ms + offset, text]);
-      need(cues.length <= 50000);
-      offset += (length * 1000) / bytesPerSecond;
-      length = 0;
-      chunks = [];
-    }
     try {
-      for await (const chunk of ff.stdout) {
-        chunks.push(chunk);
-        length += chunk.length;
-        need(
-          offset + (length * 1000) / bytesPerSecond <= 10800000,
-          "音声が3時間を超えました",
-          413,
-        );
-        if (length >= 240 * bytesPerSecond) await flush();
-      }
+      const result = await recognizeChunks(ff.stdout, checkpoint);
       need((await done)[0] === 0);
-      await flush();
-      return normalizeCues(cues);
+      return result;
     } finally {
       stream.destroy();
       if (ff.exitCode === null) ff.kill("SIGKILL");

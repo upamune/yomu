@@ -86,7 +86,7 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val duplicateOf: String? = null, val content: String? = null, val highlights: List<Highlight> = emptyList(),
     val rss: ReadingBrief? = null, val codeBlocks: Map<String, String> = emptyMap(),
     val memos: List<Memo> = emptyList(), val video: Video? = null, val quotedPost: QuotedPost? = null,
-    val episode: Episode? = null, val played: Int = 0, val speech: String? = null,
+    val episode: Episode? = null, val played: Int = 0, val speech: String? = null, val speechSeconds: Int? = null,
     val inserts: List<ArticleInsert> = emptyList(),
     val headings: Map<String, Int> = emptyMap(),
     val syntax: Map<String, List<List<Int>>> = emptyMap()
@@ -184,7 +184,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     }
 
     fun highlight(a: Article) = quote(a)?.takeIf { it.isNotBlank() }?.let {
-        Highlight(UUID.randomUUID().toString(), a.revision, paragraph, minOf(start, end), it, translation = translation)
+        Highlight(UUID.randomUUID().toString(), a.revision, paragraph, minOf(start, end), it, translation = translation, seconds = a.episode?.starts?.getOrNull(paragraph))
     }
 }
 

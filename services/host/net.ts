@@ -57,7 +57,7 @@ export async function request(
         method: post ? "POST" : "GET",
         family,
         lookup: (_name, _opts, done) => done(null, address, family),
-        signal: AbortSignal.timeout(media ? 180000 : 14000),
+        signal: AbortSignal.timeout(media ? 600000 : 14000),
         headers: {
           "user-agent": "Yomu/1.0",
           "accept-encoding": "gzip, deflate, br",
@@ -82,8 +82,8 @@ export async function request(
           for await (const chunk of stream) {
             n += chunk.length;
             if (media && res.statusCode === 200) {
-              if (n > 160 * 1024 * 1024)
-                throw new Problem("音声が160 MiBを超えました", 413);
+              if (n > 512 * 1024 * 1024)
+                throw new Problem("音声が512 MiBを超えました", 413);
               await media(chunk);
               continue;
             }

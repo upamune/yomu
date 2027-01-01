@@ -114,7 +114,7 @@ final class Reader {
     }
 
     func expandExcerpt(_ article: Article) async {
-        guard article.episode == nil, article.content == "partial", library.syncError == nil else { return }
+        guard article.episode == nil || article.episode?.transcriptUrl != nil, article.content == "partial", library.syncError == nil else { return }
         do {
             try await Task.sleep(for: .milliseconds(300))
             guard pinned?.id == article.id, current?.revision == article.revision else { return }
@@ -223,7 +223,7 @@ final class Reader {
         guard let a = pinned, a.paragraphs.indices.contains(i) else { return }
         let line = a.codeBlocks?[String(i)] == nil && (translated || translation.mode == "3") ? translation.lines[i] : nil
         panel = .annotation(a, Highlight(id: UUID().uuidString, revision: a.revision, paragraph: i,
-            seconds: seconds, start: 0, quote: seconds == nil ? (line ?? a.paragraphs[i]) : String((line ?? a.paragraphs[i]).prefix(2000)), note: "", tags: seconds == nil ? [] : ["クリップ"], translation: line))
+            seconds: seconds ?? a.episode?.starts.flatMap { $0.indices.contains(i) ? $0[i] : nil }, start: 0, quote: seconds == nil ? (line ?? a.paragraphs[i]) : String((line ?? a.paragraphs[i]).prefix(2000)), note: "", tags: seconds == nil ? [] : ["クリップ"], translation: line))
     }
 
     func select(_ article: Article, at target: Int? = nil, exact: Bool = false, openingShare: Bool = false) {

@@ -1,4 +1,11 @@
-import { Highlighter, Sparkles, Headphones } from "lucide-react";
+import {
+  Highlighter,
+  Sparkles,
+  Headphones,
+  CirclePlay,
+  AudioLines,
+} from "lucide-react";
+import { useSyncExternalStore } from "react";
 
 import { op, safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
@@ -12,6 +19,82 @@ interface Props {
   article: Article;
   episode: NonNullable<Article["episode"]>;
 }
+export function TranscriptCue({
+  article,
+  index,
+  seconds,
+  translation,
+}: {
+  article: Article;
+  index: number;
+  seconds: number;
+  translation?: string;
+}) {
+  const { notify, preview } = useReader();
+  const player = usePlayback();
+  const end = article.episode?.starts?.[index + 1] ?? Infinity;
+  // Subscribe to the active interval, not the whole playback clock.
+  const active = useSyncExternalStore(player.subscribe, () => {
+    if (!player.owns(article)) {
+      return false;
+    }
+    const position = player.position(article);
+    return position >= seconds && position < end;
+  });
+  const Icon = active ? AudioLines : CirclePlay;
+  const time = timeLabel(seconds);
+  return (
+    <div className="cue-actions">
+      <button
+        type="button"
+        className="playback-time"
+        aria-current={active ? "time" : undefined}
+        onClick={() => player.play(article, seconds)}
+      >
+        <Icon size={17} />
+        {time}
+      </button>
+      <button
+        type="button"
+        className="cue-highlight"
+        disabled={preview}
+        aria-label={`${time} をハイライト`}
+        onClick={() => {
+          void saveCue(article, index, seconds, translation).then(() =>
+            notify("ハイライトに保存しました")
+          );
+        }}
+      >
+        <Highlighter size={17} />
+      </button>
+    </div>
+  );
+}
+
+function saveCue(
+  article: Article,
+  paragraph: number,
+  seconds: number,
+  translation?: string
+) {
+  return enqueue(
+    op(article, {
+      field: "annotation",
+      value: {
+        id: crypto.randomUUID(),
+        revision: article.revision,
+        paragraph,
+        start: 0,
+        quote: (translation ?? article.paragraphs[paragraph]).slice(0, 4000),
+        note: "",
+        tags: ["クリップ"],
+        seconds,
+        translation,
+      },
+    })
+  );
+}
+
 export function PodcastPlayer({ article, episode }: Props) {
   const { notify, open, preview } = useReader();
   const url = safeUrl(episode.audio);
@@ -24,23 +107,9 @@ export function PodcastPlayer({ article, episode }: Props) {
     return <h1 dir="auto">{article.title}</h1>;
   }
   function clip() {
-    const paragraph = current();
-    const seconds = position();
-    void enqueue(
-      op(article, {
-        field: "annotation",
-        value: {
-          id: crypto.randomUUID(),
-          revision: article.revision,
-          paragraph,
-          start: 0,
-          quote: article.paragraphs[paragraph].slice(0, 4000),
-          note: "",
-          tags: ["クリップ"],
-          seconds,
-        },
-      })
-    ).then(() => notify(`${timeLabel(seconds)} を保存しました`));
+    void saveCue(article, current(), position()).then(() =>
+      notify("ハイライトに保存しました")
+    );
   }
   return (
     <section className="listen" aria-label="ポッドキャスト">
@@ -192,20 +261,29 @@ function SpeechAction({ article }: { article: Article }) {
   if (!episode) {
     return null;
   }
-  const label = episode.transcriptUrl ? "書き起こしを取得" : "音声を書き起こす";
+  const elapsed = article.speechSeconds;
+  const progress =
+    elapsed === undefined
+      ? "書き起こしを準備中"
+      : `書き起こし中　${timeLabel(elapsed)}${episode.duration ? ` / ${timeLabel(episode.duration)}` : ""}`;
+  const fetching = ["queued", "fetching"].includes(article.content ?? "");
+  let label = episode.transcriptUrl ? "書き起こしを取得" : "音声を書き起こす";
+  if (busy) {
+    label = progress;
+  } else if (fetching) {
+    label = "書き起こしを取得中";
+  } else if (article.speech === "failed" && elapsed !== undefined) {
+    label = `${timeLabel(elapsed)} から再開`;
+  }
   return (
     <>
       {!episode.starts && (
         <button
           type="button"
-          disabled={
-            busy ||
-            disabled ||
-            ["queued", "fetching"].includes(article.content ?? "")
-          }
+          disabled={busy || disabled || fetching}
           onClick={() => refresh("transcribe")}
         >
-          {busy ? "書き起こし中…" : label}
+          {label}
         </button>
       )}
       {article.speech === "failed" && <p>書き起こしを取得できませんでした。</p>}

@@ -129,7 +129,7 @@ function useExpandExcerpt(article: Article) {
   const expand =
     !preview &&
     place.item === id &&
-    !article.episode &&
+    (!article.episode || Boolean(article.episode.transcriptUrl)) &&
     article.content === "partial" &&
     articlesById.get(id)?.revision === revision;
   useEffect(() => {

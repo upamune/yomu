@@ -249,7 +249,15 @@ struct ListeningControls: View {
                 }
             }
             if let text = episode.description { DisclosureGroup("番組説明") { Text(text) } }
-            if busy { ProgressView("書き起こし中") }
+            if busy {
+                if let done = current.speechSeconds, let total = episode.duration, total > 0 {
+                    ProgressView(value: Double(min(done, total)), total: Double(total)) {
+                        Text("書き起こし中　\(timeLabel(done)) / \(timeLabel(total))").monospacedDigit()
+                    }
+                } else {
+                    ProgressView(current.speechSeconds.map { "書き起こし中　" + timeLabel($0) } ?? "書き起こしを準備中")
+                }
+            }
             else if episode.starts == nil {
                 if current.speech == "failed" { Text("書き起こしを取得できませんでした") }
                 Button(episode.transcriptUrl == nil ? "音声を書き起こす" : "書き起こしを取得") {

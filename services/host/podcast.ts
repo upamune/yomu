@@ -133,11 +133,30 @@ export function timedText(raw: string) {
   }
   return cues;
 }
+// Publisher-supplied transcripts are separate documents, not show notes.
+export function transcriptLink(page: string, hrefs: string[]) {
+  const base = URL.parse(page);
+  if (!base) return;
+  const match = hrefs
+    .map((href) => URL.parse(href, base))
+    .find(
+      (u) =>
+        u &&
+        u.origin === base.origin &&
+        !u.search &&
+        !u.hash &&
+        /(?:[-/]transcript|\.(?:srt|vtt))\/?$/i.test(u.pathname) &&
+        u.pathname !== base.pathname,
+    );
+  if (match) return publicMedia(match.href);
+}
+
 export function transcript(raw: string) {
   const trimmed = raw.trim();
   let cues: [number, string][] = [];
   if (/^[{[]/.test(trimmed)) cues = parseTracks(trimmed);
-  else if (trimmed.includes("-->")) cues = timedText(trimmed);
+  else if (!trimmed.startsWith("<") && trimmed.includes("-->"))
+    cues = timedText(trimmed);
   else {
     let text = raw;
     if (/^</.test(trimmed)) {
@@ -147,6 +166,24 @@ export function transcript(raw: string) {
       ))
         node.remove();
       const body = document.querySelector("article,main") ?? document.body;
+      const segments = body.querySelectorAll(".ts-segment");
+      if (segments.length) {
+        for (const segment of segments) {
+          const stamp = segment
+            .querySelector(".ts-timestamp a, .ts-timestamp")
+            ?.textContent?.match(/\d{1,3}:\d{2}(?::\d{2})?/)?.[0];
+          const start = seconds(stamp);
+          const speaker = segment
+            .querySelector(".ts-name")
+            ?.textContent?.trim();
+          const line = segment.querySelector(".ts-text")?.textContent?.trim();
+          if (!line) continue;
+          if (start === undefined)
+            throw new Problem("書き起こしの時刻を読み取れませんでした");
+          cues.push([start * 1000, speaker ? speaker + "　" + line : line]);
+        }
+        return normalizeCues(cues, true);
+      }
       for (const node of body.querySelectorAll("p,li,br,div")) node.after("\n");
       text = body.textContent ?? "";
     }
@@ -161,13 +198,19 @@ export function transcript(raw: string) {
   }
   return normalizeCues(cues);
 }
-export function normalizeCues(cues: [number, string][]) {
+export function normalizeCues(cues: [number, string][], turns = false) {
   need(
     cues.length <= 50000 &&
       cues.every(([ms]) => Number.isFinite(ms) && ms >= 0 && ms <= 604800000),
     "時刻の範囲が不正です",
   );
-  const { starts, paragraphs } = groupCues(cues.sort((a, b) => a[0] - b[0]));
+  cues.sort((a, b) => a[0] - b[0]);
+  const { starts, paragraphs } = turns
+    ? {
+        starts: cues.map(([time]) => Math.floor(time / 1000)),
+        paragraphs: cues.map(([, line]) => line),
+      }
+    : groupCues(cues);
   need(starts.length, "書き起こしが空です");
   if (paragraphs.length > intake.paragraphs) {
     // Frequent pauses and subtitle lines must not exhaust the article row budget.
@@ -178,9 +221,9 @@ export function normalizeCues(cues: [number, string][]) {
       times.push(starts[i]);
       grouped.push(paragraphs.slice(i, i + stride).join(" "));
     }
-    return { starts: times, paragraphs: checkedText(grouped) };
+    return { starts: times, paragraphs: checkedText(grouped, 1024 * 1024) };
   }
-  return { starts, paragraphs: checkedText(paragraphs) };
+  return { starts, paragraphs: checkedText(paragraphs, 1024 * 1024) };
 }
 export async function episodePage(
   a: Article,
@@ -195,9 +238,35 @@ export async function episodePage(
   };
   let data;
   let generated = false;
-  if (ep.transcriptUrl)
+  let transcriptUrl = ep.transcriptUrl;
+  // Older saved episodes and feeds may only carry the publisher's page URL.
+  if (
+    !transcriptUrl &&
+    recognize &&
+    a.url &&
+    a.url !== ep.audio &&
+    publicMedia(a.url) &&
+    !new URL(a.url).search
+  ) {
     try {
-      data = transcript(await read(ep.transcriptUrl));
+      const page = await read(a.url);
+      if (page.trimStart().startsWith("<")) {
+        const { document } = parseHTML(page);
+        transcriptUrl = transcriptLink(
+          a.url,
+          Array.from(
+            document.querySelectorAll("article a[href],main a[href]"),
+            (a) => a.getAttribute("href") ?? "",
+          ),
+        );
+      }
+    } catch {
+      /* The enclosure can still be recognized locally. */
+    }
+  }
+  if (transcriptUrl)
+    try {
+      data = transcript(await read(transcriptUrl));
     } catch {
       if (!recognize)
         throw new Problem("公開された書き起こしを取得できませんでした", 422);
@@ -230,6 +299,7 @@ export async function episodePage(
     paragraphs: data.paragraphs,
     episode: {
       ...ep,
+      transcriptUrl,
       chapters,
       generated,
       starts: data.starts,

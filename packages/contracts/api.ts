@@ -97,6 +97,7 @@ export interface Article {
   episode?: Episode;
   played?: number;
   speech?: "queued" | "running" | "failed";
+  speechSeconds?: number;
   // Private, never part of the fetched text or prompts.
   memos?: Memo[];
   // The quote body remains an addressable paragraph in both languages.

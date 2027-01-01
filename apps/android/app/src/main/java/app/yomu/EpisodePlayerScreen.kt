@@ -121,6 +121,13 @@ private fun PlayerDeck(m: ReaderModel, a: Article, ep: Episode, chapters: List<C
                 Icon(Glyph.ChevronRight, null, Modifier.size(16.dp))
             }
         } else Spacer(Modifier.height(Space.lg))
+        a.speechLabel()?.let { label ->
+            if (a.speech == "failed") {
+                TextButton({ m.refreshArticle(a, "transcribe") }) { Text(label) }
+            } else {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+        }
         Timeline(p, a, if (active && p.duration > 0) p.duration else ep.duration ?: 0)
         Row(Modifier.widthIn(max = 308.dp).fillMaxWidth().padding(vertical = Space.lg),
             horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {

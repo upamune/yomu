@@ -31,13 +31,16 @@ export function endsInExcerpt(paragraphs: string[]) {
   );
 }
 
-export function checkedText(paragraphs: string[]) {
+export function checkedText(
+  paragraphs: string[],
+  maxBytes: number = intake.articleBytes,
+) {
   need(paragraphs.length <= intake.paragraphs, "記事の段落が多すぎます", 413);
   let bytes = 0;
   for (const p of paragraphs) {
     bytes += Buffer.byteLength(p);
     need(
-      p.length <= intake.paragraphLength && bytes <= intake.articleBytes,
+      p.length <= intake.paragraphLength && bytes <= maxBytes,
       "記事の本文が長すぎます",
       413,
     );

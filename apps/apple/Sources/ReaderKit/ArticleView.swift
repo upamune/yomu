@@ -151,6 +151,24 @@ private struct ArticleCode: View {
 
 private let headingLevels: [AccessibilityHeadingLevel] = [.h1, .h2, .h3, .h4, .h5, .h6]
 
+private struct CueTime: View {
+    let article: Article
+    let audio: EpisodeAudio
+    let start: Int
+    let end: Int
+    let play: () -> Void
+
+    var body: some View {
+        let active = audio.owns(article) && audio.second >= start && audio.second < end
+        Button(timeLabel(start), systemImage: active ? "waveform" : "play.circle", action: play)
+            .font(.callout.monospacedDigit())
+            .foregroundStyle(active ? Ink.link : Ink.dim)
+            .padding(.horizontal, Space.sm)
+            .frame(minHeight: 44)
+            .background(active ? Ink.focus : Color.clear, in: Capsule())
+    }
+}
+
 private struct ReaderText: View {
     @Environment(\.showsShortcuts) private var shortcuts
     @Environment(Reader.self) var reader
@@ -203,9 +221,14 @@ private struct ReaderText: View {
                                     } else {
                                         VStack(alignment: .leading, spacing: Space.sm) {
                                             if let episode = article.episode, let starts = episode.starts, starts.indices.contains(i) {
-                                                Button(timeLabel(starts[i]), systemImage: "play.circle") {
-                                                    audio.play(article, at: starts[i], in: library)
-                                                }.font(.callout.monospacedDigit()).foregroundStyle(Ink.dim)
+                                                HStack(spacing: Space.md) {
+                                                    CueTime(article: article, audio: audio, start: starts[i], end: starts.indices.contains(i + 1) ? starts[i + 1] : Int.max) {
+                                                        audio.play(article, at: starts[i], in: library)
+                                                    }
+                                                    Button("ハイライト", systemImage: "highlighter") {
+                                                        reader.highlight(i, seconds: starts[i])
+                                                    }.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                                                }.buttonStyle(.borderless)
                                             }
                                             if let video = article.video, video.starts.indices.contains(i), let url = article.url.link {
                                                 let seconds = video.starts[i]

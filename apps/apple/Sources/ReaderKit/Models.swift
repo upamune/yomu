@@ -105,6 +105,7 @@ struct Article: Identifiable, Codable, Sendable {
     var episode: Episode?
     var played: Int?
     var speech: String?
+    var speechSeconds: Int?
     var video: VideoTranscript? = nil
     var id, sourceId, source, title, url: String
     var reading: SavedReading? = nil

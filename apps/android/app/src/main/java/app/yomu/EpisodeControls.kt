@@ -40,11 +40,20 @@ internal fun MiniPlayer(m: ReaderModel, a: Article) {
 internal fun Cue(m: ReaderModel,a: Article,index:Int,seconds:Int,modifier:Modifier) {
     val p=m.player
     val active by remember(a.id,a.revision,index) { derivedStateOf { p.id==a.id && a.episode?.at(p.elapsed)==index } }
-    TextButton({p.start(a,seconds)},modifier.padding(horizontal=Space.lg),
-        colors=ButtonDefaults.textButtonColors(contentColor=if(active)colors.primary else colors.onSurfaceVariant)) {
-        Icon(if(active) Glyph.AudioLines else Glyph.CirclePlay,"ここから再生",Modifier.size(18.dp))
-        Spacer(Modifier.width(Space.sm))
-        Text(playbackTime(seconds))
+    val marked = a.highlights.any { it.revision == a.revision && it.paragraph == index && it.seconds != null }
+    val time = playbackTime(seconds)
+    Row(modifier.padding(horizontal=Space.lg), verticalAlignment=Alignment.CenterVertically) {
+        TextButton({ p.start(a,seconds) }, colors=ButtonDefaults.textButtonColors(
+            contentColor=if(active) colors.primary else colors.onSurfaceVariant,
+            containerColor=if(active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
+            Icon(if(active) Glyph.AudioLines else Glyph.CirclePlay,"ここから再生",Modifier.size(18.dp))
+            Spacer(Modifier.width(Space.sm))
+            Text(time, fontFamily=androidx.compose.ui.text.font.FontFamily.Monospace)
+        }
+        Action(Glyph.Highlighter, if(marked) "$time のハイライトを開く" else "$time をハイライト",
+            tint=if(marked) colors.primary else colors.onSurfaceVariant) {
+            if(marked) m.navigate("memos") else capture(m,a,seconds,index)
+        }
     }
 }
 
@@ -54,12 +63,25 @@ internal fun Article.cueAt(second:Int):Passage? {
     return Passage(index,0,text.length.coerceAtMost(8000))
 }
 
-internal fun capture(m:ReaderModel,a:Article,time:Int) {
-    val mark=(a.cueAt(time) ?: a.paragraphs.firstOrNull()?.let { Passage(0,0,it.length.coerceAtMost(8000)) })
-        ?.highlight(a) ?: return
+internal fun capture(m:ReaderModel,a:Article,time:Int,index:Int=a.episode?.at(time)?.coerceAtLeast(0) ?: 0) {
+    val line = m.translation.lines[index]?.takeIf { m.translation.mode == '3' }
+    val text = line ?: a.paragraphs.getOrNull(index) ?: return
+    val mark=Passage(index,0,text.length.coerceAtMost(8000),line).highlight(a) ?: return
     val clip=mark.copy(seconds=time,tags=listOf("クリップ"))
     m.change(a,"annotation",wire.encodeToJsonElement(clip))
     m.notice="${playbackTime(time)} をハイライトに保存しました"
+}
+
+internal fun Article.speechLabel(): String? {
+    val elapsed = speechSeconds?.let(::playbackTime)
+    val total = episode?.duration?.let { " / " + playbackTime(it) }.orEmpty()
+    return when {
+        speech == "failed" -> elapsed?.let { "$it から再開" } ?: "書き起こしを再試行"
+        speech == "queued" -> "書き起こし待ち"
+        speech == "running" -> elapsed?.let { "書き起こし中  $it$total" } ?: "書き起こしを準備中"
+        content in setOf("queued","fetching") -> "書き起こしを取得中"
+        else -> null
+    }
 }
 
 @Composable
@@ -73,9 +95,7 @@ internal fun EpisodeNotes(m: ReaderModel, a: Article, ep: Episode, docked: Boole
         OutlinedButton({ m.refreshArticle(a,"transcribe") },enabled=!processing,modifier=Modifier.fillMaxWidth()) {
             Icon(Glyph.Captions,null,Modifier.size(19.dp))
             Spacer(Modifier.width(Space.sm))
-            Text(when {
-                processing -> "書き起こしを準備中"
-                a.speech=="failed" -> "書き起こしを再試行"
+            Text(a.speechLabel() ?: when {
                 ep.transcriptUrl!=null -> "配信元の書き起こしを開く"
                 else -> "音声から書き起こす"
             })

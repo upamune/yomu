@@ -1,5 +1,6 @@
+import { youtubeFeed } from "./youtube-channel.ts";
 import { siteBody } from "./sites.ts";
-import { episodeOf } from "./podcast.ts";
+import { episodeOf, transcriptLink } from "./podcast.ts";
 import type { Article } from "../../packages/contracts/api.ts";
 import { intake, checkedText, checkBatch } from "./intake.ts";
 import { parse, serialize } from "parse5";
@@ -593,6 +594,14 @@ export function articleText(
     audio?.attribs.src ||
     (audio && first(audio, "source")?.attribs.src);
   const episode = episodeOf([{ url: link(src, url), type: "audio/*" }]);
+  if (episode)
+    episode.transcriptUrl = transcriptLink(
+      url,
+      findAll(
+        (n) => n.name === "a" && !!n.attribs.href,
+        (first(doc, "article") ?? doc).children,
+      ).map((n) => n.attribs.href),
+    );
   const root = readable(first(doc, "body") ?? doc, true);
   const heading = findOne((n) => headingLevel(n) === 1, root.children);
   const title = clean(
@@ -845,15 +854,37 @@ export function parseFeed(raw: string, base: string): Feed {
       const episode = episodeOf(enclosures, field(el, "duration"), extras);
       const html = field(el, "encoded", "content", "description", "summary");
       const title = clean(field(el, "title"));
-      const c = content(html, url || el.base, title);
+      if (
+        episode &&
+        !episode.transcriptUrl &&
+        url &&
+        /transcript/i.test(html)
+      ) {
+        const doc = parse(html, { treeAdapter: adapter });
+        episode.transcriptUrl = transcriptLink(
+          url,
+          findAll((n) => n.name === "a" && !!n.attribs.href, doc.children).map(
+            (n) => n.attribs.href,
+          ),
+        );
+      }
+      const media = child(el, "group");
+      const author = child(el, "author");
+      const description = media && field(media, "description");
+      const c =
+        !html && description
+          ? { paragraphs: lines(description, true), image: undefined }
+          : content(html, url || el.base, title);
       if (episode && !c.paragraphs.length)
         c.paragraphs.push(title || "エピソード");
-      const picture = el.children.find(
-        (x) =>
-          x.name === "thumbnail" ||
-          x.attrs.type?.startsWith("image/") ||
-          x.attrs.medium === "image",
-      );
+      const picture =
+        el.children.find(
+          (x) =>
+            x.name === "thumbnail" ||
+            x.attrs.type?.startsWith("image/") ||
+            x.attrs.medium === "image",
+        ) ??
+        (media && child(media, "thumbnail"));
       return {
         guid: guid || (!url ? episode?.audio : undefined) || "",
         url,
@@ -861,7 +892,8 @@ export function parseFeed(raw: string, base: string): Feed {
         ...c,
         partial: !field(el, "encoded", "content"),
         published: date(field(el, "published", "pubdate", "date", "updated")),
-        author: field(el, "author", "creator"),
+        author:
+          (author && field(author, "name")) || field(el, "author", "creator"),
         attachments,
         episode,
         image:
@@ -1083,7 +1115,7 @@ export function opml(
           '<outline type="rss" text="' +
           escapeXML(item.title) +
           '" xmlUrl="' +
-          escapeXML(item.url) +
+          escapeXML(youtubeFeed(item.url) ?? item.url) +
           '"/>';
     }
     for (const [folder, children] of parts)

@@ -2489,6 +2489,21 @@ dialog:has(.ai-settings, .ai-back) {
   }
 }
 
+.cue-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+.cue-actions button {
+  min-width: 44px;
+  justify-content: center;
+}
+.story .cue-highlight {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--dim);
+}
 .story .playback-time {
   display: flex;
   gap: var(--space-sm);
@@ -2502,6 +2517,10 @@ dialog:has(.ai-settings, .ai-back) {
   min-height: 44px;
   font-variant-numeric: tabular-nums;
   text-decoration: none;
+}
+.cue-actions .playback-time[aria-current="time"] {
+  background: var(--focus);
+  color: var(--link);
 }
 .playback-time:hover {
   text-decoration: underline;

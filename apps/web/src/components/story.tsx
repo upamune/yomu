@@ -31,8 +31,7 @@ import {
 } from "./article-buttons";
 import { ArticleImageRetry, Blank, SafeImage, Stamp } from "./common";
 import { Brief, FinishLater } from "./later";
-import { timeLabel, usePlayback } from "./playback";
-import { PodcastPlayer } from "./podcast";
+import { PodcastPlayer, TranscriptCue } from "./podcast";
 import { SelectionMenu } from "./selection-menu";
 import {
   useTranslation,
@@ -491,7 +490,6 @@ export function ArticleCopy({
   reading?: ReturnType<typeof useTranslation>;
 }) {
   const inserts = articleInserts(article);
-  const player = usePlayback();
   return (
     <>
       <ArticleHeading article={article} />
@@ -509,16 +507,16 @@ export function ArticleCopy({
       {article.paragraphs.map((body, index) => (
         <Fragment key={index}>
           {article.episode?.starts?.[index] !== undefined && (
-            <button
-              type="button"
-              className="playback-time"
-              onClick={() =>
-                player.play(article, article.episode?.starts?.[index] ?? 0)
+            <TranscriptCue
+              article={article}
+              index={index}
+              seconds={article.episode.starts[index]}
+              translation={
+                reading?.mode === "translated"
+                  ? reading.lines[index]
+                  : undefined
               }
-            >
-              <CirclePlay size={17} />
-              {timeLabel(article.episode.starts[index])}
-            </button>
+            />
           )}
           {article.video?.starts[index] !== undefined && (
             <Playback article={article} seconds={article.video.starts[index]} />
