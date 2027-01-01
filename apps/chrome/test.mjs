@@ -123,7 +123,6 @@ try {
     settings.locator("button").click(),
   ]);
   await reader.waitForURL(origin + "/");
-  await settings.close();
   const page = await context.newPage();
   const show = async () => {
     await page.bringToFront();
@@ -218,12 +217,24 @@ try {
   await restored.locator('[data-state="saved"]').waitFor();
   assert.equal(await top(restored), before);
   assert.equal(await restored.locator("#title").textContent(), worst);
-  for (const width of [320, 390, 1440]) {
+  for (const width of [352, 390, 1440]) {
     await restored.setViewportSize({ width, height: 800 });
     assert.ok(
       await restored.evaluate(() => document.body.scrollWidth <= innerWidth),
     );
   }
+  await restored.close();
+  // A normal tab does not exercise Chrome's popup auto-sizing algorithm.
+  await page.bringToFront();
+  await worker.evaluate(() => chrome.action.openPopup());
+  const size = await until(() =>
+    settings.evaluate(() => {
+      const [popup] = chrome.extension.getViews({ type: "popup" });
+      if (popup?.document.body?.dataset.state === "saved")
+        return [popup.innerWidth, popup.document.body.scrollWidth];
+    }),
+  );
+  assert.deepEqual(size, [352, 352]);
   assert.deepEqual(errors, []);
   console.log(
     "Chrome save, memo, deep link, session expiry, retry and popup dismissal OK",

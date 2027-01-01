@@ -26,4 +26,4 @@ Web 版のタブがあればそこで、閉じていれば yomu の静的ファ�
 
 リポジトリのルートで `mise run chrome` を実行し、`apps/chrome/dist` を読み込みます。Python 3 の標準ライブラリだけで Web 版の色・余白・ロゴとリポジトリの VERSION を取り込み、配布用 ZIP も作ります。PNG は Web 版の mark.svg を各サイズに書き出したものです。
 
-`mise run setup` と `mise exec -- bunx playwright install chromium` の後に `mise run chrome:check` を実行します。使い捨ての Chromium プロファイル、固定記事、実 API とメモリ内 SQLite を使います。権限ダイアログとツールバー操作はテスト専用の権限付与とポップアップの直接表示で代替します。実際の Cloudflare Access へのログインは行いません。
+`mise run setup` と `mise exec -- bunx playwright install chromium` の後に `mise run chrome:check` を実行します。使い捨ての Chromium プロファイル、固定記事、実 API とメモリ内 SQLite を使います。テスト用に権限を付与し、画面をタブで検査した後、`chrome.action.openPopup()` でも保存と表示幅を確認します。実際の Cloudflare Access へのログインは行いません。
