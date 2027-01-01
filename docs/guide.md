@@ -170,6 +170,7 @@ URL の追加画面とスマホからの共有で、記事に **保存メモ** �
 
 - **YouTube** は動画、短縮 URL、ショート動画、公開済みの配信アーカイブに対応します。ホストの [yt-dlp](https://github.com/yt-dlp/yt-dlp) で公開字幕または自動字幕を取得し、文と発話の間で段落にまとめます。時刻を押すとその位置から再生できます。字幕がなければ動画の説明を表示します。字幕が公開されたら「本文を再取得」を使えます。音声から新しく文字を起こす機能はありません。
 - **X** は公開ポストと、ポストに付いた長文記事を取り込みます。引用ポストは投稿者と本文をひとつの枠に表示します。引用元のリンクがある場合は、投稿者名を押して元の投稿を開けます。記事を公開したポストの URL（`/status/…`）を使ってください。取得のため [FxTwitter](https://docs.fxembed.com/api/introduction/) にポスト ID を送ります。非公開の投稿やログインが必要な動画は取得できません。
+- **Threads** は共有リンク（`/share/…`）と通常の投稿 URL に対応しています。公開プレビューの投稿者、本文、画像 1 枚を取り込みます。同じ投稿は 1 件にまとめます。プレビューの取得には、クエリとフラグメントを除いたリンクを [Microlink](https://microlink.io/) に送ります。長文の続き、返信、動画、残りの写真は元の投稿で確認してください。
 - **Bluesky** は公開投稿の URL から投稿者、本文、写真と引用投稿を取り込みます。公開ハンドルと投稿の識別子だけを [Bluesky の公開 API](https://docs.bsky.app/docs/api/app-bsky-feed-get-posts) に送ります。引用元は X と同じ枠で表示します。
 - **Stack Overflow** は [質問](https://api.stackexchange.com/docs/questions-by-ids) と [承認済み回答](https://api.stackexchange.com/docs/answers-by-ids) をそれぞれの ID で取得します。回答の前に見出しを付け、コードの改行を保ちます。Hacker News は投稿だけを取り込み、本文がないときはリンク先を表示します。
 - GitHub の README・Issue・Pull Request・リリース、Zenn、Qiita、note、はてなブログ、DEV、Medium、Substack、Reddit、Wikipedia は、対応する公開 HTML から本文を抜き出します。arXiv の `/abs/` ページは著者と概要を取り込みます。公開範囲やページの構造によっては取得できません。保存済みの記事には「本文を再取得」を使えます。

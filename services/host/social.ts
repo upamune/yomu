@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { Article } from "../../packages/contracts/api.ts";
+import { threadsLink } from "./threads.ts";
 import { blueskyLink } from "./bluesky.ts";
 import type { articleText } from "./parse.ts";
 import { checkedText, intake } from "./intake.ts";
@@ -37,6 +38,12 @@ export function socialLink(url: string, strict = true) {
         id,
         url: "https://stackoverflow.com/questions/" + id,
       };
+  }
+  if (host === "threads.com" || host === "threads.net") {
+    const target = threadsLink(u);
+    if (target) return target;
+    if (!strict) return;
+    throw new Problem("Threads の公開投稿の URL を指定してください", 422);
   }
   if (host === "bsky.app") {
     const target = blueskyLink(u.pathname);

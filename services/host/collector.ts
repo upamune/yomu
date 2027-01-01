@@ -11,7 +11,8 @@ import {
   type Source,
   type FeedDiscovery,
 } from "../../packages/contracts/api.ts";
-import { decode, fetchSite, validateURL, type Reply } from "./net.ts";
+import { isThreadsImage, readThreads } from "./threads.ts";
+import { decode, fetchSite, request, validateURL, type Reply } from "./net.ts";
 import {
   type Extract,
   type Feed,
@@ -163,6 +164,10 @@ export class Collector {
       }
     });
   }
+  threadsApi = request;
+  fetchImage(src: string) {
+    return isThreadsImage(src) ? this.threadsApi(src) : this.fetch(src);
+  }
   stackoverflow = readStackOverflow;
   bluesky = readBluesky;
   post = readPost;
@@ -170,15 +175,19 @@ export class Collector {
   private async fetchArticle(url: string) {
     const page = publicPage(url);
     const target = socialLink(page);
-    const extract = async (resolved: NonNullable<typeof target>) => ({
-      final: resolved.url,
-      item: await {
-        x: this.post,
-        bluesky: this.bluesky,
-        youtube: this.video,
-        stackoverflow: this.stackoverflow,
-      }[resolved.kind](resolved.id),
-    });
+    const extract = async (resolved: NonNullable<typeof target>) => {
+      if (resolved.kind === "threads")
+        return readThreads(resolved, this.threadsApi);
+      return {
+        final: resolved.url,
+        item: await {
+          x: this.post,
+          bluesky: this.bluesky,
+          youtube: this.video,
+          stackoverflow: this.stackoverflow,
+        }[resolved.kind](resolved.id),
+      };
+    };
     if (target) return extract(target);
     const response = await this.fetch(page);
     const final = publicPage(response.url);
@@ -420,6 +429,7 @@ export class Collector {
           (
             {
               "x.com": "X",
+              "www.threads.com": "Threads",
               "bsky.app": "Bluesky",
               "www.youtube.com": "YouTube",
               "stackoverflow.com": "Stack Overflow",

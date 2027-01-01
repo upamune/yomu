@@ -243,7 +243,7 @@ export function api(
         "画像がありません",
         404,
       );
-      const image = await collector.fetch(src);
+      const image = await collector.fetchImage(src);
       const type = image.headers["content-type"]?.split(";")[0];
       need(
         image.status === 200 &&
