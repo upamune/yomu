@@ -1,5 +1,7 @@
 # Changelog
 
+## [v0.1.39](https://github.com/upamune/yomu/compare/v0.1.38...v0.1.39) - 2027-01-01
+
 ## [v0.1.38](https://github.com/upamune/yomu/compare/v0.1.37...v0.1.38) - 2027-01-01
 
 ## [v0.1.37](https://github.com/upamune/yomu/compare/v0.1.36...v0.1.37) - 2027-01-01
