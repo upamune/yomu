@@ -53,7 +53,7 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - uses: jdx/mise-action@v5.7.1
+      - uses: jdx/mise-action@v5.8.0
       - run: |
           bun install --frozen-lockfile
           ./engine/build.sh
@@ -125,7 +125,7 @@ jobs:
           pattern: binaries-*
           merge-multiple: true
           path: .local/release-assets
-      - uses: jdx/mise-action@v5.7.1
+      - uses: jdx/mise-action@v5.8.0
       - name: Package the Chrome and Firefox extensions from the same tag
         run: mise run extensions
       - name: Check all assets and complete the tagpr draft
