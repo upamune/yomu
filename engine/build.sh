@@ -7,8 +7,8 @@ if [ -n "${YOMU_BLOOD_ROOT:-}" ]; then
   tool=$YOMU_BLOOD_ROOT
   xml="$tool/pkg/xml"
 else
-  version=0.0.29
-  rev=e81cbcb1b714fe58b5f7105029795fb684385674
+  version=0.0.30
+  rev=c28f09053cb2fdabfd3bd6ee6aa8222ad3614309
   tool="$root/blood"
   if [ ! -f "$tool/.version" ] || [ "$(cat "$tool/.version")" != "$version" ]; then
     rm -rf "$tool"
@@ -16,9 +16,9 @@ else
   mkdir -p "$tool"
   chmod go-w "$tool"
   case "$(uname -sm)" in
-    "Darwin arm64") target=macos-arm64; sha=f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86 ;;
-    "Linux x86_64") target=linux-x86_64; sha=9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083 ;;
-    "Linux aarch64") target=linux-arm64; sha=7d89c373b932ae318c022644e7101fa9a2cd792ff293e76012c19abcc5b51025 ;;
+    "Darwin arm64") target=macos-arm64; sha=302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed ;;
+    "Linux x86_64") target=linux-x86_64; sha=634709a5df3dcea0b6922ad6d48c426cfe92987f1457c4a13e678ab4915cf1ab ;;
+    "Linux aarch64") target=linux-arm64; sha=db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387 ;;
     *) exit 1 ;;
   esac
   if [ ! -x "$tool/blood" ]; then
