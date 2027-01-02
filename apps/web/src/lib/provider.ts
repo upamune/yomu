@@ -12,6 +12,7 @@ const names = new Map([
   ["ollama", "Ollama"],
   ["ollama-cloud", "Ollama Cloud"],
   ["fireworks", "Fireworks"],
+  ["vamp", "vamp"],
   ["mock", "動作確認用"],
 ]);
 

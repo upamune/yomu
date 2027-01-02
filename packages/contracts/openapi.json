@@ -710,6 +710,7 @@
                           "gemini",
                           "ollama-cloud",
                           "fireworks",
+                          "vamp",
                           "mock",
                           "plamo"
                         ]
@@ -820,6 +821,7 @@
                       "gemini",
                       "ollama-cloud",
                       "fireworks",
+                      "vamp",
                       "mock",
                       "plamo"
                     ]
@@ -992,6 +994,7 @@
                       "gemini",
                       "ollama-cloud",
                       "fireworks",
+                      "vamp",
                       "mock"
                     ]
                   }
@@ -1122,6 +1125,7 @@
                       "gemini",
                       "ollama-cloud",
                       "fireworks",
+                      "vamp",
                       "mock"
                     ]
                   },
@@ -1316,6 +1320,7 @@
                                 "gemini",
                                 "ollama-cloud",
                                 "fireworks",
+                                "vamp",
                                 "mock",
                                 "plamo"
                               ]
@@ -1386,6 +1391,7 @@
                           "gemini",
                           "ollama-cloud",
                           "fireworks",
+                          "vamp",
                           "mock"
                         ]
                       },
@@ -1447,6 +1453,7 @@
                           "gemini",
                           "ollama-cloud",
                           "fireworks",
+                          "vamp",
                           "mock"
                         ]
                       }

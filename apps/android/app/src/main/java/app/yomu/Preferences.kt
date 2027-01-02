@@ -34,6 +34,7 @@ internal fun providerLabel(id: String) = when (id) {
     "plamo" -> "PLaMo 翻訳"
     "ollama-cloud" -> "Ollama Cloud"
     "fireworks" -> "Fireworks"
+    "vamp" -> "vamp"
     "mock" -> "動作確認用"
     else -> id
 }

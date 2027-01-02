@@ -34,6 +34,8 @@ function configured(provider: string) {
       return [...apiModels("OLLAMA"), flash, "glm-5.2"];
     case "fireworks":
       return apiModels("FIREWORKS");
+    case "vamp":
+      return apiModels("VAMP");
     default:
       return [];
   }

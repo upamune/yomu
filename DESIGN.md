@@ -140,6 +140,7 @@
 | 接続先 | 認証と実行 | 運用条件 |
 |---|---|---|
 | [Ollama Cloud](https://docs.ollama.com/quickstart) | 本人の API キー。チャットとストリーム | 対話・朝のブリーフィングごとにモデル指定 |
+| [vamp](https://github.com/upamune/vamp) | ホストから HTTPS で Chat Completions を呼ぶ。推論キーはホストだけで管理 | Yomu で予算を予約し、vamp で接続先とモデルを制限 |
 | [Fireworks Platform](https://docs.fireworks.ai/api-reference/post-chatcompletions) | API キー。Chat Completions | 従量課金を集計。[Nexus](https://docs.fireworks.ai/nexus/apis-and-sdks) は別の接続設定として扱う |
 | [ChatGPT 契約](https://developers.openai.com/siwc/token-sharing-open-source) | Sign in with ChatGPT で推論権限の同意を取得。Responses API | [本人のローカルプロジェクト](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) で有効化。非公開 VPS での直接利用は適格性確認後に限る |
 | ローカル Ollama | 手元の Mac で任意に実行 | Mac の停止中は対話を保留し、朝のブリーフィングは選んだ記事の抜粋で発行 |
@@ -297,7 +298,7 @@ Fold の外画面からサイトを共有する。RSS があれば登録し、�
 | 個人の判断モデル | 話題と配信元、最近の評価、保存、時間減衰、理由、訂正、履歴削除、自動判定の切替 | 関心が逆転する履歴で順位と印が変わる。手動指定は再学習後も維持。自動の印から自己学習しない |
 | 朝のブリーフィング | 1 日 1 回の「今日」、既定 07:30、1 つの時刻と任意の曜日・タイムゾーン、最近の未読記事、短い概要と 1〜5 個の話題（今日の重要ニュース・関心のある話題・続報・新しい発見）、AI 失敗時は選んだ抜粋で代替、個人用 RSS、アプリ内の号 | 日付をまたぐ遅延、未読がない日は発行しないこと、夏時間、再起動で掲載漏れと二重発行がないこと。AI 障害時も選んだ記事の抜粋と原文リンクで読める。条件別の定時便や複数系列がない |
 | メール・Webhook | 本人宛て SMTP、署名付き HTTPS、経路別の新着ごと・朝のブリーフィングと対象条件、記事リンクのみ、配信履歴、停止、再送と保留 | 本人の実受信箱と管理下の受信先で到達を確認する。片方を停止しても他方は動く。応答を失った配送は自動再送しない |
-| AI | 全端末で記事・選択範囲・購読元・フォルダ・検索結果・朝のブリーフィングを対象に対話。Ollama Cloud、Fireworks、ChatGPT 契約、ローカル Ollama を用途別に切替 | 接続先ごとに実認証と引用を確認。ChatGPT 契約は本人の Mac で認証し、停止時の保留も検証。許可なく別プロバイダーに転送しない |
+| AI | 全端末で記事・選択範囲・購読元・フォルダ・検索結果・朝のブリーフィングを対象に対話。Ollama Cloud、Fireworks、vamp、ChatGPT 契約、ローカル Ollama を用途別に切替 | 接続先ごとに実認証と引用を確認。ChatGPT 契約は本人の Mac で認証し、停止時の保留も検証。許可なく別プロバイダーに転送しない |
 | 外部連携 | ハイライト・クリップ・記事の状態を読み取り専用で取得 | 保存済みカーソルから再開し、編集と削除を反映できる |
 | MCP | Streamable HTTP と stdio 中継。検索・購読・既読・保存・印の理由・朝のブリーフィングの時刻と曜日の変更提案 | 実クライアントで読取・許可範囲・失効を確認。承認の偽装、範囲外の検索、無断の外部送信を拒否 |
 | 運用・品質 | Compose、VPN、監視、予算上限、バックアップ、復元、ロールバック、P-Stack、Lean、Quint、プロパティベーステスト | 別ボリューム復元、鍵の失効、障害注入、仕様と実装の比較、意図的な不具合の検出までを記録 |

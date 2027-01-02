@@ -50,6 +50,7 @@ import {
   profile,
   editionRoute,
 } from "./profiles.ts";
+import { vampKey, vampModel, vampReady, vampUrl } from "./vamp.ts";
 function usesBridge(provider: string) {
   return (
     process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider) &&
@@ -74,6 +75,8 @@ export function enabled() {
         return process.env.YOMU_LOCAL_OLLAMA_MODEL || usesBridge(provider);
       case "plamo":
         return !!process.env.PLAMO_API_KEY;
+      case "vamp":
+        return vampReady();
       case "fireworks":
         return process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL;
       case "ollama-cloud":
@@ -592,27 +595,37 @@ export async function invoke(
     }
   }
   need(
-    provider === "ollama-cloud" || provider === "fireworks",
+    provider === "ollama-cloud" ||
+      provider === "fireworks" ||
+      provider === "vamp",
     "指定された接続先を利用できません",
     403,
   );
   const limit = purpose === "TRANSLATE" ? 8192 : 2000;
   const fireworks = provider === "fireworks";
+  const vamp = provider === "vamp";
+  const openai = fireworks || vamp;
   const prefix = fireworks ? "FIREWORKS" : "OLLAMA";
-  const key = need(process.env[prefix + "_API_KEY"]);
   const route = purpose === "WEB_CHAT" ? "CHAT" : purpose;
-  const model = need(
-    modelId ||
-      process.env[prefix + "_" + route + "_MODEL"] ||
-      process.env[prefix + "_MODEL"],
-  );
-  if (!fireworks) need(currentModel(model));
-  reserve(db);
-  const res = await fetch(
-    fireworks
+  const key = vamp ? vampKey() : need(process.env[prefix + "_API_KEY"]);
+  const model = vamp
+    ? vampModel(route, modelId)
+    : need(
+        modelId ||
+          process.env[prefix + "_" + route + "_MODEL"] ||
+          process.env[prefix + "_MODEL"],
+      );
+  if (!openai) need(currentModel(model));
+  // Resolve every setting before spending budget, so a bad endpoint fails first.
+  const url = vamp
+    ? vampUrl()
+    : fireworks
       ? "https://api.fireworks.ai/inference/v1/chat/completions"
-      : "https://ollama.com/api/chat",
-    {
+      : "https://ollama.com/api/chat";
+  reserve(db);
+  let res: Response;
+  try {
+    res = await fetch(url, {
       method: "POST",
       redirect: "error",
       headers: {
@@ -621,13 +634,13 @@ export async function invoke(
       },
       signal: AbortSignal.timeout(40000),
       body: JSON.stringify({
-        model: !fireworks && isFlash(model) ? flash : model,
+        model: openai ? model : isFlash(model) ? flash : model,
         stream: false,
         messages: [
           { role: "system", content: prompt.system },
           { role: "user", content: prompt.user },
         ],
-        ...(fireworks
+        ...(openai
           ? { max_tokens: limit, response_format: { type: "json_object" } }
           : {
               think: think(reasoning),
@@ -635,13 +648,24 @@ export async function invoke(
               options: { num_predict: limit },
             }),
       }),
-    },
-  );
+    });
+  } catch {
+    // Network failures must not leak the endpoint or the fetch error text.
+    throw new Problem("AI 接続に失敗しました", 502);
+  }
   need(res.ok, "AI 接続に失敗しました", 502);
-  const data = (await res.json()) as any;
-  return String(
-    fireworks ? data.choices[0].message.content : data.message.content,
-  );
+  let data: any;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Problem("AI の応答を読み取れませんでした", 502);
+  }
+  if (!data || typeof data !== "object")
+    throw new Problem("AI の応答を読み取れませんでした", 502);
+  if (!openai) return String(data.message.content);
+  const content = data.choices?.[0]?.message?.content;
+  need(typeof content === "string", "AI の応答を読み取れませんでした", 502);
+  return content;
 }
 export function bridgeJob(db: Store, provider: string) {
   return db.atomic(() => {

@@ -19,6 +19,7 @@ export const generalProviders = [
   "ollama",
   ...subscriptions,
   "fireworks",
+  "vamp",
   "mock",
 ] as const;
 export const providers = [...generalProviders, "plamo"] as const;
@@ -116,11 +117,19 @@ export function validateModel(provider: string, model: string) {
   if (provider === "plamo")
     need(plamoModels.includes(model), "PLaMo 翻訳モデルを選んでください");
   const basic = /^[A-Za-z0-9][A-Za-z0-9._+:-]*$/;
+  // vamp aliases may contain inner spaces ("DeepSeek V4.1 Flash Latest") but
+  // still start and end with a non-space character.
+  const alias = /^[A-Za-z0-9](?:[A-Za-z0-9 ._+:-]*[A-Za-z0-9])?$/;
+  const partOk = (part: string) =>
+    (provider === "vamp" ? alias : basic).test(part);
   const parts = model.split("/");
   need(
     model.length <= 160 &&
-      parts.every((p) => basic.test(p)) &&
-      (parts.length === 1 || provider === "fireworks" || provider === "ollama"),
+      parts.every(partOk) &&
+      (parts.length === 1 ||
+        provider === "fireworks" ||
+        provider === "vamp" ||
+        provider === "ollama"),
     "プロバイダーで使えるモデル ID を入力してください",
   );
   if (provider === "ollama")

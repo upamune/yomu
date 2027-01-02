@@ -306,7 +306,7 @@ export interface Snapshot {
 // Each operation gets a new UUID. Article edits use the article version as base.
 // Source edits use base 0. Folder membership is an ordered list, [] clears it.
 // See operations.ts for the validated field and value pairs.
-// Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','chatgpt','claude','gemini','ollama','mock'.
+// Ops <=500, chat <=50 articles. settings.providers is the enabled subset of 'ollama-cloud','fireworks','vamp','chatgpt','claude','gemini','ollama','mock'.
 // Web pair returns {deviceId}. QR contains code only.
 // Delivery.status queued|sending|accepted|held|failed; retry only held/failed.
 // GET /v1/sample => {id,title,source} (blind evaluation), POST /v1/rate {id,wanted:boolean} => {}. GET /v1/metrics => {weeks:{week:string,count:number,precision:number,miss:number,lift:number}[]}

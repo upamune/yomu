@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
 delete process.env.PLAMO_API_KEY;
 delete process.env.FIREWORKS_API_KEY;
+delete process.env.VAMP_API_KEY;
+delete process.env.VAMP_API_KEY_FILE;
 delete process.env.OLLAMA_API_KEY;
 delete process.env.YOMU_BRIDGE_PROVIDERS;
 if (process.argv.includes("--decision")) {

@@ -11,6 +11,8 @@ import { code, issue, authorize } from '../../../services/host/auth.ts'
 import assert from 'node:assert/strict'
 
 delete process.env.FIREWORKS_API_KEY
+delete process.env.VAMP_API_KEY
+delete process.env.VAMP_API_KEY_FILE
 delete process.env.OLLAMA_API_KEY
 delete process.env.YOMU_BRIDGE_PROVIDERS
 process.env.YOMU_MOCK = "1"

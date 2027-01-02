@@ -88,6 +88,7 @@ final class Library {
         case "claude": "Claude（Claude Code）"
         case "gemini": "Gemini（Antigravity）"
         case "fireworks": "Fireworks"
+        case "vamp": "vamp"
         case "mock": "動作確認用"
         default: provider
         }
