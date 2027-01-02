@@ -7,7 +7,6 @@ import {
   Bookmark,
   CheckCheck,
   Clock3,
-  Command,
   Folder,
   History,
   Inbox,
@@ -20,7 +19,6 @@ import {
   Plus,
   Search,
   Settings2,
-  ShieldCheck,
   Star,
   Sun,
   Tag,
@@ -75,12 +73,12 @@ function Row({
     >
       {Icon ? <Icon /> : children}
       <span className="one-line">{label}</span>
-      {shortcut && <KeyHint name={shortcut} />}
       {Boolean(count) && (
         <small>
           {typeof count === "number" ? count.toLocaleString("ja-JP") : count}
         </small>
       )}
+      {shortcut && <KeyHint name={shortcut} />}
     </button>
   );
 }
@@ -134,11 +132,12 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           onClick={() => open({ kind: "search" })}
         />
         <Row
-          icon={Command}
-          label="コマンド"
-          shortcut="palette"
-          onClick={() => open({ kind: "palette" })}
+          icon={Link2}
+          shortcut="link"
+          label="URL を追加"
+          onClick={() => open({ kind: "add", later: true })}
         />
+        <h3>ライブラリ</h3>
         <Row
           shortcut="all"
           to={{ view: "all" }}
@@ -173,12 +172,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           label={labels.podcasts}
         />
         <Row
-          icon={Link2}
-          shortcut="link"
-          label="URL を追加"
-          onClick={() => open({ kind: "add", later: true })}
-        />
-        <Row
           icon={Archive}
           shortcut="archive"
           label={labels.archive}
@@ -193,6 +186,15 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           label="ハイライト"
           onClick={() => open({ kind: "notes" })}
         />
+        {articles.some((a) => a.duplicateOf) && (
+          <Row
+            icon={Copy}
+            shortcut="duplicates"
+            label={labels.duplicates}
+            to={{ view: "duplicates" }}
+          />
+        )}
+        <h3>AI</h3>
         <Row
           icon={Sparkles}
           label="AI アシスタント"
@@ -204,14 +206,11 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           label="ライブラリに質問"
           onClick={() => open({ kind: "research" })}
         />
-        {articles.some((a) => a.duplicateOf) && (
-          <Row
-            icon={Copy}
-            shortcut="duplicates"
-            label={labels.duplicates}
-            to={{ view: "duplicates" }}
-          />
-        )}
+        <Row
+          icon={RotateCcwClock}
+          label="会話履歴"
+          onClick={() => open({ kind: "threads" })}
+        />
         {proposals.length > 0 && (
           <Row
             icon={CheckCheck}
@@ -220,11 +219,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
             onClick={() => open({ kind: "review" })}
           />
         )}
-        <Row
-          icon={RotateCcwClock}
-          label="会話履歴"
-          onClick={() => open({ kind: "threads" })}
-        />
         <h3>
           定時便
           <IconButton
@@ -302,12 +296,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
       <footer>
         <IconButton label="設定" onClick={() => open({ kind: "settings" })}>
           <Settings2 />
-        </IconButton>
-        <IconButton
-          label="端末の管理"
-          onClick={() => open({ kind: "devices" })}
-        >
-          <ShieldCheck />
         </IconButton>
         <IconButton
           shortcut="keys"

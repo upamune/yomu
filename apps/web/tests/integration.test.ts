@@ -469,7 +469,8 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await button("閉じる").click();
 
-    await button("端末の管理").click();
+    await button("設定").click();
+    await dialog.getByRole("button", { name: "端末の管理" }).click();
     await button("ワンタイムコードを発行").click();
 
     await expect(

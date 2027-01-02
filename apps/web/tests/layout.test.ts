@@ -19,6 +19,63 @@ async function boundaries(page: Page) {
 
   expect(overflow).toEqual([]);
 }
+
+test("source shelf layout stays compact", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=worst&view=source&filter=s0");
+  const header = page.locator(".library-list header h2");
+  const buttons = page.locator(
+    '.shelf button[title="コマンド"], .shelf button[aria-label="端末の管理"]'
+  );
+
+  await expect(header).toHaveAttribute("title", /^Science/u);
+  await expect(buttons).toHaveCount(0);
+
+  const rights = await page
+    .locator(".shelf-row .key-hint")
+    .evaluateAll((rects) =>
+      rects.map((rect) => rect.getBoundingClientRect().right)
+    );
+
+  expect(rights.length).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...rights) - Math.min(...rights)).toBeLessThan(0.5);
+
+  const aligned = await page
+    .locator(".shelf-row small:has(+ .key-hint)")
+    .evaluateAll(
+      (els) =>
+        els.length > 0 &&
+        els.every((el) => {
+          const hint = el.nextElementSibling;
+          return Boolean(
+            hint !== null &&
+            hint.matches(".key-hint") &&
+            el.getBoundingClientRect().right <=
+              hint.getBoundingClientRect().left
+          );
+        })
+    );
+
+  expect(aligned).toBe(true);
+
+  const checkLayout = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await boundaries(page);
+    const metrics = await header.evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+
+      return { top, height, lineHeight: Number(style.lineHeight.slice(0, -2)) };
+    });
+
+    expect(metrics.top).toBeGreaterThanOrEqual(8);
+    expect(metrics.height).toBeLessThanOrEqual(metrics.lineHeight * 2 + 1);
+  };
+
+  await checkLayout(1440);
+  await checkLayout(390);
+});
+
 for (const width of [320, 680, 1440, 2560]) {
   for (const mode of ["demo", "worst", "one", "empty", "huge"]) {
     test(`break-ui ${mode} ${width}`, async ({ page }, testInfo) => {
@@ -159,6 +216,18 @@ test("podcast controls fit small screens and keep seek and chapter times", async
   const previous = player.getByRole("button", { name: "前のチャプター" });
   const next = player.getByRole("button", { name: "次のチャプター" });
   const rail = player.locator(".chapter-nav");
+  const counter = await rail
+    .locator("small")
+    .evaluate((el) => el.getBoundingClientRect().toJSON());
+  const title = await rail
+    .locator("small + span")
+    .evaluate((el) => el.getBoundingClientRect().toJSON());
+
+  expect(
+    title.width > 0 &&
+      (title.left - counter.right >= 12 || title.top - counter.bottom >= 2)
+  ).toBe(true);
+
   const height = await rail.evaluate((el) => el.clientHeight);
   await previous.click();
 

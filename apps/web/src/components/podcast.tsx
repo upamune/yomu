@@ -258,6 +258,7 @@ function ChapterNavigation({
       </button>
       <button
         type="button"
+        className="chapter-current"
         aria-label="チャプター一覧を開く"
         onClick={browse}
         title={current?.title}
