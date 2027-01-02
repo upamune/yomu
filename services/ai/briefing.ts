@@ -221,33 +221,88 @@ function shortlistCandidates(candidates: Candidate[]) {
   const topSources = new Set(ranked.slice(0, 5).map((c) => c.source.id));
   const reserved: Candidate[] = [];
   const reservedSources = new Set<string>();
+  const reservedGroups = new Set<string>();
   for (const c of ranked.slice(5)) {
     if (reserved.length >= 4) break;
-    if (topSources.has(c.source.id) || reservedSources.has(c.source.id))
+    if (
+      topSources.has(c.source.id) ||
+      reservedSources.has(c.source.id) ||
+      reservedGroups.has(c.group)
+    )
       continue;
     if (c.article.level === "off") continue;
     reserved.push(c);
     reservedSources.add(c.source.id);
+    reservedGroups.add(c.group);
   }
   const reservedIds = new Set(reserved.map((c) => c.id));
-  const reservedGroups = new Set(reserved.map((c) => c.group));
   for (const c of ranked) if (reservedGroups.has(c.group)) c.discovery = true;
   const shortlist: Candidate[] = [];
+  const ids = new Set<string>();
+  const groups = new Set<string>();
   const perSource = new Map<string, number>();
   const add = (c: Candidate) => {
-    if (shortlist.length >= SHORTLIST || shortlist.includes(c)) return;
+    if (shortlist.length >= SHORTLIST || ids.has(c.id)) return false;
     shortlist.push(c);
+    ids.add(c.id);
+    groups.add(c.group);
     perSource.set(c.source.id, (perSource.get(c.source.id) ?? 0) + 1);
+    return true;
   };
   for (const c of reserved) add(c);
   for (const c of ranked) {
     if (shortlist.length >= SHORTLIST) break;
+    if (groups.has(c.group)) continue;
     if ((perSource.get(c.source.id) ?? 0) >= 4) continue;
     add(c);
   }
   for (const c of ranked) {
     if (shortlist.length >= SHORTLIST) break;
+    if (groups.has(c.group)) continue;
     add(c);
+  }
+  const grouped = new Map<string, Candidate[]>();
+  for (const c of ranked) {
+    const list = grouped.get(c.group);
+    if (list) list.push(c);
+    else grouped.set(c.group, [c]);
+  }
+  const usedSources = new Map<string, Set<string>>();
+  for (const c of shortlist) {
+    const used = usedSources.get(c.group) ?? new Set<string>();
+    used.add(c.source.id);
+    usedSources.set(c.group, used);
+  }
+  const order = [...grouped.keys()].filter((g) => groups.has(g));
+  let progress = true;
+  while (shortlist.length < SHORTLIST && progress) {
+    progress = false;
+    for (const g of order) {
+      if (shortlist.length >= SHORTLIST) break;
+      const used = usedSources.get(g)!;
+      const next = grouped
+        .get(g)!
+        .find(
+          (c) =>
+            !ids.has(c.id) &&
+            !used.has(c.source.id) &&
+            (perSource.get(c.source.id) ?? 0) < 4,
+        );
+      if (next && add(next)) {
+        used.add(next.source.id);
+        progress = true;
+      }
+    }
+  }
+  for (const c of ranked) {
+    if (shortlist.length >= SHORTLIST) break;
+    if (!groups.has(c.group)) continue;
+    if ((perSource.get(c.source.id) ?? 0) >= 4) continue;
+    add(c);
+  }
+  for (const c of ranked) {
+    if (shortlist.length >= SHORTLIST) break;
+    if (groups.has(c.group)) add(c);
   }
   shortlist.sort(compare);
   return { shortlist, topSources, reservedIds };

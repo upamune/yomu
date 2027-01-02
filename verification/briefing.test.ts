@@ -604,3 +604,63 @@ test("bounds history reads and never queries per candidate", async (t) => {
     ),
   );
 });
+
+test("shortlist keeps every distinct story when many sources cover one story", async () => {
+  const db = setup();
+  configure(db);
+  for (let i = 0; i < 8; i++)
+    db.put("sources", source("s" + i, { title: "源" + i }));
+  const articles: Article[] = [];
+  for (let i = 0; i < 120; i++) {
+    const a = art(i, {
+      sourceId: "s" + (i % 8),
+      storyId: "big",
+      score: 90,
+      published: NOW - i * 1000,
+      title: `共通${i}`,
+      paragraphs: [`共通本文${i}`],
+    });
+    db.put("articles", a);
+    articles.push(a);
+  }
+  for (let g = 0; g < 8; g++) {
+    const a = art(1000 + g, {
+      sourceId: "s0",
+      storyId: "g" + g,
+      score: 5,
+      published: NOW - 60000 - g * 1000,
+      title: `独自${g}`,
+      paragraphs: [`独自本文${g}`],
+    });
+    db.put("articles", a);
+    articles.push(a);
+  }
+
+  let seen: any[] = [];
+  const result = await buildBriefing(db, itemsOf(articles), async (...args) => {
+    seen = args;
+    return answer([
+      { kind: "lead", title: "題", summary: "要約", articles: [1] },
+    ]);
+  });
+
+  assert.equal(result.generated, true);
+  const payload = JSON.parse(seen[2].user);
+  const titles = payload.articles.map((a: any) => a.title);
+  assert.ok(titles.length <= 30);
+  assert.equal(new Set(titles).size, titles.length);
+  for (let g = 0; g < 8; g++) assert.ok(titles.includes(`独自${g}`));
+  assert.ok(titles.some((title: string) => title.startsWith("共通")));
+
+  const byId = new Map(articles.map((a) => [a.id, a]));
+  const refs = seen[3];
+  assert.equal(new Set(refs.map((r: any) => r.articleId)).size, refs.length);
+  for (const ref of refs) {
+    const a = byId.get(ref.articleId);
+    assert.ok(a);
+    assert.equal(ref.revision, a!.revision);
+    assert.equal(a!.paragraphs[ref.paragraph], ref.quote);
+  }
+  const topicIds = result.topics.flatMap((t) => t.articleIds);
+  assert.equal(new Set(topicIds).size, topicIds.length);
+});
