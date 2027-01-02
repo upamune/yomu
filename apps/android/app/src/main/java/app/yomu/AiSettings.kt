@@ -307,7 +307,7 @@ private fun ProfileEditor(ai: AiConfig, task: Task?, initial: AiProfile, setting
         Text(if (task == null || initial.id.isNotEmpty()) "保存" else "作成して選択")
     }
     if (initial.id.isNotEmpty() && uses == 0) {
-        TextButton({ deleting = true }, enabled = idle) { Text("プロファイルを削除", color = colors.error) }
+        DestructiveAction("プロファイルを削除", enabled = idle) { deleting = true }
         if (deleting) Confirm("プロファイルを削除", initial.name, "削除", { deleting = false }) {
             deleting = false
             save(ai.copy(profiles = ai.profiles - initial))
@@ -335,7 +335,8 @@ private fun DropdownField(title: String, selected: String?, items: List<Pair<Str
                 enabled = enabled, shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)) {
                 Text(selected ?: "選択してください", Modifier.weight(1f))
-                Icon(Glyph.ChevronDown, title)
+                Spacer(Modifier.width(Space.xs))
+                Icon(Glyph.ChevronDown, title, Modifier.padding(end = Space.xs))
             }
             DropdownMenu(expanded && enabled, onDismissRequest = { expanded = false }, modifier = Modifier.width(width)) {
                 items.forEach { (id, label) ->

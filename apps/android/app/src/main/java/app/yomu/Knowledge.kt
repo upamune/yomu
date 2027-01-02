@@ -112,7 +112,7 @@ private fun AnnotationEditor(m: ReaderModel) {
         val valid = note.length <= 4000 && names.size <= 24 && names.all { it.length <= 80 }
         if (!valid) Note("注釈は4,000文字、タグは各80文字で24個までです。")
         Button({ m.saveMark(h.copy(note = note, tags = names)) },enabled = valid) { Text("ハイライトを保存") }
-        if (article.highlights.any { it.id == h.id }) TextButton({ m.saveMark(h,delete = true) }) { Text("ハイライトを削除") }
+        if (article.highlights.any { it.id == h.id }) DestructiveAction("ハイライトを削除") { m.saveMark(h, delete = true) }
     }
 }
 

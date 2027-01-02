@@ -299,7 +299,7 @@ internal fun Snapshot.merged(delta: Snapshot): Snapshot {
 
 internal fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
 
-internal fun Snapshot.filtered(r: Reading): List<Article> {
+internal fun Snapshot.filtered(r: Reading, retainedUnread: Set<String> = emptySet()): List<Article> {
     val query = normalize(r.query.trim())
     val sources = sources.associateBy { it.id }
     val matches = articles.filter { a ->
@@ -310,7 +310,7 @@ internal fun Snapshot.filtered(r: Reading): List<Article> {
             "podcasts" -> a.episode != null && !muted
             "archive" -> a.reading?.archivedAt != null
             "duplicates" -> a.duplicateOf != null
-            "unread" -> a.duplicateOf == null && !muted && !a.read
+            "unread" -> a.duplicateOf == null && !muted && (retainedUnread.contains(a.id) || !a.read)
             "later" -> a.saved
             "picks" -> a.duplicateOf == null && !muted && a.level in listOf("star", "highlight")
             "star" -> a.level == "star"

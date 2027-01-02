@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { useSyncExternalStore, useRef } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import { op, safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
 import { enqueue } from "../lib/session";
@@ -166,7 +168,7 @@ export function PodcastPlayer({ article, episode }: Props) {
       </div>
       <Transport article={article} />
       <div className="listen-actions">
-        <select
+        <Select
           aria-label="再生速度"
           value={player.speed}
           onChange={(e) => player.setRate(Number(e.target.value))}
@@ -176,7 +178,7 @@ export function PodcastPlayer({ article, episode }: Props) {
               {r}×
             </option>
           ))}
-        </select>
+        </Select>
         <button
           type="button"
           disabled={preview || !article.paragraphs.length}

@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import { op, suggestions, title } from "../lib/library";
 import type { Article, ArticleEdit } from "../lib/library";
 import { enqueue, request, sync, persistEdits } from "../lib/session";
@@ -315,7 +317,7 @@ export function ArticleActions({ article }: { article: Article }) {
       {latest > 1 && (
         <label>
           記事の版
-          <select
+          <Select
             value={article.revision}
             onChange={(event) =>
               navigate({
@@ -330,7 +332,7 @@ export function ArticleActions({ article }: { article: Article }) {
                 第{latest - i}版
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
       <label>
@@ -407,9 +409,8 @@ export function Taste({ article }: { article: Article }) {
         </Action>
       </div>
       {notice}
-      <button
-        type="button"
-        className="danger"
+      <Action
+        variant="destructive"
         disabled={busy}
         onClick={() =>
           run(async () => {
@@ -423,7 +424,7 @@ export function Taste({ article }: { article: Article }) {
         }
       >
         この記事の学習履歴を削除
-      </button>
+      </Action>
     </Sheet>
   );
 }

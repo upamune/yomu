@@ -9,6 +9,8 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Markdown from "react-markdown";
 
+import { Select } from "@/components/ui/select";
+
 import { dateLabel, op, safeUrl, title as articleTitle } from "../lib/library";
 import type { Message } from "../lib/library";
 import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
@@ -690,7 +692,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
       {!providers.includes(provider) && (
         <p className="hint">AI の設定でプロファイルを確認してください。</p>
       )}
-      <select
+      <Select
         aria-label="質問の対象"
         value={scope}
         disabled={busy}
@@ -708,7 +710,7 @@ function ContextChooser({ chat }: { chat: ReturnType<typeof useChat> }) {
             {item.name}
           </option>
         ))}
-      </select>
+      </Select>
       {!source && (
         <p>出典がありません。記事から新規の質問を開始してください。</p>
       )}

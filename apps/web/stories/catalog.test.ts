@@ -74,10 +74,42 @@ test("save control responds, workspace supports keys and virtualizes rows", asyn
   expect(await page.locator(".entry").count()).toBeLessThan(50);
 });
 
+test("select updates its value, disables the second field and insets the arrow", async ({
+  page,
+}) => {
+  await show(page, "controls-select--standard");
+  const select = page.getByRole("combobox", { name: "表示テーマ" });
+
+  await select.selectOption("dark");
+
+  await expect(select).toHaveValue("dark");
+
+  await expect(page.getByRole("combobox", { name: "通知頻度" })).toBeDisabled();
+
+  const field = page.locator(".select-field").first();
+  const arrow = field.locator("svg");
+
+  await expect(arrow).toBeVisible();
+
+  const selectBox = await field.locator("select").boundingBox();
+  const arrowBox = await arrow.boundingBox();
+
+  expect(selectBox).not.toBeNull();
+  expect(arrowBox).not.toBeNull();
+
+  if (!selectBox || !arrowBox) {
+    throw new Error("select bounds unavailable");
+  }
+  const inset = selectBox.x + selectBox.width - (arrowBox.x + arrowBox.width);
+
+  expect(inset).toBeGreaterThanOrEqual(10);
+});
+
 for (const width of [390, 1440]) {
   test(`pair button stays put during retry at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 840 });
     await show(page, "screens-pairform--try-registration");
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
     await page.getByLabel("ワンタイムコード").fill("0123456789abcdef");
     const button = page.locator('.pair button[type="submit"]');
     const y = () => button.evaluate((el) => el.getBoundingClientRect().y);

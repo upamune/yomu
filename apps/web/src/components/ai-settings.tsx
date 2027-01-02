@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import type { AIConfig, AIProfile, AIUse, Settings } from "../lib/library";
 import { profileFor, providerLabel, useDeviceProvider } from "../lib/provider";
 import { request, sync } from "../lib/session";
@@ -100,7 +102,7 @@ function DeviceProvider() {
   return (
     <label className="ai-device">
       この端末のデフォルト
-      <select value={provider} onChange={(event) => choose(event.target.value)}>
+      <Select value={provider} onChange={(event) => choose(event.target.value)}>
         {!provider && (
           <option value="" disabled>
             接続先を選んでください
@@ -111,7 +113,7 @@ function DeviceProvider() {
             {providerLabel(id)}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -415,13 +417,12 @@ function Editor({
         {label}
       </Action>
       {draft.id && !affected.length && (
-        <button
-          className="danger"
-          type="button"
+        <Action
+          variant="destructive"
           onClick={() => (confirm ? remove() : setConfirm(true))}
         >
           {confirm ? "削除を確定" : "プロファイルを削除"}
-        </button>
+        </Action>
       )}
     </div>
   );
@@ -568,7 +569,7 @@ function ThinkingField({
   return (
     <label>
       思考レベル
-      <select
+      <Select
         value={draft.reasoning ?? options[0]}
         onChange={(e) =>
           edit({
@@ -582,7 +583,7 @@ function ThinkingField({
             {thinkingLabels[level]}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
@@ -617,7 +618,7 @@ function TextModel({
       {models.length > 0 && (
         <label>
           モデル
-          <select
+          <Select
             value={manual ? "*" : draft.model}
             onChange={(e) => choose(e.target.value)}
           >
@@ -632,7 +633,7 @@ function TextModel({
             {draft.provider !== "plamo" && (
               <option value="*">その他（ID を入力）</option>
             )}
-          </select>
+          </Select>
         </label>
       )}
       <ThinkingField draft={draft} edit={edit} options={options} />
@@ -677,13 +678,13 @@ function ModelFields({
         <p>記事の選別 · Ollama Cloud</p>
         <label>
           モデル
-          <select
+          <Select
             value={draft.model}
             onChange={(e) => edit({ ...draft, model: e.target.value })}
           >
             <option value="clef-2:cloud">Clef 2</option>
             <option value="clef:cloud">Clef</option>
-          </select>
+          </Select>
         </label>
       </>
     );
@@ -692,7 +693,7 @@ function ModelFields({
     <>
       <label>
         プロバイダー
-        <select
+        <Select
           value={draft.provider}
           onChange={(e) =>
             edit({
@@ -713,16 +714,16 @@ function ModelFields({
               {providerLabel(id)}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
       {providers.includes(draft.provider) ? (
         <TextModel draft={draft} edit={edit} key={draft.provider} />
       ) : (
         <label>
           モデル
-          <select disabled>
+          <Select disabled>
             <option>選択してください</option>
-          </select>
+          </Select>
         </label>
       )}
     </>

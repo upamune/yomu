@@ -109,7 +109,7 @@ private fun ArticleCompanion(m: ReaderModel, article: Article) {
 @Composable
 internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, tabletop: Boolean, sideWidth: Dp?) {
     val r = m.reading
-    val list = remember(m.data.articles, m.data.sources, r.query, r.filter) { m.data.filtered(r) }
+    val list = remember(m.data.articles, m.data.sources, r.query, r.filter, m.retainedUnread) { m.data.filtered(r, m.retainedUnread) }
     val a = m.article?.takeIf { selected ->
         r.detail || r.filter != "podcasts" || list.any { it.id == selected.id }
     }
@@ -199,7 +199,7 @@ internal fun Library(m: ReaderModel, start: Dp, end: Dp, verticalFold: Boolean, 
                                 })
                             }
                         } else if (list.isNotEmpty()) Note("左の一覧から記事を選択")
-                        else TextButton({ m.startSubscribe(feed = true) }) { Text("サイトを購読") }
+                        else OutlinedButton({ m.startSubscribe(feed = true) }) { Text("サイトを購読") }
                     }
                 }
             }
@@ -265,10 +265,10 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                     else -> "記事はありません"
                 })
                 when {
-                    podcasts && r.query.isNotBlank() -> TextButton({ m.select(r.filter) }) { Text("検索をクリア") }
-                    podcasts -> TextButton({ m.startSubscribe(feed = true) }) { Text("番組を探す") }
-                    r.filter == "all" && r.query.isBlank() -> TextButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
-                    else -> TextButton({ m.select() }) { Text("すべての記事へ") }
+                    podcasts && r.query.isNotBlank() -> OutlinedButton({ m.select(r.filter) }) { Text("検索をクリア") }
+                    podcasts -> OutlinedButton({ m.startSubscribe(feed = true) }) { Text("番組を探す") }
+                    r.filter == "all" && r.query.isBlank() -> OutlinedButton({ m.startSubscribe(feed = true) }) { Text("購読を追加") }
+                    else -> OutlinedButton({ m.select() }) { Text("すべての記事へ") }
                 }
             }
         } else key(r.filter, r.query) {
@@ -290,7 +290,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
             }
             HorizontalDivider()
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.md), verticalAlignment = Alignment.CenterVertically) {
-                Text("${NumberFormat.getIntegerInstance().format(list.size)} 件", Modifier.weight(1f), fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
+                Text("${NumberFormat.getIntegerInstance().format(if (r.filter == "unread") list.count { !it.read } else list.size)} 件", Modifier.weight(1f), fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
                 Action(Glyph.CheckCheck, "表示中を既読にする") {
                     markAll = list.filterNot { it.read }
                 }
@@ -458,7 +458,7 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
         Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).padding(start = Space.lg, end = Space.xs),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Note("記事が更新されました") }
-            TextButton({ m.open(latest, exact = true) }) { Text("最新版を開く") }
+            OutlinedButton({ m.open(latest, exact = true) }) { Text("最新版を開く") }
         }
     }
     val pane = m.reading.episodePane
@@ -514,7 +514,7 @@ private fun ColumnScope.ReaderContent(m: ReaderModel, a: Article, list: List<Art
                 }
             }
             ShareAction(m, a)
-            Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal) { m.showingOriginal = true }
+            Action(Glyph.Globe, "元のページを表示", enabled = hasOriginal, shortcut = "O") { m.showingOriginal = true }
             ArticleMenu(m, a, latest?.revision == a.revision, compact || progress != null)
         }
     }
@@ -600,7 +600,7 @@ private fun ColumnScope.Body(m: ReaderModel, a: Article, parallel: Boolean, dock
                             }, Modifier.weight(1f), fontSize = ReaderType.label, fontWeight = FontWeight.Medium)
                             if (busy && brief.summary == null) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             if (brief.status == "failed" && a.revision == m.data.articles.find { it.id == a.id }?.revision)
-                                TextButton({ m.refreshArticle(a, "summary") }, enabled = m.busy == 0) { Text("要約を再試行") }
+                                OutlinedButton({ m.refreshArticle(a, "summary") }, enabled = m.busy == 0) { Text("要約を再試行") }
                             if (brief.summary != null) Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null,
                                 Modifier.size(18.dp), tint = colors.onSurfaceVariant)
                         }
@@ -829,7 +829,7 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
                 placeholder = { Text("どこで、何が気になった？") },
                 supportingText = { Text("${note.length} / 1,000") })
         }, confirmButton = {
-            TextButton({ m.memo(a, note, "saved"); editing = false }, enabled = note.isNotBlank() && note.length <= 1000) { Text("保存") }
+            OutlinedButton({ m.memo(a, note, "saved"); editing = false }, enabled = note.isNotBlank() && note.length <= 1000) { Text("保存") }
         }, dismissButton = { TextButton({ editing = false }) { Text("キャンセル") } })
     }
     val ready = latest && m.busy == 0 && a.content !in setOf("queued", "fetching")
@@ -882,6 +882,14 @@ private fun ArticleMenu(m: ReaderModel, a: Article, latest: Boolean, showStar: B
 @Composable
 private fun Adjust(m: ReaderModel, a: Article, dismiss: () -> Unit) {
     var tags by rememberSaveable { mutableStateOf(a.tags.joinToString(", ")) }
+    var confirmClear by rememberSaveable(a.id) { mutableStateOf(false) }
+    if (confirmClear) {
+        Confirm("評価履歴を消しますか？", "この記事の評価履歴を消します。", "消す", { confirmClear = false }) {
+            m.post("/history/clear", json("articleId" to a.id))
+            confirmClear = false
+            dismiss()
+        }
+    }
     AlertDialog(onDismissRequest = dismiss, title = { Text("この記事を調整") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
             Note("${a.score} 点 ・ ${a.reason}")
@@ -896,7 +904,7 @@ private fun Adjust(m: ReaderModel, a: Article, dismiss: () -> Unit) {
             }
             Toggle("この記事をミュート", a.muted) { m.change(a, "muted", JsonPrimitive(it)) }
             Field("タグをカンマで区切る", tags, { tags = it })
-            TextButton({ m.post("/history/clear", json("articleId" to a.id)); dismiss() }) { Text("この記事の評価履歴を消す") }
+            DestructiveAction("この記事の評価履歴を消す") { confirmClear = true }
         }
     }, confirmButton = { TextButton({
         val values = tags.split(',', '、').map { it.trim() }.filter { it.isNotBlank() }.distinct()

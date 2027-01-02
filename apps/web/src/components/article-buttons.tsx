@@ -9,8 +9,10 @@ import {
 
 import { safeUrl } from "../lib/library";
 import type { Article } from "../lib/library";
+import { withKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { IconButton } from "./ui/controls";
+import { KeyHint } from "./ui/shortcut";
 
 interface ToggleProps {
   active: boolean;
@@ -64,16 +66,18 @@ export function StarButton({ active, change }: ToggleProps) {
 }
 
 export function OriginalLink({ href }: { href: string }) {
+  const label = withKey("原文を開く", "openOriginal");
   return (
     <a
       href={href}
       className="ib original-link"
-      aria-label="原文を開く"
-      title="原文を開く"
+      aria-label={label}
+      title={label}
       target="_blank"
       rel="noopener noreferrer"
     >
       <ExternalLink aria-hidden="true" />
+      <KeyHint name="openOriginal" />
     </a>
   );
 }

@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#elseif os(iOS)
+import UIKit
+#endif
 
 enum Shelf: Hashable {
     case all, unread, saved, podcasts, archive, duplicates, picks, stars, muted
@@ -102,6 +107,14 @@ final class Reader {
     var translation = ReadingText()
     private(set) var refreshingArticle = false
     private(set) var imageRetry = 0
+    private var retainedUnread: Set<String> = []
+
+    func retainUnread(_ articles: [Article]) {
+        guard shelf == .unread else { return }
+        let ids = Set(articles.filter { !$0.read }.map(\.id))
+        guard !ids.isSubset(of: retainedUnread) else { return }
+        retainedUnread.formUnion(ids)
+    }
 
     enum ArticleUpdate: String, Encodable, Sendable {
         case expand, extract, generate, summary, transcribe
@@ -181,7 +194,7 @@ final class Reader {
                 case .archive: item.reading?.archivedAt != nil
                 case .duplicates: item.duplicateOf != nil
                 case .all: item.duplicateOf == nil
-                case .unread: (!item.read || item.id == pinned?.id) && !muted && item.duplicateOf == nil
+                case .unread: (!item.read || retainedUnread.contains(item.id)) && !muted && item.duplicateOf == nil
                 case .podcasts: item.episode != nil
                 case .saved: item.saved
                 case .picks: item.level != "off" && !muted && item.duplicateOf == nil
@@ -209,9 +222,15 @@ final class Reader {
     }
 
     func filter(_ shelf: Shelf, query: String = "") {
+        if shelf != .unread {
+            retainedUnread.removeAll()
+        }
         self.shelf = shelf
         search = query
         isSearching = !query.isEmpty
+        if shelf == .unread {
+            retainUnread(rows)
+        }
         pinned = nil
         comparison = []
         firstRow = nil
@@ -245,7 +264,10 @@ final class Reader {
         } else {
             paragraph = nil
         }
-        if let current, !current.read { library.update(current, "read", .flag(true)) }
+        if let current, !current.read {
+            if shelf == .unread { retainedUnread.insert(current.id) }
+            library.update(current, "read", .flag(true))
+        }
         panel = nil
         if (changed || openingShare), !exact, target == nil, article.saved, article.reading?.parallel == true,
             !article.paragraphs.isEmpty, !library.preferred("translation").isEmpty || library.state.settings.cached(article.rss)?.translation != nil {
@@ -301,6 +323,14 @@ final class Reader {
             isSearching = true
             searchFocused = true
         case "?": panel = .keys
+        case "o":
+            if let url = current?.url.link {
+                #if os(macOS)
+                NSWorkspace.shared.open(url)
+                #elseif os(iOS)
+                UIApplication.shared.open(url)
+                #endif
+            }
         default: break
         }
     }

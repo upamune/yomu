@@ -1,13 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
-import {
-  Check,
-  ChevronDown,
-  CodeXml,
-  Copy,
-  Languages,
-  Pilcrow,
-} from "lucide-react";
+import { Check, CodeXml, Copy, Languages, Pilcrow } from "lucide-react";
 import { useState, useRef, useEffect, useEffectEvent } from "react";
+import type * as React from "react";
 
 import type {
   AIProfile,
@@ -19,10 +13,10 @@ import { modes, displayAt } from "../lib/place";
 import type { Mode, Place } from "../lib/place";
 import { usePreferred, profileFor, providerTitle } from "../lib/provider";
 import { request, errorText } from "../lib/session";
-import { commands, matchKey } from "../lib/shortcuts";
+import { commands, matchKey, withKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { MarkedText } from "./notebook";
-import { IconButton } from "./ui/controls";
+import { Action, IconButton } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
 
 function preparedTranslation(article: Article, assigned?: AIProfile) {
@@ -321,14 +315,15 @@ function Destination({ reading }: { reading: Reading }) {
 export function TranslationMenu({
   reading,
   current,
+  triggerRef,
 }: {
   reading: Reading;
   current: () => number;
+  triggerRef: React.RefObject<HTMLButtonElement | null>;
 }) {
   const { mode, single, change, toggle, provider } = reading;
   const [open, setOpen] = useState(false);
   const paragraph = useRef(0);
-  const translated = mode !== "original" || single !== undefined;
   const select = (name: Mode | "translate") => {
     setOpen(false);
     if (name === "translate") {
@@ -340,10 +335,10 @@ export function TranslationMenu({
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
-        className="ib translate-trigger"
-        aria-label="翻訳と本文の表示"
-        title="翻訳と本文の表示"
-        data-active={translated}
+        ref={triggerRef}
+        className="ib"
+        aria-label={withKey("翻訳と本文の表示", "viewMenu")}
+        title={withKey("翻訳と本文の表示", "viewMenu")}
         onPointerDown={() => {
           paragraph.current = current();
         }}
@@ -352,8 +347,7 @@ export function TranslationMenu({
         }}
       >
         <Languages />
-        <span>{mode === "bilingual" ? "対訳" : "翻訳"}</span>
-        <ChevronDown />
+        <KeyHint name="viewMenu" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -424,13 +418,9 @@ export function TranslationStatus({ reading }: { reading: Reading }) {
   return (
     <div className="translation-status danger" role="alert">
       {error}
-      <button
-        type="button"
-        className="link-action"
-        onClick={() => reading.more()}
-      >
+      <Action variant="outline" onClick={() => reading.more()}>
         翻訳を再開
-      </button>
+      </Action>
     </div>
   );
 }

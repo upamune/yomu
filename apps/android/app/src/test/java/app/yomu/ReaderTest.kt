@@ -441,6 +441,22 @@ class ReaderTest {
         assertEquals(1, muted.filtered(Reading(filter = "muted")).size)
     }
 
+    @Test fun retainedUnreadOnlyExtendsUnreadView() {
+        val state = snapshot.copy(articles = listOf(
+            item.copy(id = "old", title = "Old", read = true, published = 40),
+            item.copy(id = "fresh", title = "Fresh", read = false, published = 30),
+            item.copy(id = "kept", title = "Kept", read = true, published = 20),
+            item.copy(id = "muted", title = "Muted", read = false, muted = true, published = 10)
+        ))
+        assertEquals(listOf("fresh"), state.filtered(Reading(filter = "unread")).map { it.id })
+        assertEquals(listOf("fresh", "kept"), state.filtered(Reading(filter = "unread"), setOf("kept")).map { it.id })
+        assertEquals(listOf("fresh"), state.filtered(Reading(filter = "unread", query = "fresh"), setOf("kept")).map { it.id })
+        assertEquals(listOf("kept"), state.filtered(Reading(filter = "unread", query = "kept"), setOf("kept")).map { it.id })
+        assertTrue(state.filtered(Reading(filter = "unread", query = "kept")).isEmpty())
+        assertEquals(state.filtered(Reading()), state.filtered(Reading(), setOf("kept")))
+        assertEquals(listOf("old", "fresh", "kept", "muted"), state.filtered(Reading()).map { it.id })
+    }
+
     @Test fun preserveManualAndExplicitUnreadAfterCursorReset() {
         val pending = listOf(
             Op(target = "a", field = "read", value = JsonPrimitive(false), base = 9),

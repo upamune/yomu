@@ -79,6 +79,17 @@ internal fun LinkRow(icon: ImageVector, title: String, selected: Boolean = false
         if (count != null) { Spacer(Modifier.width(Space.sm)); Note(count) }
     }
 }
+
+@Composable
+internal fun DestructiveAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error)
+    ) { Text(label) }
+}
+
 @Composable
 internal fun Choices(options: List<Pair<String, String>>, value: String?, change: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {

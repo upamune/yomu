@@ -213,6 +213,10 @@ struct Headlines: View {
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Ink.list)
+            .onChange(of: reader.shelf == .unread ? rows.filter { !$0.read }.map(\.id) : [], initial: true) { _, _ in
+                guard reader.shelf == .unread else { return }
+                reader.retainUnread(rows)
+            }
             .onChange(of: reader.searchFocused, initial: true) { _, value in searching = value }
             .onChange(of: searching) { _, value in reader.searchFocused = value }
             .confirmationDialog(
@@ -232,6 +236,7 @@ struct Headlines: View {
                     Button("番組を探す") { reader.panel = .subscribe("") }.buttonStyle(.borderedProminent)
                 } else {
                     Button("検索をクリア") { reader.filter(.podcasts) }
+                        .buttonStyle(.bordered)
                 }
             }
         } else if library.state.sources.isEmpty && library.state.articles.isEmpty && !reader.isSearching {
@@ -248,7 +253,7 @@ struct Headlines: View {
                         }
                     }.buttonStyle(.borderedProminent).controlSize(.large)
                     Button("購読を移行する（OPML）") { reader.panel = .sources }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.bordered)
                 }
             }
         } else if reader.shelf == .saved && !reader.isSearching {
@@ -274,7 +279,7 @@ struct Headlines: View {
         HStack(spacing: 0) {
             if sidebarButton { IconButton("ライブラリ", "sidebar.left") { reader.panel = .sidebar } }
             Text(reader.title).font(.title3.bold()).lineLimit(1).padding(.leading, Space.tight).help(reader.title)
-            Text(rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(Ink.dim)
+            Text(reader.shelf == .unread ? rows.filter { !$0.read }.count : rows.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(Ink.dim)
                 .padding(.leading, Space.sm)
             Spacer(minLength: 0)
             if reader.shelf == .saved {
@@ -287,6 +292,7 @@ struct Headlines: View {
                 Button("購読元の管理", systemImage: "slider.horizontal.3") { reader.panel = .sources }
                 Button("同期", systemImage: "arrow.clockwise") { Task { await library.sync() } }
                 Button("表示中の記事を既読にする", systemImage: "checkmark.circle") {
+                    reader.retainUnread(rows)
                     markAll = rows.filter { !$0.read }.map {
                         Change(target: $0.id, field: "read", value: .flag(true), base: $0.version)
                     }

@@ -146,9 +146,6 @@ struct SubscriptionView: View {
                         .lineLimit(2...5).disabled(busy)
                     if saveNote.utf16.count > 1000 { Text("保存メモは1,000文字以内で入力してください。").foregroundStyle(Ink.link) }
                 }
-                if !feed, let provider = library.state.settings.later?.provider, !provider.isEmpty {
-                    Text("保存すると、\(library.providerLabel(library.state.settings.ai?.profile("laterSummary")?.provider ?? provider)) で要点と質問例を作ります。").font(.caption)
-                }
                 if feed && !catalog && !library.isLocalMac && (from == nil || result?.feeds.isEmpty != false || advanced) {
                     DisclosureGroup(render ? "詳細設定 · JavaScript オン" : "詳細設定", isExpanded: $advanced) {
                         Toggle("JavaScript で描画して検出", isOn: $render).onChange(of: render) { clear() }
@@ -360,7 +357,7 @@ private struct SourceForm: View {
                 Button("抽出規則を再設定") { reader.panel = .subscribe(current.url, current) }
                 Button("記事を表示") { reader.filter(.source(current.id)) }
             }
-            Button("購読を解除", role: .destructive) { removing = true }
+            DestructiveActionButton("購読を解除") { removing = true }
         }.confirmationDialog("購読を解除しますか？", isPresented: $removing) {
             Button("解除する", role: .destructive) {
                 library.update(current, "unsubscribe", .flag(true))

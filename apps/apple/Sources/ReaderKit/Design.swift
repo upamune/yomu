@@ -58,8 +58,20 @@ extension EnvironmentValues {
     #endif
 }
 
-struct IconButton: View {
+struct ReaderIconLabel: View {
     @Environment(\.showsShortcuts) private var shortcuts
+    let icon: String
+    var key: String? = nil
+    var body: some View {
+        HStack(spacing: Space.micro) {
+            Image(systemName: icon).font(.body.weight(.medium))
+            if shortcuts, let key { Text(key).font(.caption2.monospaced()).foregroundStyle(Ink.dim) }
+        }
+        .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+    }
+}
+
+struct IconButton: View {
     let label: String
     let icon: String
     let action: () -> Void
@@ -72,11 +84,7 @@ struct IconButton: View {
     }
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Space.micro) {
-                Image(systemName: icon).font(.body.weight(.medium))
-                if shortcuts, let key { Text(key).font(.caption2.monospaced()).foregroundStyle(Ink.dim) }
-            }
-            .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
+            ReaderIconLabel(icon: icon, key: key)
         }.buttonStyle(.plain).help(label).accessibilityLabel(label)
     }
 }

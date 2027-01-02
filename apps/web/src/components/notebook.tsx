@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import type {
   Article,
   Highlight,
@@ -290,7 +292,7 @@ export function Notes() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <select
+        <Select
           aria-label="タグで絞り込む"
           value={tag}
           onChange={(e) => setTag(e.target.value)}
@@ -301,7 +303,7 @@ export function Notes() {
               {name}
             </option>
           ))}
-        </select>
+        </Select>
         {results.map((entry) => (
           <EntryRow key={entry.article.id + entry.mark.id} {...entry} />
         ))}

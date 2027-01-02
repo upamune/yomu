@@ -40,23 +40,27 @@ struct SettingsView: View {
             Section {
                 NavigationLink("AI の設定") { AISettingsView() }
             }
-            Section("関心") {
+            DisclosureGroup("関心の学習") {
                 Toggle("自動でスター・強調を付ける", isOn: $settings.enabled)
                 Picker("評価の半減期", selection: $settings.days) {
                     ForEach([7, 21, 60], id: \.self) { Text("\($0) 日").tag($0) }
                 }
-                Button("予測を隠して評価") { reader.panel = .assessment }
-                Button("関心履歴を削除", role: .destructive) { clearing = true }
+                Button("予測を隠して評価") { reader.panel = .assessment }.buttonStyle(.bordered)
+                DestructiveActionButton("関心履歴を削除") { clearing = true }
             }
-            Section("定時便") {
+            DisclosureGroup("定時便と外部配信") {
                 TextField("時刻（07:30, 12:15）", text: $times).autocorrectionDisabled()
                 TextField("タイムゾーン", text: $settings.zone).autocorrectionDisabled()
                 DaysPicker(weekdays: $settings.weekdays)
                 Text("時刻や曜日を空にすると定時便を休止します。").font(.caption).foregroundStyle(.secondary)
-            }
-            if !library.isLocalMac {
-                route("メール", binding: $settings.email)
-                route("Webhook", binding: $settings.webhook)
+                if !library.isLocalMac {
+                    route("メール", binding: $settings.email)
+                    route("Webhook", binding: $settings.webhook)
+                }
+                Text("有効にすると、サーバーに登録された本人宛ての送信先に配信されます。").font(.caption).foregroundStyle(.secondary)
+                NavigationLink("定時便を追加・管理") { SeriesView() }
+                NavigationLink("配信履歴") { DeliveryList() }
+                NavigationLink("専用 RSS") { FeedSettings() }
             }
             Section {
                 AsyncButton("設定を保存", icon: "checkmark") {
@@ -65,15 +69,11 @@ struct SettingsView: View {
                     try await library.settings(SettingsDelta(initial, settings))
                     reader.panel = nil
                 }
-            } footer: {
-                Text("有効にすると、サーバーに登録された本人宛ての送信先に配信されます。")
+                .buttonStyle(.borderedProminent)
             }
-            Section {
-                NavigationLink("定時便を追加・管理") { SeriesView() }
-                NavigationLink("配信履歴") { DeliveryList() }
-                NavigationLink("専用 RSS") { FeedSettings() }
-                Button("端末とサインアウト") { reader.panel = .devices }
-                Button("購読元の管理・OPML") { reader.panel = .sources }
+            DisclosureGroup("端末とデータの管理") {
+                destinationButton("端末とサインアウト") { reader.panel = .devices }
+                destinationButton("購読元の管理・OPML") { reader.panel = .sources }
             }
         }.confirmationDialog("関心履歴を削除しますか？", isPresented: $clearing) {
             Button("削除", role: .destructive) {
@@ -84,6 +84,21 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private func destinationButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func route(_ title: String, binding: Binding<Route>) -> some View {
@@ -99,6 +114,25 @@ struct SettingsView: View {
                 Text("スターのみ").tag("stars")
             }
         }
+    }
+}
+
+struct DestructiveActionButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(role: .destructive, action: action) {
+            Text(title)
+        }
+        .buttonStyle(.bordered)
+        .tint(.red)
+        .accessibilityLabel(title)
     }
 }
 
@@ -188,7 +222,7 @@ struct DeviceList: View {
                         issue.buttonStyle(.borderedProminent).controlSize(.large)
                     } else {
                         ticket
-                        issue.buttonStyle(.borderless)
+                        issue.buttonStyle(.bordered)
                         Text("再発行すると、前のコードは使えなくなります。").font(.footnote).foregroundStyle(.secondary)
                     }
                 }.multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, Space.sm)
@@ -201,12 +235,12 @@ struct DeviceList: View {
                         if device.id == library.session?.deviceId {
                             Text("この端末").foregroundStyle(.secondary)
                         } else {
-                            Button("失効", role: .destructive) { revoke = device }
+                            DestructiveActionButton("失効") { revoke = device }
                         }
                     }
                 }
             }
-            Button("この端末からサインアウト", role: .destructive) { signOut = true }
+            DestructiveActionButton("この端末からサインアウト") { signOut = true }
         }
         .task {
             do { try await reload() } catch { library.notice = error.localizedDescription }

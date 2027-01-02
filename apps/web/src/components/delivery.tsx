@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Mail, Plus, Rss, Webhook, X } from "lucide-react";
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import { dateLabel, folderNames } from "../lib/library";
 import type { Route } from "../lib/library";
 import { request, sync } from "../lib/session";
@@ -37,7 +39,7 @@ function Channel({
       <div className="columns">
         <label>
           タイミング
-          <select
+          <Select
             value={value.mode}
             onChange={(event) =>
               onChange({
@@ -48,11 +50,11 @@ function Channel({
           >
             <option value="instant">新着ごと</option>
             <option value="edition">定時便</option>
-          </select>
+          </Select>
         </label>
         <label>
           対象
-          <select
+          <Select
             value={value.filter}
             onChange={(event) => {
               const key = event.target.value;
@@ -64,7 +66,7 @@ function Channel({
             <option value="all">すべて</option>
             <option value="stars">スターのみ</option>
             <option value="picks">スターと強調</option>
-          </select>
+          </Select>
         </label>
       </div>
     </fieldset>
@@ -374,14 +376,14 @@ function Series() {
       </label>
       <label>
         収集する対象
-        <select value={kind} onChange={(event) => setKind(event.target.value)}>
+        <Select value={kind} onChange={(event) => setKind(event.target.value)}>
           <option value="new">新着記事</option>
           <option value="saved">あとで読むに追加した記事</option>
-        </select>
+        </Select>
       </label>
       <label>
         対象フォルダ
-        <select
+        <Select
           value={folder}
           onChange={(event) => setFolder(event.target.value)}
         >
@@ -389,7 +391,7 @@ function Series() {
           {Array.from(new Set(library.sources.flatMap(folderNames)), (name) => (
             <option key={name}>{name}</option>
           ))}
-        </select>
+        </Select>
       </label>
       <label>
         検索語（任意）

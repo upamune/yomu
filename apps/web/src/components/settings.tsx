@@ -1,7 +1,16 @@
 import { useLocalStorage } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, LogOut, RefreshCw, Trash } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  LogOut,
+  RefreshCw,
+  Save,
+  Trash,
+} from "lucide-react";
 import { useState } from "react";
+
+import { Select } from "@/components/ui/select";
 
 import { logout, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
@@ -28,18 +37,18 @@ export function Settings() {
       <div className="columns">
         <label>
           表示
-          <select
+          <Select
             value={theme}
             onChange={(event) => changeTheme(event.target.value)}
           >
             <option value="auto">システム</option>
             <option value="light">ライト</option>
             <option value="dark">ダーク</option>
-          </select>
+          </Select>
         </label>
         <label>
           本文サイズ
-          <select
+          <Select
             value={font}
             onChange={(event) => changeFont(event.target.value)}
           >
@@ -47,7 +56,7 @@ export function Settings() {
             <option value="normal">標準</option>
             <option value="large">大</option>
             <option value="largest">特大</option>
-          </select>
+          </Select>
         </label>
       </div>
       <button
@@ -56,66 +65,110 @@ export function Settings() {
         onClick={() => open({ kind: "aiSettings" })}
       >
         AI の設定
+        <ChevronRight className="chevron" aria-hidden="true" />
       </button>
-      <h3>関心の学習</h3>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(event) => setEnabled(event.target.checked)}
-        />
-        自動でスターや強調を付ける
-      </label>
-      <label>
-        過去の評価の影響が半分になるまで
-        <select
-          value={days}
-          onChange={(event) => setDays(Number(event.target.value))}
-        >
-          {[7, 21, 60].map((value) => (
-            <option key={value} value={value}>
-              {value} 日
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="actions spread">
-        <Action onClick={() => open({ kind: "evaluation" })}>判定を検証</Action>
-        <Action
-          primary
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              await request("settings", { days, enabled }, "PUT");
-              await sync();
-              notify("学習設定を保存しました");
-              open();
-            })
-          }
-        >
-          学習設定を保存
-        </Action>
-      </div>
-      <button
-        type="button"
-        className="row"
-        onClick={() => navigate({ view: "muted" })}
-      >
-        ミュートした記事
-      </button>
-      <button
-        type="button"
-        className="row"
-        onClick={() => open({ kind: "add" })}
-      >
-        購読を追加・OPML 読み込み
-      </button>
+      <details className="settings-group">
+        <summary className="row">
+          関心の学習
+          <ChevronRight className="chevron" aria-hidden="true" />
+        </summary>
+        <div className="settings-group-body">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            自動でスターや強調を付ける
+          </label>
+          <label>
+            過去の評価の影響が半分になるまで
+            <Select
+              value={days}
+              onChange={(event) => setDays(Number(event.target.value))}
+            >
+              {[7, 21, 60].map((value) => (
+                <option key={value} value={value}>
+                  {value} 日
+                </option>
+              ))}
+            </Select>
+          </label>
+          <div className="actions spread">
+            <Action onClick={() => open({ kind: "evaluation" })}>
+              <CircleCheck />
+              判定を検証
+            </Action>
+            <Action
+              primary
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await request("settings", { days, enabled }, "PUT");
+                  await sync();
+                  notify("学習設定を保存しました");
+                  open();
+                })
+              }
+            >
+              <Save />
+              学習設定を保存
+            </Action>
+          </div>
+          <div className="actions">
+            <Action
+              variant="destructive"
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (!confirm("すべての記事の関心履歴を削除しますか？")) {
+                    return;
+                  }
+                  await request("history/clear", {});
+                  await sync();
+                  open();
+                  notify("履歴を削除しました");
+                })
+              }
+            >
+              <Trash />
+              関心履歴を削除
+            </Action>
+          </div>
+        </div>
+      </details>
+      <details className="settings-group">
+        <summary className="row">
+          購読と記事の管理
+          <ChevronRight className="chevron" aria-hidden="true" />
+        </summary>
+        <div className="settings-group-body">
+          <button
+            type="button"
+            className="row"
+            onClick={() => navigate({ view: "muted" })}
+          >
+            ミュートした記事
+            <ChevronRight className="chevron" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="row"
+            onClick={() => open({ kind: "add" })}
+          >
+            購読を追加・OPML 読み込み
+            <ChevronRight className="chevron" aria-hidden="true" />
+          </button>
+          <Archive />
+        </div>
+      </details>
       <button
         type="button"
         className="row"
         onClick={() => open({ kind: "delivery" })}
       >
         定時便と外部配信
+        <ChevronRight className="chevron" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -123,59 +176,48 @@ export function Settings() {
         onClick={() => open({ kind: "devices" })}
       >
         端末の管理
+        <ChevronRight className="chevron" aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className="row"
-        onClick={() =>
-          run(async () => {
-            await sync();
-            open();
-          })
-        }
-      >
-        今すぐ同期 <RefreshCw />
-      </button>
-      <h3>書き出し</h3>
-      <Archive />
+      <details className="settings-group">
+        <summary className="row">
+          同期とログアウト
+          <ChevronRight className="chevron" aria-hidden="true" />
+        </summary>
+        <div className="settings-group-body">
+          <div className="actions spread">
+            <Action
+              onClick={() =>
+                run(async () => {
+                  await sync();
+                  open();
+                })
+              }
+            >
+              <RefreshCw />
+              今すぐ同期
+            </Action>
+
+            <Action
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  if (
+                    confirm(
+                      "未送信の変更とキャッシュをこのブラウザーから消去し、ログアウトしますか？"
+                    )
+                  ) {
+                    await logout();
+                  }
+                })
+              }
+            >
+              <LogOut />
+              ログアウト
+            </Action>
+          </div>
+        </div>
+      </details>
       {notice}
-      <div className="actions spread">
-        <button
-          type="button"
-          className="danger"
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              if (!confirm("すべての記事の関心履歴を削除しますか？")) {
-                return;
-              }
-              await request("history/clear", {});
-              await sync();
-              open();
-              notify("履歴を削除しました");
-            })
-          }
-        >
-          関心履歴を削除
-        </button>
-        <Action
-          disabled={busy}
-          onClick={() =>
-            run(async () => {
-              if (
-                confirm(
-                  "未送信の変更とキャッシュをこのブラウザーから消去し、ログアウトしますか？"
-                )
-              ) {
-                await logout();
-              }
-            })
-          }
-        >
-          <LogOut />
-          ログアウト
-        </Action>
-      </div>
     </Sheet>
   );
 }

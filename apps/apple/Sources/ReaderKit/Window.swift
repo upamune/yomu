@@ -44,6 +44,7 @@ public struct ReaderWindow: View {
 private struct Registration: View {
     @Environment(Library.self) var library
     @State private var host = ""
+    @State private var step = 0
     @State private var code = ""
     @State private var invalid = false
     private var digits: String? { PairingCode.digits(code) }
@@ -54,67 +55,99 @@ private struct Registration: View {
     #endif
     @State private var busy = false
     @State private var problem: String?
+    private var validName: Bool { !name.trimmed.isEmpty && name.trimmed.utf16.count <= 120 }
+
+    @ViewBuilder private var serverStep: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("サーバー").font(.subheadline.weight(.medium))
+            TextField("https://yomu.example.com", text: $host).accessibilityIdentifier("host")
+                .autocorrectionDisabled()
+                #if os(iOS)
+                    .keyboardType(.URL).textInputAutocapitalization(.never)
+                #endif
+            Text("端末名").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
+            TextField("端末名", text: $name)
+            if !validName {
+                Text("端末名は1〜120文字で入力してください。").font(.footnote).foregroundStyle(Ink.danger)
+            }
+        }.textFieldStyle(.roundedBorder).controlSize(.large)
+    }
+
+    @ViewBuilder private var codeStep: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("登録済みの端末で「端末の管理」を開き、ワンタイムコードを発行してください。")
+                .foregroundStyle(.secondary)
+            HStack {
+                Text("端末名: \(name.trimmed)").font(.subheadline.weight(.medium))
+                Spacer()
+                Button("変更") { step = 0 }
+                    .buttonStyle(.bordered).disabled(busy)
+                    .accessibilityIdentifier("change-name")
+            }
+            #if os(iOS)
+                ScanPairingCode(code: Binding(get: { code }, set: {
+                    code = $0
+                    invalid = false
+                }))
+                    .buttonStyle(.bordered).padding(.vertical, Space.tight)
+            #endif
+            Text("ワンタイムコード").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
+            #if os(iOS)
+                PairingField(code: $code, invalid: $invalid)
+                    .frame(height: 44).privacySensitive()
+            #else
+                TextField("0000 0000 0000 0000", text: $code)
+                    .font(.body.monospaced().weight(.medium)).textContentType(.oneTimeCode)
+                    .privacySensitive().autocorrectionDisabled().accessibilityIdentifier("code")
+                    .accessibilityLabel("ワンタイムコード")
+                    .onChange(of: code) { _, value in
+                        if let raw = PairingCode.digits(value) { code = PairingCode.grouped(raw) }
+                    }
+            #endif
+            if invalid || digits == nil {
+                Text("数字と A〜F の16文字を入力してください。").font(.footnote).foregroundStyle(Ink.danger)
+            }
+            Text("初めての端末では、サーバーで発行したコードを使います。")
+                .font(.footnote).foregroundStyle(.secondary)
+        }.textFieldStyle(.roundedBorder).controlSize(.large)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
                 YomuBrand(large: true)
                 Text("ライブラリに接続").font(.title2.bold())
-                Text("登録済みの端末で「端末の管理」を開き、ワンタイムコードを発行してください。")
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    Text("サーバー").font(.subheadline.weight(.medium))
-                    TextField("https://yomu.example.com", text: $host).accessibilityIdentifier("host")
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                            .keyboardType(.URL).textInputAutocapitalization(.never)
-                        #endif
-                    #if os(iOS)
-                        ScanPairingCode(code: Binding(get: { code }, set: {
-                            code = $0
-                            invalid = false
-                        }))
-                            .buttonStyle(.bordered).padding(.vertical, Space.tight)
-                    #endif
-                    Text("ワンタイムコード").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
-                    #if os(iOS)
-                        PairingField(code: $code, invalid: $invalid)
-                            .frame(height: 44).privacySensitive()
-                    #else
-                        TextField("0000 0000 0000 0000", text: $code)
-                            .font(.body.monospaced().weight(.medium)).textContentType(.oneTimeCode)
-                            .privacySensitive().autocorrectionDisabled().accessibilityIdentifier("code")
-                            .accessibilityLabel("ワンタイムコード")
-                            .onChange(of: code) { _, value in
-                                if let raw = PairingCode.digits(value) { code = PairingCode.grouped(raw) }
+                if step == 0 {
+                    serverStep
+                    if let problem { Text(problem).foregroundStyle(Ink.danger) }
+                    Button {
+                        step = 1
+                    } label: {
+                        Text("次へ").fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 28)
+                    }.accessibilityIdentifier("next").keyboardShortcut(.defaultAction).controlSize(.large)
+                        .buttonStyle(.borderedProminent).foregroundStyle(Ink.onLink)
+                        .disabled(!validName || host.trimmed.isEmpty)
+                } else {
+                    codeStep
+                    if let problem { Text(problem).foregroundStyle(Ink.danger) }
+                    Button {
+                        guard let digits, digits.count == 16, validName else { return }
+                        busy = true
+                        Task {
+                            defer { busy = false }
+                            do { try await library.pair(host, code: digits, name: name.trimmed) } catch {
+                                problem = error.localizedDescription
                             }
-                    #endif
-                    if invalid || digits == nil {
-                        Text("数字と A〜F の16文字を入力してください。").font(.footnote).foregroundStyle(Ink.danger)
-                    }
-                    Text("端末名").font(.subheadline.weight(.medium)).padding(.top, Space.tight)
-                    TextField("端末名", text: $name)
-                }.textFieldStyle(.roundedBorder).controlSize(.large)
-                if let problem { Text(problem).foregroundStyle(Ink.danger) }
-                Button {
-                    guard let digits, digits.count == 16 else { return }
-                    busy = true
-                    Task {
-                        defer { busy = false }
-                        do { try await library.pair(host, code: digits, name: name.trimmed) } catch {
-                            problem = error.localizedDescription
                         }
-                    }
-                } label: {
-                    HStack {
-                        if busy { ProgressView().controlSize(.small) }
-                        Text(busy ? "接続中…" : "端末を登録").fontWeight(.semibold)
-                    }.frame(maxWidth: .infinity, minHeight: 28)
-                }.accessibilityIdentifier("register").keyboardShortcut(.defaultAction).controlSize(.large)
-                    .buttonStyle(.borderedProminent).foregroundStyle(Ink.onLink)
-                    .disabled(busy || name.trimmed.isEmpty || invalid || digits?.count != 16 || host.trimmed.isEmpty)
-                Text("初めての端末では、サーバーで発行したコードを使います。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    } label: {
+                        HStack {
+                            if busy { ProgressView().controlSize(.small) }
+                            Text(busy ? "接続中…" : "端末を登録").fontWeight(.semibold)
+                        }.frame(maxWidth: .infinity, minHeight: 28)
+                    }.accessibilityIdentifier("register").keyboardShortcut(.defaultAction).controlSize(.large)
+                        .buttonStyle(.borderedProminent).foregroundStyle(Ink.onLink)
+                        .disabled(busy || !validName || invalid || digits?.count != 16 || host.trimmed.isEmpty)
+                }
             }.frame(maxWidth: 360, alignment: .leading).padding(Space.xl)
         }.background(Ink.paper).scrollBounceBehavior(.basedOnSize).defaultScrollAnchor(.center, for: .alignment)
     }

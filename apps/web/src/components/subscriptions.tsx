@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { folderNames, sourceOp, safeUrl } from "../lib/library";
 import type { Article, Source } from "../lib/library";
-import { profileFor, providerLabel } from "../lib/provider";
 import { enqueue, request, sync } from "../lib/session";
 import { useReader } from "../lib/view";
 import { download, Sheet, useAction } from "./common";
@@ -355,26 +354,12 @@ function UrlField({
   );
 }
 
-function summaryProvider(library: Selection["library"]) {
-  const provider =
-    library.settings.later?.provider &&
-    (profileFor(library.settings, "laterSummary")?.provider ??
-      library.settings.later.provider);
-  return provider;
-}
 function SavePage({ selection }: { selection: Selection }) {
   const { preview } = useReader();
-  const { busy, library, url } = selection;
-  const provider = summaryProvider(library);
+  const { busy, url } = selection;
   return (
     <>
       {preview && <p>デモでは一覧にある記事の URL だけを使えます。</p>}
-      {provider && (
-        <p>
-          要点を作成するため、本文の抜粋を {providerLabel(provider)}{" "}
-          に送ります。
-        </p>
-      )}
       {url.trim().length > 2048 && (
         <p>記事の URL は 2,048 文字以内で入力してください。</p>
       )}
@@ -649,9 +634,8 @@ export function SourceSettings({ source }: { source: Source }) {
       </label>
       {notice}
       <div className="actions spread">
-        <button
-          type="button"
-          className="danger"
+        <Action
+          variant="destructive"
           onClick={async () => {
             if (confirm("このサイトの巡回を停止しますか？")) {
               await enqueue(
@@ -662,7 +646,7 @@ export function SourceSettings({ source }: { source: Source }) {
           }}
         >
           購読を停止
-        </button>
+        </Action>
         <Action primary onClick={save}>
           保存
         </Action>

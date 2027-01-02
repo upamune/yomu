@@ -377,7 +377,7 @@ private struct AIProfileEditor: View {
             save(next)
         }.disabled(!providers.contains(draft.provider) || draft.model.trimmed.isEmpty || draft.name.trimmed.isEmpty)
         if !draft.id.isEmpty && uses.isEmpty {
-            Button("プロファイルを削除", role: .destructive) { deleting = true }
+            DestructiveActionButton("プロファイルを削除") { deleting = true }
                 .confirmationDialog("プロファイルを削除", isPresented: $deleting) {
                     Button("削除", role: .destructive) {
                         var next = config

@@ -28,7 +28,7 @@ import {
 import { enqueue, pair, queries, sync, useSession } from "../lib/session";
 import type { Panel, Place, Reader, ReadingTools } from "../lib/view";
 import {
-  articlesIn,
+  useViewArticles,
   useReader,
   useLibraryIndex,
   ReaderContext,
@@ -43,11 +43,12 @@ export const Route = createFileRoute("/")({
 });
 
 function Pair() {
-  const { busy, error, run } = useAction();
+  const { busy, error, clearError, run } = useAction();
   return (
     <PairForm
       busy={busy}
       error={error}
+      clearError={clearError}
       submit={(code, name) => run(() => pair(code, name))}
     />
   );
@@ -89,11 +90,8 @@ function Home() {
 
 type Session = ReturnType<typeof useSession>;
 function useSelection(library: Snapshot, place: Place) {
-  const { view, filter, q, item } = place;
-  const results = useMemo(
-    () => articlesIn(library, { view, filter, q }),
-    [library, view, filter, q]
-  );
+  const { view, filter, item } = place;
+  const results = useViewArticles(library, place);
   const issue = library.issues.find(
     (row) => view === "issue" && row.id === filter
   );

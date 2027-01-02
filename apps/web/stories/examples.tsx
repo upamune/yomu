@@ -21,7 +21,7 @@ import { Story } from "../src/components/story";
 import { Discover } from "../src/components/subscriptions";
 import { optimistic } from "../src/lib/library";
 import {
-  articlesIn,
+  useViewArticles,
   useLibraryIndex,
   ReaderContext,
   useReader,
@@ -133,7 +133,7 @@ function usePreview(
     }
   }, [notice]);
   const { sourcesById, articlesById } = useLibraryIndex(library);
-  const results = useMemo(() => articlesIn(library, place), [library, place]);
+  const results = useViewArticles(library, place);
   const navigate = (to: Place) => {
     setPlace(to);
     setPanel(undefined);

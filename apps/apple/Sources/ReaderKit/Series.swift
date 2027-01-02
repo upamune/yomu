@@ -34,7 +34,7 @@ struct SeriesView: View {
                                 [item.kind == "new" ? "新着" : "保存済み", item.folder ?? "", item.query].filter {
                                     !$0.isEmpty
                                 }.joined(separator: "・"))
-                            Button("配信を停止…", role: .destructive) { removing = item }
+                            DestructiveActionButton("配信を停止…") { removing = item }
                         }
                     }
                 }

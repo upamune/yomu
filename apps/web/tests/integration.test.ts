@@ -10,6 +10,7 @@ async function pair(page: Page, code: string) {
   await expect(page.getByText("このブラウザーを登録")).toBeVisible();
 
   await page.screenshot({ path: ".local/pair.png" });
+  await page.getByRole("button", { name: "次へ", exact: true }).click();
   await page.getByLabel("ワンタイムコード").fill(code);
   await page.getByRole("button", { name: "ライブラリを開く" }).click();
 
@@ -196,6 +197,7 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(story).toContainText("第2版");
 
     await button("設定").click();
+    await dialog.getByText("関心の学習", { exact: true }).click();
     await dialog.getByRole("button", { name: "判定を検証" }).click();
     await button("評価する記事を選ぶ").click();
     await button("読みたい").click();
@@ -203,16 +205,19 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(dialog).toContainText("スター的中率");
 
     await button("閉じる").click();
-    await button("メール・Webhook").click();
+    await button("設定").click();
+    await button("定時便と外部配信").click();
     await page.getByLabel("追加する時刻").fill("19:30");
     await button("時刻を追加").click();
     await button("配信設定を保存").click();
-    await button("メール・Webhook").click();
+    await button("設定").click();
+    await button("定時便と外部配信").click();
 
     await expect(dialog).toContainText("19:30");
 
     await button("閉じる").click();
-    await button("メール・Webhook").click();
+    await button("設定").click();
+    await button("定時便と外部配信").click();
     await dialog.getByText("条件別の定時便").click();
     await dialog.getByLabel("定時便の名前").fill("旅の週報");
     await button("定時便を追加").click();
@@ -485,16 +490,17 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await button("閉じる").click();
     await button("設定").click();
+    await dialog.getByText("同期とログアウト", { exact: true }).click();
     page.once("dialog", (d) => d.accept());
     await button("ログアウト").click();
     await page.waitForURL("http://127.0.0.1:3399/");
     await page.waitForLoadState();
 
-    await expect(page.getByLabel("ワンタイムコード")).toBeVisible();
+    await expect(page.getByLabel("端末名", { exact: true })).toBeVisible();
 
     await page.reload();
 
-    await expect(page.getByLabel("ワンタイムコード")).toBeVisible();
+    await expect(page.getByLabel("端末名", { exact: true })).toBeVisible();
   } finally {
     host.kill();
   }
@@ -767,7 +773,7 @@ test("browser default changes apply to new translations without mixing existing 
 
     await expect(page.locator("article.story")).not.toContainText("確認訳");
 
-    await click("翻訳と本文の表示");
+    await click("翻訳と本文の表示（V）");
 
     await expect(page.getByText(/翻訳 · Ollama Cloud/u)).toBeVisible();
   } finally {

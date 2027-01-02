@@ -461,9 +461,8 @@ private struct Actions: View {
         IconButton("AI に質問", "sparkles", key: "A") { reader.askHere() }
         if let url = article.url.link {
             Link(destination: url) {
-                Image(systemName: "arrow.up.right.square")
-                    .frame(minWidth: minimumTarget, minHeight: minimumTarget).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く")
+                ReaderIconLabel(icon: "arrow.up.right.square", key: "O")
+            }.buttonStyle(.plain).accessibilityLabel("原文を開く").help("原文を開く (O)")
         }
         Menu {
             Button(shortcuts ? "ハイライトを追加　H" : "ハイライトを追加", systemImage: "highlighter") { reader.highlight() }

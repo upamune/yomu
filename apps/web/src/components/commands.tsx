@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKey } from "react";
 
-import { op } from "../lib/library";
+import { op, safeUrl } from "../lib/library";
 import type { ArticleEdit } from "../lib/library";
 import { enqueue } from "../lib/session";
 import {
@@ -43,6 +43,11 @@ function bindings(reader: Reader, { move, back }: Navigation) {
     return result;
   }
   result.memos = () => open({ kind: "memos" });
+  const original = safeUrl(active.url);
+  if (original) {
+    result.openOriginal = () =>
+      window.open(original, "_blank", "noopener,noreferrer");
+  }
   if (reader.place.view === "saved" && active.saved) {
     result.finish = () => finishArticle(reader, active);
   }
@@ -51,6 +56,7 @@ function bindings(reader: Reader, { move, back }: Navigation) {
       "original",
       "bilingual",
       "translated",
+      "viewMenu",
       "translate",
       "ask",
       "annotate",

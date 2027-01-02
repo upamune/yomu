@@ -71,7 +71,7 @@ struct ReaderCommand: Identifiable {
         [
             .init("/", "検索"), .init("?", "ショートカット"), .init("J", "次の記事"), .init("K", "前の記事"),
             .init("S", "あとで読む"), .init("M", "既読・未読"), .init("F", "スター"), .init("R", "スターと強調"),
-            .init("L", "URL を追加"), .init("E", "読み終えて次へ"),
+            .init("L", "URL を追加"), .init("O", "原文を開く"), .init("E", "読み終えて次へ"),
             .init("B", "記事のメモ"), .init("H", "ハイライトを追加"), .init("N", "ハイライト"), .init("Q", "ライブラリに質問"),
             .init("A", "段落について AI に質問"),
         ] + modes + jumps
@@ -215,7 +215,7 @@ struct TranslationMenu: View {
             if state.request != nil {
                 ProgressView().controlSize(.small).frame(minWidth: minimumTarget, minHeight: minimumTarget)
             } else {
-                Image(systemName: "translate").frame(minWidth: minimumTarget, minHeight: minimumTarget)
+                ReaderIconLabel(icon: "translate")
                     .foregroundStyle(state.mode == "1" && state.single == nil ? Ink.ink : Ink.link)
             }
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

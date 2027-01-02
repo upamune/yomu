@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 
 import { articleMatcher, folderNames } from "./library";
 import type {
@@ -56,6 +56,7 @@ export type ReadingTools = Record<
   | "original"
   | "bilingual"
   | "translated"
+  | "viewMenu"
   | "translate"
   | "ask"
   | "annotate",
@@ -132,7 +133,8 @@ export function viewTitle(
 }
 export function articlesIn(
   library: Snapshot,
-  { view = "all", filter, q }: Place
+  { view = "all", filter, q }: Place,
+  retained?: ReadonlySet<string>
 ) {
   const bySource = new Map(
     library.sources.map((source) => [source.id, source])
@@ -162,7 +164,10 @@ export function articlesIn(
       folderNames(bySource.get(row.sourceId)).includes(filter ?? ""),
     tag: (row) => row.tags.includes(filter ?? ""),
     muted,
-    unread: (row) => !row.read && !muted(row) && !row.duplicateOf,
+    unread: (row) =>
+      !muted(row) &&
+      !row.duplicateOf &&
+      (!row.read || retained?.has(row.id) === true),
     picks: (row) => row.level !== "off" && !muted(row) && !row.duplicateOf,
     stars: (row) => row.level === "star",
     saved: (row) => row.saved,
@@ -181,6 +186,36 @@ export function articlesIn(
   return library.articles
     .filter(include)
     .toSorted((a, b) => order(b) - order(a));
+}
+
+const EMPTY_IDS: ReadonlySet<string> = new Set();
+
+export function useViewArticles(library: Snapshot, place: Place) {
+  const { view, filter, q } = place;
+  const [retained, setRetained] = useState<ReadonlySet<string>>(EMPTY_IDS);
+  const results = useMemo(
+    () =>
+      articlesIn(
+        library,
+        { view, filter, q },
+        view === "unread" ? retained : undefined
+      ),
+    [library, view, filter, q, retained]
+  );
+  if (view !== "unread") {
+    if (retained.size > 0) {
+      setRetained(EMPTY_IDS);
+    }
+    return results;
+  }
+  if (results.some((row) => !retained.has(row.id))) {
+    const ids = new Set(retained);
+    for (const row of results) {
+      ids.add(row.id);
+    }
+    setRetained(ids);
+  }
+  return results;
 }
 export function citationFor(article: Article, index = 0): Citation {
   return {

@@ -119,6 +119,10 @@ export function ArticleList({
 }) {
   const { open, place, library, results } = useReader();
   const { view, filter } = place;
+  const count =
+    view === "unread"
+      ? results.filter((row) => !row.read).length
+      : results.length;
   const scroll = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
     count: results.length,
@@ -147,7 +151,7 @@ export function ArticleList({
           <PanelLeft />
         </IconButton>
         <h2 title={name}>{title(name)}</h2>
-        <small>{results.length.toLocaleString("ja-JP")}</small>
+        <small>{count.toLocaleString("ja-JP")}</small>
         <IconButton
           label={view === "podcasts" ? "エピソードを検索" : "記事を検索"}
           shortcut="search"

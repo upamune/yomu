@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import { op, title } from "../lib/library";
 import type { Article, Settings } from "../lib/library";
 import { withoutPanel } from "../lib/place";
@@ -62,7 +64,7 @@ export function LaterSettings({ onSaved }: { onSaved: () => void }) {
     <div className="later-form">
       <label>
         RSS の新着から自動で追加
-        <select
+        <Select
           value={minimum}
           onChange={(e) =>
             setMinimum(
@@ -75,7 +77,7 @@ export function LaterSettings({ onSaved }: { onSaved: () => void }) {
           <option value={0}>手動で追加する</option>
           <option value={80}>厳選する（80 点以上）</option>
           <option value={55}>幅広く拾う（55 点以上）</option>
-        </select>
+        </Select>
       </label>
       <p>
         <SelectionLabel settings={library.settings} />1 回の取得につき上位 3
@@ -83,7 +85,7 @@ export function LaterSettings({ onSaved }: { onSaved: () => void }) {
       </p>
       <label>
         保存した記事の要点・話題・質問例
-        <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+        <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
           <option value="">作成しない</option>
           {assigned ? (
             <option value={provider || assigned.provider}>
@@ -96,7 +98,7 @@ export function LaterSettings({ onSaved }: { onSaved: () => void }) {
               </option>
             ))
           )}
-        </select>
+        </Select>
       </label>
       <p>{preview ? "デモでは外部に送信されません。" : providerHelp}</p>
       {notice}

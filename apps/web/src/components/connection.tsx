@@ -1,5 +1,5 @@
 import { ArrowRight, CloudOff, RefreshCw, ScanQrCode, X } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   compactCode,
@@ -24,7 +24,6 @@ function ScanControl({
 }) {
   return (
     <>
-      {" "}
       <Action
         variant="outline"
         disabled={busy}
@@ -35,118 +34,208 @@ function ScanControl({
         {scanning ? "カメラを閉じる" : "QR コードを読み取る"}
       </Action>
       {scanning && <PairScanner finish={finish} />}
-      <div className="pair-divider">
-        {scanning ? "QR コードを枠に合わせる" : "または手入力"}
-      </div>
+      {!scanning && <div className="pair-divider">または</div>}
     </>
   );
 }
 
+type PairStep = "name" | "code" | "scan";
+
 export function PairForm({
   busy,
   error,
+  clearError,
   submit,
 }: {
   busy: boolean;
   error: string;
+  clearError: () => void;
   submit: (code: string, name: string) => void;
 }) {
+  const [step, setStep] = useState<PairStep>(() =>
+    busy || error ? "code" : "name"
+  );
+  const [name, setName] = useState("Web");
   const [value, setValue] = useState("");
-  const [scanning, setScanning] = useState(false);
   const [problem, setProblem] = useState("");
+  const codeInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const moveFocus = useRef(false);
+
+  useEffect(() => {
+    if (!moveFocus.current) {
+      return;
+    }
+    moveFocus.current = false;
+    if (step === "code") {
+      codeInput.current?.focus();
+    }
+    if (step === "name") {
+      nameInput.current?.focus();
+    }
+  }, [step]);
+
+  const trimmedName = name.trim();
+  const stepNumber = step === "name" ? 1 : 2;
+  const scanning = step === "scan";
+  const disabled =
+    busy || scanning || !completeCode(compactCode(value)) || Boolean(problem);
+  const feedback = problem || error;
   const finish = useCallback((code?: string, message = "") => {
-    setScanning(false);
+    setStep("code");
     setProblem(message);
     if (code) {
       setValue(formattedCode(code));
     }
   }, []);
-  const disabled =
-    busy || scanning || !completeCode(compactCode(value)) || Boolean(problem);
-  const feedback = problem || error;
+  const toggleScan = () => {
+    setProblem("");
+    if (scanning) {
+      setStep("code");
+      return;
+    }
+    clearError();
+    moveFocus.current = false;
+    setStep("scan");
+  };
+  const changeName = () => {
+    setProblem("");
+    clearError();
+    moveFocus.current = true;
+    setStep("name");
+  };
   return (
     <main className="start">
       <form
         className="pair"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!disabled) {
-            const data = new FormData(event.currentTarget);
-            submit(compactCode(value), String(data.get("name")));
+          if (step === "name") {
+            if (trimmedName) {
+              clearError();
+              moveFocus.current = true;
+              setStep("code");
+            }
+            return;
+          }
+          if (step === "code" && !disabled) {
+            submit(compactCode(value), trimmedName);
           }
         }}
       >
-        <Brand />
-        <h1>このブラウザーを登録</h1>
-        <p>ほかの端末で「端末の管理」を開き、コードを発行してください。</p>
-        <ScanControl
-          scanning={scanning}
-          busy={busy}
-          finish={finish}
-          toggle={() => {
-            setProblem("");
-            setScanning(!scanning);
-          }}
-        />
-        <label>
-          ワンタイムコード
-          <input
-            name="code"
-            value={value}
-            placeholder="0000 0000 0000 0000"
-            autoComplete="one-time-code"
-            required
-            autoCapitalize="characters"
-            spellCheck={false}
-            readOnly={busy}
-            onChange={(event) => {
-              const next = editCode(
-                event.currentTarget,
-                value,
-                event.nativeEvent
-              );
-              setProblem(
-                next === undefined
-                  ? "数字と A〜F の16文字を入力してください。"
-                  : ""
-              );
-              setValue(next ?? value);
-              setScanning(false);
-            }}
-            onPaste={(event) => {
-              const pasted = compactCode(event.clipboardData.getData("text"));
-              if (completeCode(pasted)) {
-                event.preventDefault();
-                finish(pasted);
-              }
-            }}
-          />
-        </label>
-        <label>
-          端末名
-          <input
-            name="name"
-            autoComplete="off"
-            defaultValue="Web"
-            required
-            maxLength={120}
-          />
-        </label>
-        <Action primary disabled={disabled} type="submit">
-          <span className="pair-label">
-            <span aria-hidden={busy}>ライブラリを開く</span>
-            {busy && <span>登録中…</span>}
+        <div className="pair-head">
+          <Brand />
+          <span className="pair-step" aria-label={`ステップ ${stepNumber} / 2`}>
+            {stepNumber} / 2
           </span>
-          <ArrowRight />
-        </Action>
-        <div className="pair-feedback">
-          <div role="alert" className="pair-error">
-            {feedback}
-          </div>
-          {!feedback && (
-            <small>初回はサーバーで発行したコードを使います。</small>
-          )}
         </div>
+        <h1>このブラウザーを登録</h1>
+        {step === "name" ? (
+          <>
+            <p>ほかの端末と区別できる名前を付けてください。</p>
+            <label>
+              端末名
+              <input
+                ref={nameInput}
+                name="name"
+                autoComplete="off"
+                value={name}
+                required
+                maxLength={120}
+                onChange={(event) => {
+                  setName(event.currentTarget.value.slice(0, 120));
+                }}
+              />
+            </label>
+            <Action primary disabled={!trimmedName} type="submit">
+              <span className="pair-label">
+                <span>次へ</span>
+              </span>
+              <ArrowRight />
+            </Action>
+          </>
+        ) : (
+          <>
+            <p>ほかの端末で「端末の管理」を開き、コードを発行してください。</p>
+            <div className="pair-device">
+              <span className="pair-device-name" title={trimmedName}>
+                {trimmedName}
+              </span>
+              <Action
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                aria-label="端末名を変更"
+                onClick={changeName}
+              >
+                変更
+              </Action>
+            </div>
+            <ScanControl
+              scanning={scanning}
+              busy={busy}
+              finish={finish}
+              toggle={toggleScan}
+            />
+            {!scanning && (
+              <>
+                <label>
+                  ワンタイムコード
+                  <input
+                    ref={codeInput}
+                    name="code"
+                    value={value}
+                    placeholder="0000 0000 0000 0000"
+                    autoComplete="one-time-code"
+                    required
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    readOnly={busy}
+                    onChange={(event) => {
+                      clearError();
+                      const next = editCode(
+                        event.currentTarget,
+                        value,
+                        event.nativeEvent
+                      );
+                      setProblem(
+                        next === undefined
+                          ? "数字と A〜F の16文字を入力してください。"
+                          : ""
+                      );
+                      setValue(next ?? value);
+                    }}
+                    onPaste={(event) => {
+                      const pasted = compactCode(
+                        event.clipboardData.getData("text")
+                      );
+                      if (completeCode(pasted)) {
+                        event.preventDefault();
+                        clearError();
+                        finish(pasted);
+                      }
+                    }}
+                  />
+                </label>
+                <Action primary disabled={disabled} type="submit">
+                  <span className="pair-label">
+                    <span aria-hidden={busy}>ライブラリを開く</span>
+                    {busy && <span>登録中…</span>}
+                  </span>
+                  <ArrowRight />
+                </Action>
+                <div className="pair-feedback">
+                  <div role="alert" className="pair-error">
+                    {feedback}
+                  </div>
+                  {!feedback && (
+                    <small>初回はサーバーで発行したコードを使います。</small>
+                  )}
+                </div>
+              </>
+            )}
+          </>
+        )}
       </form>
     </main>
   );

@@ -101,7 +101,6 @@ internal fun Subscribe(m: ReaderModel) {
                 label = { Text("保存メモ（任意）") }, placeholder = { Text("どこで、何が気になった？") },
                 isError = r.saveDraft.length > 1000)
             if (r.saveDraft.length > 1000) Note("保存メモは 1,000 文字以内で入力してください。")
-            m.data.settings.later.provider.takeIf { it.isNotBlank() }?.let { Note("要点を作成するため、本文の抜粋を ${m.data.settings.ai.forUse("laterSummary")?.description ?: providerLabel(it)} に送ります。") }
             AddButton("あとで読むに追加", idle && r.saveDraft.length <= 1000 && r.share.isNotBlank() && r.share.trim().length <= 2048, m::saveUrl)
             if (r.share.trim().length > 2048) Note("記事の URL は 2,048 文字以内で入力してください。")
             return@Screen
@@ -169,8 +168,8 @@ internal fun Sources(m: ReaderModel) {
     var stop by remember { mutableStateOf<Source?>(null) }
     Screen("購読の管理", m, { Action(Glyph.Plus, "購読を追加") { m.startSubscribe(feed = true) } }) {
         FlowRow {
-            TextButton({ open.launch(arrayOf("*/*")) }) { Text("OPML を取り込む") }
-            TextButton({ save.launch("yomu.opml") }) { Text("OPML を保存") }
+            OutlinedButton({ open.launch(arrayOf("*/*")) }) { Text("OPML を取り込む") }
+            OutlinedButton({ save.launch("yomu.opml") }) { Text("OPML を保存") }
         }
         m.data.sources.filterNot { it.single }.sortedBy { it.title }.forEach { s ->
             HorizontalDivider()
@@ -186,9 +185,9 @@ internal fun Sources(m: ReaderModel) {
                 Toggle("ミュート", s.muted) { m.source(s, "sourceMuted", JsonPrimitive(it)) }
                 Toggle("外部送信を禁止", s.blocked) { m.source(s, "blocked", JsonPrimitive(it)) }
                 FlowRow {
-                    TextButton({ m.post("/refresh", json("id" to s.id)) }, enabled = m.busy == 0) { Text("今すぐ取得") }
-                    TextButton({ m.startSubscribe(s) }) { Text("抽出を修正") }
-                    TextButton({ stop = s }) { Text("購読を停止", color = colors.error) }
+                    OutlinedButton({ m.post("/refresh", json("id" to s.id)) }, enabled = m.busy == 0) { Text("今すぐ取得") }
+                    OutlinedButton({ m.startSubscribe(s) }) { Text("抽出を修正") }
+                    DestructiveAction("購読を停止") { stop = s }
                 }
             }
         }

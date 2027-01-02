@@ -77,6 +77,9 @@ final class ReadingTests: XCTestCase {
         host.tap()
         host.typeText(origin)
         let pin = app.textFields["code"]
+        XCTAssertFalse(pin.exists)
+        app.buttons["next"].tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 10))
         pin.tap()
         pin.typeText(code.lowercased())
         let groups = NSPredicate(format: "identifier == 'code' AND value MATCHES %@", "[A-F0-9]{4}( [A-F0-9]{4}){3}")
@@ -93,7 +96,7 @@ final class ReadingTests: XCTestCase {
         let bilingual = app.buttons["readMode.2"]
         XCTAssertTrue(bilingual.waitForExistence(timeout: 8))
         bilingual.tap()
-        let translation = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '確認訳'")).firstMatch
+        let translation = app.textViews.matching(NSPredicate(format: "label CONTAINS '確認訳' OR value CONTAINS '確認訳'")).firstMatch
         XCTAssertTrue(translation.waitForExistence(timeout: 12))
         app.buttons["reading.translation"].tap()
         app.buttons["readMode.1"].tap()

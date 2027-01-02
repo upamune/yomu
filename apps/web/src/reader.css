@@ -80,13 +80,8 @@ svg.lucide {
   height: 36px;
   flex: none;
 }
-.ib[aria-pressed="true"],
-.link-action {
+.ib[aria-pressed="true"] {
   color: var(--link);
-}
-.link-action {
-  font-size: var(--type-summary);
-  padding: var(--space-tight) var(--space-md);
 }
 .one-line {
   min-width: 0;
@@ -139,6 +134,20 @@ small,
   --mark-size: var(--size-hero-mark);
   gap: var(--space-md);
 }
+.pair-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  min-width: 0;
+}
+.pair-step {
+  margin-left: auto;
+  font-size: var(--type-summary);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  white-space: nowrap;
+}
 .identity img {
   width: var(--mark-size);
   height: var(--mark-size);
@@ -176,9 +185,30 @@ small,
 .pair-label [aria-hidden="true"] {
   visibility: hidden;
 }
-.pair button {
+.pair > button {
   width: 100%;
   margin-top: var(--space-xs);
+}
+.pair-device {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin-bottom: var(--space-lg);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-control);
+  background: var(--list);
+}
+.pair-device-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--type-label);
+  font-weight: 550;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .waiting {
   display: grid;
@@ -856,8 +886,10 @@ button.hero,
   height: 17px;
 }
 .original-link {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-tight);
   border-radius: var(--radius-control);
 }
 .original-link:is(:hover, :focus-visible) {
@@ -1062,6 +1094,42 @@ select {
   max-width: 100%;
   font-size: 1rem;
 }
+.select-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.select-field > select {
+  display: block;
+  appearance: none;
+  padding-inline-end: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-field > svg.lucide {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-md);
+  width: 16px;
+  height: 16px;
+  margin-block: auto;
+  color: var(--soft);
+  pointer-events: none;
+}
+.select-field > select:disabled + svg.lucide {
+  color: var(--dim);
+}
+@media (forced-colors: active) {
+  .select-field > select {
+    appearance: auto;
+    padding-inline-end: var(--space-md);
+  }
+  .select-field > svg.lucide {
+    display: none;
+  }
+}
 input:not([type="checkbox"], [type="radio"]),
 textarea,
 select {
@@ -1141,6 +1209,50 @@ small svg.lucide {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-xs);
+}
+.sheet details.settings-group {
+  border-top: 0;
+  margin-top: 0;
+  padding: 0;
+}
+.sheet details.settings-group > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.sheet details.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+.sheet details.settings-group > summary .chevron {
+  flex: none;
+  margin-left: auto;
+  transition: transform 0.15s ease;
+}
+.sheet details.settings-group[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+.sheet .settings-group-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: var(--space-md) var(--space-micro);
+  border-bottom: 1px solid var(--line);
+}
+.sheet .settings-group-body > label,
+.sheet .settings-group-body > .actions {
+  margin-top: 0;
+  margin-bottom: 0;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .sheet .settings-group-body > .actions {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+  }
+  .sheet .settings-group-body > .actions > * {
+    width: 100%;
+    min-width: 0;
+  }
 }
 .chips button {
   min-height: 36px;
@@ -1679,7 +1791,6 @@ blockquote {
     ):hover {
     background-color: var(--hover);
   }
-  .link-action:hover,
   a:hover {
     text-decoration: underline;
   }
@@ -1736,7 +1847,6 @@ blockquote {
   .shelf button[data-search="true"],
   .chips button,
   button[data-slot="button"],
-  .link-action,
   .check {
     min-height: var(--size-touch);
   }
@@ -2080,29 +2190,6 @@ button.key-line {
   text-align: center;
   color: var(--dim);
 }
-button.translate-trigger {
-  gap: var(--space-tight);
-  font-weight: 550;
-  font-size: var(--type-summary);
-  width: auto;
-  min-width: var(--button-size, 36px);
-  padding: 0 var(--space-sm);
-}
-.translate-trigger[data-active="true"],
-.translate-trigger[aria-expanded="true"] {
-  color: var(--link);
-  background: var(--focus);
-}
-.tools .translate-trigger .lucide-chevron-down {
-  width: 14px;
-  height: 14px;
-}
-@container reader (width < 34rem) {
-  .translate-trigger span,
-  .translate-trigger .lucide-chevron-down {
-    display: none;
-  }
-}
 .translation-position {
   z-index: 10;
 }
@@ -2345,7 +2432,7 @@ output.translation-status {
 }
 .notebook input:not([type="checkbox"]),
 .notebook textarea,
-.notebook select {
+.notebook .select-field {
   display: block;
   width: 100%;
   margin-top: var(--space-xs);
@@ -2493,9 +2580,13 @@ dialog:has(.add-tabs) {
   justify-content: space-between;
   padding-block: var(--space-sm);
 }
+.ai-device .select-field {
+  width: auto;
+  max-width: 100%;
+}
 .ai-device select {
   width: auto;
-  min-height: 44px;
+  min-height: var(--size-touch);
 }
 .ai-settings .ai-automation span:first-child {
   color: var(--link);
@@ -2854,6 +2945,10 @@ dialog:has(.ai-settings, .ai-back) {
   background: transparent;
   font-weight: 600;
   padding-inline: var(--space-xs);
+  padding-inline-end: 24px;
+}
+.listen .listen-actions .select-field > svg.lucide {
+  inset-inline-end: var(--space-xs);
 }
 .listen details {
   text-align: start;
@@ -2933,12 +3028,18 @@ dialog:has(.ai-settings, .ai-back) {
   }
 }
 .listen button,
-.listen select,
 .listen summary {
   padding: var(--space-sm);
   min-height: var(--size-touch);
   cursor: pointer;
   border-radius: var(--radius-control);
+}
+.listen select {
+  min-height: var(--size-touch);
+  cursor: pointer;
+  border-radius: var(--radius-control);
+  padding-block: var(--space-sm);
+  padding-inline-start: var(--space-sm);
 }
 .listen button {
   display: flex;
@@ -2977,8 +3078,9 @@ dialog:has(.ai-settings, .ai-back) {
   padding-inline: var(--space-xs);
   gap: var(--space-xs);
 }
-.listen .listen-actions select {
-  width: 66px;
+.listen .listen-actions .select-field {
+  width: auto;
+  max-width: 100%;
 }
 
 /* The reader stays scrollable while its tools are open. */

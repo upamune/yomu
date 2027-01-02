@@ -13,7 +13,6 @@ import {
   Keyboard,
   Link2,
   Mail,
-  Send,
   RotateCcwClock,
   Moon,
   Plus,
@@ -33,7 +32,7 @@ import { issueTitle, labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
 import { Stamp } from "./common";
 import { Brand } from "./ui/brand";
-import { IconButton } from "./ui/controls";
+import { Action, IconButton } from "./ui/controls";
 import { KeyHint } from "./ui/shortcut";
 
 function Row({
@@ -240,11 +239,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
               count={dateLabel(issue.at, true)}
             />
           ))}
-        <Row
-          icon={Send}
-          label="メール・Webhook"
-          onClick={() => open({ kind: "delivery" })}
-        />
         <h3>
           購読
           <IconButton label="購読を追加" onClick={() => open({ kind: "add" })}>
@@ -252,13 +246,9 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           </IconButton>
         </h3>
         {sources.length === 0 && (
-          <button
-            type="button"
-            className="link-action"
-            onClick={() => open({ kind: "add" })}
-          >
+          <Action variant="outline" onClick={() => open({ kind: "add" })}>
             サイトを追加
-          </button>
+          </Action>
         )}
         {sources.map((source) => (
           <Row

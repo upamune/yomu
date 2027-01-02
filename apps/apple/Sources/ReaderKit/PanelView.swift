@@ -192,7 +192,7 @@ private struct AnnotationView: View {
                 }
                 commit(.annotation(mark))
             }
-            if existing { Button("ハイライトを削除", role: .destructive) { commit(.text(mark.id)) } }
+            if existing { DestructiveActionButton("ハイライトを削除") { commit(.text(mark.id)) } }
         }.onAppear { labels = mark.tags.joined(separator: " ") }
     }
 

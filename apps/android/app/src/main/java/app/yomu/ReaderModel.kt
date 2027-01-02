@@ -95,6 +95,8 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     var pending by mutableStateOf(0)
         private set
     private var pinned by mutableStateOf<Article?>(null)
+    var retainedUnread by mutableStateOf<Set<String>>(emptySet())
+        private set
     private var shared: String? = null
     private var syncing = false
     private var dirty = false
@@ -158,6 +160,11 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             update(reading.copy(translation = null))
         }
         data = result.first
+        if (reading.filter == "unread") {
+            retainedUnread = retainedUnread + result.first
+                .filtered(reading.copy(filter = "unread", query = ""), emptySet())
+                .filter { !it.read }.map { it.id }
+        }
         player.receivePosition()
         pending = result.second
         conflicts = result.third
@@ -336,12 +343,16 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
                 searchRequested = true
             }
             'j', 'k' -> {
-                val rows = data.filtered(reading)
+                val rows = data.filtered(reading, retainedUnread)
                 val index = rows.indexOfFirst { it.id == a?.id }
                 val next = if (key.lowercaseChar() == 'j') index + 1 else if (index < 0) rows.lastIndex else index - 1
                 rows.getOrNull(next)?.let { open(it) }
             }
             'l' -> startSubscribe()
+            'o' -> if (a != null && originalUrl(a.url) != null) {
+                update(reading.copy(detail = true))
+                showingOriginal = true
+            }
             'e' -> if (a != null && reading.detail && reading.filter == "later" && a.saved) finishLater(a)
             's' -> if (a != null) change(a, "saved", JsonPrimitive(!a.saved))
             'm' -> if (a != null) change(a, "read", JsonPrimitive(!a.read))
@@ -368,6 +379,14 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             resetTranslation()
             value.copy(translation = null)
         } else value
+        val wasUnread = reading.filter == "unread"
+        val isUnread = r.filter == "unread"
+        if (isUnread && !wasUnread) {
+            retainedUnread = data.filtered(r.copy(filter = "unread", query = ""), emptySet())
+                .filter { !it.read }.map { it.id }.toSet()
+        } else if (!isUnread && wasUnread) {
+            retainedUnread = emptySet()
+        }
         reading = r
         if (login == null) return
         autoSave?.cancel()
@@ -479,6 +498,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         autoSave?.cancel()
         sendPosition?.cancel()
         reading = Reading()
+        retainedUnread = emptySet()
         pending = 0
         pinned = null
         secret = null
@@ -812,7 +832,7 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun finishLater(a: Article) {
-        val rows = data.filtered(reading)
+        val rows = data.filtered(reading, retainedUnread)
         val index = rows.indexOfFirst { it.id == a.id }
         if (index < 0) return
         val next = rows.getOrNull(index + 1) ?: rows.firstOrNull { it.id != a.id }

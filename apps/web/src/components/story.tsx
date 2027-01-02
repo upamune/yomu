@@ -139,6 +139,7 @@ export function Story({
   const [imageRetry, setImageRetry] = useState(0);
   const ref = useReadingPosition(article, place.p, reading.single);
   const picked = useRef<ReturnType<typeof selectedPassage>>(undefined);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const url = safeUrl(article.url);
   const grab = () => {
     picked.current = selectedPassage(ref.current, article);
@@ -196,6 +197,7 @@ export function Story({
     original: () => reading.change("original"),
     bilingual: () => reading.change("bilingual"),
     translated: () => reading.change("translated"),
+    viewMenu: () => trigger.current?.click(),
   }));
   const move = (
     <>
@@ -251,7 +253,11 @@ export function Story({
         >
           <NotebookPen />
         </IconButton>
-        <TranslationMenu reading={reading} current={current} />
+        <TranslationMenu
+          reading={reading}
+          current={current}
+          triggerRef={trigger}
+        />
         <IconButton
           label="AI に質問"
           shortcut="ask"

@@ -7,8 +7,8 @@ import { PairForm } from "../src/components/connection";
 const meta = {
   title: "Screens/PairForm",
   component: PairForm,
-  args: { busy: false, error: "", submit: fn() },
-  argTypes: { submit: { control: false } },
+  args: { busy: false, error: "", submit: fn(), clearError: fn() },
+  argTypes: { submit: { control: false }, clearError: { control: false } },
 } satisfies Meta<typeof PairForm>;
 export default meta;
 type Example = StoryObj<typeof meta>;
@@ -22,6 +22,7 @@ function Registration() {
     <PairForm
       busy={busy}
       error={error}
+      clearError={() => setError("")}
       submit={() => {
         setBusy(true);
         setError("");

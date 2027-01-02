@@ -8,6 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.*
@@ -37,27 +39,53 @@ internal fun providerLabel(id: String) = when (id) {
 }
 
 @Composable
+private fun SettingsDisclosure(title: String, expanded: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick,
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { stateDescription = if (expanded) "展開済み" else "折りたたみ済み" },
+        shape = MaterialTheme.shapes.small,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)
+    ) {
+        Text(title, Modifier.weight(1f))
+        Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null)
+    }
+}
+
+@Composable
 internal fun Preferences(m: ReaderModel) {
     val s = m.data.settings
     var confirm by remember { mutableStateOf("") }
+    var learningOpen by rememberSaveable { mutableStateOf(false) }
+    var syncOpen by rememberSaveable { mutableStateOf(false) }
     Screen("設定", m) {
         Note(m.origin.orEmpty())
-        LinkRow(Glyph.RefreshCw, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
         LinkRow(Glyph.SlidersHorizontal, "AI の設定") { m.navigate("aiSettings") }
-        HorizontalDivider()
-        LinkRow(Glyph.GitCompare, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
-        LinkRow(Glyph.Clock, "定時便・メール・Webhook") { m.navigate("delivery") }
+        LinkRow(Glyph.Clock, "定時便と外部配信") { m.navigate("delivery") }
         LinkRow(Glyph.MonitorSmartphone, "端末の管理") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
-        Section("ピックアップ")
-        Toggle("スターと強調を自動で付ける", s.enabled) { m.settings(json("enabled" to it)) }
-        Note("自分で付けたスターと強調は残ります。過去の評価の影響が半分になるまでの期間を選べます。")
-        Choices(listOf("7" to "7 日", "21" to "21 日", "60" to "60 日"), s.days.toString()) { m.settings(json("days" to it.toInt())) }
-        LinkRow(Glyph.ChartColumn, "スターと強調を隠して評価する") { m.navigate("sample") }
-        TextButton({ confirm = "history" }) { Text("評価履歴をすべて削除", color = colors.error) }
-        HorizontalDivider()
-        TextButton({ confirm = "logout" }) { Text("サインアウト", color = colors.error) }
+        SettingsDisclosure("関心の学習", learningOpen) { learningOpen = !learningOpen }
+        if (learningOpen) {
+            Toggle("スターと強調を自動で付ける", s.enabled) { m.settings(json("enabled" to it)) }
+            Note("自分で付けたスターと強調は残ります。過去の評価の影響が半分になるまでの期間を選べます。")
+            Choices(listOf("7" to "7 日", "21" to "21 日", "60" to "60 日"), s.days.toString()) { m.settings(json("days" to it.toInt())) }
+            LinkRow(Glyph.ChartColumn, "スターと強調を隠して評価する") { m.navigate("sample") }
+            DestructiveAction("評価履歴をすべて削除") { confirm = "history" }
+        }
+        SettingsDisclosure(
+            "同期とサインアウト" + if (!syncOpen && m.pending > 0) "（未送信 ${m.pending}）" else "",
+            syncOpen
+        ) { syncOpen = !syncOpen }
+        if (syncOpen) {
+            LinkRow(Glyph.RefreshCw, "今すぐ同期", count = "未送信 ${m.pending}") { m.sync() }
+        }
+        if (m.conflicts.isNotEmpty()) LinkRow(Glyph.GitCompare, "競合を確認", count = "${m.conflicts.size} 件") { m.navigate("conflicts") }
+        if (syncOpen) {
+            DestructiveAction("サインアウト") { confirm = "logout" }
+        }
         DebugControls(m)
     }
     if (confirm == "history") Confirm("評価履歴を削除", "全端末の評価履歴が消えます。", "削除", { confirm = "" }) {
@@ -127,15 +155,15 @@ internal fun DeliveryOptions(m: ReaderModel) {
         m.series.forEach { row ->
             Text(row.title)
             Note(listOfNotNull(if (row.kind == "saved") "あとで読む" else "新着", row.folder, row.query, row.weekdays.joinToString("") { "日月火水木金土"[it].toString() }, row.times.joinToString(), row.zone).filter { it.isNotBlank() }.joinToString(" ・ "))
-            TextButton({ deleting = row }) { Text("停止する", color = colors.error) }
+            DestructiveAction("停止する") { deleting = row }
         }
         deleting?.let { row -> Confirm("定時便を停止", "「${row.title}」の発行を停止します。", "停止", { deleting = null }) { m.removeSeries(row.id) } }
         HorizontalDivider()
         Section("本人専用 RSS")
         Note("この端末の失効で無効になります。URL を他人と共有しないでください。")
         FlowRow {
-            TextButton({ m.rss(false) }) { Text("検索「${m.reading.query.ifBlank { "すべて" }}」") }
-            TextButton({ m.rss(true) }) { Text("定時便") }
+            OutlinedButton({ m.rss(false) }) { Text("検索「${m.reading.query.ifBlank { "すべて" }}」") }
+            OutlinedButton({ m.rss(true) }) { Text("定時便") }
         }
         m.secret?.let { SelectionContainer { Text(it) } }
         Section("配信履歴")
@@ -145,7 +173,7 @@ internal fun DeliveryOptions(m: ReaderModel) {
             HorizontalDivider()
             Note("${stamp(d.at)} ・ ${d.channel} ・ ${status[d.status] ?: d.status}")
             Text(d.title)
-            if (d.status in listOf("held", "failed")) TextButton({ retry = d }) { Text("再送する") }
+            if (d.status in listOf("held", "failed")) OutlinedButton({ retry = d }) { Text("再送する") }
         }
     }
     if (confirm) Confirm("配信設定を更新", "送信先はサーバーに設定済みのものに限られます。宛先を確認しましたか？", "保存", { confirm = false }, ::apply)
@@ -180,7 +208,7 @@ private fun IssueCode(m: ReaderModel) {
                     Text("ワンタイムコードを発行")
                 }
             } else {
-                TextButton(issue, enabled = m.busy == 0) { Text("再発行") }
+                OutlinedButton(issue, enabled = m.busy == 0) { Text("再発行") }
                 Note("再発行すると、前のコードは使えなくなります。")
             }
         }
@@ -231,7 +259,7 @@ internal fun Devices(m: ReaderModel) {
             HorizontalDivider()
             Text(d.name)
             if (d.id == m.deviceId) Note("この端末")
-            else TextButton({ revoke = d }) { Text("失効させる", color = colors.error) }
+            else DestructiveAction("失効させる") { revoke = d }
         }
     }
     revoke?.let { device -> Confirm("端末を失効", "「${device.name}」からの接続を拒否します。", "失効", { revoke = null }) {
@@ -271,8 +299,8 @@ internal fun Conflicts(m: ReaderModel) {
             Note("${op.field} ・ サーバー ${server ?: "値なし"}")
             Text("この端末 ${op.value}")
             FlowRow {
-                TextButton({ m.resolve(op, false) }) { Text("サーバーの値を使う") }
-                TextButton({ m.resolve(op, true) }, enabled = article != null) { Text("この端末の値を再送") }
+                OutlinedButton({ m.resolve(op, false) }) { Text("サーバーの値を使う") }
+                OutlinedButton({ m.resolve(op, true) }, enabled = article != null) { Text("この端末の値を再送") }
             }
             HorizontalDivider()
         }

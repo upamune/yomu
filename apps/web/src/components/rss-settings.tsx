@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { Select } from "@/components/ui/select";
+
 import type { Settings } from "../lib/library";
 import { folderNames, title } from "../lib/library";
 import { generalProviders, profileFor, providerLabel } from "../lib/provider";
@@ -261,7 +263,7 @@ function DefaultProvider({
   return (
     <label>
       {assigned ? "デフォルトの AI 接続先" : "AI 接続先"}
-      <select
+      <Select
         value={provider}
         onChange={(e) => setOptions({ ...options, provider: e.target.value })}
       >
@@ -276,7 +278,7 @@ function DefaultProvider({
             {providerLabel(id)}
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }
