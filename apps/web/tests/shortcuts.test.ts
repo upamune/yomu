@@ -202,3 +202,53 @@ test("command search, key hints and G sequences stay in sync", async ({
 
   await expect(page).toHaveURL(/view=unread/u);
 });
+
+test("reader shortcuts respect composition, held keys and cancelled jumps", async ({
+  page,
+}) => {
+  await page.goto("/?data=demo");
+  await page.locator(".entry").first().click();
+  const path = page.url();
+  const hints = page.locator(".jump-hints");
+  const body = page.locator("body");
+
+  await body.dispatchEvent("keydown", { key: "j", isComposing: true });
+  await body.dispatchEvent("keydown", { key: "j", keyCode: 229 });
+  await page.keyboard.press("g");
+
+  await expect(hints).toBeVisible();
+
+  await page.keyboard.press("j");
+
+  await expect(hints).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+
+  await page.keyboard.press("g");
+
+  await expect(hints).toBeVisible();
+
+  await page.locator(".story h1").click();
+
+  await expect(hints).toHaveCount(0);
+
+  await page.keyboard.down("s");
+
+  await expect(
+    page.getByRole("button", { name: "保存を解除（S）" })
+  ).toBeVisible();
+
+  await page.keyboard.down("s");
+  await page.keyboard.up("s");
+
+  await expect(
+    page.getByRole("button", { name: "保存を解除（S）" })
+  ).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  const query = page.getByRole("combobox");
+  await query.pressSequentially("gs");
+
+  await expect(query).toHaveValue("gs");
+  await expect(hints).toHaveCount(0);
+  await expect(page).not.toHaveURL(/view=saved/u);
+});

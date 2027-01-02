@@ -169,8 +169,9 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
     await expect(dialog.locator("blockquote")).toContainText("明日の始発");
     await expect(dialog.locator("blockquote")).not.toContainText("確認訳");
 
-    await page.getByLabel("質問", { exact: true }).fill("明日の始発は？");
-    await dialog.getByRole("button", { name: "送信" }).click();
+    const question = page.getByLabel("質問", { exact: true });
+    await question.fill("明日の始発は？");
+    await question.press("Control+Enter");
 
     await expect(dialog).toContainText("確認用");
 
@@ -339,8 +340,17 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await expect(dialog).toContainText("乗り継ぎが気になった");
 
-    await dialog.getByLabel("メモを書く").fill("週末に読む");
-    await dialog.getByRole("button", { name: "追加", exact: true }).click();
+    const memo = dialog.getByLabel("メモを書く");
+    await memo.fill("週末に読む");
+    await memo.dispatchEvent("keydown", {
+      key: "Enter",
+      metaKey: true,
+      isComposing: true,
+    });
+
+    await expect(memo).toHaveValue("週末に読む");
+
+    await memo.press("Meta+Enter");
 
     await expect(dialog.locator(".memo-row")).toHaveCount(2);
 

@@ -1,4 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
+import { matchesKeyboardEvent } from "@tanstack/react-hotkeys";
 import { Check, CodeXml, Copy, Languages, Pilcrow } from "lucide-react";
 import { useState, useRef, useEffect, useEffectEvent } from "react";
 import type * as React from "react";
@@ -13,7 +14,7 @@ import { modes, displayAt } from "../lib/place";
 import type { Mode, Place } from "../lib/place";
 import { usePreferred, profileFor, providerTitle } from "../lib/provider";
 import { request, errorText } from "../lib/session";
-import { commands, matchKey, withKey } from "../lib/shortcuts";
+import { commands, shortcuts, withKey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { MarkedText } from "./notebook";
 import { Action, IconButton } from "./ui/controls";
@@ -358,13 +359,13 @@ export function TranslationMenu({
         >
           <Popover.Popup
             onKeyDown={(event) => {
-              const key = matchKey(event.nativeEvent, false);
-              if (
-                key === "original" ||
-                key === "bilingual" ||
-                key === "translated" ||
-                key === "translate"
-              ) {
+              if (event.defaultPrevented || event.repeat) {
+                return;
+              }
+              const key = ([...modes, "translate"] as const).find((name) =>
+                matchesKeyboardEvent(event.nativeEvent, shortcuts[name])
+              );
+              if (key) {
                 event.preventDefault();
                 select(key);
               }

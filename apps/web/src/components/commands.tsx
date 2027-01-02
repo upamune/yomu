@@ -1,3 +1,8 @@
+import {
+  getHotkeyManager,
+  useHotkeyRegistrations,
+  useHotkeys,
+} from "@tanstack/react-hotkeys";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKey } from "react";
 
@@ -8,7 +13,7 @@ import {
   commands,
   groups,
   jumpNames,
-  matchKey,
+  keyLabel,
   shortcuts,
 } from "../lib/shortcuts";
 import type { Shortcut } from "../lib/shortcuts";
@@ -72,45 +77,40 @@ function bindings(reader: Reader, { move, back }: Navigation) {
   result.taste = () => open({ kind: "taste", article: active });
   return result;
 }
+const commandNames = groups.flatMap(([, names]) => names);
 function useKeys(actions: Actions, blocked: boolean) {
-  const [prefix, setPrefix] = useState(false);
-  useEffect(() => {
-    if (!prefix) {
-      return;
-    }
-    const timer = window.setTimeout(() => setPrefix(false), 1400);
-    return () => window.clearTimeout(timer);
-  }, [prefix]);
-  // The first key after closing a dialog must see the new bindings immediately.
+  const prefix = useHotkeyRegistrations().some(
+    (entry) =>
+      entry.kind === "sequence" &&
+      entry.matchedStepCount > 0 &&
+      entry.hotkey[0] === "G"
+  );
+  useHotkeys(
+    commandNames.map((name) => {
+      const hotkey = shortcuts[name];
+      const action = actions[name];
+      // A wrong second key cancels G without running an article command.
+      const available = !prefix || Array.isArray(hotkey) || name === "palette";
+      return {
+        hotkey,
+        callback: () => action?.(),
+        options: {
+          enabled: !blocked && available && Boolean(action),
+          requireReset: !["previous", "next"].includes(name),
+        },
+      };
+    }),
+    { ignoreInputs: true, ignoreDefaultPrevented: true, timeout: 1400 }
+  );
   useLayoutEffect(() => {
-    if (blocked) {
-      return;
-    }
-    const clear = () => setPrefix(false);
-    const onKey = (event: KeyboardEvent) => {
-      const name = matchKey(event, prefix);
-      if (name === "prefix") {
-        event.preventDefault();
-        setPrefix(true);
-        return;
-      }
-      if (!event.repeat) {
-        clear();
-      }
-      if (name && actions[name]) {
-        event.preventDefault();
-        actions[name]();
-      }
-    };
-    window.addEventListener("keydown", onKey);
+    const clear = () => getHotkeyManager().resetSequenceProgress();
     window.addEventListener("blur", clear);
     window.addEventListener("pointerdown", clear);
     return () => {
-      window.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", clear);
       window.removeEventListener("pointerdown", clear);
     };
-  });
+  }, []);
   return prefix;
 }
 function Guide() {
@@ -151,11 +151,10 @@ function Palette({ actions }: { actions: Actions }) {
     names.star = "スターを外す";
   }
   const needle = query.toUpperCase().replaceAll(" ", "");
-  const entries = groups
-    .flatMap(([, keys]) => keys)
+  const entries = commandNames
     .filter((name) => actions[name] && name !== "palette" && name !== "back")
     .filter((name) =>
-      [names[name], shortcuts[name]].some((text) =>
+      [names[name], keyLabel(name)].some((text) =>
         text.toUpperCase().replaceAll(" ", "").includes(needle)
       )
     );

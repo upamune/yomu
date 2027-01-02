@@ -7,7 +7,7 @@
 ## 変更の入口
 
 - [tokens.json](tokens.json) に色・余白・角丸・文字・寸法を定義する。色はライト、ダークの順。Web の CSS、Apple の SwiftUI、Android の Compose と起動画面の値を `bun run design` で生成する。
-- [syntax.json](syntax.json) に Shiki のスコープとコードの配色を定義する。記事には配列の添字を保存するので、新しい色は末尾に追加する。解析時にライトの色から添字を引くため、各色は重複させない。
+- [syntax.json](syntax.json) に [TanStack Highlight](https://tanstack.com/highlight/latest) のトークンクラスとコードの配色を定義する。各クラスはひとつの色に割り当てる。記事には配列の添字を保存するので、新しい色は末尾に追加する。
 - [brand.json](brand.json) にマークとロゴのベクターパスがある。生成される SVG と VectorDrawable を使い、端末の書体に依存しない。ロゴは現在の本文色で描く。
 - ランチャー固有の設定は [Apple のレイヤー](../../apps/apple/App/AppIcon.icon) と [Android のアダプティブアイコン](../../apps/android/app/src/main/res/mipmap-anydpi/yomu.xml) にある。栞の形を変えたら両方のパスと Android の単色版も更新する。OS に角の切り抜きを任せる。
 - `bun run generate` にデザイン生成を含む。生成物もコミットする。CI は再生成して差分を検査する。`node --test verification/design.test.ts` はマークの形と、文字を載せる組み合わせのコントラスト比 4.5 以上を検査する。

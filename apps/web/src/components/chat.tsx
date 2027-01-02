@@ -15,6 +15,7 @@ import { dateLabel, op, safeUrl, title as articleTitle } from "../lib/library";
 import type { Message } from "../lib/library";
 import { generalProviders, usePreferred, providerLabel } from "../lib/provider";
 import { enqueue, persistEdits, request, sync } from "../lib/session";
+import { useSubmitHotkey } from "../lib/shortcuts";
 import { useReader, viewTitle } from "../lib/view";
 import type { Panel, Reader } from "../lib/view";
 import { Blank, ResultImage, Sheet, useAction } from "./common";
@@ -787,12 +788,12 @@ function ChatPrompts({ chat }: { chat: ReturnType<typeof useChat> }) {
 
 export function Chat({ panel }: { panel: ChatPanel }) {
   const chat = useChat(panel);
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useSubmitHotkey();
   useEffect(() => {
     if (!panel.suggestion) {
       input.current?.focus();
     }
-  }, [panel.suggestion]);
+  }, [input, panel.suggestion]);
   const { busy, question, setQuestion } = chat;
   const invalid = !chat.canSend(question);
   return (
@@ -823,16 +824,6 @@ export function Chat({ panel }: { panel: ChatPanel }) {
           <textarea
             ref={input}
             aria-label="質問"
-            onKeyDown={(event) => {
-              if (
-                !event.nativeEvent.isComposing &&
-                event.key === "Enter" &&
-                (event.ctrlKey || event.metaKey)
-              ) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
             rows={1}
             maxLength={panel.agent ? 3000 : 6000}
             placeholder={panel.agent ? "依頼や URL を入力" : "質問する"}

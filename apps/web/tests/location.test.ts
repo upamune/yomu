@@ -20,8 +20,14 @@ test("translation modes survive history, direct links and width changes", async 
   await expect(story).toContainText("Check the new departure");
   await expect(lines).toHaveCount(0);
 
-  await page.keyboard.press("2");
+  await page.keyboard.press("v");
+  const menu = page.locator(".translation-menu");
 
+  await expect(menu).toBeVisible();
+
+  await menu.getByRole("button", { name: /原文で読む/u }).press("2");
+
+  await expect(menu).toHaveCount(0);
   await expect(page).toHaveURL(/translation=bilingual/u);
 
   const parallel = page.url();

@@ -5,7 +5,7 @@ export type Snippet = { lang: string; text: string };
 type Body = Pick<Article, "paragraphs" | "codeBlocks" | "syntax">;
 
 // A malformed grammar or an expensive line must not stall the collector.
-// Reuse one WASM instance during a poll, then return its memory while idle.
+// Reuse the worker during a poll, then return its memory while idle.
 let worker: Worker | undefined;
 let idle: NodeJS.Timeout | undefined;
 let tail = Promise.resolve();

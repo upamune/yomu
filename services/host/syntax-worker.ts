@@ -1,62 +1,42 @@
 import { parentPort } from "node:worker_threads";
-import { createHighlighterCore } from "shiki/core";
-import { createOnigurumaEngine } from "shiki/engine/oniguruma";
-import { bundledLanguages } from "shiki/langs";
+import { tokenize } from "@tanstack/highlight";
 import palette from "../../packages/design/syntax.json" with { type: "json" };
 import type { SyntaxSpan } from "../../packages/contracts/api.ts";
 import type { Snippet } from "./syntax.ts";
 
-const theme = "yomu";
-const highlighter = await createHighlighterCore({
-  engine: createOnigurumaEngine(import("shiki/wasm")),
-  themes: [
-    {
-      name: theme,
-      type: "light",
-      colors: {
-        "editor.foreground": "#211F1E",
-        "editor.background": "#F9F8F6",
-      },
-      settings: palette.map(({ scope, light }) => ({
-        scope,
-        settings: { foreground: light },
-      })),
-    },
-  ],
-  langs: [],
-});
-const tones = new Map(palette.map(({ light }, id) => [light, id]));
+const tones = new Map<string, number>();
+for (const [id, { classes }] of palette.entries()) {
+  for (const name of classes) tones.set(name, id);
+}
 
-async function spans({ lang, text }: Snippet): Promise<SyntaxSpan[]> {
-  if (!Object.hasOwn(bundledLanguages, lang)) return [];
-  if (!highlighter.getLoadedLanguages().includes(lang)) {
-    await highlighter.loadLanguage(
-      bundledLanguages[lang as keyof typeof bundledLanguages],
-    );
-  }
-  const lines = highlighter.codeToTokensBase(text, { lang, theme });
+function spans({ lang, text }: Snippet, limit: number): SyntaxSpan[] {
   const result: SyntaxSpan[] = [];
-  for (const line of lines) {
-    for (const { color, content, offset } of line) {
-      const tone = color && tones.get(color.toUpperCase());
-      if (typeof tone !== "number" || !content.trim()) continue;
-      result.push([offset, offset + content.length, tone]);
-      if (result.length === 2048) return result;
-    }
+  let offset = 0;
+  for (const { className, value } of tokenize(text, { lang }).tokens) {
+    // Unstyled tokens also count towards the original UTF-16 offsets.
+    const start = offset;
+    offset += value.length;
+    if (!className) continue;
+    const tone = tones.get(className);
+    if (tone === undefined || !value.trim()) continue;
+    result.push([start, offset, tone]);
+    if (result.length === limit) break;
   }
   return result;
 }
 
-parentPort!.on("message", async (batch: Snippet[]) => {
-  const results: SyntaxSpan[][] = [];
+parentPort!.on("message", (batch: Snippet[]) => {
   let remaining = 12000;
-  for (const block of batch) {
-    const ranges =
-      remaining > 0
-        ? (await spans(block).catch(() => [])).slice(0, remaining)
-        : [];
-    results.push(ranges);
-    remaining -= ranges.length;
-  }
+  const results = batch.map((block) => {
+    if (!remaining) return [];
+    try {
+      const ranges = spans(block, Math.min(2048, remaining));
+      remaining -= ranges.length;
+      return ranges;
+    } catch {
+      // A failed tokenizer should leave only this block uncoloured.
+      return [];
+    }
+  });
   parentPort!.postMessage(results);
 });

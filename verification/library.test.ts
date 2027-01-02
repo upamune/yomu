@@ -494,7 +494,7 @@ test("pre blocks retain language, whitespace and paragraph indices without treat
   }
 });
 
-test("Shiki colours RSS code by UTF-16 offset without changing text, sync or pinned versions", async () => {
+test("RSS code colours use UTF-16 offsets and survive sync and pinned versions", async () => {
   const db = new Store();
   const code = 'const port = "広島 🚢"; // 港\nfunction next() { return 42; }';
   const raw = feed().replace(
@@ -513,11 +513,15 @@ test("Shiki colours RSS code by UTF-16 offset without changing text, sync or pin
     code.slice(start, end),
     tone,
   ]);
-  assert.ok(tokens.some(([t]) => t === "next"));
-  assert.ok(tokens.some(([t]) => t === "// 港"));
-  assert.ok(tokens.some(([t]) => t === "42"));
-  assert.ok(tokens.some(([t]) => t === '"広島 🚢"'));
-  assert.ok(new Set(tokens.map(([, tone]) => tone)).size >= 5);
+  assert.deepEqual(tokens, [
+    ["const", 0],
+    ['"広島 🚢"', 2],
+    ["// 港", 5],
+    ["function", 0],
+    ["next", 1],
+    ["return", 0],
+    ["42", 3],
+  ]);
   assert.deepEqual(db.changes(0).articles[0].syntax, a.syntax);
   assert.equal((await collector.refresh(s.id)).count, 0);
   body = feed();
@@ -525,6 +529,28 @@ test("Shiki colours RSS code by UTF-16 offset without changing text, sync or pin
   assert.equal(db.article(a.id).syntax, undefined);
   assert.deepEqual(db.article(a.id, a.revision).syntax, a.syntax);
   db.db.close();
+});
+
+test("embedded TypeScript keeps its palette and offsets after plain text and CRLF", async () => {
+  const code = '🚢\r\n<script lang="ts">const n: number = 7;</script>\r\n';
+  const item: Pick<Entry, "paragraphs" | "codeBlocks" | "syntax"> = {
+    paragraphs: [code, code],
+    codeBlocks: { 0: "HTML", 1: "not-real" },
+  };
+  await highlightCode([item]);
+  assert.equal(item.syntax?.[1], undefined);
+  assert.deepEqual(
+    item.syntax?.[0].map(([from, to, tone]) => [code.slice(from, to), tone]),
+    [
+      ["script", 0],
+      ["lang", 3],
+      ['"ts"', 2],
+      ["const", 0],
+      ["number", 4],
+      ["7", 3],
+      ["script", 0],
+    ],
+  );
 });
 
 test("later extracts shell syntax but does not infer arbitrary preformatted prose", async () => {

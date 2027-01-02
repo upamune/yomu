@@ -1,19 +1,27 @@
+import {
+  detectPlatform,
+  formatForDisplay,
+  useHotkey,
+} from "@tanstack/react-hotkeys";
+import type { RegisterableHotkey } from "@tanstack/react-hotkeys";
+import { useRef } from "react";
+
 import { labels } from "./view";
 
-const modifier = /Mac|iPhone|iPad/u.test(globalThis.navigator?.platform ?? "")
-  ? "⌘"
-  : "Ctrl";
 const jumps = {
-  all: "G A",
-  unread: "G U",
-  picks: "G P",
-  saved: "G S",
-  archive: "G E",
-  duplicates: "G D",
-  stars: "G F",
-};
+  all: ["G", "A"],
+  unread: ["G", "U"],
+  picks: ["G", "P"],
+  saved: ["G", "S"],
+  archive: ["G", "E"],
+  duplicates: ["G", "D"],
+  stars: ["G", "F"],
+} as const;
 export const shortcuts = {
-  palette: `${modifier} K`,
+  palette: {
+    default: "Mod+K",
+    alternates: [{ default: "Meta+K", mac: "Control+K" }],
+  },
   search: "/",
   keys: "?",
   next: "J",
@@ -24,7 +32,7 @@ export const shortcuts = {
   read: "M",
   star: "F",
   taste: "R",
-  back: "Esc",
+  back: "Escape",
   original: "1",
   openOriginal: "O",
   bilingual: "2",
@@ -37,7 +45,7 @@ export const shortcuts = {
   annotate: "H",
   research: "Q",
   ...jumps,
-};
+} as const satisfies Record<string, RegisterableHotkey>;
 export type Shortcut = keyof typeof shortcuts;
 export const commands: Record<Shortcut, string> = {
   palette: "コマンド",
@@ -96,49 +104,20 @@ export const groups: [string, Shortcut[]][] = [
   ],
   ["移動", jumpNames],
 ];
+const platform = detectPlatform();
+export function keyLabel(name: Shortcut) {
+  return formatForDisplay(shortcuts[name], { platform, separatorToken: " " });
+}
 export function withKey(label: string, name?: Shortcut) {
-  return name ? `${label}（${shortcuts[name]}）` : label;
+  return name ? `${label}（${keyLabel(name)}）` : label;
 }
-const byKey = new Map(
-  Object.entries(shortcuts).map(([name, key]) => [key, name as Shortcut])
-);
-function ignored(event: KeyboardEvent) {
-  return (
-    event.defaultPrevented ||
-    event.altKey ||
-    event.isComposing ||
-    event.keyCode === 229 ||
-    (event.target instanceof HTMLElement &&
-      (event.target.isContentEditable ||
-        event.target.closest("input,textarea,select,[role=textbox]")))
+
+export function useSubmitHotkey() {
+  const input = useRef<HTMLTextAreaElement>(null);
+  useHotkey(
+    { default: "Control+Enter", alternates: ["Meta+Enter"] },
+    () => input.current?.form?.requestSubmit(),
+    { target: input, requireReset: true, ignoreDefaultPrevented: true }
   );
-}
-function paletteKey(event: KeyboardEvent, key: string) {
-  return !event.shiftKey && event.metaKey !== event.ctrlKey && key === "K"
-    ? "palette"
-    : undefined;
-}
-function lookup(event: KeyboardEvent, prefix: boolean) {
-  const key = event.key.toUpperCase();
-  if (event.metaKey || event.ctrlKey) {
-    return paletteKey(event, key);
-  }
-  if (event.shiftKey && key !== "?") {
-    return;
-  }
-  if (!prefix && key === "G") {
-    return "prefix";
-  }
-  const combo = prefix ? `G ${key}` : key;
-  return byKey.get(combo === "ESCAPE" ? "Esc" : combo);
-}
-export function matchKey(event: KeyboardEvent, prefix: boolean) {
-  if (ignored(event)) {
-    return;
-  }
-  const name = lookup(event, prefix);
-  if (event.repeat && name !== "previous" && name !== "next") {
-    return;
-  }
-  return name;
+  return input;
 }

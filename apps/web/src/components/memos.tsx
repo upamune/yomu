@@ -11,6 +11,7 @@ import type { Article, Highlight } from "../lib/library";
 import { op } from "../lib/library";
 import { withoutPanel } from "../lib/place";
 import { persistEdits } from "../lib/session";
+import { useSubmitHotkey } from "../lib/shortcuts";
 import { useReader } from "../lib/view";
 import { Sheet } from "./common";
 import { Action, IconButton } from "./ui/controls";
@@ -183,6 +184,7 @@ function Timeline({ article }: { article: Article }) {
   const [search, setSearch] = useState(false);
   const [busy, setBusy] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
+  const input = useSubmitHotkey();
   const update = (text: string) => {
     setDraft(text);
     if (text) {
@@ -287,16 +289,7 @@ function Timeline({ article }: { article: Article }) {
         <textarea
           value={draft}
           onChange={(e) => update(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              !e.nativeEvent.isComposing &&
-              (e.ctrlKey || e.metaKey) &&
-              e.key === "Enter"
-            ) {
-              e.preventDefault();
-              void save();
-            }
-          }}
+          ref={input}
           disabled={busy}
           placeholder="この記事にメモ…"
           aria-label="メモを書く"
