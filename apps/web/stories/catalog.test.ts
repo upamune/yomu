@@ -422,9 +422,24 @@ test("AI settings keep all uses and automation reachable on a narrow screen", as
     );
 
   await expect(dialog).toHaveAccessibleName("AI の設定");
-  await expect(dialog.locator(".ai-task:not(.ai-automation)")).toHaveCount(9);
+
+  const uses = dialog
+    .locator(".ai-task:not(.ai-automation)")
+    .filter({ hasNotText: /^vamp/u });
+
+  await expect(uses).toHaveCount(9);
   expect(await overflow()).toBe(false);
 
+  await dialog.getByRole("button", { name: /^vamp/u }).click();
+
+  await expect(dialog).toHaveAccessibleName("vamp の接続");
+  await expect(dialog.getByLabel("API キー")).toHaveAttribute(
+    "type",
+    "password"
+  );
+  expect(await overflow()).toBe(false);
+
+  await action("AI の設定").click();
   await action("要約と翻訳の自動生成").click();
   await dialog.getByLabel("AI 接続先").selectOption({ index: 1 });
 
