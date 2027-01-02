@@ -1,4 +1,5 @@
 import { youtubeFeed } from "./youtube-channel.ts";
+import { mediumPermalink } from "./medium.ts";
 import { siteBody } from "./sites.ts";
 import { episodeOf, transcriptLink } from "./podcast.ts";
 import type { Article } from "../../packages/contracts/api.ts";
@@ -533,11 +534,12 @@ function content(raw: string, base: string, title?: string) {
       image: site.inserts?.find((item) => item.kind === "photo")?.url,
     };
   const body = readable(first(doc, "body") ?? doc, false);
+  if (!body.children.some(isTag))
+    return { paragraphs: lines(textContent(body), true), image: undefined };
+  const parsed = htmlParagraphs(body.children, base, title && clean(title));
   return {
-    ...(body.children.some(isTag)
-      ? htmlParagraphs(body.children, base, title && clean(title))
-      : { paragraphs: lines(textContent(body), true) }),
-    image: link(first(body, "img")?.attribs.src, base) || undefined,
+    ...parsed,
+    image: parsed.inserts?.find((item) => item.kind === "photo")?.url,
   };
 }
 // A reader response already has an article boundary. Reuse the same DOM
@@ -749,7 +751,7 @@ export function parseFeed(raw: string, base: string): Feed {
       title: f.title,
       icon: link(f.icon, base) || undefined,
       items: f.items.map((a) => {
-        const url = link(a.url || a.external_url, base);
+        const url = mediumPermalink(link(a.url || a.external_url, base));
         const c = a.content_html
           ? content(a.content_html, url || base, a.title)
           : undefined;
@@ -819,11 +821,13 @@ export function parseFeed(raw: string, base: string): Feed {
           c.name === "link" && (!c.attrs.rel || c.attrs.rel === "alternate"),
       );
       const guid = field(el, "guid", "id") || el.attrs["rdf:about"] || "";
-      const url = link(
-        ref?.attrs.href ||
-          ref?.text.trim() ||
-          (/^https?:/.test(guid) ? guid : ""),
-        ref?.base || el.base,
+      const url = mediumPermalink(
+        link(
+          ref?.attrs.href ||
+            ref?.text.trim() ||
+            (/^https?:/.test(guid) ? guid : ""),
+          ref?.base || el.base,
+        ),
       );
       const enclosures = el.children
         .filter(

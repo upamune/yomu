@@ -1,4 +1,5 @@
 import { withNotes } from "./chapters.ts";
+import { samePermalink } from "./medium.ts";
 import type { Article, Source } from "../../packages/contracts/api.ts";
 import type { Entry } from "./parse.ts";
 import { digest, need, type Store } from "./store.ts";
@@ -125,7 +126,7 @@ export function reconcileFeed<T extends Incoming>(
     const match = known.get(id);
     if (match?.bound != null) {
       need(
-        !match.bound || !e.url || match.bound === e.url,
+        !match.bound || !e.url || samePermalink(match.bound, e.url),
         "記事 ID が衝突しました",
         409,
       );

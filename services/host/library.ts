@@ -1,4 +1,5 @@
 import { withNotes } from "./chapters.ts";
+import { samePermalink } from "./medium.ts";
 import { reconcileFeed } from "./join-feed.ts";
 import {
   pendingRss,
@@ -190,7 +191,10 @@ export function ingest(
         return {
           op: "revision" as const,
           low: prior?.version ?? 0,
-          high: prior?.url && data.url && prior.url !== data.url ? 1 : 0,
+          high:
+            prior?.url && data.url && !samePermalink(prior.url, data.url)
+              ? 1
+              : 0,
           left: hash,
           right: prior?.digest || "",
         };

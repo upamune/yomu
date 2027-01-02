@@ -1,5 +1,6 @@
 import { attachSelected, singleSource } from "./join-feed.ts";
 import { theLetterFeed, theLetterHome, latestPosts } from "./theletter.ts";
+import { mediumPermalink, mediumSource } from "./medium.ts";
 import { resolveChannel, youtubeFeed } from "./youtube-channel.ts";
 import { episodePage } from "./podcast.ts";
 import { recognizeSpeech, speechCheckpoint } from "./speech.ts";
@@ -13,7 +14,12 @@ import {
   type Source,
   type FeedDiscovery,
 } from "../../packages/contracts/api.ts";
-import { canShareSource, jinaReader, readArticle } from "./reader.ts";
+import {
+  canShareSource,
+  jinaReader,
+  readArticle,
+  readMedium,
+} from "./reader.ts";
 import { endsInExcerpt } from "./intake.ts";
 import { isThreadsImage, readThreads } from "./threads.ts";
 import {
@@ -189,7 +195,9 @@ export class Collector {
   private youtubeApi: typeof request;
   private async resolveFeed(input: URL) {
     return (
-      theLetterHome(input) ?? resolveChannel(input, this.fetch, this.youtubeApi)
+      theLetterHome(input) ??
+      mediumSource(input)?.feed ??
+      resolveChannel(input, this.fetch, this.youtubeApi)
     );
   }
   private async loadFeed(url: string, headers?: Record<string, string>) {
@@ -256,6 +264,8 @@ export class Collector {
       };
     };
     if (target) return extract(target);
+    const medium = await readMedium(page, this.fetch);
+    if (medium) return { item: medium, final: mediumPermalink(page) };
     const response = await this.fetch(page, { kind });
     const final = publicPage(response.url);
     const redirect = socialLink(final);
@@ -462,7 +472,7 @@ export class Collector {
   async later(input: unknown, device: string) {
     const payload = laterInput.parse(input);
     const raw = publicPage(payload.url);
-    const url = socialLink(raw)?.url ?? raw;
+    const url = socialLink(raw)?.url ?? mediumPermalink(raw);
     const note = payload.saveNote;
     const { db } = this;
     function existing(href: string) {

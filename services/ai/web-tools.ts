@@ -2,7 +2,7 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import type { WebResearch, WebSource } from "../../packages/contracts/api.ts";
 import { decode, fetchSite, publicAddress, validateURL } from "../host/net.ts";
-import { readArticle, type Reader } from "../host/reader.ts";
+import { readArticle, readMedium, type Reader } from "../host/reader.ts";
 import { need, Problem } from "../host/store.ts";
 import { ollamaOrigin } from "./ollama.ts";
 
@@ -160,7 +160,15 @@ export async function fetchPage(
   load = fetchSite,
   reader?: Reader,
 ): Promise<Document> {
-  const reply = await load(publicURL(url));
+  const page = publicURL(url);
+  const medium = await readMedium(page, load);
+  if (medium)
+    return {
+      url: page,
+      title: clean(medium.title, 180),
+      content: clean(medium.paragraphs.join(" "), 10000),
+    };
+  const reply = await load(page);
   const final = publicURL(reply.url);
   need(reply.status === 200, "ページを取得できませんでした", 502);
   const type = reply.headers["content-type"]

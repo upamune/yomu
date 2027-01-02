@@ -137,9 +137,20 @@ type SiteRequest =
   | { kind: "image" }
   | { kind: "audio"; write: (chunk: Buffer) => Promise<void> };
 
+const redirects = new Set([301, 302, 303, 307, 308]);
+
 export function createSiteFetcher(send: typeof request = request) {
   async function loadRules(path: string) {
-    const res = await send(path);
+    // Image CDNs can redirect the entire origin, including /robots.txt,
+    // under a versioned path. Apply the rules to the original origin.
+    const origin = new URL(path).origin;
+    let res = await send(path);
+    for (let i = 0; i < 5 && redirects.has(res.status); i++) {
+      const location = res.headers.location;
+      const next = location && URL.parse(location, res.url);
+      if (!next || next.origin !== origin) break;
+      res = await send(validateURL(next.href).href);
+    }
     if (res.status === 403) return "forbidden" as const;
     if (![200, 404, 410].includes(res.status))
       throw new PageUnavailable("robots.txt を確認できません");
@@ -183,7 +194,7 @@ export function createSiteFetcher(send: typeof request = request) {
       need(!origin || url.origin === origin, "許可外の接続先です");
       await permit(url, options.kind);
       const result = await send(url.href, headers, undefined, media);
-      if (![301, 302, 303, 307, 308].includes(result.status)) return result;
+      if (!redirects.has(result.status)) return result;
       const next = validateURL(
         new URL(need(result.headers.location), url).href,
       );

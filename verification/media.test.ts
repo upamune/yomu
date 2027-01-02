@@ -38,6 +38,30 @@ test("manual reads and images share a robots lookup without granting access to b
   assert.deepEqual(requests, ["/robots.txt", "/1.jpg", "/article"]);
 });
 
+test("versioned CDN redirects follow same-origin robots rules, including explicit exclusions", async () => {
+  const load = createSiteFetcher(async (url) => {
+    if (url === cdn + "/robots.txt")
+      return reply(url, 301, "", { location: "/v2/robots.txt" });
+    if (url === cdn + "/v2/robots.txt")
+      return reply(url, 200, "User-agent: *\nDisallow: /v2/private/");
+    if (url === cdn + "/a.jpg")
+      return reply(url, 302, "", { location: "/v2/private/a.jpg" });
+    assert.equal(url, cdn + "/v2/b.jpg");
+    return reply(url, 200);
+  });
+  await assert.rejects(load(cdn + "/a.jpg", image), /巡回が許可/);
+  assert.equal((await load(cdn + "/v2/b.jpg", image)).status, 200);
+  for (const location of ["/robots.txt", "https://elsewhere.test/robots.txt"]) {
+    let count = 0;
+    const unavailable = createSiteFetcher(async (url) => {
+      assert.equal(url, cdn + "/robots.txt");
+      assert(++count <= 6);
+      return reply(url, 301, "", { location });
+    });
+    await assert.rejects(unavailable(cdn + "/b.jpg", image), /robots/);
+  }
+});
+
 test("a CDN can publish new rules after a short 403 cache interval", async (t) => {
   t.mock.timers.enable({ apis: ["Date"] });
   let checks = 0;

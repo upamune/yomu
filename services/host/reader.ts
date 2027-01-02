@@ -3,8 +3,9 @@ import { Marked } from "marked";
 import { z } from "zod";
 import type { Source } from "../../packages/contracts/api.ts";
 import { endsInExcerpt, intake } from "./intake.ts";
-import { request, type Reply } from "./net.ts";
-import { articleText, readerBody } from "./parse.ts";
+import { mediumSource } from "./medium.ts";
+import { decode, request, type fetchSite, type Reply } from "./net.ts";
+import { articleText, parseFeed, readerBody } from "./parse.ts";
 import { singleSource } from "./join-feed.ts";
 import type { Store } from "./store.ts";
 
@@ -96,6 +97,37 @@ export function jinaReader(
   };
 }
 export type Reader = ReturnType<typeof jinaReader>;
+
+// Medium publishes recent stories as RSS even when the HTML needs a browser.
+// Match the post ID, never the order, title or a URL supplied by the feed.
+export async function readMedium(url: string, load: typeof fetchSite) {
+  const source = mediumSource(new URL(url));
+  if (!source?.id) return;
+  try {
+    const { feed, id } = source;
+    const reply = await load(feed, { origin: new URL(feed).origin });
+    if (reply.status !== 200 || reply.url !== feed) return;
+    const entry = parseFeed(decode(reply), feed).items.find((item) => {
+      const target = URL.parse(item.url);
+      return (
+        target &&
+        mediumSource(target)?.id === id &&
+        (!item.guid ||
+          item.guid === "https://medium.com/p/" + id ||
+          item.guid === item.url)
+      );
+    });
+    if (
+      entry &&
+      !entry.partial &&
+      entry.paragraphs.length &&
+      !endsInExcerpt(entry.paragraphs)
+    )
+      return entry;
+  } catch {
+    // An unavailable or malformed feed must not prevent reading the public HTML.
+  }
+}
 
 const loading =
   /^(?:loading(?: (?:the )?(?:page|article|content))?|(?:please )?enable javascript(?: to .{1,120})?|読み込み中|ロード中)[.…。\s]*$/i;
