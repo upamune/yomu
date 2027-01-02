@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: {persist-credentials: false}
-      - uses: jdx/mise-action@v5.7.1
+      - uses: jdx/mise-action@v5.8.0
       - run: bun install --frozen-lockfile
       - run: ./engine/build.sh && ./engine/build-pulse.sh
       - run: bun run generate && git diff --exit-code
@@ -71,7 +71,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: {persist-credentials: false, fetch-depth: 0}
-      - uses: jdx/mise-action@v5.7.1
+      - uses: jdx/mise-action@v5.8.0
       - run: bun install --frozen-lockfile && ./engine/build.sh
       - run: |
           cd apps/web
@@ -111,7 +111,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with: {persist-credentials: false}
-      - uses: jdx/mise-action@v5.7.1
+      - uses: jdx/mise-action@v5.8.0
       - run: bun install --frozen-lockfile && ./engine/build.sh
       - run: |
           cd apps/android
