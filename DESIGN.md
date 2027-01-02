@@ -140,7 +140,7 @@
 | 接続先 | 認証と実行 | 運用条件 |
 |---|---|---|
 | [Ollama Cloud](https://docs.ollama.com/quickstart) | 本人の API キー。チャットとストリーム | 対話・朝のブリーフィングごとにモデル指定 |
-| [vamp](https://github.com/upamune/vamp) | ホストから HTTPS で Chat Completions を呼ぶ。推論キーはホストだけで管理 | Yomu で予算を予約し、vamp で接続先とモデルを制限 |
+| [vamp](https://github.com/upamune/vamp) | 登録端末で接続し、ホストが推論キーを暗号化して保存。HTTPS でモデル一覧と Chat Completions を利用 | 利用上限とモデルの許可は vamp 側で管理 |
 | [Fireworks Platform](https://docs.fireworks.ai/api-reference/post-chatcompletions) | API キー。Chat Completions | 従量課金を集計。[Nexus](https://docs.fireworks.ai/nexus/apis-and-sdks) は別の接続設定として扱う |
 | [ChatGPT 契約](https://developers.openai.com/siwc/token-sharing-open-source) | Sign in with ChatGPT で推論権限の同意を取得。Responses API | [本人のローカルプロジェクト](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) で有効化。非公開 VPS での直接利用は適格性確認後に限る |
 | ローカル Ollama | 手元の Mac で任意に実行 | Mac の停止中は対話を保留し、朝のブリーフィングは選んだ記事の抜粋で発行 |

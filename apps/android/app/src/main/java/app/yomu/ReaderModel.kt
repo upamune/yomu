@@ -886,6 +886,12 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         notice = "設定を保存しました"
         onSaved()
     }
+    fun vamp(fields: JsonObject, onSaved: () -> Unit = {}) = call(work = { request("/vamp", fields, "PUT") }) {
+        val settings = wire.decodeFromJsonElement<Settings>(it)
+        withContext(disk) { db.saveSettings(settings) }
+        data = data.copy(settings = settings)
+        onSaved()
+    }
     fun chat(context: String) {
         val r = reading
         val goBack = if (context == "article" && r.page in setOf("annotation", "notes", "memos")) "library" else if (r.page == "chat" || r.page == "ask") r.returnTo else r.page

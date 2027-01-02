@@ -69,7 +69,7 @@ function source(
     409,
   );
   need(
-    enabled().some((id) => id === provider),
+    enabled(db).some((id) => id === provider),
     "翻訳の接続先を利用できません。AI の設定を確認してください",
     403,
   );

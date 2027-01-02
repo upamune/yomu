@@ -21,6 +21,7 @@ import { parseOPML, opml } from "./parse.ts";
 import { followTranslation } from "../ai/translation-jobs.ts";
 import { translate } from "../ai/translate.ts";
 import { findEvidence } from "../ai/evidence.ts";
+import { configureVamp } from "../ai/vamp.ts";
 import { modelCatalog } from "../ai/catalog.ts";
 import {
   ask,
@@ -94,7 +95,7 @@ export function api(
   collector = new Collector(db),
   web?: RequestListener,
 ) {
-  const catalog = modelCatalog();
+  const catalog = modelCatalog(db);
   async function route(req: IncomingMessage, res: ServerResponse) {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -364,6 +365,10 @@ export function api(
           res,
           approve(db, id.parse(body.id), z.boolean().parse(body.accept)),
         );
+      case "PUT /v1/vamp": {
+        const models = await configureVamp(db, body);
+        return output(res, await catalog.withModels(db.settings, models));
+      }
       case "PUT /v1/settings":
         return output(res, await catalog.withModels(configure(db, body)));
       case "POST /v1/history/clear": {

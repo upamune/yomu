@@ -12,6 +12,7 @@ import { translationJobInput } from "../../services/ai/translation-jobs.ts";
 import { translationInput } from "../../services/ai/translate.ts";
 import { evidenceInput } from "../../services/ai/evidence.ts";
 import { agentInput, decisionInput } from "../../services/ai/agent.ts";
+import { vampInput } from "../../services/ai/vamp.ts";
 import { chatInput } from "../../services/ai/chat.ts";
 
 // Shared sync wire protocol. Keep native persistence and transports independent.
@@ -148,6 +149,7 @@ endpoint(
 endpoint("agent", "post", "agent", input(agentInput), ref("Message"));
 endpoint("agentDecision", "post", "agent/decision", input(decisionInput), ref("Message"));
 endpoint("chat", "post", "chat", input(chatInput), ref("Message"));
+endpoint("vamp", "put", "vamp", input(vampInput), ref("Settings"));
 endpoint("settings", "put", "settings", input(settingsPatch), ref("Settings"));
 endpoint(
   "approve",

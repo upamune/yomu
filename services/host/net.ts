@@ -35,6 +35,7 @@ export async function request(
   headers: Record<string, string> = {},
   post?: string,
   media?: (chunk: Buffer) => Promise<void>,
+  timeoutMs?: number,
 ): Promise<Reply> {
   const u = validateURL(raw);
   const hostname = u.hostname.replace(/^\[|\]$/g, "");
@@ -57,7 +58,7 @@ export async function request(
         method: post ? "POST" : "GET",
         family,
         lookup: (_name, _opts, done) => done(null, address, family),
-        signal: AbortSignal.timeout(media ? 600000 : 14000),
+        signal: AbortSignal.timeout(timeoutMs ?? (media ? 600000 : 14000)),
         headers: {
           "user-agent": "Yomu/1.0",
           "accept-encoding": "gzip, deflate, br",

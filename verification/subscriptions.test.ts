@@ -156,7 +156,7 @@ for (const provider of subscriptions) {
     async (t) => {
       const { db, article, marker } = fixture(t);
       if (provider === "ollama-cloud") mockTags(t);
-      assert.equal(enabled()[0], "ollama");
+      assert.equal(enabled(db)[0], "ollama");
       configure(db, { later: { provider, minimum: 0 } });
       const a = await article();
       const request = { provider, question: "質問", articleIds: [a.id] };
@@ -235,10 +235,10 @@ test("Ollama Cloud uses its own bridge scope even when an API key is present", a
   delete process.env.YOMU_LOCAL_OLLAMA_MODEL;
   delete process.env.YOMU_BRIDGE_PROVIDERS;
   delete process.env.OLLAMA_MODEL;
-  assert.ok(!enabled().includes("ollama-cloud"));
+  assert.ok(!enabled(db).includes("ollama-cloud"));
   process.env.YOMU_BRIDGE_PROVIDERS = "ollama-cloud";
-  assert.ok(enabled().includes("ollama-cloud"));
-  assert.ok(!enabled().includes("ollama"));
+  assert.ok(enabled(db).includes("ollama-cloud"));
+  assert.ok(!enabled(db).includes("ollama"));
   process.env.OLLAMA_MODEL = "paid";
   const a = await article();
   const server = api(db).listen(0, "127.0.0.1");
@@ -274,7 +274,7 @@ test("Ollama Cloud uses its own bridge scope even when an API key is present", a
   assert.deepEqual((await pending).paragraphs, ["フェリー"]);
   assert.equal(db.rows("SELECT * FROM usage").length, 0);
   delete process.env.YOMU_BRIDGE_PROVIDERS;
-  assert.ok(enabled().includes("ollama-cloud"));
+  assert.ok(enabled(db).includes("ollama-cloud"));
 });
 
 test("missing subscription never falls back to bridge, API keys or Ollama", async (t) => {
@@ -428,7 +428,7 @@ test("model lists use one tag lookup, separate local and cloud, and only adverti
       ],
     });
   });
-  const catalog = modelCatalog();
+  const catalog = modelCatalog(db);
   const [a, b] = await Promise.all([
     catalog.withModels(db.settings),
     catalog.withModels(db.settings),
@@ -509,7 +509,7 @@ test("December Flash uses only the signed-in daemon, with no file arguments or t
     sent++;
     return Response.json({ message: { content: '{"0":"フェリー"}' } });
   });
-  const settings = await modelCatalog().withModels(db.settings);
+  const settings = await modelCatalog(db).withModels(db.settings);
   assert.deepEqual(settings.models?.[provider], [model]);
   assert.deepEqual(settings.reasoningLevels?.[model], [
     "none",
@@ -614,7 +614,7 @@ test("PLaMo trial needs no paid budget and stops at the JST deadline without upg
   process.env.AI_JOB_MAX_YEN = "0";
   let now = Date.parse("2027-01-31T23:59:59.999+09:00");
   t.mock.method(Date, "now", () => now);
-  const catalog = modelCatalog();
+  const catalog = modelCatalog(db);
   assert.deepEqual((await catalog.withModels(db.settings)).models?.plamo, [
     model,
   ]);

@@ -42,7 +42,7 @@ function permitted(
   need(
     refs.length &&
       matchingSaved(db.settings, provider, model) &&
-      enabled().some((id) => id === provider),
+      enabled(db).some((id) => id === provider),
   );
   checkCitations(db, refs);
 }
@@ -174,8 +174,8 @@ async function prepareRss(db: Store, article: Article, call: typeof invoke) {
     const refs = excerpts(article);
     need(
       refs.length &&
-        (summaryOnly || enabled().some((p) => p === provider)) &&
-        enabled().some((p) => p === summaryProvider),
+        (summaryOnly || enabled(db).some((p) => p === provider)) &&
+        enabled(db).some((p) => p === summaryProvider),
     );
     checkCitations(db, refs);
     if (summaryOnly || !article.rss?.summary) {

@@ -441,7 +441,7 @@ function aiRoute(db: Store) {
     return;
   }
   if (!route.provider || route.provider === "plamo") return;
-  if (!enabled().some((id) => id === route.provider)) return;
+  if (!enabled(db).some((id) => id === route.provider)) return;
   return route;
 }
 

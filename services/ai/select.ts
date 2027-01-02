@@ -19,7 +19,7 @@ export async function finishSelection(
 ) {
   const { selection, input } = job;
   try {
-    need(enabled().includes("ollama-cloud"));
+    need(enabled(db).includes("ollama-cloud"));
     const raw = await call(
       db,
       "ollama-cloud",

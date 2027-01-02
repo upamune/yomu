@@ -41,7 +41,7 @@ test("local answers check permissions, avoid bridge queue and accept only ground
     delete process.env.YOMU_LOCAL_OLLAMA_MODEL;
     db.db.close();
   });
-  assert.ok(enabled().includes("ollama"));
+  assert.ok(enabled(db).includes("ollama"));
   const a = await new Collector(db, async (url) => ({
     url,
     status: 200,

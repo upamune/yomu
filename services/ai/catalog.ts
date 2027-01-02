@@ -11,6 +11,8 @@ import { decisionModels } from "./decision.ts";
 import { ollamaModels } from "./ollama.ts";
 import { validateModel } from "./profiles.ts";
 import { executable } from "./subscription.ts";
+import type { Store } from "../host/store.ts";
+import { vampConfig, vampModels, vampVersion } from "./vamp.ts";
 
 // These are suggestions, not an entitlement check. Actual requests still go
 // through the normal model and provider checks, including Ollama tag verification.
@@ -34,8 +36,6 @@ function configured(provider: string) {
       return [...apiModels("OLLAMA"), flash, "glm-5.2"];
     case "fireworks":
       return apiModels("FIREWORKS");
-    case "vamp":
-      return apiModels("VAMP");
     default:
       return [];
   }
@@ -58,11 +58,47 @@ function usable(provider: string, model: unknown): model is string {
 }
 
 // Never put a discovery request inside a database transaction. Coalesce simultaneous syncs.
-export function modelCatalog() {
+export function modelCatalog(db: Store) {
   const reports = new Map<string, { until: number; models: string[] }>();
   let local:
     Promise<Awaited<ReturnType<typeof ollamaModels>> | undefined> | undefined;
   let refreshAt = 0;
+  let vamp:
+    | {
+        version: string;
+        until: number;
+        models: Promise<string[] | undefined>;
+      }
+    | undefined;
+  function vampSync(
+    config: NonNullable<ReturnType<typeof vampConfig>>,
+    verified?: string[],
+  ) {
+    // Each save creates fresh ciphertext, including for a rotation on the same host.
+    const version = vampVersion(db)!;
+    if (!verified && vamp?.version === version && Date.now() < vamp.until)
+      return vamp.models;
+    const entry = {
+      version,
+      until: Infinity,
+      models: Promise.resolve<string[] | undefined>(undefined),
+    };
+    vamp = entry;
+    // Complete only our own entry. An older lookup must not replace a newer catalog.
+    entry.models = (
+      verified ? Promise.resolve(verified) : vampModels(config)
+    ).then(
+      (models) => {
+        entry.until = Date.now() + 120_000;
+        return models;
+      },
+      () => {
+        entry.until = Date.now() + 30_000;
+        return undefined;
+      },
+    );
+    return entry.models;
+  }
   function report(provider: string, input: unknown) {
     if (!Array.isArray(input) || !["ollama", "ollama-cloud"].includes(provider))
       return;
@@ -75,8 +111,16 @@ export function modelCatalog() {
       );
     reports.set(provider, { until: Date.now() + 300_000, models });
   }
-  async function withModels(settings: Settings): Promise<Settings> {
-    const providers = enabled();
+  async function withModels(
+    settings: Settings,
+    verified?: string[],
+  ): Promise<Settings> {
+    const providers = enabled(db);
+    const connection = vampConfig(db);
+    if (!connection) vamp = undefined;
+    const discovered = connection
+      ? await vampSync(connection, verified)
+      : undefined;
     const direct = new Set<string>();
     if (process.env.YOMU_LOCAL_OLLAMA_MODEL) direct.add("ollama");
     if (executable("ollama-cloud")) direct.add("ollama-cloud");
@@ -92,7 +136,8 @@ export function modelCatalog() {
       const report = reports.get(id);
       const worker =
         report && report.until > Date.now() ? report.models : undefined;
-      const installed = direct.has(id) ? tags?.[id] : worker;
+      const installed =
+        id === "vamp" ? discovered : direct.has(id) ? tags?.[id] : worker;
       const previous =
         settings.ai?.profiles
           .filter((p) => p.provider === id)
@@ -113,7 +158,13 @@ export function modelCatalog() {
         return supported.length ? [[m, [...supported]]] : [];
       }),
     );
-    return { ...settings, providers, models, reasoningLevels: thinking };
+    return {
+      ...settings,
+      providers,
+      models,
+      reasoningLevels: thinking,
+      ...(connection && { vampBaseUrl: connection.baseUrl }),
+    };
   }
   return { report, withModels };
 }

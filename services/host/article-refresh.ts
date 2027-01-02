@@ -115,7 +115,7 @@ export function regenerate(
   const settings = db.settings;
   const rss = rssProvider(settings, db.get("sources", a.sourceId));
   const saved = a.saved && a.reading && savedRoute(settings);
-  const available = enabled();
+  const available = enabled(db);
   const check = (provider: string) =>
     need(
       available.some((p) => p === provider),

@@ -323,6 +323,11 @@ final class Library {
         await sync()
     }
 
+    func vamp(_ body: VampRequest) async throws {
+        let _: Preferences = try await api.post("vamp", body, method: "PUT")
+        await sync()
+    }
+
     func revision(_ id: String, _ revision: Int?) async throws -> Article {
         if let current = self.article(id),
             revision == nil || revision == current.revision

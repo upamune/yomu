@@ -4,12 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.encodeToString
@@ -48,6 +51,7 @@ internal fun AiSettings(m: ReaderModel) {
     var usage by rememberSaveable { mutableStateOf<String?>(null) }
     val task = tasks.find { it.id == usage }
     var editor by rememberSaveable { mutableStateOf<String?>(null) }
+    var vamp by rememberSaveable { mutableStateOf(false) }
     val draft = remember(editor) { editor?.let { wire.decodeFromString<AiProfile>(it) } }
     // The list tracks live sync. Freeze a revision only for a pending edit.
     val ai = if (task == null && draft == null) settings.ai else editing
@@ -57,6 +61,7 @@ internal fun AiSettings(m: ReaderModel) {
     }
     val back: () -> Unit = {
         when {
+            vamp -> vamp = false
             draft != null -> editor = null
             task != null -> usage = null
             else -> m.back()
@@ -71,6 +76,7 @@ internal fun AiSettings(m: ReaderModel) {
     }
     val title = when {
         draft != null -> if (draft.id.isBlank()) "新しいプロファイル" else "プロファイルを編集"
+        vamp -> "vamp（推論サーバー）"
         else -> when (task?.id) {
             "rssSummary" -> "RSS の要約"
             "rssTranslation" -> "RSS の翻訳"
@@ -82,14 +88,16 @@ internal fun AiSettings(m: ReaderModel) {
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
         Header(title, back)
         HorizontalDivider()
-        key(task, draft != null) {
+        key(task, draft != null, vamp) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.lg),
                 verticalArrangement = Arrangement.spacedBy(if (draft == null) Space.xs else Space.md)) {
                 if (draft != null) {
                     ProfileEditor(ai, task, draft, settings, m.busy == 0, save)
+                } else if (vamp) {
+                    VampSettings(settings, m)
                 } else {
                     if (task == null) {
-                        TaskList(m) { snapshot = wire.encodeToString(ai); usage = it }
+                        TaskList(m, openVamp = { vamp = true }) { snapshot = wire.encodeToString(ai); usage = it }
                         Section("プロファイル")
                     } else {
                         when (task.id) {
@@ -134,7 +142,7 @@ internal fun AiSettings(m: ReaderModel) {
                             }
                         } else Note("サーバーで Ollama Cloud に接続すると Clef 2 を選べます。")
                     } else if (settings.providers.isEmpty()) {
-                        Note("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
+                        Note("「AI の設定」で接続先を用意すると、プロファイルを作れます。")
                     } else {
                         LinkRow(Glyph.Plus, "新しいプロファイル") {
                             begin(AiProfile("", "", "", ""))
@@ -152,11 +160,12 @@ internal fun AiSettings(m: ReaderModel) {
 }
 
 @Composable
-private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
+private fun TaskList(m: ReaderModel, openVamp: () -> Unit, select: (String) -> Unit) {
     val s = m.data.settings
     TaskRows(defaultTasks, s, select)
+    AutomationRow("vamp（推論サーバー）", s.vampBaseUrl?.takeIf { it.isNotBlank() } ?: "未接続") { openVamp() }
     if (s.providers.isEmpty()) {
-        Note("サーバーでプロバイダーを接続してください。")
+        Note("上の項目から vamp に接続するか、サーバーで別の接続先を有効にしてください。")
     }
     Section("読む・調べる")
     TaskRows(manualTasks, s, select)
@@ -171,6 +180,57 @@ private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
     TaskRows(laterTasks, s, select)
     Section("朝のブリーフィング")
     TaskRows(editionTasks, s, select)
+}
+
+@Composable
+private fun VampSettings(s: Settings, m: ReaderModel) {
+    var url by rememberSaveable { mutableStateOf(s.vampBaseUrl.orEmpty()) }
+    // The key is never persisted: it only lives in this composition.
+    var apiKey by remember { mutableStateOf("") }
+    var confirming by remember { mutableStateOf(false) }
+    val connected = !s.vampBaseUrl.isNullOrBlank()
+    val idle = m.busy == 0
+    Section("接続")
+    OutlinedTextField(
+        value = url,
+        onValueChange = { url = it },
+        label = { Text("推論 URL") },
+        placeholder = { Text("https://inference.example.com/v1") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = { apiKey = it },
+        label = { Text(if (connected) "新しい API キー" else "API キー") },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth()
+    )
+    Note("公開 HTTPS の推論 URL を入力してください。API キーは Yomu ホストで暗号化して保存します。")
+    Button(
+        onClick = {
+            val fields = json("baseUrl" to url.trim(), "apiKey" to apiKey)
+            apiKey = ""
+            m.vamp(fields) { url = m.data.settings.vampBaseUrl.orEmpty() }
+        },
+        enabled = idle && url.isNotBlank() && apiKey.isNotBlank(),
+        modifier = Modifier.heightIn(min = 48.dp)
+    ) { Text(if (connected) "再設定" else "接続してモデルを取得") }
+    if (connected) {
+        Section("接続状態")
+        Note(s.vampBaseUrl.orEmpty())
+        Note("モデル ${s.models["vamp"]?.size ?: 0} 件")
+        Note("モデルを使うには、プロファイルを作成してモデルを選びます。")
+        DestructiveAction("接続を解除", enabled = idle) { confirming = true }
+        if (confirming) {
+            Confirm("vamp の接続を解除しますか？", "保存済みの API キーも削除されます。", "解除する", { confirming = false }) {
+                m.vamp(json("disconnect" to true)) { apiKey = ""; url = "" }
+            }
+        }
+    }
 }
 
 @Composable

@@ -50,7 +50,7 @@ import {
   profile,
   editionRoute,
 } from "./profiles.ts";
-import { vampKey, vampModel, vampReady, vampUrl } from "./vamp.ts";
+import { vampConfig, vampVersion, vampTransport } from "./vamp.ts";
 function usesBridge(provider: string) {
   return (
     process.env.YOMU_BRIDGE_PROVIDERS?.split(",").includes(provider) &&
@@ -59,7 +59,7 @@ function usesBridge(provider: string) {
       : isSubscription(provider) && !executable(provider))
   );
 }
-export function enabled() {
+export function enabled(db: Store) {
   return providers.filter((provider) => {
     if (
       isSubscription(provider) &&
@@ -76,7 +76,7 @@ export function enabled() {
       case "plamo":
         return !!process.env.PLAMO_API_KEY;
       case "vamp":
-        return vampReady();
+        return !!vampVersion(db);
       case "fireworks":
         return process.env.FIREWORKS_API_KEY && process.env.FIREWORKS_MODEL;
       case "ollama-cloud":
@@ -342,7 +342,7 @@ function checkRequest(
         pinned.provider === provider &&
         pinned.model === (model ?? "") &&
         matchingTranslation(db.settings, provider, model, pinned.reasoning) &&
-        enabled().some((id) => id === provider),
+        enabled(db).some((id) => id === provider),
       "翻訳設定が変更されました",
       409,
     );
@@ -607,9 +607,12 @@ export async function invoke(
   const openai = fireworks || vamp;
   const prefix = fireworks ? "FIREWORKS" : "OLLAMA";
   const route = purpose === "WEB_CHAT" ? "CHAT" : purpose;
-  const key = vamp ? vampKey() : need(process.env[prefix + "_API_KEY"]);
+  const connection = vamp
+    ? need(vampConfig(db), "vamp に接続してください", 403)
+    : undefined;
+  const key = connection?.apiKey ?? need(process.env[prefix + "_API_KEY"]);
   const model = vamp
-    ? vampModel(route, modelId)
+    ? need(modelId, "プロファイルでモデルを選択してください", 400)
     : need(
         modelId ||
           process.env[prefix + "_" + route + "_MODEL"] ||
@@ -617,38 +620,51 @@ export async function invoke(
       );
   if (!openai) need(currentModel(model));
   // Resolve every setting before spending budget, so a bad endpoint fails first.
-  const url = vamp
-    ? vampUrl()
+  const url = connection
+    ? connection.baseUrl + "/chat/completions"
     : fireworks
       ? "https://api.fireworks.ai/inference/v1/chat/completions"
       : "https://ollama.com/api/chat";
-  reserve(db);
+  if (!vamp) reserve(db);
+  const headers = {
+    "Content-Type": "application/json",
+    Authorization: "Bearer " + key,
+  };
+  const body = JSON.stringify({
+    model: openai ? model : isFlash(model) ? flash : model,
+    stream: false,
+    messages: [
+      { role: "system", content: prompt.system },
+      { role: "user", content: prompt.user },
+    ],
+    ...(openai
+      ? { max_tokens: limit, response_format: { type: "json_object" } }
+      : {
+          think: think(reasoning),
+          format: "json",
+          options: { num_predict: limit },
+        }),
+  });
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: "Bearer " + key,
-      },
-      signal: AbortSignal.timeout(40000),
-      body: JSON.stringify({
-        model: openai ? model : isFlash(model) ? flash : model,
-        stream: false,
-        messages: [
-          { role: "system", content: prompt.system },
-          { role: "user", content: prompt.user },
-        ],
-        ...(openai
-          ? { max_tokens: limit, response_format: { type: "json_object" } }
-          : {
-              think: think(reasoning),
-              format: "json",
-              options: { num_predict: limit },
-            }),
-      }),
-    });
+    if (vamp) {
+      const reply = await vampTransport.request(
+        url,
+        headers,
+        body,
+        undefined,
+        40_000,
+      );
+      res = new Response(reply.bytes.toString(), { status: reply.status });
+    } else {
+      res = await fetch(url, {
+        method: "POST",
+        redirect: "error",
+        headers,
+        body,
+        signal: AbortSignal.timeout(40000),
+      });
+    }
   } catch {
     // Network failures must not leak the endpoint or the fetch error text.
     throw new Problem("AI 接続に失敗しました", 502);
@@ -786,7 +802,7 @@ export async function ask(
 ) {
   const req = chatInput.parse(body);
   const { provider } = req;
-  need(enabled().includes(provider), "指定された接続先を利用できません", 403);
+  need(enabled(db).includes(provider), "指定された接続先を利用できません", 403);
   const agent = typeof purpose !== "string";
   const chat = purpose === "CHAT" || agent;
   const usage =

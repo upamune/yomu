@@ -20,6 +20,7 @@
 // POST /v1/chat {web?:boolean,evidence?:Citation[],provider:string,question:string,thread?:string,articleIds:string[],selection?:string,translated?:boolean,paragraph?:number,revision?:number,issueId?:string} => Message (assistant)
 // POST /v1/approve {id:string,accept:boolean} => {}
 // PUT /v1/settings partial Settings and optional one-shot prepareUnread with rss => Settings; POST /v1/history/clear {} or {articleId}
+// PUT /v1/vamp {baseUrl:string,apiKey:string} or {disconnect:true} => Settings. The key is write-only.
 // GET /v1/devices => {devices:{id,name}[]}; POST /v1/code {} => {code}; POST /v1/revoke {id}
 // POST /v1/refresh {id} fetch source. POST /v1/retry {id} explicitly retry held delivery.
 // POST /v1/rss {query?:string,issues?:boolean} => {path:string} secret relative URL, tied to device
@@ -287,6 +288,7 @@ export interface Settings {
   email: Route;
   webhook: Route;
   providers: string[]; // provider ids available for chat
+  vampBaseUrl?: string; // connection endpoint only, never the key
   reasoningLevels?: Record<string, Reasoning[]>;
   models?: Record<string, string[]>; // suggestions only, never persisted by the host
 }

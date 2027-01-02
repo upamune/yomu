@@ -716,7 +716,7 @@ export function configure(db: Store, body: unknown) {
   need(!prepareUnread || patch.rss?.provider);
   return db.atomic(() => {
     const old = db.settings;
-    if (patch.ai) patch.ai = validateAI(patch.ai, old.ai, enabled());
+    if (patch.ai) patch.ai = validateAI(patch.ai, old.ai, enabled(db));
     db.settings = { ...old, ...patch, providers: old.providers };
     if (selectionChanged(old, db.settings))
       db.run("DELETE FROM article_selections");

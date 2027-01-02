@@ -26,6 +26,7 @@ import { Sheet, useAction } from "./common";
 import { LaterSettings } from "./later";
 import { RssSettings } from "./rss-settings";
 import { Action } from "./ui/controls";
+import { VampSettings } from "./vamp-settings";
 
 const translationTasks = new Set<AIUse>(["translation", "rssTranslation"]);
 const thinkingLabels = {
@@ -97,7 +98,11 @@ function hint(settings: Settings, usage: AIUse) {
 function DeviceProvider() {
   const { providers, provider, choose } = useDeviceProvider();
   if (!providers.length) {
-    return <p>サーバーで AI の接続先を有効にしてから同期してください。</p>;
+    return (
+      <p>
+        この画面で vamp に接続するか、サーバーで別の接続先を有効にしてください。
+      </p>
+    );
   }
   return (
     <label className="ai-device">
@@ -447,6 +452,7 @@ interface ProfileEdit {
 }
 export function AISettings({ initial }: { initial?: Section }) {
   const [screen, setScreen] = useState<ProfileEdit>();
+  const [vamp, setVamp] = useState(false);
   const { library, open: show } = useReader();
   const configure = (section?: Section) =>
     show({ kind: "aiSettings", section });
@@ -463,6 +469,16 @@ export function AISettings({ initial }: { initial?: Section }) {
   if (screen) {
     return <ProfileSettings {...screen} close={back} />;
   }
+  if (vamp) {
+    return (
+      <Sheet key="vamp" title="vamp の接続">
+        <div className="ai-settings">
+          <Back back={() => setVamp(false)} />
+          <VampSettings />
+        </div>
+      </Sheet>
+    );
+  }
   // Keep the overview live, but edit against the revision the user opened.
   const ai = library.settings.ai ?? empty;
   const open = (value: AIUse | AIProfile) => setScreen({ ai, target: value });
@@ -471,6 +487,21 @@ export function AISettings({ initial }: { initial?: Section }) {
       <div className="ai-settings">
         <ProfileList ai={ai} pick={open} edit={open} configure={configure} />
         <AddProfile edit={open} />
+        <h3>接続</h3>
+        <button
+          type="button"
+          className="row ai-task"
+          aria-describedby="ai-vamp-status"
+          onClick={() => setVamp(true)}
+        >
+          <span>
+            <Sparkles size={17} />
+            vamp
+          </span>
+          <span id="ai-vamp-status">
+            {library.settings.vampBaseUrl ? "接続中" : "未接続"}
+          </span>
+        </button>
       </div>
     </Sheet>
   );
@@ -536,9 +567,7 @@ function Choices({ usage, ...options }: Options & { usage: AIUse }) {
 function AddProfile({ edit }: { edit: Options["edit"] }) {
   const { library } = useReader();
   if (!library.settings.providers.length) {
-    return (
-      <p>サーバーで AI プロバイダーを接続すると、プロファイルを作れます。</p>
-    );
+    return <p>「AI の設定」で接続先を用意すると、プロファイルを作れます。</p>;
   }
   return (
     <button

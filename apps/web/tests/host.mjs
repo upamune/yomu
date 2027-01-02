@@ -6,8 +6,6 @@ import { fileURLToPath } from "node:url";
 process.chdir(fileURLToPath(new URL("../../../", import.meta.url)));
 delete process.env.PLAMO_API_KEY;
 delete process.env.FIREWORKS_API_KEY;
-delete process.env.VAMP_API_KEY;
-delete process.env.VAMP_API_KEY_FILE;
 delete process.env.OLLAMA_API_KEY;
 delete process.env.YOMU_BRIDGE_PROVIDERS;
 if (process.argv.includes("--decision")) {
@@ -21,6 +19,21 @@ const { api } = await import("../../../services/host/api.ts");
 const { Store } = await import("../../../services/host/store.ts");
 const { Collector } = await import("../../../services/host/collector.ts");
 const { code } = await import("../../../services/host/auth.ts");
+const { vampTransport } = await import("../../../services/ai/vamp.ts");
+vampTransport.request = (url, headers, post) => {
+  const valid =
+    !post &&
+    url === "https://inference.example.com/v1/models" &&
+    new Headers(headers).get("authorization") === "Bearer fixture-only";
+  return Promise.resolve({
+    url,
+    status: valid ? 200 : 401,
+    headers: {},
+    bytes: Buffer.from(
+      valid ? JSON.stringify({ data: [{ id: "lab/team/chat" }] }) : "denied"
+    ),
+  });
+};
 // Exercise continuation and offline replay with small deterministic fixtures.
 class FixtureStore extends Store {
   changes(after) {

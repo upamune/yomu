@@ -292,8 +292,15 @@ struct Preferences: Codable, Equatable, Sendable {
     var providers: [String] = []
     var ai: AIConfig? = nil
     var models: [String: [String]]? = nil
+    var vampBaseUrl: String? = nil
     var reasoningLevels: [String: [String]]? = nil
     var generalProviders: [String] { providers.filter { $0 != "plamo" } }
+}
+
+struct VampRequest: Encodable, Sendable {
+    var baseUrl: String? = nil
+    var apiKey: String? = nil
+    var disconnect: Bool? = nil
 }
 
 struct Snapshot: Codable, Sendable {

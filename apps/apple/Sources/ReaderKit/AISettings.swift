@@ -94,7 +94,7 @@ struct AISettingsView: View {
             Section {
                 rows(AIUse.standard)
                 if providers.isEmpty {
-                    Text("接続先がありません。サーバーで AI の接続先を有効にしてから同期してください。")
+                    Text("接続先がありません。この画面で vamp に接続するか、サーバーで別の接続先を有効にしてください。")
                 } else if snapshot.assignments["default"] == nil {
                     Picker("この端末のデフォルト", selection: Binding(
                         get: { library.preferredProvider },
@@ -132,6 +132,13 @@ struct AISettingsView: View {
                 rows(AIUse.later)
             }
             Section("朝のブリーフィング") { rows(AIUse.edition) }
+            Section("vamp（推論サーバー）") {
+                NavigationLink {
+                    VampSettingsView()
+                } label: {
+                    automation("接続とモデル", vampStatus)
+                }
+            }
             Section("プロファイル") {
                 ForEach(snapshot.profiles) { p in
                     Button { draft = p } label: {
@@ -192,6 +199,12 @@ struct AISettingsView: View {
             Text(status).font(.caption).foregroundStyle(.secondary)
         }
     }
+    private var vampStatus: String {
+        let host = library.state.settings.vampBaseUrl ?? ""
+        guard !host.isEmpty else { return "未接続" }
+        let count = library.state.settings.models?["vamp"]?.count ?? 0
+        return "接続済み ・ モデル \(count)"
+    }
     private func standard(_ usage: AIUse) -> String {
         switch usage.id {
         case "selection": return "サーバー内で選別"
@@ -251,7 +264,7 @@ struct AISettingsView: View {
         } else if !providers.isEmpty {
             Button("新しいプロファイル", systemImage: "plus") { draft = AIProfile(provider: "") }
         } else {
-            Text("サーバーで AI プロバイダーを接続すると、プロファイルを作れます。")
+            Text("「AI の設定」で接続先を用意すると、プロファイルを作れます。")
         }
     }
     @ViewBuilder private func choices(_ usage: AIUse) -> some View {
@@ -488,7 +501,7 @@ private struct RssPreferences: View {
                 }
                 if active { Toggle("今ある未読記事も対象にする", isOn: $unread) }
             } footer: {
-                Text(providers.isEmpty ? "サーバーで AI の接続先を有効にしてください。" :
+                Text(providers.isEmpty ? "「AI の設定」で接続先を用意してください。" :
                     "あとで読むに追加しなくても、対象の新着記事の本文を選んだ AI に送り、日本語の要約と訳文を用意します。利用料が発生する場合があります。")
             }
             Section {
@@ -549,6 +562,110 @@ private struct ModelPicker: View {
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
+        }
+    }
+}
+
+private struct VampSettingsView: View {
+    @Environment(Library.self) private var library
+    @State private var baseUrl = ""
+    @State private var apiKey = ""
+    @State private var busy = false
+    @State private var error = ""
+    @State private var confirmingDisconnect = false
+
+    private var connected: Bool {
+        !(library.state.settings.vampBaseUrl ?? "").isEmpty
+    }
+    private var models: Int {
+        library.state.settings.models?["vamp"]?.count ?? 0
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("推論 URL", text: $baseUrl)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .keyboardType(.URL)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                SecureField(connected ? "新しい API キー" : "API キー", text: $apiKey)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+            } header: {
+                Text("接続先")
+            } footer: {
+                Text("公開 HTTPS の推論 URL を入力してください。API キーは Yomu ホストで暗号化して保存します。")
+            }
+            Section {
+                if connected {
+                    LabeledContent("接続済み") {
+                        Text(library.state.settings.vampBaseUrl ?? "")
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    LabeledContent("モデル", value: "\(models) 件")
+                    Text("プロファイルを作成するときに vamp のモデルを選べます。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !error.isEmpty {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                }
+                Button(connected ? "再設定" : "接続してモデルを取得") {
+                    connect()
+                }
+                .disabled(busy || baseUrl.trimmingCharacters(in: .whitespaces).isEmpty || apiKey.isEmpty)
+                if connected {
+                    Button("接続を解除", role: .destructive) { confirmingDisconnect = true }
+                        .disabled(busy)
+                }
+            }
+        }
+        .navigationTitle("vamp（推論サーバー）")
+        .formStyle(.grouped)
+        .onAppear {
+            if baseUrl.isEmpty { baseUrl = library.state.settings.vampBaseUrl ?? "" }
+        }
+        .confirmationDialog("vamp の接続を解除しますか？", isPresented: $confirmingDisconnect) {
+            Button("解除", role: .destructive) { disconnect() }
+            Button("キャンセル", role: .cancel) {}
+        } message: {
+            Text("保存済みの API キーも削除されます。")
+        }
+    }
+
+    private func connect() {
+        let url = baseUrl.trimmingCharacters(in: .whitespaces)
+        let key = apiKey
+        apiKey = ""
+        busy = true
+        error = ""
+        Task {
+            defer { busy = false }
+            do {
+                try await library.vamp(VampRequest(baseUrl: url, apiKey: key))
+                baseUrl = library.state.settings.vampBaseUrl ?? url
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func disconnect() {
+        busy = true
+        error = ""
+        Task {
+            defer { busy = false }
+            do {
+                try await library.vamp(VampRequest(disconnect: true))
+                apiKey = ""
+                baseUrl = ""
+            } catch {
+                self.error = error.localizedDescription
+            }
         }
     }
 }

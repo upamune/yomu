@@ -180,6 +180,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
     val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
     val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions(), val ai: AiConfig = AiConfig(),
     val models: Map<String, List<String>> = emptyMap(),
+    val vampBaseUrl: String? = null,
     val reasoningLevels: Map<String, List<String>> = emptyMap()
 )
 @Serializable data class Deleted(val kind: String, val id: String)

@@ -62,35 +62,15 @@ Streamable HTTP は `YOMU_ORIGIN` に `/mcp` を付け、`Authorization: Bearer`
 
 - Ollama Cloud は下記のログイン済み CLI を使えます。API キーで直接接続する場合は `OLLAMA_API_KEY` と `OLLAMA_MODEL`、Fireworks は `FIREWORKS_API_KEY` と `FIREWORKS_MODEL` を設定します。API キー方式では用途ごとのモデルを各プレフィックスの `_CHAT_MODEL`、`_EDITION_MODEL` で上書きできます。
 - 従量制接続には `AI_MONTHLY_YEN` と `AI_JOB_MAX_YEN` に正の整数を指定します。月ごとに呼び出し前に 1 件分を固定予約する仕組みです。請求額を実測する機能はありません。契約側の上限も設定し、モデルと入出力の上限から余裕のある単価を指定してください。
-- 朝のブリーフィングは `YOMU_EDITION_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`vamp`、`chatgpt`、`claude`、`gemini`、`ollama` です。要約が間に合わないときや接続先が使えないときは、選んだ未読記事の抜粋で話題を作って発行します。
+- 朝のブリーフィングは `YOMU_EDITION_PROVIDER` で接続先を指定します。値は `ollama-cloud`、`fireworks`、`chatgpt`、`claude`、`gemini`、`ollama` です。vamp は画面でモデルを選び、「朝のブリーフィング」に割り当てます。要約が間に合わないときや接続先が使えないときは、選んだ未読記事の抜粋で話題を作って発行します。
 
 ### リモートの vamp に接続する
 
-Yomu ホストから [vamp の推論用 HTTPS エンドポイント](https://github.com/upamune/vamp/blob/main/deploy/README.md) に直接接続します。各端末にキーを配る必要はありません。`vamp connect` の端末トークンでは推論できないため、ホストには [Yomu 専用の推論キー](https://github.com/upamune/vamp/blob/main/docs/guide.md#service-api-keys) を 1 本用意します。ブリッジや vamp CLI は Yomu 側では不要です。
+[AI の設定](../docs/guide.md#vamp-に接続する) で推論 URL と [vamp の推論用 API キー](https://github.com/upamune/vamp/blob/main/docs/guide.md#service-api-keys) を登録します。Yomu ホストからアクセスできる公開 HTTPS の推論用エンドポイントを用意してください。ホストに vamp CLI やブリッジは不要です。
 
-1. vamp 側で使う接続先とモデルを決め、その範囲に絞ったキーを発行します。例は `vamp key create --id yomu --connection lab --model lab/org/fast --days 30` です。制限付きキーには、Chat Completions の JSON 応答に対応したモデルの正式な ID を指定します。エイリアスに対応したキーを使う場合は、切り替え先のすべてに記事を送信してよいことを確認してください。
-2. キーだけをリポジトリ外のファイルに保存し、ホストコンテナの UID 1000 で読めるようにします。次の例では Compose の `compose.override.yaml` に読み取り専用のマウントを追加します。
-
-```yaml
-services:
-  host:
-    volumes:
-      - /etc/yomu/vamp.key:/run/secrets/vamp:ro
-```
-
-3. Yomu ホストの `.env` で推論用 URL、モデル ID、コンテナ内のファイルパスと予算を設定します。金額は例です。環境変数でキーを渡す場合は `VAMP_API_KEY_FILE` を空にし、`VAMP_API_KEY` に設定します。
-
-```dotenv
-VAMP_BASE_URL=https://inference.example.com/v1
-VAMP_MODEL=lab/org/fast
-VAMP_API_KEY_FILE=/run/secrets/vamp
-AI_MONTHLY_YEN=500
-AI_JOB_MAX_YEN=5
-```
-
-4. 処理中の AI ジョブが終わったら `docker compose up -d --build --wait` で更新します。端末で同期し、「設定」→「AI の設定」→「デフォルト」→「新しいプロファイル」で「vamp」とモデルを選びます。設定後に公開してよい短い質問で応答を確認してください。キーを更新したときは `docker compose up -d --force-recreate --wait host` でファイルをマウントし直します。
-
-モデル候補には `VAMP_MODEL`、`VAMP_CHAT_MODEL`、`VAMP_TRANSLATE_MODEL`、`VAMP_BRIEF_MODEL`、`VAMP_EDITION_MODEL` と保存済みのモデルが表示されます。プロファイルの指定が優先されます。候補に出ることは接続や利用権限の確認を意味しません。Yomu は失敗時に別のプロバイダーへ自動転送しません。vamp 内部の経路と利用上限は vamp 側で管理してください。
+- Yomu ホストは `GET /v1/models` に Bearer 認証で接続し、キーに許可されたモデルを取得します。候補は同期時に更新し、約 2 分間は同じ一覧を再利用します。推論には `POST /v1/chat/completions` を使います。ブラウザーでのログインが必要な管理用 URL は使えません。
+- モデル、利用上限、課金経路は vamp 側で制限します。Yomu の従量制プロバイダー用の予算は vamp には適用されません。エイリアスを使う場合は切り替え先すべてに記事を送信してよいことを確認します。
+- **v0.1.51 からの更新**では、処理中の AI ジョブが終わったらバックアップを取り、ホストと Web を更新します。旧版で使った vamp 用の環境変数とキーのマウントは不要です。更新後に画面から一度接続してください。保存済みプロファイルは残ります。推論キーはホストの DB に暗号化して保存されるため、バックアップと Yomu の暗号鍵を別々に保管します。
 
 ### 翻訳用モデル
 

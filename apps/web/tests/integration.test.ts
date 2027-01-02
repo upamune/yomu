@@ -1321,3 +1321,63 @@ test("a reload follows the same host translation without restarting it", async (
     host.kill();
   }
 });
+
+test("vamp discovers models, keeps the key off the device and disconnects", async ({
+  page,
+  context,
+}) => {
+  const host = spawn(process.execPath, ["tests/host.mjs"], {
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  try {
+    const [data] = await once(host.stdout, "data");
+    await pair(page, data.toString().trim());
+    const click = (name: string | RegExp) =>
+      page
+        .getByRole("button", { name, exact: typeof name === "string" })
+        .first()
+        .click();
+    await click("設定");
+    await click("AI の設定");
+    await click(/vamp/u);
+    const input = page.getByLabel(/API キー$/u);
+
+    await expect(input).toHaveAttribute("type", "password");
+
+    await page.getByLabel(/推論 URL/u).fill("https://inference.example.com");
+    await input.fill("fixture-only");
+    await click("接続してモデルを取得");
+
+    await expect(page.getByText(/モデルは 1 件/u)).toBeVisible();
+    await expect(input).toHaveValue("");
+
+    const stored = await context.storageState({ indexedDB: true });
+
+    expect(JSON.stringify(stored)).not.toContain("fixture-only");
+
+    await click("AI の設定");
+    await click(/^デフォルト /u);
+    await click("新しいプロファイル");
+    await page
+      .getByRole("combobox", { name: "プロバイダー", exact: true })
+      .selectOption("vamp");
+    await page
+      .getByRole("combobox", { name: "モデル", exact: true })
+      .selectOption("lab/team/chat");
+    await click("デフォルト");
+    await click("AI の設定");
+    await click(/vamp/u);
+
+    await expect(input).toHaveValue("");
+
+    await click("接続を解除");
+    await click("解除を確定");
+
+    await expect(
+      page.getByRole("button", { name: "接続してモデルを取得" })
+    ).toBeDisabled();
+    await expect(page.getByLabel(/推論 URL/u)).toHaveValue("");
+  } finally {
+    host.kill();
+  }
+});

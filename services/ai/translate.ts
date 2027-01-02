@@ -101,7 +101,7 @@ export async function translate(
 ): Promise<Translation> {
   const input = translationInput.parse(body);
   const { provider, start } = input;
-  need(enabled().includes(provider), "指定された接続先を利用できません", 403);
+  need(enabled(db).includes(provider), "指定された接続先を利用できません", 403);
   const model = modelFor(db.settings, "translation", provider);
   const reasoning = profile(db.settings, "translation")?.reasoning;
   const article = db.article(input.articleId, input.revision);

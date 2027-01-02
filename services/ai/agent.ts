@@ -331,7 +331,7 @@ export async function planAgent(db: Store, body: unknown, call = invoke) {
   const route = profile(db.settings, "library");
   const provider = route?.provider ?? req.provider;
   need(
-    provider === req.provider && enabled().includes(provider),
+    provider === req.provider && enabled(db).includes(provider),
     "ライブラリの AI 設定を確認してください",
     409,
   );
