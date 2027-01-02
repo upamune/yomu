@@ -18,6 +18,24 @@ const limits = {
   rank500: 1,
   idleBrief: 1,
 };
+function briefingFor(job) {
+  if (!job.batch.items.length)
+    return {
+      topics: [],
+      summary: "まとめられる記事がありません。",
+      generated: false,
+    };
+  return {
+    topics: job.batch.items.slice(0, 5).map((item, i) => ({
+      kind: i === 0 ? "lead" : "interest",
+      title: item.title.slice(0, 120) || "無題",
+      summary: "要約" + (i + 1),
+      articleIds: [item.articleId],
+    })),
+    summary: "朝の概要",
+    generated: false,
+  };
+}
 const all = [];
 for (let i = 0; i < 4; i++) {
   const db = new Store();
@@ -101,6 +119,13 @@ for (let i = 0; i < 4; i++) {
     time("repeat500", () => ingest(db, base, feed)),
     0,
   );
+  const job = time("claim1k", () => claim(db, 1));
+  assert.equal(job.batch.items.length, 1000);
+  assert.ok(time("finish1k", () => finish(db, job, briefingFor(job))));
+  assert.match(
+    time("rss1k", () => rss(db, "rss")),
+    /example.org/,
+  );
   const ops = db
     .all("articles")
     .slice(0, 500)
@@ -115,13 +140,6 @@ for (let i = 0; i < 4; i++) {
   assert.equal(
     time("replay500", () => apply(db, "d", ops)).conflicts.length,
     0,
-  );
-  const job = time("claim1k", () => claim(db, "main", 1));
-  assert.equal(job.batch.items.length, 1000);
-  assert.ok(time("finish1k", () => finish(db, job)));
-  assert.match(
-    time("rss1k", () => rss(db, "rss")),
-    /example.org/,
   );
   const plan = db
     .rows("EXPLAIN QUERY PLAN " + nextBriefSQL)

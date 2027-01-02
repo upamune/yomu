@@ -7,7 +7,7 @@ final class ReadingTests: XCTestCase {
         let assistant = app.buttons["AI アシスタント"]
         XCTAssertTrue(assistant.waitForExistence(timeout: 8))
         assistant.tap()
-        let prompt = app.buttons["定時便の時刻を 08:00 に変更して"]
+        let prompt = app.buttons["朝のブリーフィングを 08:00 に変更して"]
         XCTAssertTrue(prompt.waitForExistence(timeout: 8))
         prompt.tap()
         XCTAssertTrue(app.buttons["実行する"].waitForExistence(timeout: 12))
@@ -63,6 +63,27 @@ final class ReadingTests: XCTestCase {
         app.buttons["閉じる"].tap()
     }
 
+    private func checkBriefing(_ app: XCUIApplication) {
+        let today = app.buttons["今日"]
+        if !today.waitForExistence(timeout: 3) {
+            let library = app.buttons["ライブラリ"]
+            XCTAssertTrue(library.waitForExistence(timeout: 8))
+            library.tap()
+        }
+        XCTAssertTrue(today.waitForExistence(timeout: 8))
+        today.tap()
+        XCTAssertTrue(app.navigationBars["朝のブリーフィング"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["朝のテスト概要"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["今日の重要ニュース"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["朝のテスト話題"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["朝のテスト話題の要約"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["冬のフェリー時刻表 を開く"].waitForExistence(timeout: 8))
+        let close = app.buttons["閉じる"]
+        XCTAssertTrue(close.waitForExistence(timeout: 8))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 8))
+    }
+
     func testReadAndResume() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let origin = env["YOMU_TEST_SERVER"], origin.hasPrefix("http://127.0.0.1:"),
@@ -87,6 +108,7 @@ final class ReadingTests: XCTestCase {
         app.buttons["register"].tap()
         let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'headline.'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 15))
+        checkBriefing(app)
         checkAssistantPrompt(app)
         checkAISettings(app)
         row.tap()

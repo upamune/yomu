@@ -1,29 +1,21 @@
 import { Temporal } from "@js-temporal/polyfill";
 import { spawn } from "node:child_process";
-import type {
-  Article,
-  Source,
-  Settings,
-  Issue,
-  Route,
+import {
+  BRIEFING_TITLE,
+  type Article,
+  type Source,
+  type Settings,
+  type Issue,
+  type Route,
 } from "../../packages/contracts/api.ts";
-import { digest, need, Store, normalize } from "../host/store.ts";
+import { digest, need, Store } from "../host/store.ts";
 import { rules } from "../host/engine.ts";
 import { escapeXML } from "../host/parse.ts";
 
 type Channel = "email" | "webhook";
-export type Series = {
-  times: string[];
-  weekdays: number[];
-  zone: string;
-  kind: "new" | "saved";
-  title: string;
-  query: string;
-  folder?: string;
-};
 export function latest(
   now: number,
-  s: Pick<Series, "times" | "weekdays" | "zone">,
+  s: Pick<Settings, "times" | "weekdays" | "zone">,
 ) {
   const today = Temporal.Instant.fromEpochMilliseconds(now)
     .toZonedDateTimeISO(s.zone)
@@ -48,18 +40,31 @@ export function latest(
   }
   return 0;
 }
-function permitted(a: Article, s?: Source) {
+function local(a: Article | undefined, s?: Source): a is Article {
   return (
+    !!a &&
     !!s &&
+    !!a.url &&
     !s.blocked &&
     !s.muted &&
+    !s.url.includes("…") &&
     !a.muted &&
     s.status !== "停止" &&
-    s.status !== "要確認" &&
-    !!a.url &&
-    !/[?#]/.test(a.url) &&
-    !s.url.includes("…")
+    s.status !== "要確認"
   );
+}
+export function eligible(
+  article: Article | undefined,
+  source: Source | undefined,
+  current: Article | undefined = article,
+  currentSource: Source | undefined = source,
+): boolean {
+  if (!local(article, source)) return false;
+  if (!local(current, currentSource)) return false;
+  return !current.read && !current.duplicateOf;
+}
+function permitted(a: Article, s?: Source): boolean {
+  return local(a, s) && !!s && !/[?#]/.test(a.url) && !s.url.includes("…");
 }
 function destination(c: Channel) {
   return digest(
@@ -135,7 +140,6 @@ export function queue(
   }
 }
 type Batch = {
-  title: string;
   items: Issue["items"];
   levels: Article["level"][];
   settings: Settings;
@@ -148,23 +152,21 @@ export type Claim = {
   hi: number;
   batch: Batch;
 };
-export function claim(
-  db: Store,
-  series = "main",
-  fixed?: number,
-): Claim | undefined {
+const SERIES = "main";
+const LEASE = 90000;
+export function claim(db: Store, fixed?: number): Claim | undefined {
   return db.atomic(() => {
     const now = db.now();
     const existing = db.one(
       "SELECT * FROM slots WHERE series=? AND state='pending'",
-      series,
+      SERIES,
     );
     if (existing) {
       if (existing.lease > now) return;
       db.run(
         "UPDATE slots SET generation=generation+1,lease=? WHERE series=? AND slot=?",
-        now + 90000,
-        series,
+        now + LEASE,
+        SERIES,
         existing.slot,
       );
       return {
@@ -173,20 +175,30 @@ export function claim(
         batch: JSON.parse(existing.batch),
       } as Claim;
     }
-    const row = need(db.one("SELECT * FROM series WHERE id=?", series));
+    const row = need(db.one("SELECT * FROM series WHERE id=?", SERIES));
     const settings = db.settings;
-    const config: Series = row.config
-      ? JSON.parse(row.config)
-      : { ...settings, title: "定時便", kind: "new", query: "" };
-    const slot = fixed ?? latest(now, config);
+    const slot =
+      fixed ??
+      latest(now, {
+        times: settings.times.slice(0, 1),
+        weekdays: settings.weekdays,
+        zone: settings.zone,
+      });
     if (slot <= row.last) return;
+    if (fixed === undefined && row.last > 0) {
+      const day = (ms: number) =>
+        Temporal.Instant.fromEpochMilliseconds(ms)
+          .toZonedDateTimeISO(settings.zone)
+          .toPlainDate()
+          .toString();
+      if (day(slot) === day(row.last)) return;
+    }
     const lo = row.cursor,
       hi = db.one("SELECT coalesce(max(seq),0) n FROM events").n;
     const events = db.rows(
-      "SELECT seq,id FROM events WHERE seq>? AND seq<=? AND kind=? ORDER BY seq",
+      "SELECT seq,id FROM events WHERE seq>? AND seq<=? AND kind='new' ORDER BY seq",
       lo,
       hi,
-      config.kind,
     );
     const selected = rules(
       events.map((e) => ({
@@ -199,7 +211,6 @@ export function claim(
     );
     const unique = new Set<string>();
     const batch: Batch = {
-      title: config.title,
       items: [],
       levels: [],
       settings,
@@ -214,44 +225,132 @@ export function claim(
     );
     events.forEach(({ id }, i) => {
       if (selected[i] !== "include" || unique.has(id)) return;
-      const a = need(candidates.get(id));
-      const s = sources.get(a.sourceId);
-      if (
-        a.muted ||
-        !s ||
-        s.muted ||
-        s.status === "停止" ||
-        (config.folder &&
-          s.folder !== config.folder &&
-          !s.extraFolders?.includes(config.folder)) ||
-        (config.kind === "new" && a.duplicateOf) ||
-        (config.kind === "saved" && !a.saved)
-      )
-        return;
-      if (
-        config.query &&
-        !normalize([a.title, ...a.tags, ...a.paragraphs].join(" ")).includes(
-          normalize(config.query),
-        )
-      )
-        return;
+      const a = candidates.get(id);
+      if (!a || !eligible(a, sources.get(a.sourceId))) return;
       unique.add(id);
       batch.items.push({ articleId: id, revision: a.revision, title: a.title });
       batch.levels.push(a.level);
     });
     db.run(
       "INSERT INTO slots VALUES(?,?,?,?,1,?,?,'pending')",
-      series,
+      SERIES,
       slot,
       lo,
       hi,
-      now + 90000,
+      now + LEASE,
       JSON.stringify(batch),
     );
-    return { series, slot, generation: 1, lo, hi, batch };
+    return { series: SERIES, slot, generation: 1, lo, hi, batch };
   });
 }
-export function finish(db: Store, job: Claim, summary = "") {
+export function renew(db: Store, job: Claim) {
+  return db.atomic(() => {
+    const now = db.now();
+    return !!db.run(
+      "UPDATE slots SET lease=? WHERE series=? AND slot=? AND generation=? AND state='pending' AND lease>?",
+      now + LEASE,
+      SERIES,
+      job.slot,
+      job.generation,
+      now,
+    ).changes;
+  });
+}
+function validBriefing(
+  briefing: Pick<Issue, "topics" | "summary" | "generated"> | undefined,
+  items: Issue["items"],
+) {
+  if (
+    !briefing ||
+    typeof briefing.summary !== "string" ||
+    !briefing.summary.trim() ||
+    briefing.summary.length > 600 ||
+    typeof briefing.generated !== "boolean" ||
+    !Array.isArray(briefing.topics) ||
+    briefing.topics.length > 5
+  )
+    return false;
+  if (!briefing.topics.length) return true;
+  const ids = new Set(items.map((item) => item.articleId));
+  const kinds = new Set(["lead", "interest", "update", "discover"]);
+  const used = new Set<string>();
+  for (const topic of briefing.topics) {
+    if (
+      !topic ||
+      !kinds.has(topic.kind) ||
+      typeof topic.title !== "string" ||
+      !topic.title.trim() ||
+      topic.title.length > 120 ||
+      typeof topic.summary !== "string" ||
+      !topic.summary.trim() ||
+      topic.summary.length > 600 ||
+      !Array.isArray(topic.articleIds) ||
+      !topic.articleIds.length
+    )
+      return false;
+    for (const id of topic.articleIds) {
+      if (typeof id !== "string" || !ids.has(id) || used.has(id)) return false;
+      used.add(id);
+    }
+  }
+  return true;
+}
+type Eligible = {
+  item: Issue["items"][number];
+  level: Article["level"];
+  article: Article;
+};
+function eligibleBatch(
+  db: Store,
+  items: Issue["items"],
+  levels: Article["level"][],
+) {
+  const current = db.many(
+    "articles",
+    items.map((item) => item.articleId),
+  );
+  const read = db.articles(items, current);
+  const sourceIds = new Set<string>();
+  const resolved: {
+    item: Issue["items"][number];
+    level: Article["level"];
+    article: Article;
+    now: Article;
+  }[] = [];
+  items.forEach((item, i) => {
+    const now = current.get(item.articleId);
+    if (!now) return;
+    sourceIds.add(now.sourceId);
+    let article: Article;
+    try {
+      article = read(item.articleId, item.revision);
+    } catch {
+      return;
+    }
+    sourceIds.add(article.sourceId);
+    resolved.push({ item, level: levels[i], article, now });
+  });
+  const sources = db.many("sources", sourceIds);
+  const eligibleItems: Eligible[] = [];
+  for (const { item, level, article, now } of resolved) {
+    if (
+      !eligible(
+        article,
+        sources.get(article.sourceId),
+        now,
+        sources.get(now.sourceId),
+      )
+    )
+      continue;
+    eligibleItems.push({ item, level, article });
+  }
+  return { eligible: eligibleItems, sources };
+}
+export function finish(
+  db: Store,
+  job: Claim,
+  briefing: Pick<Issue, "topics" | "summary" | "generated">,
+) {
   return db.atomic(() => {
     const { series, slot, generation, lo, hi } = job;
     const current = db.one(
@@ -262,6 +361,15 @@ export function finish(db: Store, job: Claim, summary = "") {
       db.now(),
     );
     if (!current) return false;
+    const { items, settings, levels }: Batch = JSON.parse(current.batch);
+    if (!validBriefing(briefing, items)) throw Error("invalid briefing");
+    const { eligible, sources } = eligibleBatch(db, items, levels);
+    const allowed = new Set(eligible.map(({ item }) => item.articleId));
+    const referenced = briefing.topics.flatMap((topic) => topic.articleIds);
+    const blocked = referenced.some((id) => !allowed.has(id));
+    if (!briefing.topics.length && eligible.length)
+      throw Error("invalid briefing");
+    const publish = briefing.topics.length > 0 && !blocked;
     if (
       !db.run(
         "UPDATE series SET cursor=?,last=? WHERE id=? AND cursor=? AND last<?",
@@ -273,28 +381,35 @@ export function finish(db: Store, job: Claim, summary = "") {
       ).changes
     )
       return false;
-    const { title, items, settings, levels }: Batch = JSON.parse(current.batch);
     db.run(
       "UPDATE slots SET state=? WHERE series=? AND slot=?",
-      items.length ? "issued" : "empty",
+      publish ? "issued" : "empty",
       series,
       slot,
     );
-    if (items.length) {
+    if (publish) {
+      const published = eligible.map(({ item }) => item);
       const id = digest(series + "/" + slot);
-      const read = db.articles(items);
-      const articles = items.map(({ articleId, revision }, i) => ({
-        ...read(articleId, revision),
-        level: levels[i],
+      const articles = eligible.map(({ article, level }) => ({
+        ...article,
+        level,
       }));
       db.run(
         `INSERT INTO issue_items(issue,article,revision)
         SELECT ?, json_extract(value,'$.articleId'),json_extract(value,'$.revision') FROM json_each(?)`,
         id,
-        JSON.stringify(items),
+        JSON.stringify(published),
       );
-      db.put("issues", { id, title, at: slot, items, summary });
-      queue(db, "edition", id, title, articles, settings);
+      db.put("issues", {
+        id,
+        title: BRIEFING_TITLE,
+        at: slot,
+        items: published,
+        summary: briefing.summary,
+        topics: briefing.topics,
+        generated: briefing.generated,
+      });
+      queue(db, "edition", id, BRIEFING_TITLE, articles, settings, sources);
     }
     return true;
   });
@@ -468,7 +583,7 @@ export function rss(db: Store, hash: string) {
 }
 
 // Page through older issues only when permissions removed whole recent
-// issues. Preserve the pinned URL and suppress summaries for partial issues.
+// issues. External feeds only carry source links, never briefing text.
 function issueEntries(db: Store) {
   const entries: {
     id: string;
@@ -499,13 +614,12 @@ function issueEntries(db: Store) {
           links.push(i.title + " " + article.url);
       }
       if (!links.length) continue;
-      const summary = links.length === x.items.length ? x.summary : "";
       entries.push({
         id: x.id,
         title: x.title,
         at: x.at,
         url: "",
-        body: [summary, ...links].join("\n"),
+        body: links.join("\n"),
       });
       if (entries.length === 100) break;
     }

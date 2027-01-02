@@ -1,4 +1,5 @@
 import { migrateChapters } from "./chapters.ts";
+import { migrateBriefing } from "./migrate-briefing.ts";
 import { migrateReading } from "./migrate-reading.ts";
 import { indexReading } from "./reading-index.ts";
 import { chmodSync } from "node:fs";
@@ -69,8 +70,8 @@ export const defaults: Settings = {
   enabled: true,
   days: 21,
   searches: [],
-  times: ["07:30", "12:15", "18:30"],
-  weekdays: [1, 2, 3, 4, 5],
+  times: ["07:30"],
+  weekdays: [0, 1, 2, 3, 4, 5, 6],
   zone: "Asia/Tokyo",
   email: route,
   webhook: { enabled: false, mode: "instant", filter: "stars" },
@@ -157,6 +158,7 @@ export class Store {
       "INSERT OR IGNORE INTO series VALUES ('main',0,?,NULL)",
       this.now(),
     );
+    migrateBriefing(this);
   }
   run(sql: string, ...args: SQLInputValue[]) {
     let statement = this.writes.get(sql);

@@ -167,7 +167,7 @@ export function Settings() {
         className="row"
         onClick={() => open({ kind: "delivery" })}
       >
-        定時便と外部配信
+        ブリーフィングと外部配信
         <ChevronRight className="chevron" aria-hidden="true" />
       </button>
       <button

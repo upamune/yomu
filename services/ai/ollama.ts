@@ -130,7 +130,10 @@ export async function localCompletion(
     model,
     stream: false,
     think: false,
-    format: purpose ? responseSchema(purpose, paragraphs, prompt) : "json",
+    format:
+      purpose && purpose !== "EDITION"
+        ? responseSchema(purpose, paragraphs, prompt)
+        : "json",
     options: {
       temperature: 0,
       num_ctx: 16384,
@@ -148,7 +151,7 @@ export async function localCompletion(
       {
         role: "user",
         content:
-          purpose === "CHAT" || purpose === "WEB_CHAT" || purpose === "EDITION"
+          purpose === "CHAT" || purpose === "WEB_CHAT"
             ? prompt.user +
               "\n回答の text は必ず日本語の文章で書いてください。資料が英語でも日本語で答えてください。"
             : prompt.user,

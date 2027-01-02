@@ -132,8 +132,6 @@ export function ArticleList({
     getItemKey: (index) => results[index].id,
   });
   const name = viewTitle(library, place);
-  const issue =
-    view === "issue" ? library.issues.find((item) => item.id === filter) : null;
   const index = results.findIndex((item) => item.id === current);
   useEffect(() => {
     if (index !== -1) {
@@ -164,12 +162,6 @@ export function ArticleList({
         </IconButton>
       </header>
       {view === "saved" && <LaterBar />}
-      {issue?.summary && (
-        <details className="digest" open>
-          <summary>{dateLabel(issue.at)}</summary>
-          <p>{issue.summary}</p>
-        </details>
-      )}
       <div className="list-scroll" ref={scroll}>
         <div
           className="virtual-list"

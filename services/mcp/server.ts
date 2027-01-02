@@ -31,7 +31,6 @@ const tools = {
   save_article: ["write", { id, operationId: id, version, value: z.boolean() }],
   explain_pick: ["articles", { id }],
   propose_feedback: ["propose", { id, value: z.enum(["more", "less"]) }],
-  preview_issue: ["articles", query],
   propose_schedule: ["propose", schedulePatch.shape],
 } as const;
 const counts = new Map<string, { at: number; n: number }>();
@@ -77,18 +76,6 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
         },
       );
     }
-  function visibleArticles(ids: string[]) {
-    const articles = db.many("articles", ids);
-    const sources = db.many(
-      "sources",
-      Array.from(articles.values(), (a) => a.sourceId),
-    );
-    return (id: string) => {
-      const a = articles.get(id);
-      const s = a && sources.get(a.sourceId);
-      return s && inScope(s);
-    };
-  }
   function search(q: string) {
     return db
       .find(q, user.folder ?? undefined, {
@@ -111,25 +98,68 @@ export function mcpServer(db: Store, user: Identity, collector: Collector) {
           const run = async () => {
             switch (name) {
               case "search_articles":
-              case "preview_issue":
                 return search(p.query);
               case "get_article":
                 return article(p.id, p.revision);
               case "get_issue": {
                 const issue = need(db.get("issues", p.id));
-                const visible = visibleArticles(
+                const articles = db.many(
+                  "articles",
                   issue.items.map((i) => i.articleId),
                 );
-                const items = issue.items.filter((i) => visible(i.articleId));
+                const sources = db.many(
+                  "sources",
+                  Array.from(articles.values(), (a) => a.sourceId),
+                );
+                const older = issue.items.filter((i) => {
+                  const a = articles.get(i.articleId);
+                  return a && a.revision !== i.revision;
+                });
+                const revisions = new Set(
+                  older.length
+                    ? db
+                        .rows<{ id: string; version: number }>(
+                          `SELECT r.id,r.version FROM json_each(?) j
+                          JOIN revisions r ON r.id=json_extract(j.value,'$.articleId') AND r.version=json_extract(j.value,'$.revision')`,
+                          JSON.stringify(
+                            older.map((i) => ({
+                              articleId: i.articleId,
+                              revision: i.revision,
+                            })),
+                          ),
+                        )
+                        .map((r) => r.id + "/" + r.version)
+                    : [],
+                );
+                const items = issue.items.filter((i) => {
+                  const a = articles.get(i.articleId);
+                  const s = a && sources.get(a.sourceId);
+                  if (!a || !s || !inScope(s)) return false;
+                  return (
+                    a.revision === i.revision ||
+                    revisions.has(i.articleId + "/" + i.revision)
+                  );
+                });
                 need(items.length);
+                const ids = new Set(items.map((i) => i.articleId));
+                const complete =
+                  user.folder === null &&
+                  items.length === issue.items.length &&
+                  issue.topics.length >= 1 &&
+                  issue.topics.length <= 5 &&
+                  issue.topics.every(
+                    (t) =>
+                      t.articleIds.length > 0 &&
+                      t.articleIds.every((id) => ids.has(id)),
+                  );
                 return {
-                  ...issue,
+                  id: issue.id,
+                  at: issue.at,
+                  title: complete ? issue.title : "朝のブリーフィング",
+                  summary: complete ? issue.summary : "",
                   items,
-                  title: user.folder === null ? issue.title : "定時便",
-                  summary:
-                    items.length === issue.items.length && user.folder === null
-                      ? issue.summary
-                      : "",
+                  generated: complete ? issue.generated : false,
+                  topics: complete ? issue.topics : [],
                 };
               }
               case "discover_feed":

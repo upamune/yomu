@@ -32,7 +32,7 @@ struct SettingsView: View {
     init(initial: Preferences) {
         self.initial = initial
         _settings = State(initialValue: initial)
-        _times = State(initialValue: initial.times.joined(separator: ", "))
+        _times = State(initialValue: initial.times.first ?? "")
     }
 
     var body: some View {
@@ -48,23 +48,22 @@ struct SettingsView: View {
                 Button("予測を隠して評価") { reader.panel = .assessment }.buttonStyle(.bordered)
                 DestructiveActionButton("関心履歴を削除") { clearing = true }
             }
-            DisclosureGroup("定時便と外部配信") {
-                TextField("時刻（07:30, 12:15）", text: $times).autocorrectionDisabled()
+            DisclosureGroup("ブリーフィングと外部配信") {
+                TextField("配信時刻（例: 07:30）", text: $times).autocorrectionDisabled()
                 TextField("タイムゾーン", text: $settings.zone).autocorrectionDisabled()
                 DaysPicker(weekdays: $settings.weekdays)
-                Text("時刻や曜日を空にすると定時便を休止します。").font(.caption).foregroundStyle(.secondary)
+                Text("時刻を空にするか、曜日をすべて外すと、朝のブリーフィングを休止します。").font(.caption).foregroundStyle(.secondary)
                 if !library.isLocalMac {
                     route("メール", binding: $settings.email)
                     route("Webhook", binding: $settings.webhook)
                 }
                 Text("有効にすると、サーバーに登録された本人宛ての送信先に配信されます。").font(.caption).foregroundStyle(.secondary)
-                NavigationLink("定時便を追加・管理") { SeriesView() }
                 NavigationLink("配信履歴") { DeliveryList() }
                 NavigationLink("専用 RSS") { FeedSettings() }
             }
             Section {
                 AsyncButton("設定を保存", icon: "checkmark") {
-                    settings.times = try parseTimes(times, zone: settings.zone)
+                    settings.times = try parseTime(times, zone: settings.zone)
                     settings.zone = settings.zone.trimmed
                     try await library.settings(SettingsDelta(initial, settings))
                     reader.panel = nil
@@ -106,7 +105,7 @@ struct SettingsView: View {
             Toggle("配信する", isOn: binding.enabled)
             Picker("タイミング", selection: binding.mode) {
                 Text("新着ごと").tag("instant")
-                Text("定時便").tag("edition")
+                Text("朝のブリーフィング").tag("edition")
             }
             Picker("記事", selection: binding.filter) {
                 Text("すべて").tag("all")
@@ -144,7 +143,7 @@ private struct FeedSettings: View {
 
     var body: some View {
         Form {
-            Toggle("定時便を一号ずつ配信", isOn: $issues)
+            Toggle("朝のブリーフィングを一号ずつ配信", isOn: $issues)
             if !issues {
                 Picker("保存検索", selection: $query) {
                     Text("すべて").tag("")

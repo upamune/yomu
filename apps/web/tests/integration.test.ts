@@ -206,23 +206,52 @@ test("Nitro → host → Blood → SQLite, offline replay and citation", async (
 
     await button("閉じる").click();
     await button("設定").click();
-    await button("定時便と外部配信").click();
-    await page.getByLabel("追加する時刻").fill("19:30");
-    await button("時刻を追加").click();
+    await button("ブリーフィングと外部配信").click();
+    const time = dialog.getByLabel("時刻", { exact: true });
+
+    await expect(time).toHaveValue("07:30");
+
+    await time.fill("08:00");
     await button("配信設定を保存").click();
+
+    await expect(dialog).toHaveCount(0);
+
     await button("設定").click();
-    await button("定時便と外部配信").click();
+    await button("ブリーフィングと外部配信").click();
 
-    await expect(dialog).toContainText("19:30");
+    await expect(dialog.getByLabel("時刻", { exact: true })).toHaveValue(
+      "08:00"
+    );
+    await expect(
+      dialog.getByRole("button", { name: "時刻を追加" })
+    ).toHaveCount(0);
 
-    await button("閉じる").click();
+    await dialog.getByLabel("朝のブリーフィングを届ける").uncheck();
+    await button("配信設定を保存").click();
+
+    await expect(dialog).toHaveCount(0);
+
     await button("設定").click();
-    await button("定時便と外部配信").click();
-    await dialog.getByText("条件別の定時便").click();
-    await dialog.getByLabel("定時便の名前").fill("旅の週報");
-    await button("定時便を追加").click();
+    await button("ブリーフィングと外部配信").click();
 
-    await expect(dialog.getByText("旅の週報")).toBeVisible();
+    await expect(
+      dialog.getByLabel("朝のブリーフィングを届ける")
+    ).not.toBeChecked();
+    await expect(dialog.getByLabel("時刻", { exact: true })).toBeDisabled();
+    await expect(dialog).toContainText("配信は停止中です");
+
+    await dialog.getByLabel("朝のブリーフィングを届ける").check();
+    await dialog.getByLabel("時刻", { exact: true }).fill("07:30");
+    await button("配信設定を保存").click();
+
+    await expect(dialog).toHaveCount(0);
+
+    await button("設定").click();
+    await button("ブリーフィングと外部配信").click();
+
+    await expect(dialog.getByLabel("時刻", { exact: true })).toHaveValue(
+      "07:30"
+    );
 
     await button("閉じる").click();
     await button("購読を追加").click();
@@ -698,7 +727,7 @@ test("a shared default can be created, edited, overridden and cleared", async ({
     await expect(button(/^記事の翻訳 /u)).toContainText("デフォルト");
     await expect(button(/^RSS の要約 /u)).toContainText("デフォルト");
     await expect(button(/^記事の選別 /u)).not.toContainText("日常用");
-    await expect(button(/^定時便の要約 /u)).not.toContainText("日常用");
+    await expect(button(/^朝のブリーフィング /u)).not.toContainText("日常用");
     await expect(button(/^要約と翻訳の自動生成/u)).toContainText("オフ");
 
     await button(/^記事への質問 /u).click();
@@ -1028,11 +1057,11 @@ test("global assistant previews settings and registers a feed after confirmation
         prompts.push(req.postDataJSON().question);
       }
     });
-    await button("定時便の時刻を 08:00 に変更して").click();
+    await button("朝のブリーフィングを 08:00 に変更して").click();
 
     await expect(button("実行する")).toBeVisible();
     await expect(input).toHaveValue("未読の記事を探して");
-    expect(prompts).toEqual(["定時便の時刻を 08:00 に変更して"]);
+    expect(prompts).toEqual(["朝のブリーフィングを 08:00 に変更して"]);
     expect(await questionTop()).toEqual(pendingTop);
 
     await button("取り消す").click();
@@ -1065,7 +1094,7 @@ test("global assistant previews settings and registers a feed after confirmation
       prompts.filter((text) => text === "最新の時刻表を調べて")
     ).toHaveLength(1);
 
-    await send("定時便を 08:00 に変更して");
+    await send("朝のブリーフィングを 08:00 に変更して");
 
     await expect(page.getByText(/07:30.*→ 08:00/u)).toBeVisible();
 
@@ -1075,7 +1104,7 @@ test("global assistant previews settings and registers a feed after confirmation
 
     await send("いまの設定を教えて");
 
-    await expect(page.getByText(/定時便　07:30/u)).toBeVisible();
+    await expect(page.getByText(/朝のブリーフィング　07:30/u)).toBeVisible();
 
     await send("https://example.org/feed を購読して");
 

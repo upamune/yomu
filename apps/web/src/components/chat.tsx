@@ -748,7 +748,7 @@ function suggestedQuestions(chat: ReturnType<typeof useChat>) {
     return [
       "未読の記事を探して",
       "いまの設定を教えて",
-      "定時便の時刻を 08:00 に変更して",
+      "朝のブリーフィングを 08:00 に変更して",
     ];
   }
   return chat.source?.selection

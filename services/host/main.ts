@@ -1,6 +1,6 @@
 import { pruneTranslations } from "../ai/translation-jobs.ts";
 import { startAutomation } from "../ai/runtime.ts";
-import { editionRoute } from "../ai/profiles.ts";
+import { buildBriefing } from "../ai/briefing.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -9,9 +9,9 @@ import { indexCopies } from "./stories.ts";
 import { openStore, need } from "./store.ts";
 import { Collector } from "./collector.ts";
 import { egress } from "./render.ts";
-import { claim, finish, recover, drain } from "../delivery/jobs.ts";
+import { claim, finish, recover, drain, renew } from "../delivery/jobs.ts";
 import { rescore } from "./library.ts";
-import { ask, closeJob, recoverResearch } from "../ai/chat.ts";
+import { closeJob, recoverResearch } from "../ai/chat.ts";
 import { recoverBriefs } from "../ai/brief.ts";
 import { Captures, expireBodies } from "./retention.ts";
 const local = process.env.YOMU_LOCAL_WEB === "1";
@@ -88,37 +88,32 @@ void loop("collect", 5000, async () => {
   if (poll) await collector.refresh(poll.id);
 });
 void loop("edition", 15000, async () => {
-  for (const row of db.rows("SELECT id FROM series")) {
-    const job = claim(db, row.id);
-    if (!job) continue;
-    let summary = "";
-    const { provider } = editionRoute(db.settings);
-    if (provider && job.batch.items.length) {
-      try {
-        const first = job.batch.items.slice(0, 5);
-        const current = db.many(
-          "articles",
-          first.map((i) => i.articleId),
-        );
-        if (
-          first.every((i) => current.get(i.articleId)?.revision === i.revision)
-        )
-          summary = (
-            await ask(
-              db,
-              {
-                articleIds: first.map((i) => i.articleId),
-                question: "目次の冒頭に掲載する短い要約を作成してください",
-                provider,
-              },
-              "EDITION",
-            )
-          ).text;
-      } catch {
-        /* Publish the fixed table of contents without AI. */
-      }
+  const job = claim(db);
+  if (!job) return;
+  let active = true;
+  let renewals = 0;
+  const keep = setInterval(() => {
+    if (!active) return;
+    if (++renewals > 12) {
+      active = false;
+      clearInterval(keep);
+      return;
     }
-    finish(db, job, summary);
+    try {
+      if (!renew(db, job)) {
+        active = false;
+        clearInterval(keep);
+      }
+    } catch {
+      active = false;
+      clearInterval(keep);
+    }
+  }, 20000);
+  try {
+    finish(db, job, await buildBriefing(db, job.batch.items));
+  } finally {
+    active = false;
+    clearInterval(keep);
   }
 });
 void loop("delivery", 2000, async () => {

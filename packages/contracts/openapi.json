@@ -1264,7 +1264,7 @@
                 "type": "object",
                 "properties": {
                   "times": {
-                    "maxItems": 48,
+                    "maxItems": 1,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -2837,6 +2837,41 @@
           "at"
         ]
       },
+      "IssueTopicKind": {
+        "type": "string",
+        "enum": [
+          "lead",
+          "interest",
+          "update",
+          "discover"
+        ]
+      },
+      "IssueTopic": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/IssueTopicKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "articleIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "summary",
+          "articleIds"
+        ]
+      },
       "Issue": {
         "type": "object",
         "properties": {
@@ -2851,6 +2886,15 @@
           },
           "summary": {
             "type": "string"
+          },
+          "generated": {
+            "type": "boolean"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTopic"
+            }
           },
           "items": {
             "type": "array",
@@ -2880,6 +2924,8 @@
           "title",
           "at",
           "summary",
+          "generated",
+          "topics",
           "items"
         ]
       },

@@ -63,7 +63,7 @@ internal fun Preferences(m: ReaderModel) {
     Screen("設定", m) {
         Note(m.origin.orEmpty())
         LinkRow(Glyph.SlidersHorizontal, "AI の設定") { m.navigate("aiSettings") }
-        LinkRow(Glyph.Clock, "定時便と外部配信") { m.navigate("delivery") }
+        LinkRow(Glyph.Clock, "ブリーフィングと外部配信") { m.navigate("delivery") }
         LinkRow(Glyph.MonitorSmartphone, "端末の管理") { m.navigate("devices") }
         Toggle("配信元アイコンと写真を表示", m.reading.images) { m.update(m.reading.copy(images = it)) }
         HorizontalDivider()
@@ -100,7 +100,7 @@ internal fun Preferences(m: ReaderModel) {
 private fun RouteOptions(title: String, value: Route, change: (Route) -> Unit) {
     HorizontalDivider()
     Toggle(title, value.enabled) { change(value.copy(enabled = it)) }
-    Choices(listOf("instant" to "新着ごと", "edition" to "定時便"), value.mode) { change(value.copy(mode = it)) }
+    Choices(listOf("instant" to "新着ごと", "edition" to "朝のブリーフィング"), value.mode) { change(value.copy(mode = it)) }
     Choices(listOf("all" to "すべて", "picks" to "スターと強調", "stars" to "スターのみ"), value.filter) { change(value.copy(filter = it)) }
 }
 
@@ -108,62 +108,43 @@ private fun RouteOptions(title: String, value: Route, change: (Route) -> Unit) {
 internal fun DeliveryOptions(m: ReaderModel) {
     val s = m.data.settings
     var weekdays by rememberSaveable { mutableStateOf(s.weekdays) }
-    var times by rememberSaveable { mutableStateOf(s.times.joinToString(", ")) }
+    var paused by rememberSaveable { mutableStateOf(s.times.isEmpty()) }
+    var time by rememberSaveable { mutableStateOf(s.times.firstOrNull() ?: "07:30") }
     var zone by rememberSaveable { mutableStateOf(s.zone) }
     var email by remember { mutableStateOf(s.email) }
     var webhook by remember { mutableStateOf(s.webhook) }
     var retry by remember { mutableStateOf<Delivery?>(null) }
     var confirm by remember { mutableStateOf(false) }
-    val parts = times.split(',', '、').map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-    val valid = parts.size <= 48 && parts.all { Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(it) } &&
+    val single = time.trim()
+    val times = if (paused) emptyList() else listOf(single)
+    val valid = (paused || Regex("([01]\\d|2[0-3]):[0-5]\\d").matches(single)) &&
         runCatching { ZoneId.of(zone.trim()) }.isSuccess
     fun apply() {
-        m.settings(json("times" to wire.encodeToJsonElement(parts), "weekdays" to wire.encodeToJsonElement(weekdays),
+        m.settings(json("times" to wire.encodeToJsonElement(times), "weekdays" to wire.encodeToJsonElement(weekdays),
             "zone" to zone.trim(), "email" to wire.encodeToJsonElement(email), "webhook" to wire.encodeToJsonElement(webhook)))
     }
-    Screen("配信設定", m) {
-        Section("アプリ内の定時便")
+    Screen("ブリーフィングと外部配信", m) {
+        Section("朝のブリーフィング")
+        Note("毎日、設定した時刻に購読先の新着を日本語の朝のブリーフィングにまとめます。新しい記事がない日は発行しません。")
+        Toggle("朝のブリーフィングを一時停止", paused) { paused = it }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.tight)) {
             listOf("日", "月", "火", "水", "木", "金", "土").forEachIndexed { i, label ->
                 FilterChip(i in weekdays, { weekdays = if (i in weekdays) weekdays - i else weekdays + i }, { Text(label) })
             }
         }
-        Field("時刻（07:30, 12:15 など）", times, { times = it })
+        Field("時刻（07:30）", time, { time = it }, enabled = !paused)
         Field("タイムゾーン", zone, { zone = it })
-        if (!valid) Text("曜日別の時刻は 24 時間表記、地域は Asia/Tokyo などの形式です。", color = colors.error)
+        if (!valid) Text("時刻は 07:30 のような 24 時間表記、地域は Asia/Tokyo などの形式です。", color = colors.error)
         RouteOptions("メール", email) { email = it }
         RouteOptions("Webhook", webhook) { webhook = it }
         Note("有効にすると、サーバーに登録した本人用の宛先へ見出しや原文リンクが届きます。")
         Button({ if (email.enabled || webhook.enabled) confirm = true else apply() }, enabled = valid && m.busy == 0) { Text("配信設定を保存") }
         HorizontalDivider()
-        Section("別の定時便を追加")
-        var name by rememberSaveable { mutableStateOf("") }
-        var query by rememberSaveable { mutableStateOf("") }
-        var folder by rememberSaveable { mutableStateOf("") }
-        var kind by rememberSaveable { mutableStateOf("new") }
-        Field("便の名前", name, { name = it.take(150) })
-        Choices(listOf("new" to "新着", "saved" to "あとで読むに追加"), kind) { kind = it }
-        Field("フォルダ（空なら全件）", folder, { folder = it })
-        Field("検索条件", query, { query = it })
-        Choices(s.searches.map { it to it }, query) { query = it }
-        Note("上で選んだ曜日・時刻・地域を使います。")
-        OutlinedButton({
-            m.createSeries(json("title" to name.trim(), "folder" to folder.takeIf { it.isNotBlank() }, "query" to query,
-                "kind" to kind, "times" to wire.encodeToJsonElement(parts), "weekdays" to wire.encodeToJsonElement(weekdays), "zone" to zone.trim()))
-        }, enabled = valid && name.isNotBlank() && m.busy == 0 && parts.isNotEmpty() && weekdays.isNotEmpty()) { Text("定時便を追加") }
-        var deleting by remember { mutableStateOf<Series?>(null) }
-        m.series.forEach { row ->
-            Text(row.title)
-            Note(listOfNotNull(if (row.kind == "saved") "あとで読む" else "新着", row.folder, row.query, row.weekdays.joinToString("") { "日月火水木金土"[it].toString() }, row.times.joinToString(), row.zone).filter { it.isNotBlank() }.joinToString(" ・ "))
-            DestructiveAction("停止する") { deleting = row }
-        }
-        deleting?.let { row -> Confirm("定時便を停止", "「${row.title}」の発行を停止します。", "停止", { deleting = null }) { m.removeSeries(row.id) } }
-        HorizontalDivider()
         Section("本人専用 RSS")
         Note("この端末の失効で無効になります。URL を他人と共有しないでください。")
         FlowRow {
             OutlinedButton({ m.rss(false) }) { Text("検索「${m.reading.query.ifBlank { "すべて" }}」") }
-            OutlinedButton({ m.rss(true) }) { Text("定時便") }
+            OutlinedButton({ m.rss(true) }) { Text("朝のブリーフィング") }
         }
         m.secret?.let { SelectionContainer { Text(it) } }
         Section("配信履歴")

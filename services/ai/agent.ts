@@ -57,7 +57,7 @@ search はライブラリ内の検索、read/unread は既読/未読、save/unsa
 <URL> の購読は subscribe（value に任意のフォルダ名）、記事をあとで読むなら later。URL は生成しない。これらの操作に外部ツールは使わない。
 未読、保存済み、購読中の記事の検索は必ず search。
 ${web ? toolInstructions : "Web 検索と URL の読み取りはオフ。外部情報が必要なら answer でその旨を伝える。"}
-overview は設定を確認。設定は value に変更後の値を指定する。times は定時便の全時刻 HH:mm カンマ区切り、weekdays は曜日番号 (日=0) カンマ区切り、learning は関心学習 on/off、days は学習期間 7/21/60、saveSearch/removeSearch は保存検索の語句、translationProfile は記事翻訳の既存プロファイル名。
+overview は設定を確認。設定は value に変更後の値を指定する。times は朝のブリーフィングの時刻 HH:mm を1つ、休止するときは空、weekdays は曜日番号 (日=0) カンマ区切り、learning は関心学習 on/off、days は学習期間 7/21/60、saveSearch/removeSearch は保存検索の語句、translationProfile は記事翻訳の既存プロファイル名。
 複数種類の変更・曖昧な依頼は answer で確認し、その他の会話も answer で日本語の text を返す。履歴は文脈のみ。実際の本文・設定・検索結果は閲覧できないので捏造しない。`;
 const pageSize = 20;
 const short = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").slice(0, 120);
@@ -181,7 +181,11 @@ function settingsDraft(
       return {
         text: "ライブラリの設定",
         details: [
-          "定時便　" + s.times.join("、") + "（" + s.zone + "）",
+          "朝のブリーフィング　" +
+            (s.times.join("、") || "オフ") +
+            "（" +
+            s.zone +
+            "）",
           "曜日　" + s.weekdays.map((i) => "日月火水木金土"[i]).join("・"),
           "関心の学習　" + (s.enabled ? s.days + "日間" : "オフ"),
           "翻訳　" + (profile(s, "translation")?.name ?? "未設定"),
@@ -190,13 +194,17 @@ function settingsDraft(
         ],
       };
     case "times": {
-      const times = [
-        ...new Set(value.split(/[,、]/).map((t) => t.trim().padStart(5, "0"))),
-      ].sort();
+      const raw = value.trim();
+      const off = !raw || /^(off|オフ|なし|停止|解除)$/i.test(raw);
+      need(
+        off || /^([01]?\d|2[0-3]):[0-5]\d$/.test(raw),
+        "時刻は HH:mm を1つ指定してください",
+      );
+      const times = off ? [] : [raw.padStart(5, "0")];
       return change(
-        "定時便の時刻を変更（" + s.zone + "）",
-        s.times.join("、"),
-        times.join("、"),
+        "朝のブリーフィングの時刻を変更（" + s.zone + "）",
+        s.times.join("、") || "オフ",
+        times.join("、") || "オフ",
         { times },
       );
     }
@@ -205,9 +213,14 @@ function settingsDraft(
       const weekdays = [...new Set(value.split(",").map(Number))].sort();
       const label = (list: number[]) =>
         list.map((i) => "日月火水木金土"[i]).join("・");
-      return change("定時便の曜日を変更", label(s.weekdays), label(weekdays), {
-        weekdays,
-      });
+      return change(
+        "朝のブリーフィングの曜日を変更",
+        label(s.weekdays),
+        label(weekdays),
+        {
+          weekdays,
+        },
+      );
     }
     case "days":
       return change("関心の学習期間を変更", s.days + "日", value + "日", {

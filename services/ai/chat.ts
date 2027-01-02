@@ -481,7 +481,7 @@ export async function invoke(
         ? "read"
         : question.includes("あとで読むに")
           ? "later"
-          : question.includes("定時便")
+          : /朝のブリーフィング|ブリーフィング/.test(question)
             ? "times"
             : question.includes("探して")
               ? "search"
@@ -502,6 +502,24 @@ export async function invoke(
     return JSON.stringify(
       Object.fromEntries(refs.map((r) => [r.paragraph, "確認訳　" + r.quote])),
     );
+  if (provider === "mock" && purpose === "EDITION") {
+    const payload = JSON.parse(prompt.user);
+    const indexes = (payload.articles ?? [])
+      .map((a: { index: number }) => a.index)
+      .filter((n: unknown) => Number.isInteger(n) && (n as number) > 0);
+    const [first = 1, second] = indexes;
+    return JSON.stringify({
+      summary: "確認用の朝の概要",
+      topics: [
+        {
+          kind: "lead",
+          title: "確認用の話題",
+          summary: "確認用の要約",
+          articles: second === undefined ? [first] : [first, second],
+        },
+      ],
+    });
+  }
   if (provider === "mock")
     return JSON.stringify({
       text: "確認用　" + (refs[0]?.quote || "不明"),
@@ -748,12 +766,10 @@ export async function ask(
   const agent = typeof purpose !== "string";
   const chat = purpose === "CHAT" || agent;
   const usage =
-    purpose === "EDITION"
-      ? "edition"
-      : (req.usage ??
-        (req.evidence || req.issueId || req.articleIds.length !== 1
-          ? "library"
-          : "article"));
+    req.usage ??
+    (req.evidence || req.issueId || req.articleIds.length !== 1
+      ? "library"
+      : "article");
   const turn: ChatTurn = {
     ...prepare(db, req, agent),
     purpose: agent ? "WEB_CHAT" : purpose,
@@ -764,7 +780,6 @@ export async function ask(
     reasoning: profile(db.settings, usage)?.reasoning,
   };
   const { refs, thread, model, reasoning } = turn;
-  const work = purpose === "EDITION" ? { edition: true as const } : undefined;
   if (agent) await enrich(db, turn, purpose, provider, call);
   const askedAt = db.now();
   if (chat)
@@ -818,7 +833,7 @@ export async function ask(
       modelPrompt(turn),
       refs,
       turn.purpose,
-      work,
+      undefined,
       model,
       reasoning,
     );
@@ -828,7 +843,6 @@ export async function ask(
     await enrich(db, turn, tool, provider, call);
     raw = await run();
   }
-  if (work && call === invoke) checkRequest(db, provider, refs, work, model);
   checkSources(db, turn.sourceIds);
   const result = answerMessage(
     db,

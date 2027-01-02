@@ -41,7 +41,7 @@ const tasks = {
   rssSummary: ["RSS の要約", Rss],
   rssTranslation: ["RSS の翻訳", Languages],
   laterSummary: ["あとで読むの要約", Bookmark],
-  edition: ["定時便の要約", TextAlignStart],
+  edition: ["朝のブリーフィング", TextAlignStart],
   translation: ["記事の翻訳", BookOpen],
   article: ["記事への質問", Sparkles],
   library: ["ライブラリへの質問", Library],
@@ -76,13 +76,13 @@ function rssHint(settings: Settings) {
 }
 function hint(settings: Settings, usage: AIUse) {
   if (usage === "default") {
-    return "個別に指定していない翻訳・質問 と、有効にした RSS・保存時の要約に使います。選別と定時便には適用しません。";
+    return "個別に指定していない翻訳・質問 と、有効にした RSS・保存時の要約に使います。選別と朝のブリーフィングには適用しません。";
   }
   if (usage === "selection") {
     return selectionHint(settings);
   }
   if (usage === "edition") {
-    return "選ぶと定時便の発行時に、先頭の記事を送信して要約します。デフォルトではサーバーの設定に従います。";
+    return "選ぶと朝のブリーフィングの発行時に、記事を送信して話題ごとにまとめます。デフォルトではサーバーの設定に従います。";
   }
   if (usage === "laterSummary") {
     return settings.later?.provider
@@ -247,7 +247,7 @@ function ProfileList({
       <AutomationRow section="later" open={() => configure("later")} />
       {row("selection")}
       {row("laterSummary")}
-      <h3>定時便</h3>
+      <h3>朝のブリーフィング</h3>
       {row("edition")}
       <h3>プロファイル</h3>
       {ai.profiles.map((p) => (

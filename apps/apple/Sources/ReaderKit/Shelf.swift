@@ -17,6 +17,7 @@ struct Sidebar: View {
                     #if os(macOS)
                         menuRow("コマンド", icon: "command", target: .palette, key: "⌘ K")
                     #endif
+                    menuRow("今日", icon: "sun.horizon", target: .briefing)
                     ForEach([Shelf.all, .unread, .saved, .podcasts, .archive, .picks, .stars, .muted], id: \.self) { item in
                         itemRow(item)
                     }
@@ -24,7 +25,6 @@ struct Sidebar: View {
                     menuRow("ハイライト", icon: "highlighter", target: .notes, key: "N")
                     menuRow("AI アシスタント", icon: "sparkles", target: .chat(Discussion(title: "AI アシスタント", agent: true)))
                     menuRow("ライブラリに質問", icon: "text.bubble", target: .research, key: "Q")
-                    menuRow("定時便", icon: "newspaper", target: .issue)
                     menuRow("変更案（\(library.state.proposals.count)）", icon: "text.badge.checkmark", target: .proposals)
                     if !library.state.messages.isEmpty {
                         menuRow(

@@ -43,7 +43,7 @@ struct PanelView: View {
         case .sources: SourcesView()
         case .preferences: SettingsView(initial: library.state.settings)
         case .devices: DeviceList()
-        case .issue: IssueList()
+        case .briefing: BriefingView()
         case .conflicts: ConflictList()
         case .assessment: Assessment()
         case .palette: CommandPalette()

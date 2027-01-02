@@ -3,7 +3,13 @@ import facade from "../../../../prototype/images/facade.jpg";
 import ferry from "../../../../prototype/images/ferry.jpg";
 import microphone from "../../../../prototype/images/microphone.jpg";
 // Dev-only fixtures. The production build removes the dynamic import and all demo media.
-import type { Article, Snapshot, Source, SyntaxSpan } from "../lib/library";
+import type {
+  Article,
+  IssueTopic,
+  Snapshot,
+  Source,
+  SyntaxSpan,
+} from "../lib/library";
 
 const images = [ferry, microphone, undefined, facade, cafe];
 const rows = [
@@ -216,7 +222,7 @@ function stress(article: Article, n: number) {
     ],
   };
 }
-const topics = ["航路", "暮らし", "開発"];
+const rowTags = ["航路", "暮らし", "開発"];
 function level(n: number) {
   if (n === 0) {
     return "star";
@@ -303,6 +309,84 @@ function sampleArticle(article: Article, mode: string, n: number): Article {
   return mode === "worst" ? stress(article, n) : article;
 }
 
+const worstHeading =
+  "クラウドネイティブ基盤の移行に伴うデータ同期と障害時の復旧方針の見直しについて、開発者コミュニティからのお知らせ（2026 年冬季第 3 回定例会）";
+
+function briefingTopics(mode: string, unread: Article[]): IssueTopic[] {
+  const ids = new Set(unread.map((article) => article.id));
+  const pick = (articleIds: string[]) =>
+    articleIds.filter((articleId) => ids.has(articleId));
+  if (!unread.length) {
+    return [];
+  }
+  if (mode === "one") {
+    return [
+      {
+        kind: "lead",
+        title: "朝のフェリーに乗る前に読む、35分の通勤の話",
+        summary:
+          "ノルウェーの西海岸では、フェリーで職場に通う人がいます。冬のダイヤ変更で始発は25分早まりました。",
+        articleIds: pick(["a0"]),
+      },
+    ];
+  }
+  if (mode === "worst") {
+    return [
+      {
+        kind: "lead",
+        title: `${worstHeading}と、${worstHeading}`,
+        summary:
+          "長い見出しと複数の購読先が並ぶ朝の確認用データです。bartholomew.fitzgerald@northwind-industries-holdings.example.com のように折り返しの難しい文字列も含みます。",
+        articleIds: pick(["a0", "a1", "a2", "a3"]),
+      },
+      {
+        kind: "interest",
+        title: `関心のある話題：${worstHeading}（続き）`,
+        summary:
+          "同じ話題に複数の購読先から記事が届いたとき、代表的な1本と関連する記事をまとめてたどれます。",
+        articleIds: pick(["a2", "a3", "a7", "a8"]),
+      },
+      {
+        kind: "update",
+        title: "続報：冬のダイヤと港のカフェ、年末年始の営業日",
+        summary:
+          "以前に取り上げた話題の続報です。始発の時刻と、港のカフェの営業日を確認できます。",
+        articleIds: pick(["a4", "a5"]),
+      },
+      {
+        kind: "discover",
+        title:
+          "新しい発見：🦊 <b>書式</b> & 読み方、تاريخ العمارة الحديثة في اليابان",
+        summary:
+          "本文だけでは分かりにくい、記号や多言語の見出しが並ぶ確認用の話題です。",
+        articleIds: pick(["a9", "a11"]),
+      },
+    ];
+  }
+  return [
+    {
+      kind: "lead",
+      title: "通勤の音と読書を整える、ポッドキャストの間合いと読書位置の復元",
+      summary:
+        "通勤中に聴くポッドキャストは、答えを探す間や笑う直前の息を残すと自然に聞こえる。折りたたみ端末では、幅が変わっても同じ文字から読み続けられるよう、段落と文字位置を記録する。",
+      articleIds: pick(["a1", "a2"]),
+    },
+    {
+      kind: "interest",
+      title: "雨の日の港で、コーヒーを飲みながら長居できる場所",
+      summary:
+        "ニューハウンのカフェは、パラソルとヒーターのある外席ならコーヒーだけでも座れます。",
+      articleIds: pick(["a4"]),
+    },
+    {
+      kind: "discover",
+      title: "曲面の窓がつくる、同じ幅でも違って見えるリズム",
+      summary: "コペンハーゲンの建物を歩いて気づいた、窓の向きと見え方の話。",
+      articleIds: pick(["a3"]),
+    },
+  ];
+}
+
 function sampleEpisode(article: Article, mode: string): Article {
   if (mode === "interview") {
     const paragraphs = Array.from(
@@ -353,6 +437,68 @@ function sampleEpisode(article: Article, mode: string): Article {
   };
 }
 
+function publishedAt(
+  stamp: Date,
+  time: string,
+  index: number,
+  n: number
+): number {
+  const [hh, mm] = time.split(":").map(Number);
+  const d = new Date(stamp);
+  d.setHours(hh, mm, 0, 0);
+  if (n > 7) {
+    d.setDate(d.getDate() - 1);
+  }
+  d.setDate(d.getDate() - Math.floor(index / rows.length) * 2);
+  return d.getTime();
+}
+
+function isRead(mode: string, worst: boolean, n: number): boolean {
+  if (mode === "one" || worst) {
+    return false;
+  }
+  return n === 0 || n > 4;
+}
+
+function quotedArticle(article: Article): Article {
+  return {
+    ...article,
+    source: "X",
+    title: "Ocean Routes (@routes)",
+    image: undefined,
+    saved: true,
+    reading: { at: article.published, parallel: true },
+    paragraphs: [
+      "Check the new departure time.",
+      "We will sail at eight.\n\nPlease arrive ten minutes early.",
+    ],
+    quotedPost: {
+      paragraph: 1,
+      name: "Ferry Office",
+      handle: "harbour",
+      id: "456",
+    },
+    rss: {
+      provider: "mock",
+      status: "ready",
+      translation: [
+        "出発時刻をご確認ください。",
+        "朝8時に出港します。\n\n10分前までにお越しください。",
+      ],
+    },
+  };
+}
+
+function variantArticle(article: Article, mode: string, n: number): Article {
+  if (mode === "quote" && n === 0) {
+    return quotedArticle(article);
+  }
+  if (n === 0 && ["podcast", "interview"].includes(mode)) {
+    return sampleEpisode(article, mode);
+  }
+  return sampleArticle(article, mode, n);
+}
+
 export function fixture(mode: string): Snapshot {
   const counts: Record<string, number> = { empty: 0, one: 1, huge: 1000 };
   const count = Object.hasOwn(counts, mode) ? counts[mode] : rows.length;
@@ -383,13 +529,6 @@ export function fixture(mode: string): Snapshot {
   const articles = Array.from({ length: count }, (_, index): Article => {
     const n = index % rows.length;
     const [i, time, heading, lead, sub, body, more] = rows[n];
-    const [hh, mm] = time.split(":").map(Number);
-    const d = new Date(stamp);
-    d.setHours(hh, mm, 0, 0);
-    if (n > 7) {
-      d.setDate(d.getDate() - 1);
-    }
-    d.setDate(d.getDate() - Math.floor(index / rows.length) * 2);
     const article: Article = {
       id: `a${index}`,
       sourceId: `s${i}`,
@@ -397,11 +536,11 @@ export function fixture(mode: string): Snapshot {
       title: heading,
       url: `https://example.org/${index}`,
       image: images[n] && new URL(images[n], document.baseURI).href,
-      published: d.getTime(),
+      published: publishedAt(stamp, time, index, n),
       paragraphs: [lead, sub, body, more],
       revision: 1,
-      tags: [topics[i] ?? "暮らし"],
-      read: n === 0 || n > 4,
+      tags: [rowTags[i] ?? "暮らし"],
+      read: isRead(mode, worst, n),
       saved: i === 2,
       muted: false,
       level: level(n),
@@ -410,39 +549,21 @@ export function fixture(mode: string): Snapshot {
       reason: "航路の「読みたい」",
       version: 1,
     };
-    if (mode === "quote" && n === 0) {
-      return {
-        ...article,
-        source: "X",
-        title: "Ocean Routes (@routes)",
-        image: undefined,
-        saved: true,
-        reading: { at: article.published, parallel: true },
-        paragraphs: [
-          "Check the new departure time.",
-          "We will sail at eight.\n\nPlease arrive ten minutes early.",
-        ],
-        quotedPost: {
-          paragraph: 1,
-          name: "Ferry Office",
-          handle: "harbour",
-          id: "456",
-        },
-        rss: {
-          provider: "mock",
-          status: "ready",
-          translation: [
-            "出発時刻をご確認ください。",
-            "朝8時に出港します。\n\n10分前までにお越しください。",
-          ],
-        },
-      };
-    }
-    if (n === 0 && ["podcast", "interview"].includes(mode)) {
-      return sampleEpisode(article, mode);
-    }
-    return sampleArticle(article, mode, n);
+    return variantArticle(article, mode, n);
   });
+  const unread = articles.filter((article) => !article.read);
+  const issueTopics = briefingTopics(mode, unread);
+  const at = new Date(stamp);
+  at.setHours(7, 30, 0, 0);
+  let summary: string;
+  if (worst) {
+    summary =
+      "長い見出しと複数の購読先が並ぶ朝の確認用データです。bartholomew.fitzgerald@northwind-industries-holdings.example.com のように折り返しの難しい文字列も含みます。";
+  } else if (mode === "one") {
+    summary = "朝のフェリー通勤についての1本をまとめました。";
+  } else {
+    summary = `フィヨルドの通勤で聴くポッドキャストの間合い、折りたたみ端末での読書位置、雨の日の港のカフェ、曲面の窓。朝の30分に読める${unread.length}本をまとめました。`;
+  }
   return {
     cursor: 1,
     reset: true,
@@ -452,25 +573,30 @@ export function fixture(mode: string): Snapshot {
     messages: [],
     deliveries: [],
     proposals: [],
-    issues: count
-      ? [
-          {
-            id: "i",
-            at: Date.now(),
-            title: "朝の便",
-            summary: "冬の航路や読書の話題をまとめました。",
-            items: articles
-              .slice(0, 5)
-              .map((a) => ({ articleId: a.id, title: a.title, revision: 1 })),
-          },
-        ]
-      : [],
+    issues:
+      unread.length && issueTopics.length
+        ? [
+            {
+              id: "i",
+              at: at.getTime(),
+              title: "朝のブリーフィング",
+              summary,
+              generated: true,
+              topics: issueTopics,
+              items: unread.map((article) => ({
+                articleId: article.id,
+                title: article.title,
+                revision: article.revision,
+              })),
+            },
+          ]
+        : [],
     settings: {
       days: 21,
       enabled: true,
       providers: worst ? ["mock"] : [],
       searches: [],
-      times: ["07:30", "12:15", "18:30"],
+      times: ["07:30"],
       weekdays: [1, 2, 3, 4, 5],
       zone: "Asia/Tokyo",
       email: { enabled: false, mode: "edition", filter: "picks" },

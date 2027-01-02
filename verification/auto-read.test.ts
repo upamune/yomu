@@ -8,6 +8,7 @@ import { prepareNext, recoverBriefs } from "../services/ai/brief.ts";
 import { translate } from "../services/ai/translate.ts";
 import { profile, savedRoute, modelFor } from "../services/ai/profiles.ts";
 import { ask, bridgeJob, invoke } from "../services/ai/chat.ts";
+import { buildBriefing } from "../services/ai/briefing.ts";
 
 process.env.YOMU_MOCK = "1";
 const source = {
@@ -262,7 +263,13 @@ test("use-specific routing shares profiles, pins both RSS targets and keys trans
   const question = { provider, question: "質問", articleIds: [a.id] };
   for (const usage of ["article", "library"])
     await ask(db, { ...question, usage }, "CHAT", call);
-  await ask(db, question, "EDITION", call);
+  const briefing = await buildBriefing(
+    db,
+    [{ articleId: a.id, revision: a.revision, title: a.title }],
+    call,
+  );
+  assert.equal(briefing.generated, true);
+  assert.ok(briefing.topics.length > 0);
   assert.deepEqual(calls, [
     "BRIEF/fast",
     "TRANSLATE/long",
@@ -298,6 +305,53 @@ test("use-specific routing shares profiles, pins both RSS targets and keys trans
   assert.equal(db.article(b.id).reading?.brief?.model, "fast");
   assert.equal(calls.at(-1), "BRIEF/fast");
 });
+test("briefing route follows the edition profile and invoke rejects a stale route", async (t) => {
+  const db = fixture();
+  t.after(() => db.db.close());
+  const provider = "mock";
+  const model = (id: string) => ({ id, name: id, model: id, provider });
+  const ai = {
+    revision: 0,
+    profiles: [model("brief"), model("other")],
+    assignments: { edition: "brief" },
+  };
+  configure(db, { ai });
+  ingest(db, source, feed);
+  const [a] = db.all("articles");
+  const items = [{ articleId: a.id, revision: a.revision, title: a.title }];
+  await assert.rejects(() =>
+    invoke(
+      db,
+      provider,
+      { system: "", user: "{}" },
+      [
+        {
+          articleId: a.id,
+          revision: a.revision,
+          paragraph: 0,
+          quote: "one",
+        },
+      ],
+      "EDITION",
+      { edition: true },
+      "other",
+    ),
+  );
+  const stale = await buildBriefing(db, items, async (...args) => {
+    configure(db, {
+      ai: { ...ai, revision: 1, assignments: { edition: "other" } },
+    });
+    return invoke(...args);
+  });
+  assert.equal(stale.generated, false);
+  configure(db, {
+    ai: { ...ai, revision: 2, assignments: { edition: "other" } },
+  });
+  const current = await buildBriefing(db, items);
+  assert.equal(current.generated, true);
+  assert.equal(current.topics[0].articleIds[0], a.id);
+});
+
 test("profile updates reject stale edits, unknown IDs and unsafe models, and stop superseded automatic jobs", async (t) => {
   const db = fixture();
   t.after(() => db.db.close());

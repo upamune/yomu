@@ -1,15 +1,47 @@
-import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Mail, Plus, Rss, Webhook, X } from "lucide-react";
+import { Bookmark, Mail, Rss, Webhook } from "lucide-react";
 import { useState } from "react";
 
 import { Select } from "@/components/ui/select";
 
-import { dateLabel, folderNames } from "../lib/library";
-import type { Route } from "../lib/library";
-import { request, sync } from "../lib/session";
-import { issueTitle, useReader } from "../lib/view";
-import { Blank, ResultImage, Sheet, useAction } from "./common";
-import { Action, IconButton } from "./ui/controls";
+import { dateLabel, op, title } from "../lib/library";
+import type {
+  Article,
+  Issue,
+  IssueTopic,
+  IssueTopicKind,
+  Route,
+} from "../lib/library";
+import { enqueue, request, sync } from "../lib/session";
+import { briefingTitle, useReader } from "../lib/view";
+import { Sheet, Stamp, useAction } from "./common";
+import { Action } from "./ui/controls";
+
+const topicLabels: Record<IssueTopicKind, string> = {
+  lead: "今日の重要ニュース",
+  interest: "関心のある話題",
+  update: "続報",
+  discover: "新しい発見",
+};
+const issueDateFormat = new Intl.DateTimeFormat("ja-JP", {
+  year: "numeric",
+  month: "long",
+  day: "numeric",
+  weekday: "short",
+});
+function issueDate(at: number) {
+  return Number.isFinite(at)
+    ? issueDateFormat.format(new Date(at))
+    : "日付不明";
+}
+function deliveryHint(paused: boolean, days: number[]) {
+  if (paused) {
+    return "配信は停止中です。再開するには時刻と曜日を指定してください。";
+  }
+  if (!days.length) {
+    return "曜日が選ばれていないため、配信は停止します。";
+  }
+  return "1 日 1 回、この時刻に朝のブリーフィングを発行します。";
+}
 
 function Channel({
   value,
@@ -49,7 +81,7 @@ function Channel({
             }
           >
             <option value="instant">新着ごと</option>
-            <option value="edition">定時便</option>
+            <option value="edition">朝のブリーフィング</option>
           </Select>
         </label>
         <label>
@@ -84,8 +116,8 @@ export function Delivery() {
   const { busy, run, notice } = useAction();
   const { settings } = library;
   const [days, setDays] = useState(settings.weekdays);
-  const [times, setTimes] = useState(settings.times);
-  const [time, setTime] = useState("09:00");
+  const [time, setTime] = useState(settings.times[0] ?? "07:30");
+  const [paused, setPaused] = useState(settings.times.length === 0);
   const [zone, setZone] = useState(settings.zone);
   const [email, setEmail] = useState(settings.email);
   const [webhook, setWebhook] = useState(settings.webhook);
@@ -93,7 +125,13 @@ export function Delivery() {
     run(async () => {
       await request(
         "settings",
-        { times, zone, weekdays: days, email, webhook },
+        {
+          times: paused || !time ? [] : [time],
+          zone,
+          weekdays: days,
+          email,
+          webhook,
+        },
         "PUT"
       );
       await sync();
@@ -101,7 +139,10 @@ export function Delivery() {
       notify("配信設定を保存しました");
     });
   return (
-    <Sheet title="定時便と外部配信">
+    <Sheet title="ブリーフィングと外部配信">
+      <p className="hint">
+        朝のブリーフィングは、選んだ曜日の設定時刻に未読の記事から作られます。
+      </p>
       <label>
         タイムゾーン
         <input
@@ -119,39 +160,30 @@ export function Delivery() {
         ))}
       </datalist>
       <Weekdays days={days} setDays={setDays} />
-      <div className="chips">
-        {times.map((value) => (
-          <button
-            type="button"
-            key={value}
-            aria-label={`${value}を削除`}
-            onClick={() => setTimes((prev) => prev.filter((t) => t !== value))}
-          >
-            {value}
-            <X />
-          </button>
-        ))}
-      </div>
-      <div className="inline">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!paused}
+          onChange={(event) => {
+            const on = event.target.checked;
+            setPaused(!on);
+            if (on && !time) {
+              setTime("07:30");
+            }
+          }}
+        />
+        朝のブリーフィングを届ける
+      </label>
+      <label>
+        時刻
         <input
           type="time"
-          aria-label="追加する時刻"
           value={time}
+          disabled={paused}
           onChange={(event) => setTime(event.target.value)}
         />
-        <IconButton
-          label="時刻を追加"
-          onClick={() => setTimes([...times, time].toSorted())}
-          disabled={!time || times.includes(time) || times.length >= 48}
-        >
-          <Plus />
-        </IconButton>
-      </div>
-      {(!times.length || !days.length) && (
-        <p className="hint">
-          定時便を停止します。再開には曜日と時刻を指定してください。
-        </p>
-      )}
+      </label>
+      <p className="hint">{deliveryHint(paused, days)}</p>
       <Channel mail value={email} onChange={setEmail} />
       <Channel value={webhook} onChange={setWebhook} />
       {notice}
@@ -194,61 +226,363 @@ export function Delivery() {
             </div>
           ))}
       </details>
-      <Series />
       <PersonalRss issues />
     </Sheet>
   );
 }
-function IssueRow({
-  issue,
+
+type OpenSource = (issue: Issue, article: Article) => void;
+type SaveArticle = (article: Article) => void;
+
+function AiGuidance({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="briefing-setup">
+      <p>
+        AI
+        の設定で「朝のブリーフィング」のプロファイルを割り当てると、記事の要点をまとめて届けます。
+      </p>
+      <Action onClick={onOpen}>AI の設定</Action>
+    </div>
+  );
+}
+
+function BriefingEmpty({
+  stopped,
+  unassigned,
+  onAiSettings,
+  onDelivery,
 }: {
-  issue: ReturnType<typeof useReader>["library"]["issues"][number];
+  stopped: boolean;
+  unassigned: boolean;
+  onAiSettings: () => void;
+  onDelivery: () => void;
 }) {
-  const { articlesById, navigate } = useReader();
-  const matches = issue.items.flatMap((item) => {
-    const article = articlesById.get(item.articleId);
-    return article?.revision === item.revision ? [article] : [];
-  });
-  const sources = [...new Set(matches.map((a) => a.source))]
-    .slice(0, 3)
-    .join(" · ");
+  return (
+    <div className="briefing briefing-empty">
+      <div className="briefing-head">
+        <p className="briefing-date">
+          {stopped ? "配信は停止中です" : "今日の号はまだありません"}
+        </p>
+      </div>
+      <p className="briefing-overview">
+        {stopped
+          ? "朝のブリーフィングは停止しています。再開するには、配信設定で時刻と曜日を指定してください。"
+          : "新しい未読の記事が届くと、設定した時刻にここへまとまります。"}
+      </p>
+      {unassigned && <AiGuidance onOpen={onAiSettings} />}
+      <div className="actions">
+        <Action onClick={onDelivery}>配信設定</Action>
+      </div>
+    </div>
+  );
+}
+
+function BriefingMeta({
+  issue,
+  issues,
+  onPick,
+}: {
+  issue: Issue;
+  issues: Issue[];
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="briefing-meta">
+      {issues.length > 1 ? (
+        <span className="briefing-switch">
+          <Select
+            aria-label="日付"
+            value={issue.id}
+            onChange={(event) => onPick(event.target.value)}
+          >
+            {issues.map((row) => (
+              <option key={row.id} value={row.id}>
+                {issueDate(row.at)}
+              </option>
+            ))}
+          </Select>
+        </span>
+      ) : (
+        <time
+          className="briefing-date"
+          dateTime={
+            Number.isFinite(issue.at)
+              ? new Date(issue.at).toISOString()
+              : undefined
+          }
+        >
+          {issueDate(issue.at)}
+        </time>
+      )}
+      <span className="briefing-count">
+        {issue.items.length}件から{issue.topics.length}つの話題
+      </span>
+    </div>
+  );
+}
+
+function BriefingHeader({
+  issue,
+  issues,
+  stopped,
+  unassigned,
+  onPick,
+  onAiSettings,
+}: {
+  issue: Issue;
+  issues: Issue[];
+  stopped: boolean;
+  unassigned: boolean;
+  onPick: (id: string) => void;
+  onAiSettings: () => void;
+}) {
+  return (
+    <header className="briefing-head">
+      <BriefingMeta issue={issue} issues={issues} onPick={onPick} />
+      {issue.summary && <p className="briefing-overview">{issue.summary}</p>}
+      {!issue.generated &&
+        (unassigned ? (
+          <AiGuidance onOpen={onAiSettings} />
+        ) : (
+          <p className="hint">
+            AI
+            による要約は生成されていません。見出しと記事から話題をまとめています。
+          </p>
+        ))}
+      {stopped && (
+        <p className="hint">
+          配信は停止中です。再開するには配信設定で時刻と曜日を指定してください。
+        </p>
+      )}
+    </header>
+  );
+}
+
+function SourceOpen({
+  issue,
+  article,
+  heading,
+  onOpen,
+}: {
+  issue: Issue;
+  article: Article;
+  heading: string;
+  onOpen: OpenSource;
+}) {
   return (
     <button
       type="button"
-      className="result-open issue-preview"
-      onClick={() => navigate({ view: "issue", filter: issue.id })}
+      className="briefing-source-open"
+      onClick={() => onOpen(issue, article)}
     >
-      <span>
-        <small>
-          {issue.title !== "定時便" && `${issue.title} · `}
-          {dateLabel(issue.at)} · {issue.items.length} 件
-        </small>
-        <strong>{issueTitle(issue)}</strong>
-        <small>{sources || issue.summary || issue.items[1]?.title}</small>
+      <span className="briefing-source-title">{heading}</span>
+      <span className="briefing-source-meta">
+        <Stamp id={article.sourceId} />
+        <span>{title(article.source)}</span>
+        <time>{dateLabel(article.published, true)}</time>
       </span>
-      <ResultImage article={matches.find((a) => a.image)} />
-      <ChevronRight />
     </button>
   );
 }
 
-export function Issues() {
-  const { library, open } = useReader();
+function SourceUnavailable({ heading }: { heading: string }) {
   return (
-    <Sheet title="定時便">
-      <p>設定した時刻に、購読先の新着をまとめてお届けします。</p>
-      {library.issues.length === 0 && <Blank title="まだ号はありません" />}
-      {library.issues
-        .toSorted((a, b) => b.at - a.at)
-        .map((issue) => (
-          <IssueRow key={issue.id} issue={issue} />
+    <div className="briefing-source-open">
+      <span className="briefing-source-title">{heading}</span>
+      <span className="briefing-source-meta">
+        配信元の記事は現在利用できません
+      </span>
+    </div>
+  );
+}
+
+function SourceSave({
+  article,
+  heading,
+  busy,
+  onSave,
+}: {
+  article: Article;
+  heading: string;
+  busy: boolean;
+  onSave: SaveArticle;
+}) {
+  const label = article.saved ? "保存を解除" : "あとで読む";
+  return (
+    <button
+      type="button"
+      className="result-save"
+      aria-label={`${heading}を${label}`}
+      title={label}
+      aria-pressed={article.saved}
+      disabled={busy}
+      onClick={() => onSave(article)}
+    >
+      <Bookmark fill={article.saved ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
+function SourceRow({
+  issue,
+  article,
+  pinnedTitle,
+  representative,
+  busy,
+  onOpen,
+  onSave,
+}: {
+  issue: Issue;
+  article?: Article;
+  pinnedTitle?: string;
+  representative: boolean;
+  busy: boolean;
+  onOpen: OpenSource;
+  onSave: SaveArticle;
+}) {
+  const heading = title(pinnedTitle ?? article?.title ?? "");
+  return (
+    <div
+      className="briefing-source"
+      data-unavailable={article ? undefined : "true"}
+    >
+      {article ? (
+        <SourceOpen
+          issue={issue}
+          article={article}
+          heading={heading}
+          onOpen={onOpen}
+        />
+      ) : (
+        <SourceUnavailable heading={heading} />
+      )}
+      {representative && article && (
+        <SourceSave
+          article={article}
+          heading={heading}
+          busy={busy}
+          onSave={onSave}
+        />
+      )}
+    </div>
+  );
+}
+
+function TopicCard({
+  issue,
+  topic,
+  articlesById,
+  busy,
+  onOpen,
+  onSave,
+}: {
+  issue: Issue;
+  topic: IssueTopic;
+  articlesById: Map<string, Article>;
+  busy: boolean;
+  onOpen: OpenSource;
+  onSave: SaveArticle;
+}) {
+  const sources = topic.articleIds.flatMap((articleId, order) => {
+    const item = issue.items.find((row) => row.articleId === articleId);
+    const article = articlesById.get(articleId);
+    if (!item && !article) {
+      return [];
+    }
+    return [{ articleId, item, article, order }];
+  });
+  return (
+    <section className="briefing-topic" data-kind={topic.kind}>
+      <h3 className="briefing-topic-kind">
+        {topicLabels[topic.kind] ?? topicLabels.interest}
+      </h3>
+      <h4 className="briefing-topic-title">{topic.title}</h4>
+      <p className="briefing-topic-summary">{topic.summary}</p>
+      <div className="briefing-sources">
+        {sources.map(({ articleId, item, article, order }) => (
+          <SourceRow
+            key={articleId}
+            issue={issue}
+            article={article}
+            pinnedTitle={item?.title}
+            representative={order === 0}
+            busy={busy}
+            onOpen={onOpen}
+            onSave={onSave}
+          />
         ))}
-      <div className="actions">
-        <Action onClick={() => open({ kind: "delivery" })}>配信設定</Action>
       </div>
+    </section>
+  );
+}
+
+export function Issues() {
+  const { library, open, navigate, articlesById } = useReader();
+  const { busy, run, notice } = useAction();
+  const [picked, setPicked] = useState<string>();
+  const issues = library.issues.toSorted((a, b) => b.at - a.at);
+  const issue = issues.find((row) => row.id === picked) ?? issues[0];
+  const { settings } = library;
+  const stopped = settings.times.length === 0 || settings.weekdays.length === 0;
+  const unassigned = !settings.ai?.assignments.edition;
+  const openSource: OpenSource = (target, article) => {
+    const pinned =
+      target.items.find((item) => item.articleId === article.id)?.revision ??
+      article.revision;
+    navigate({
+      view: "issue",
+      filter: target.id,
+      item: article.id,
+      revision: String(pinned),
+    });
+  };
+  const save: SaveArticle = (article) =>
+    run(() => enqueue(op(article, { field: "saved", value: !article.saved })));
+  if (!issue) {
+    return (
+      <Sheet title={briefingTitle}>
+        <BriefingEmpty
+          stopped={stopped}
+          unassigned={unassigned}
+          onAiSettings={() => open({ kind: "aiSettings" })}
+          onDelivery={() => open({ kind: "delivery" })}
+        />
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={briefingTitle}>
+      <article className="briefing">
+        <BriefingHeader
+          issue={issue}
+          issues={issues}
+          stopped={stopped}
+          unassigned={unassigned}
+          onPick={setPicked}
+          onAiSettings={() => open({ kind: "aiSettings" })}
+        />
+        <div className="briefing-topics">
+          {issue.topics.map((topic, index) => (
+            <TopicCard
+              key={`${issue.id}-${index}`}
+              issue={issue}
+              topic={topic}
+              articlesById={articlesById}
+              busy={busy}
+              onOpen={openSource}
+              onSave={save}
+            />
+          ))}
+        </div>
+        {notice}
+        <div className="actions">
+          <Action onClick={() => open({ kind: "delivery" })}>配信設定</Action>
+        </div>
+      </article>
     </Sheet>
   );
 }
+
 export function PersonalRss({
   issues = false,
   query,
@@ -285,161 +619,10 @@ export function PersonalRss({
           }
         >
           <Rss />
-          {issues ? "定時便" : "この検索"}の URL を発行
+          {issues ? "朝のブリーフィング" : "この検索"}の URL を発行
         </Action>
       )}
       {notice}
-    </details>
-  );
-}
-
-interface SeriesEntry {
-  id: string;
-  query: string;
-  title: string;
-  kind: "new" | "saved";
-  times: string[];
-  weekdays: number[];
-  zone: string;
-  folder?: string;
-}
-function Series() {
-  const { library } = useReader();
-  const { busy, run, notice } = useAction();
-  const [title, setTitle] = useState("");
-  const [query, setQuery] = useState("");
-  const [folder, setFolder] = useState("");
-  const [kind, setKind] = useState("new");
-  const [zone, setZone] = useState(library.settings.zone);
-  const [times, setTimes] = useState("09:00");
-  const [days, setDays] = useState([0]);
-  const [expanded, setExpanded] = useState(false);
-  const series = useQuery({
-    queryKey: ["series"],
-    enabled: expanded,
-    queryFn: () => request<{ series: SeriesEntry[] }>("series"),
-  });
-  const remove = (row: SeriesEntry) =>
-    run(async () => {
-      if (!confirm(`「${row.title}」の発行を停止しますか？`)) {
-        return;
-      }
-      await request("series/remove", { id: row.id });
-      await series.refetch();
-    });
-  const add = () =>
-    run(async () => {
-      const unique = [...new Set(times.trim().split(/[,、\s]+/u))];
-      await request("series", {
-        title,
-        query,
-        folder: folder || undefined,
-        kind,
-        times: unique,
-        weekdays: days,
-        zone,
-      });
-      setTitle("");
-      await series.refetch();
-    });
-  return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)}>
-      <summary>条件別の定時便</summary>
-      {series.isError && <p className="danger">定時便を取得できません。</p>}
-      {series.data?.series.map((row) => (
-        <div className="row" key={row.id}>
-          <span>
-            {row.title}
-            <br />
-            <small>
-              {row.zone} ·{" "}
-              {row.weekdays.map((day) => "日月火水木金土"[day]).join("")}{" "}
-              {row.times.join(" / ")}
-            </small>
-          </span>
-          <IconButton
-            label={`${row.title}を停止`}
-            onClick={() => remove(row)}
-            disabled={busy}
-          >
-            <X />
-          </IconButton>
-        </div>
-      ))}
-      <label>
-        定時便の名前
-        <input
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-          maxLength={150}
-        />
-      </label>
-      <label>
-        収集する対象
-        <Select value={kind} onChange={(event) => setKind(event.target.value)}>
-          <option value="new">新着記事</option>
-          <option value="saved">あとで読むに追加した記事</option>
-        </Select>
-      </label>
-      <label>
-        対象フォルダ
-        <Select
-          value={folder}
-          onChange={(event) => setFolder(event.target.value)}
-        >
-          <option value="">すべて</option>
-          {Array.from(new Set(library.sources.flatMap(folderNames)), (name) => (
-            <option key={name}>{name}</option>
-          ))}
-        </Select>
-      </label>
-      <label>
-        検索語（任意）
-        <input
-          list="saved-searches"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          maxLength={500}
-        />
-      </label>
-      <datalist id="saved-searches">
-        {library.settings.searches.map((name) => (
-          <option key={name} value={name}>
-            {name}
-          </option>
-        ))}
-      </datalist>
-      <label>
-        配信する地域
-        <input
-          list="zones"
-          value={zone}
-          onChange={(event) => setZone(event.target.value)}
-          maxLength={100}
-        />
-      </label>
-      <Weekdays days={days} setDays={setDays} />
-      <label>
-        時刻（カンマ区切り）
-        <input
-          value={times}
-          placeholder="07:30,12:15"
-          onChange={(event) => setTimes(event.target.value)}
-        />
-      </label>
-      <p className="hint">
-        登録後に届いた記事が対象です。メールや Webhook
-        を有効にすると、上の配信設定がこの便にも適用されます。
-      </p>
-      {notice}
-      <Action
-        onClick={add}
-        disabled={
-          busy || !title.trim() || !times.trim() || !zone || !days.length
-        }
-      >
-        定時便を追加
-      </Action>
     </details>
   );
 }

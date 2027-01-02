@@ -1,6 +1,6 @@
 # Inoreader・Readwise Reader と yomu の機能差
 
-2026 年 12 月 27 日に、各社の公式ヘルプと [yomu の実装](https://github.com/upamune/yomu/tree/57ddb69) を照合した。対象は RSS から記事を選び、読み進め、知識として残す流れ。両社の有料機能と端末限定機能を含む。競合の実アカウントでの動作確認や料金比較は行っていない。表にない機能の有無は判定していない。
+2026 年 12 月 27 日に、各社の公式ヘルプと [yomu の実装](https://github.com/upamune/yomu/tree/57ddb69) を照合した。定時便の廃止と朝のブリーフィングへの一本化を反映している。対象は RSS から記事を選び、読み進め、知識として残す流れ。両社の有料機能と端末限定機能を含む。競合の実アカウントでの動作確認や料金比較は行っていない。表にない機能の有無は判定していない。
 
 ## 先に改善したい 3 点
 
@@ -30,7 +30,7 @@
 | --- | --- |
 | [条件に応じた自動処理](https://www.inoreader.com/features/rules) | **一部対応**。[関心度による自動保存](../services/host/later.ts)は取得ごとに上位 3 件まで。配信元・著者・本文語句などの AND / OR と、タグ付け・翻訳・通知を組み合わせるルールはない |
 | [複数媒体の重複を除外](https://www.inoreader.com/features/filters) | **一部対応**。[関連する記事の表示](../services/host/stories.ts)はまとまる。自動保存と AI 要約では同一内容の別記事を 1 件にまとめない |
-| [定期的な AI レポート](https://www.inoreader.com/features/intelligence) | **一部対応**。[定時便の要約](../services/host/main.ts#L75-L101)は先頭 5 件が対象。フォルダごとに比較・傾向分析の指示を保存して定期実行できない |
+| [定期的な AI レポート](https://www.inoreader.com/features/intelligence) | **一部対応**。[朝のブリーフィング](../services/ai/briefing.ts)は最近の未読記事を 1 日 1 回、最大 5 個の話題（重要ニュース・関心・続報・新しい発見）にまとめる。フォルダごとに比較・傾向分析の指示を保存して定期実行できない |
 | [未購読の媒体を含めたキーワード監視](https://www.inoreader.com/features/monitoring-feeds) | **未対応**。[保存検索](../services/host/store.ts)の対象は取り込んだ記事。外部の公開フィードを横断する索引はない |
 | [ページの一部分を監視](https://www.inoreader.com/features/web-feeds) | **一部対応**。[一覧からのリンク抽出と改版記録](../services/host/collector.ts)は可能。価格表など指定箇所の変化を新しい項目として取り込めない |
 | [条件付きのプッシュ通知](https://www.inoreader.com/features/push-notifications) | **未対応**。[即時便](../services/delivery/jobs.ts)はメールと Webhook に対応。ブラウザーや端末に記事を直接通知する手段はない |
@@ -39,7 +39,7 @@
 
 | 公式機能 | yomu の現状 |
 | --- | --- |
-| [ライブラリ全体への質問](https://docs.readwise.io/reader/guides/ghostreader/global)（Web・デスクトップ） | **一部対応**。[質問](../services/ai/chat.ts)は指定した記事、選択箇所、Wiki、定時便などを使う。[MCP の検索](../services/mcp/server.ts)はあるが、内蔵チャットが質問に応じて全資料から根拠を探す機能はない |
+| [ライブラリ全体への質問](https://docs.readwise.io/reader/guides/ghostreader/global)（Web・デスクトップ） | **一部対応**。[質問](../services/ai/chat.ts)は指定した記事、選択箇所、Wiki、朝のブリーフィングなどを使う。[MCP の検索](../services/mcp/server.ts)はあるが、内蔵チャットが質問に応じて全資料から根拠を探す機能はない |
 | [自動タグ・プロンプトの編集](https://docs.readwise.io/reader/docs/faqs/ghostreader) | **一部対応**。[保存時の要点・話題・質問例](../services/ai/brief.ts)の指示は固定。生成した話題は記事のタグに反映されない |
 | [ブラウザーで表示している本文を保存](https://docs.readwise.io/reader/docs/faqs/adding-new-content) | **一部対応**。[Apple の共有拡張](../apps/apple/Share/ShareController.swift)と [Android の共有](../apps/android/app/src/main/java/app/yomu/MainActivity.kt) は URL を渡す。端末で表示した本文をそのまま保存できない |
 | [モバイルのカード式仕分け](https://docs.readwise.io/reader/docs/faqs/feed)と[スワイプの設定](https://docs.readwise.io/reader/docs/faqs/navigation) | **未対応**。[Apple](../apps/apple/Sources/ReaderKit/Shelf.swift) と [Android](../apps/android/app/src/main/java/app/yomu/Library.kt) は一覧が中心。カードを送る操作で確認済みにするモードがない |

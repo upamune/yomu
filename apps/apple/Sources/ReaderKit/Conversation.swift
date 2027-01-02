@@ -40,7 +40,7 @@ struct Conversation: View {
     private var draft: String { scope.agent ? reader.agentDraft : reader.question }
     private var prompts: [String] {
         if scope.selection != nil { return ["ここはどういう意味？", "具体例を挙げて説明して", "やさしく言い換えて"] }
-        return scope.agent ? ["未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して"]
+        return scope.agent ? ["未読の記事を探して", "いまの設定を教えて", "朝のブリーフィングを 08:00 に変更して"]
             : ["要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？"]
     }
     private var messages: [Message] {
@@ -106,7 +106,7 @@ struct Conversation: View {
                 }
             }
             if historyOnly {
-                Text("記事・定時便 から質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
+                Text("記事・朝のブリーフィングから質問を開くと、この会話を続けられます。").foregroundStyle(.secondary).padding()
             } else {
                 if !providers.contains(destination) { Text("AI の設定でプロファイルを確認してください").foregroundStyle(.secondary) }
                 HStack(alignment: .center, spacing: Space.sm) {
@@ -414,69 +414,247 @@ private struct SearchResult: View {
     }
 }
 
-struct IssueList: View {
-    @Environment(Library.self) var library
-    var body: some View {
-        List {
-            Text("設定した時刻に、購読先の新着をまとめてお届けします。").font(.subheadline).foregroundStyle(.secondary)
-            ForEach(library.state.issues.sorted { $0.at > $1.at }) { issue in
-                NavigationLink {
-                    IssueDetail(issue: issue)
-                } label: {
-                    IssuePreview(issue: issue)
-                }
-            }
-            if library.state.issues.isEmpty {
-                Text("まだ便が届いていません。設定と配信で受け取り時刻を変更できます。").foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-private struct IssuePreview: View {
-    let issue: Issue
+struct BriefingView: View {
+    @Environment(Reader.self) private var reader
     @Environment(Library.self) private var library
+    @State private var selected: String?
+
+    private var issues: [Issue] { library.state.issues.sorted { $0.at > $1.at } }
+    private var current: Issue? {
+        if let selected, let match = issues.first(where: { $0.id == selected }) { return match }
+        return issues.first
+    }
+    private var paused: Bool {
+        let settings = library.state.settings
+        return settings.times.isEmpty || settings.weekdays.isEmpty
+    }
+
     var body: some View {
-        let matches = issue.items.compactMap { item -> Article? in
-            guard let a = library.article(item.articleId), a.revision == item.revision else { return nil }
-            return a
+        Group {
+            if let issue = current {
+                day(issue)
+            } else {
+                empty
+            }
+        }.navigationTitle("朝のブリーフィング")
+    }
+
+    private var empty: some View {
+        ContentUnavailableView {
+            Label(paused ? "朝のブリーフィングは休止中です" : "朝のブリーフィングはまだありません", systemImage: "sunrise")
+        } description: {
+            Text(
+                paused
+                    ? "「設定と配信」の「ブリーフィングと外部配信」で時刻と曜日を設定すると、再開します。"
+                    : "新着の記事が届くと、設定した時刻に朝のブリーフィングが届きます。")
+        } actions: {
+            Button("設定を開く") { reader.panel = .preferences }.buttonStyle(.borderedProminent)
         }
-        let sources = matches.reduce(into: [String]()) { names, article in
-            if names.count < 3 && !names.contains(article.source) { names.append(article.source) }
-        }
-        let series = issue.title == "定時便" ? "" : issue.title + " · "
-        HStack {
+    }
+
+    private func day(_ issue: Issue) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.lg) {
+                if paused { stoppedBanner }
+                switcher(issue)
+                masthead(issue)
+                if !issue.generated { generatedNotice }
+                ForEach(Array(issue.topics.enumerated()), id: \.offset) { _, topic in
+                    TopicCard(topic: topic, items: issue.items)
+                }
+                if issue.topics.isEmpty {
+                    ForEach(issue.items, id: \.articleId) { item in
+                        SourceLinkRow(item: item, representative: true, showsSave: true)
+                    }
+                }
+                olderStories(issue)
+                Button {
+                    reader.panel = .chat(Discussion(title: "朝のブリーフィング", issueId: issue.id))
+                } label: {
+                    Label("このブリーフィングに質問", systemImage: "sparkles")
+                        .frame(maxWidth: .infinity, minHeight: minimumTarget)
+                }.buttonStyle(.bordered)
+            }.padding(Space.lg).frame(maxWidth: .infinity, alignment: .leading)
+        }.background(Ink.list)
+    }
+
+    private var stoppedBanner: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: "pause.circle").foregroundStyle(Ink.gold).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xs) {
-                Text("\(series)\(Date(timeIntervalSince1970: Double(issue.at)/1000).formatted()) · \(issue.items.count)件")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text(issue.items.first?.title ?? issue.title).font(.headline).lineLimit(3)
-                Text(sources.isEmpty ? issue.summary : sources.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                Text("朝のブリーフィングは休止中です").font(.subheadline.weight(.semibold))
+                Text("時刻を空にするか、曜日をすべて外すと配信を止められます。").font(.caption).foregroundStyle(Ink.soft)
+                Button("設定を開く") { reader.panel = .preferences }.buttonStyle(.bordered)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            if let image = matches.first(where: { $0.image != nil }) { Thumbnail(article: image) }
-        }.padding(.vertical, Space.sm).contentShape(Rectangle())
+        }.padding(Space.md).background(Ink.paper, in: RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.line))
+    }
+
+    private func switcher(_ issue: Issue) -> some View {
+        let index = issues.firstIndex { $0.id == issue.id } ?? 0
+        return HStack(spacing: Space.sm) {
+            IconButton("前の日", "chevron.left") { move(index, by: 1) }.disabled(index + 1 >= issues.count)
+            Menu {
+                ForEach(issues) { item in
+                    Button {
+                        selected = item.id
+                    } label: {
+                        if item.id == issue.id {
+                            Label(dateText(item.at), systemImage: "checkmark")
+                        } else {
+                            Text(dateText(item.at))
+                        }
+                    }
+                }
+            } label: {
+                Label(dateText(issue.at), systemImage: "calendar")
+                    .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                    .frame(maxWidth: .infinity, minHeight: minimumTarget)
+                    .padding(.horizontal, Space.sm)
+                    .background(Ink.paper, in: RoundedRectangle(cornerRadius: Radius.control))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.line))
+            }.buttonStyle(.plain).accessibilityLabel("日付を選ぶ")
+            IconButton("次の日", "chevron.right") { move(index, by: -1) }.disabled(index == 0)
+        }
+    }
+
+    private func move(_ index: Int, by offset: Int) {
+        let next = index + offset
+        guard issues.indices.contains(next) else { return }
+        selected = issues[next].id
+    }
+
+    private func masthead(_ issue: Issue) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            Text("朝のブリーフィング").font(.caption.weight(.semibold)).foregroundStyle(Ink.link)
+            Text(dateText(issue.at)).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+            Text("\(issue.items.count.formatted())件から\(issue.topics.count.formatted())つの話題")
+                .font(.caption.monospacedDigit()).foregroundStyle(Ink.dim)
+            if !issue.summary.isEmpty {
+                Text(issue.summary).font(.body).foregroundStyle(Ink.soft).lineSpacing(5)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .padding(.top, Space.xs)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var generatedNotice: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.gold).accessibilityHidden(true)
+            Text("AI による要約は作成できませんでした。見出しと元の記事から内容を確認してください。")
+                .font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+        }.padding(Space.md).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.paper, in: RoundedRectangle(cornerRadius: Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.line))
+    }
+
+    private func olderStories(_ issue: Issue) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                ForEach(issue.items, id: \.articleId) { item in
+                    SourceLinkRow(item: item, representative: false, showsSave: true)
+                }
+            }.padding(.top, Space.sm)
+        } label: {
+            Text("この日の記事（\(issue.items.count) 件）").font(.subheadline.weight(.semibold))
+                .frame(minHeight: minimumTarget, alignment: .leading)
+        }
+    }
+
+    private func dateText(_ at: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        return date.formatted(
+            Date.FormatStyle(date: .long, time: .omitted).weekday(.wide).locale(Locale(identifier: "ja_JP")))
     }
 }
 
-private struct IssueDetail: View {
-    @Environment(Reader.self) var reader
-    @Environment(Library.self) var library
-    let issue: Issue
+private struct TopicCard: View {
+    let topic: Issue.Topic
+    let items: [Issue.Item]
+
+    private var symbol: String {
+        switch topic.kind {
+        case "lead": "exclamationmark.circle.fill"
+        case "interest": "heart.fill"
+        case "update": "arrow.triangle.2.circlepath"
+        case "discover": "sparkles"
+        default: "circle.fill"
+        }
+    }
+
     var body: some View {
-        Form {
-            Section(issue.title) {
-                if !issue.summary.isEmpty { Text(issue.summary).lineSpacing(5).textSelection(.enabled) }
-                Button("この号に質問") { reader.panel = .chat(Discussion(title: issue.title, issueId: issue.id)) }
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack(spacing: Space.xs) {
+                Image(systemName: symbol).font(.caption).accessibilityHidden(true)
+                Text(topic.label).font(.caption.weight(.semibold))
+            }.foregroundStyle(Ink.link)
+            Text(topic.title).font(.title3.bold()).lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if !topic.summary.isEmpty {
+                Text(topic.summary).font(.subheadline).foregroundStyle(Ink.soft).lineSpacing(4)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
-            Section("目次") {
-                ForEach(issue.items, id: \.articleId) { item in
-                    Button {
-                        Task { await reader.open(item.articleId, revision: item.revision) }
-                    } label: {
-                        Text(item.title).frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading).contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: Space.sm) {
+                ForEach(Array(topic.articleIds.enumerated()), id: \.offset) { index, id in
+                    if let item = items.first(where: { $0.articleId == id }) {
+                        SourceLinkRow(item: item, representative: index == 0, showsSave: index == 0)
+                    } else {
+                        Text("この記事は利用できません").font(.caption).foregroundStyle(Ink.dim)
                     }
                 }
             }
-        }.navigationTitle("定時便")
+        }.padding(Space.lg).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Ink.paper, in: RoundedRectangle(cornerRadius: Radius.row))
+            .overlay(RoundedRectangle(cornerRadius: Radius.row).stroke(Ink.line))
+    }
+}
+
+private struct SourceLinkRow: View {
+    @Environment(Reader.self) private var reader
+    @Environment(Library.self) private var library
+    let item: Issue.Item
+    let representative: Bool
+    let showsSave: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: Space.sm) {
+            Button {
+                Task { await reader.open(item.articleId, revision: item.revision) }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Image(systemName: "doc.text").font(.caption).foregroundStyle(Ink.dim).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Space.micro) {
+                        Text(item.title).font(.subheadline.weight(representative ? .semibold : .regular))
+                            .foregroundStyle(Ink.ink).multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let article = library.article(item.articleId) {
+                            Text(article.source).font(.caption).foregroundStyle(Ink.dim).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: Space.xs)
+                    Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.dim)
+                        .accessibilityHidden(true)
+                }.padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+                    .frame(maxWidth: .infinity, minHeight: minimumTarget, alignment: .leading)
+                    .background(Ink.list, in: RoundedRectangle(cornerRadius: Radius.control))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.line))
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("\(item.title) を開く")
+                .accessibilityHint("記事を開きます")
+            if showsSave, let article = library.article(item.articleId) {
+                Button {
+                    library.update(article, "saved", .flag(!article.saved))
+                } label: {
+                    Image(systemName: article.saved ? "bookmark.fill" : "bookmark")
+                        .foregroundStyle(article.saved ? Ink.link : Ink.dim)
+                        .frame(width: minimumTarget, height: minimumTarget)
+                        .background(article.saved ? Ink.focus : Ink.list, in: RoundedRectangle(cornerRadius: Radius.control))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(Ink.line))
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(article.saved ? "保存を解除" : "あとで読む")
+                    .accessibilityValue(article.saved ? "保存済み" : "未保存")
+                    .help(article.saved ? "保存を解除" : "あとで読む")
+            }
+        }
     }
 }

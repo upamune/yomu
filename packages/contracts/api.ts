@@ -82,7 +82,10 @@ export interface Episode {
   transcriptUrl?: string;
   chaptersUrl?: string;
   // UTF-16 offsets by note paragraph. Once transcribed, description is one string at index 0.
-  noteLinks?: Record<string, { start: number; end: number; seconds?: number }[]>;
+  noteLinks?: Record<
+    string,
+    { start: number; end: number; seconds?: number }[]
+  >;
   chapters?: { start: number; title: string }[];
   language?: string;
   starts?: number[];
@@ -186,7 +189,14 @@ export interface Proposal {
   citations: Citation[];
 }
 export interface AgentTurn {
-  state: "request" | "answer" | "review" | "applied" | "declined" | "failed" | "running";
+  state:
+    | "request"
+    | "answer"
+    | "review"
+    | "applied"
+    | "declined"
+    | "failed"
+    | "running";
   details: string[];
   expires?: number;
   items?: string[];
@@ -212,11 +222,21 @@ export interface Message {
   citations: Citation[];
   at: number;
 }
+export const BRIEFING_TITLE = "朝のブリーフィング";
+export type IssueTopicKind = "lead" | "interest" | "update" | "discover";
+export interface IssueTopic {
+  kind: IssueTopicKind;
+  title: string;
+  summary: string;
+  articleIds: string[];
+}
 export interface Issue {
   id: string;
   title: string;
   at: number;
   summary: string;
+  generated: boolean;
+  topics: IssueTopic[];
   items: { articleId: string; revision: number; title: string }[];
 }
 export interface Delivery {
@@ -300,10 +320,16 @@ export interface ReadingSource {
   url: string;
 }
 export type ReadingItem =
-  | (ReadingSource & { kind:"article"; saved:boolean; starred:boolean; read:boolean; tags:string[] })
-  | (ReadingSource & { kind:"highlight"; mark:Highlight; original:string })
-  | {kind:"deleted"; articleId:string; markId:string}
-  | {kind:"message"; message:Message};
+  | (ReadingSource & {
+      kind: "article";
+      saved: boolean;
+      starred: boolean;
+      read: boolean;
+      tags: string[];
+    })
+  | (ReadingSource & { kind: "highlight"; mark: Highlight; original: string })
+  | { kind: "deleted"; articleId: string; markId: string }
+  | { kind: "message"; message: Message };
 export interface ReadingPage {
   cursor: string;
   more: boolean;

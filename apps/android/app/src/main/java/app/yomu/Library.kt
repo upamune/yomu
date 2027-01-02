@@ -60,6 +60,7 @@ internal fun Menu(m: ReaderModel) {
     val r = m.reading
     val data = m.data
     val count = remember(data.articles, data.sources) { data.filtered(Reading(filter="unread")).size }
+    LinkRow(Glyph.Clock, "今日", count = "朝のブリーフィング") { m.openToday() }
     destinations.forEach { (key, dest) ->
         if (key == "duplicates" && data.articles.none { it.duplicateOf != null }) return@forEach
         LinkRow(dest.second, dest.first, r.filter == key && r.query.isBlank(),
@@ -69,7 +70,6 @@ internal fun Menu(m: ReaderModel) {
     LinkRow(Glyph.Highlighter, "ハイライト", shortcut = "N") { m.navigate("notes") }
     LinkRow(Glyph.Sparkles, "AI アシスタント") { m.chat("agent") }
     LinkRow(Glyph.Search, "ライブラリに質問", shortcut = "Q") { m.navigate("research") }
-    LinkRow(Glyph.Clock, "定時便") { m.navigate("issues") }
     if (data.proposals.isNotEmpty()) LinkRow(Glyph.GitCompare, "変更の提案", count = data.proposals.size.toString()) { m.navigate("proposals") }
     LinkRow(Glyph.Plus, "URL を追加・購読", shortcut = "L") { m.startSubscribe() }
     LinkRow(Glyph.Rss, "購読の管理") { m.navigate("sources") }
@@ -295,7 +295,7 @@ private fun Headlines(m: ReaderModel, list: List<Article>, showMenu: Boolean) {
                     markAll = list.filterNot { it.read }
                 }
                 Action(Glyph.Sparkles, "表示中の記事に質問") { m.chat("results") }
-                Action(Glyph.Clock, "定時便") { m.navigate("issues") }
+                Action(Glyph.Clock, "今日") { m.openToday() }
             }
         }
     }

@@ -32,7 +32,7 @@ export function proposeSchedule(db: Store, body: unknown) {
     db,
     { kind: "schedule", settings, base },
     {
-      title: "定時便の変更",
+      title: "朝のブリーフィングの変更",
       before: base,
       after: JSON.stringify({ ...JSON.parse(base), ...settings }),
       warnings: [],

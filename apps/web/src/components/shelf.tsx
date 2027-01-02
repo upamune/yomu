@@ -6,9 +6,7 @@ import {
   Sparkles,
   Bookmark,
   CheckCheck,
-  Clock3,
   Folder,
-  History,
   Inbox,
   Keyboard,
   Link2,
@@ -26,9 +24,9 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { dateLabel, folderNames, title } from "../lib/library";
+import { folderNames, title } from "../lib/library";
 import type { Shortcut } from "../lib/shortcuts";
-import { issueTitle, labels, useReader } from "../lib/view";
+import { labels, useReader } from "../lib/view";
 import type { Place } from "../lib/view";
 import { Stamp } from "./common";
 import { Brand } from "./ui/brand";
@@ -106,7 +104,7 @@ function totals({
 }
 export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
   const { open, library } = useReader();
-  const { articles, issues, proposals, settings } = library;
+  const { articles, proposals, settings } = library;
   const sources = library.sources.filter((s) => !s.single);
   const { unread, unreadCount, picks, saved } = totals(library);
   const tags = new Set(articles.flatMap((article) => article.tags));
@@ -137,6 +135,7 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
           onClick={() => open({ kind: "add", later: true })}
         />
         <h3>ライブラリ</h3>
+        <Row icon={Sun} label="今日" onClick={() => open({ kind: "issues" })} />
         <Row
           shortcut="all"
           to={{ view: "all" }}
@@ -218,27 +217,6 @@ export function Shelf({ dark, toggle }: { dark: boolean; toggle: () => void }) {
             onClick={() => open({ kind: "review" })}
           />
         )}
-        <h3>
-          定時便
-          <IconButton
-            label="すべての号"
-            onClick={() => open({ kind: "issues" })}
-          >
-            <History />
-          </IconButton>
-        </h3>
-        {issues
-          .toSorted((a, b) => b.at - a.at)
-          .slice(0, 3)
-          .map((issue) => (
-            <Row
-              key={issue.id}
-              to={{ view: "issue", filter: issue.id }}
-              icon={Clock3}
-              label={issueTitle(issue)}
-              count={dateLabel(issue.at, true)}
-            />
-          ))}
         <h3>
           購読
           <IconButton label="購読を追加" onClick={() => open({ kind: "add" })}>

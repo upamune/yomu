@@ -239,6 +239,20 @@ struct Message: Identifiable, Codable, Sendable {
 }
 
 struct Issue: Identifiable, Codable, Sendable {
+    struct Topic: Codable, Sendable {
+        let kind, title, summary: String
+        let articleIds: [String]
+
+        var label: String {
+            switch kind {
+            case "lead": "今日の重要ニュース"
+            case "interest": "関心のある話題"
+            case "update": "続報"
+            case "discover": "新しい発見"
+            default: kind
+            }
+        }
+    }
     struct Item: Codable, Sendable {
         let articleId: String
         let revision: Int
@@ -247,6 +261,8 @@ struct Issue: Identifiable, Codable, Sendable {
     let id, title: String
     let at: Int64
     let summary: String
+    let topics: [Topic]
+    let generated: Bool
     let items: [Item]
 }
 
@@ -293,6 +309,48 @@ struct Snapshot: Codable, Sendable {
     var messages: [Message] = []
     var issues: [Issue] = []
     var deliveries: [Delivery] = []
+
+    init(
+        cursor: Int = 0, more: Bool? = nil, reset: Bool = false, deleted: [Removed] = [],
+        settings: Preferences = Preferences(), articles: [Article] = [], sources: [Source] = [],
+        proposals: [Proposal] = [], messages: [Message] = [], issues: [Issue] = [],
+        deliveries: [Delivery] = []
+    ) {
+        self.cursor = cursor
+        self.more = more
+        self.reset = reset
+        self.deleted = deleted
+        self.settings = settings
+        self.articles = articles
+        self.sources = sources
+        self.proposals = proposals
+        self.messages = messages
+        self.issues = issues
+        self.deliveries = deliveries
+    }
+
+    private struct CachedIssue: Decodable {
+        let value: Issue?
+
+        init(from decoder: Decoder) throws {
+            value = try? Issue(from: decoder)
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decodeIfPresent(Int.self, forKey: .cursor) ?? 0
+        more = try container.decodeIfPresent(Bool.self, forKey: .more)
+        reset = try container.decodeIfPresent(Bool.self, forKey: .reset) ?? false
+        deleted = try container.decodeIfPresent([Removed].self, forKey: .deleted) ?? []
+        settings = try container.decodeIfPresent(Preferences.self, forKey: .settings) ?? Preferences()
+        articles = try container.decodeIfPresent([Article].self, forKey: .articles) ?? []
+        sources = try container.decodeIfPresent([Source].self, forKey: .sources) ?? []
+        proposals = try container.decodeIfPresent([Proposal].self, forKey: .proposals) ?? []
+        messages = try container.decodeIfPresent([Message].self, forKey: .messages) ?? []
+        issues = try container.decodeIfPresent([CachedIssue].self, forKey: .issues)?.compactMap(\.value) ?? []
+        deliveries = try container.decodeIfPresent([Delivery].self, forKey: .deliveries) ?? []
+    }
 
     mutating func merge(_ delta: Snapshot) {
         let removedIDs = Dictionary(grouping: delta.deleted, by: \.kind)

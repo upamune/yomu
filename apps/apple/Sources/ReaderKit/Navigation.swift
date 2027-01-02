@@ -61,7 +61,7 @@ enum Panel: Identifiable {
     case feedback(Article)
     case sidebar
     case subscribe(String, Source? = nil, feed: Bool = true, from: Article? = nil)
-    case sources, preferences, devices, issue, conflicts, assessment, keys
+    case sources, preferences, devices, briefing, conflicts, assessment, keys
     case chat(Discussion)
     case tags(Article)
     case proposals
@@ -86,7 +86,7 @@ enum Panel: Identifiable {
         case .preferences: "設定と配信"
         case .devices: "端末の管理"
         case .conflicts: "同期の競合"
-        case .issue: "定時便"
+        case .briefing: "朝のブリーフィング"
         case .assessment: "おすすめの評価"
         case .keys: "ショートカット"
         case .chat(let discussion): discussion.agent ? "AI アシスタント" : "記事に質問"
@@ -346,7 +346,7 @@ final class Reader {
             await open(id, revision: value("revision").flatMap(Int.init), at: value("paragraph").flatMap(Int.init))
         case "subscribe":
             if let link = value("url") { panel = .subscribe(link) }
-        case "issues": panel = .issue
+        case "issues": panel = .briefing
         default: break
         }
     }

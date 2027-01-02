@@ -54,7 +54,7 @@ internal class Vault(context: Context) {
     }
 }
 
-internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db", null, 2) {
+internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db", null, 3) {
     override fun onConfigure(db: SQLiteDatabase) { db.rawQuery("PRAGMA secure_delete=ON", null).use { it.moveToFirst() } }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE records(kind TEXT, id TEXT, data TEXT NOT NULL, PRIMARY KEY(kind,id))")
@@ -64,6 +64,8 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
         // Re-fetch result IDs omitted by the old decoder. Keep offline data and pending operations.
         if (old < 2) db.execSQL("""DELETE FROM records WHERE kind='cursor' AND EXISTS
             (SELECT 1 FROM records WHERE kind='messages' AND data LIKE '%"state":"answer"%')""")
+        // Briefings use a new required shape. Never let cached legacy issues block offline access.
+        if (old < 3) db.execSQL("DELETE FROM records WHERE kind='issues'")
     }
 
     private fun save(kind: String, id: String, value: String) {
@@ -73,10 +75,11 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
         readableDatabase.rawQuery("SELECT data FROM records WHERE kind=? AND id=''", arrayOf(kind))
             .use { if (it.moveToFirst()) it.getString(0) else null }
 
-    private inline fun <reified T> list(kind: String): List<T> =
+    private fun rows(kind: String): List<String> =
         readableDatabase.rawQuery("SELECT data FROM records WHERE kind=?", arrayOf(kind)).use { c ->
-            buildList { while (c.moveToNext()) add(wire.decodeFromString<T>(c.getString(0))) }
+            buildList { while (c.moveToNext()) add(c.getString(0)) }
         }
+    private inline fun <reified T> list(kind: String): List<T> = rows(kind).map { wire.decodeFromString<T>(it) }
     fun read() = one("reading")?.let { wire.decodeFromString<Reading>(it) } ?: Reading()
     fun write(r: Reading) = save("reading", "", wire.encodeToString(r))
     fun pin(article: Article) = save("pin", "", wire.encodeToString(article))
@@ -92,7 +95,7 @@ internal class Storage(context: Context) : SQLiteOpenHelper(context, "library.db
         cursor = one("cursor")?.toLong() ?: 0,
         settings = one("settings")?.let { wire.decodeFromString<Settings>(it) } ?: Settings(),
         articles = list("articles"), sources = list("sources"),
-        proposals = list("proposals"), issues = list("issues"), messages = list("messages"),
+        proposals = list("proposals"), issues = decodeStoredIssues(rows("issues")), messages = list("messages"),
         deliveries = list("deliveries")
     ).also { confirmed = it }
     fun enqueueAll(ops: List<Op>) = writableDatabase.transaction { ops.forEach(::enqueue) }

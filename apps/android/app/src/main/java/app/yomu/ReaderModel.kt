@@ -104,8 +104,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
     private var sendPosition: Job? = null
     var discovery by mutableStateOf<Discovery?>(null)
         private set
-    var series by mutableStateOf<List<Series>>(emptyList())
-        private set
     var sample by mutableStateOf<Sample?>(null)
         private set
     var weeks by mutableStateOf<List<Week>>(emptyList())
@@ -404,10 +402,27 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
 
     fun navigate(page: String) {
         secret = null
+        if (page == "issues") {
+            val current = reading.issueId?.takeIf { id -> data.issues.any { it.id == id } }
+            update(reading.copy(page = page, issueId = current ?: data.issues.maxByOrNull { it.at }?.id))
+            return
+        }
         update(reading.copy(page = page))
         if (page == "devices") loadDevices()
         if (page == "sample") loadSample()
-        if (page == "delivery") loadSeries()
+    }
+
+    fun openToday() {
+        val current = reading.issueId?.takeIf { id -> data.issues.any { it.id == id } }
+        val keepChat = reading.context == "issue" && reading.thread != null && current != null
+        val latest = data.issues.maxByOrNull { it.at }?.id
+        update(reading.copy(page = "issues", issueId = if (keepChat) current else latest))
+    }
+
+    fun selectIssue(id: String) {
+        if (id == reading.issueId) return
+        val keepThread = if (reading.context == "issue") null else reading.thread
+        update(reading.copy(issueId = id, thread = keepThread))
     }
     // Browsing is a choice in the open transcript, not a playback preference.
     var browsingTranscript by mutableStateOf(false)
@@ -508,7 +523,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
         devices = emptyList()
         sample = null
         weeks = emptyList()
-        series = emptyList()
         offline = false
         withContext(disk) {
             clearSession(vault::clear) {
@@ -950,15 +964,6 @@ internal class ReaderModel(app: Application) : AndroidViewModel(app) {
             if (next !== reading) update(next)
         }
     }
-    fun loadSeries() = call(false, {
-        wire.decodeFromJsonElement<List<Series>>(request("/series").getValue("series"))
-    }) { series = it }
-    fun createSeries(payload: JsonObject) = call(false, { request("/series", payload) }) {
-        notice = "定時便を追加しました"
-        loadSeries()
-    }
-    fun removeSeries(id: String) = call(false, { request("/series/remove", json("id" to id)) }) { loadSeries() }
-
     fun loadDevices() = call(false, { wire.decodeFromJsonElement<List<Device>>(request("/devices").getValue("devices")) }) { devices = it }
     fun issueCode(show: (String) -> Unit) = call(false, { request("/code", json()).getValue("code").jsonPrimitive.content }) { show(it) }
     fun revoke(id: String) = call(false, { request("/revoke", json("id" to id)) }) { loadDevices() }

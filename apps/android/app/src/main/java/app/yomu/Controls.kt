@@ -56,9 +56,9 @@ internal fun Section(label: String) =
 @Composable
 internal fun Note(text: String) = Text(text, color = colors.onSurfaceVariant, fontSize = ReaderType.summary, lineHeight = 21.sp)
 @Composable
-internal fun Field(label: String, value: String, change: (String) -> Unit, lines: Int = 1) {
+internal fun Field(label: String, value: String, change: (String) -> Unit, lines: Int = 1, enabled: Boolean = true) {
     OutlinedTextField(value, change, modifier = Modifier.fillMaxWidth(), label = { Text(label) },
-        singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 16)
+        enabled = enabled, singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 16)
 }
 @Composable
 internal fun Toggle(label: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {

@@ -11,13 +11,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.JsonPrimitive
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+internal fun briefingDate(at: Long): String {
+    if (at <= 0) return "日付不明"
+    val date = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+    return DateTimeFormatter.ofPattern("yyyy年M月d日（E）", Locale.JAPANESE).format(date)
+}
 
 @Composable
 private fun Preview(m: ReaderModel, article: Article?) {
@@ -37,23 +50,21 @@ private fun Headline(title: String, caption: String?) {
 }
 
 @Composable
-private fun ResultRow(m: ReaderModel, title: String, a: Article?, issueItem: IssueItem? = null) {
+private fun ResultRow(m: ReaderModel, title: String, a: Article?) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clickable(role = Role.Button, enabled = issueItem != null || a != null) {
-            if (issueItem != null) m.cite(issueItem.articleId, issueItem.revision)
-            else if (a != null) m.open(a)
+        Row(Modifier.weight(1f).clickable(role = Role.Button, enabled = a != null) {
+            if (a != null) m.open(a)
         }.padding(horizontal = Space.md, vertical = Space.md), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.md)) {
             Column(Modifier.weight(1f)) {
                 Headline(title, when {
                     a != null -> "${a.source}  ·  ${stamp(a.published, true)}"
-                    issueItem == null -> "この記事は利用できません"
-                    else -> null
+                    else -> "この記事は利用できません"
                 })
             }
             Preview(m, a)
         }
-        if (issueItem == null && a != null) {
+        if (a != null) {
             Action(if (a.saved) Glyph.Saved else Glyph.Bookmark, if (a.saved) "保存を解除" else "あとで読む",
                 tint = if (a.saved) colors.primary else colors.onSurfaceVariant) { m.change(a, "saved", JsonPrimitive(!a.saved)) }
         }
@@ -84,58 +95,140 @@ internal fun SearchResults(m: ReaderModel, text: String, turn: AgentTurn) {
     }
 }
 
-internal fun IssueItem.match(articles: Map<String, Article>) = articles[articleId]?.takeIf { it.revision == revision }
+@Composable
+private fun NoticeCard(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = colors.surfaceContainer) {
+        Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Icon(icon, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Text(text, Modifier.weight(1f), fontSize = ReaderType.summary, lineHeight = 21.sp, color = colors.onSurface)
+        }
+    }
+}
 
 @Composable
-private fun IssueRow(m: ReaderModel, issue: Issue, expanded: Boolean, onClick: () -> Unit) {
+private fun TopicSources(m: ReaderModel, issue: Issue, topic: IssueTopic) {
     val articles = m.articlesById
-    val matches = remember(issue, articles) { issue.items.mapNotNull { it.match(articles) } }
-    val sources = matches.map { it.source }.distinct().take(3).joinToString(" · ")
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-        .semantics { stateDescription = if (expanded) "開いています" else "閉じています" }
-        .padding(horizontal = Space.lg, vertical = Space.lg), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Space.md)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            val series = if (issue.title == "定時便") "" else "${issue.title}  ·  "
-            Text("$series${stamp(issue.at)}  ·  ${issue.items.size}件", fontSize = 13.sp, color = colors.onSurfaceVariant)
-            Headline(issue.items.firstOrNull()?.title ?: issue.title,
-                sources.ifBlank { issue.summary.ifBlank { issue.items.getOrNull(1)?.title.orEmpty() } })
+    Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+        .background(colors.surfaceContainerLow).border(1.dp, colors.outlineVariant, MaterialTheme.shapes.medium)) {
+        topic.articleIds.forEachIndexed { index, articleId ->
+            if (index > 0) HorizontalDivider()
+            val item = issue.topicItem(articleId)
+            val available = item != null
+            val article = articles[articleId]
+            Row(Modifier.fillMaxWidth().clickable(enabled = available, role = Role.Button, onClickLabel = "記事を開く") {
+                item?.let { m.cite(it.articleId, it.revision) }
+            }.heightIn(min = ReaderSize.androidTouch).padding(horizontal = Space.md, vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Icon(Glyph.FileText, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.micro)) {
+                    Text(item?.title ?: article?.title ?: "この記事は利用できません",
+                        fontSize = ReaderType.label, lineHeight = 22.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        color = if (available) colors.onSurface else colors.onSurfaceVariant)
+                    when {
+                        article != null -> Text(article.source, fontSize = ReaderType.meta, color = colors.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        item != null -> Text("元の記事を取得して開きます", fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
+                    }
+                }
+                if (available) Icon(Glyph.ChevronRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            }
         }
-        Preview(m, matches.firstOrNull { it.image != null })
-        Icon(if (expanded) Glyph.ChevronUp else Glyph.ChevronDown, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun TopicSection(m: ReaderModel, issue: Issue, topic: IssueTopic) {
+    val representativeId = topic.articleIds.firstOrNull()
+    val representative = representativeId?.let { m.articlesById[it] }
+    Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.lg),
+        verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(top = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                Text(topicKindLabel(topic.kind), color = colors.primary, fontSize = ReaderType.meta, fontWeight = FontWeight.SemiBold)
+                Text(topic.title, modifier = Modifier.semantics { heading() },
+                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
+                    fontSize = 19.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+            }
+            if (representative != null) {
+                Action(if (representative.saved) Glyph.Saved else Glyph.Bookmark,
+                    if (representative.saved) "代表記事の保存を解除" else "代表記事をあとで読む",
+                    tint = if (representative.saved) colors.primary else colors.onSurfaceVariant,
+                    onClick = { m.change(representative, "saved", JsonPrimitive(!representative.saved)) })
+            }
+        }
+        if (topic.summary.isNotBlank()) Text(topic.summary, fontSize = 16.sp, lineHeight = 27.sp, color = colors.onSurface)
+        if (topic.articleIds.isNotEmpty()) TopicSources(m, issue, topic)
     }
 }
 
 @Composable
 internal fun Issues(m: ReaderModel) {
     val issues = remember(m.data.issues) { m.data.issues.sortedByDescending { it.at } }
+    val issue = issues.briefingAt(m.reading.issueId)
+    val index = if (issue == null) -1 else issues.indexOfFirst { it.id == issue.id }
+    val paused = m.data.settings.times.isEmpty() || m.data.settings.weekdays.isEmpty()
     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().background(colors.surface)) {
-        Header("定時便", m::back) { Action(Glyph.Clock, "配信設定") { m.navigate("delivery") } }
+        Header("朝のブリーフィング", m::back) {
+            Action(Glyph.Clock, "ブリーフィングの設定") { m.navigate("delivery") }
+        }
         HorizontalDivider()
-        LazyColumn {
-            item {
-                Column(Modifier.padding(Space.lg)) {
-                    Note("設定した時刻に、購読先の新着をまとめてお届けします。")
-                    if (issues.isEmpty()) TextButton({ m.navigate("delivery") }) { Text("配信時刻を設定") }
+        if (paused) {
+            Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+                NoticeCard(Glyph.Pause, "朝のブリーフィングは一時停止中です。設定から再開できます。")
+            }
+            HorizontalDivider()
+        }
+        if (issue == null) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Space.xl),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                Spacer(Modifier.height(40.dp))
+                Icon(Glyph.Clock, null, Modifier.size(40.dp), tint = colors.onSurfaceVariant)
+                Section("朝のブリーフィングはまだありません")
+                Note("新しい記事がない日は発行されません。配信を一時停止しているときは、設定で再開できます。")
+                OutlinedButton({ m.navigate("delivery") }, Modifier.heightIn(min = ReaderSize.androidTouch)) {
+                    Text("ブリーフィングと外部配信")
                 }
             }
-            for (issue in issues) {
-                val expanded = issue.id == m.reading.issueId
-                item(key = issue.id) {
-                    IssueRow(m, issue, expanded) {
-                        m.update(m.reading.copy(issueId = if (expanded) null else issue.id))
-                    }
-                    HorizontalDivider()
+        } else {
+            Row(Modifier.fillMaxWidth().padding(horizontal = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+                Action(Glyph.ChevronLeft, "前の日", enabled = index < issues.lastIndex) {
+                    issues.getOrNull(index + 1)?.let { m.selectIssue(it.id) }
                 }
-                if (expanded) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.micro)) {
+                    Text(briefingDate(issue.at), fontSize = ReaderType.label, lineHeight = 22.sp,
+                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2)
+                    if (issues.size > 1) Text("${index + 1} / ${issues.size} 日分", fontSize = ReaderType.meta,
+                        color = colors.onSurfaceVariant, maxLines = 1)
+                }
+                Action(Glyph.ChevronRight, "次の日", enabled = index > 0) {
+                    issues.getOrNull(index - 1)?.let { m.selectIssue(it.id) }
+                }
+            }
+            HorizontalDivider()
+            key(issue.id) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 48.dp)) {
                     item {
-                        Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
-                            if (issue.summary.isNotBlank()) Text(issue.summary, lineHeight = 26.sp)
-                            TextButton({ m.chat("issue") }) { Text("この号に質問") }
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.lg),
+                            verticalArrangement = Arrangement.spacedBy(Space.md)) {
+                            Text("${NumberFormat.getIntegerInstance().format(issue.items.size)}件から${NumberFormat.getIntegerInstance().format(issue.topics.size)}つの話題",
+                                fontSize = ReaderType.meta, color = colors.onSurfaceVariant)
+                            if (issue.summary.isNotBlank()) Text(issue.summary, fontSize = 16.sp, lineHeight = 27.sp)
+                            if (!issue.generated) {
+                                NoticeCard(Glyph.Sparkles, "AI で生成できませんでした。見出しと原文リンクをそのまま表示しています。")
+                            }
+                            OutlinedButton({ m.chat("issue") }, Modifier.heightIn(min = ReaderSize.androidTouch)) {
+                                Icon(Glyph.Sparkles, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(Space.sm))
+                                Text("このブリーフィングに質問")
+                            }
                         }
+                        HorizontalDivider()
                     }
-                    itemsIndexed(issue.items, key = { i, _ -> "${issue.id}/$i" }) { i, item ->
-                        ResultRow(m, "${i + 1}. ${item.title}", item.match(m.articlesById), item)
+                    itemsIndexed(issue.topics, key = { i, _ -> "${issue.id}/topic/$i" }) { _, topic ->
+                        TopicSection(m, issue, topic)
                         HorizontalDivider()
                     }
                 }

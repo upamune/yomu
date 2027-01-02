@@ -243,6 +243,7 @@ test("MCP SDK HTTP and stdio enforce scope, cannot approve or send, revocation",
       const list = (await client.listTools()).tools.map((t) => t.name);
       assert.ok(
         list.includes("get_article") &&
+          !list.includes("preview_issue") &&
           !list.includes("approve") &&
           !list.includes("subscribe"),
       );
@@ -482,16 +483,52 @@ test("OPML validates distinct feeds before fetching and stops at the aggregate a
   assert.equal(db.one("SELECT count(*) n FROM headlines").n, 1000);
 });
 
-test("an unfiled-only MCP token sees the item but not the private issue title or summary", async (t) => {
+test("MCP get_issue exposes briefing topics only for complete in-scope owner refs", async (t) => {
   const { db, collector } = fixture();
   await collector.subscribe({ folder: "", url: "https://example.org/unfiled" });
-  const [a] = db.all("articles");
+  await collector.subscribe({
+    folder: "secret",
+    url: "https://example.org/hidden",
+  });
+  const a = db.find("unfiled")[0];
+  const hidden = db.find("hidden")[0];
   db.put("issues", {
-    id: "edition",
+    id: "briefing",
     at: db.now(),
-    title: "private heading",
+    title: "朝のブリーフィング",
     summary: "private summary",
-    items: [{ articleId: a.id, revision: a.revision, title: a.title }],
+    generated: true,
+    topics: [
+      {
+        kind: "lead",
+        title: "private topic",
+        summary: "private topic summary",
+        articleIds: [a.id, hidden.id],
+      },
+    ],
+    items: [
+      { articleId: a.id, revision: a.revision, title: a.title },
+      { articleId: hidden.id, revision: hidden.revision, title: hidden.title },
+    ],
+  });
+  db.put("issues", {
+    id: "partial",
+    at: db.now(),
+    title: "朝のブリーフィング",
+    summary: "partial private summary",
+    generated: true,
+    topics: [
+      {
+        kind: "update",
+        title: "partial private topic",
+        summary: "partial private topic summary",
+        articleIds: [a.id],
+      },
+    ],
+    items: [
+      { articleId: a.id, revision: a.revision, title: a.title },
+      { articleId: "missing", revision: 1, title: "missing" },
+    ],
   });
   const server = api(db, collector).listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -511,23 +548,78 @@ test("an unfiled-only MCP token sees the item but not the private issue title or
       }),
     );
     try {
-      const result = await client.callTool({
-        name: "get_issue",
-        arguments: { id: "edition" },
-      });
-      const text = JSON.stringify(result.content);
-      assert.match(text, /unfiled/);
+      const call = async (id: string) => {
+        const result: any = await client.callTool({
+          name: "get_issue",
+          arguments: { id },
+        });
+        assert.ok(!result.isError);
+        return JSON.parse(result.content[0].text);
+      };
+      const briefing = await call("briefing");
+      assert.match(JSON.stringify(briefing.items), /unfiled/);
       if (folder === "") {
-        assert.match(text, /定時便/);
-        assert.doesNotMatch(text, /private/);
+        assert.doesNotMatch(JSON.stringify(briefing.items), /hidden/);
+        assert.equal(briefing.title, "朝のブリーフィング");
+        assert.equal(briefing.summary, "");
+        assert.equal(briefing.generated, false);
+        assert.deepEqual(briefing.topics, []);
+        assert.equal(briefing.items.length, 1);
+        assert.doesNotMatch(JSON.stringify(briefing), /private|missing/);
       } else {
-        assert.match(text, /private heading/);
-        assert.match(text, /private summary/);
+        assert.match(JSON.stringify(briefing.items), /hidden/);
+        assert.equal(briefing.title, "朝のブリーフィング");
+        assert.equal(briefing.summary, "private summary");
+        assert.equal(briefing.generated, true);
+        assert.equal(briefing.topics.length, 1);
+        assert.equal(briefing.topics[0].title, "private topic");
+        assert.equal(briefing.items.length, 2);
+        assert.doesNotMatch(JSON.stringify(briefing), /missing/);
       }
+      const partial = await call("partial");
+      assert.equal(partial.summary, "");
+      assert.equal(partial.generated, false);
+      assert.deepEqual(partial.topics, []);
+      assert.equal(partial.items.length, 1);
+      assert.match(JSON.stringify(partial.items), /unfiled/);
+      assert.doesNotMatch(JSON.stringify(partial), /partial private|missing/);
     } finally {
       await client.close();
     }
   }
+});
+
+test("single daily briefing accepts one time or off and rejects multiple times", async (t) => {
+  const { db, collector } = fixture();
+  const server = api(db, collector).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    db.db.close();
+  });
+  const { token } = issue(db, "phone", "device", []);
+  const put = (times: string[]) =>
+    fetch(
+      "http://127.0.0.1:" +
+        (server.address() as AddressInfo).port +
+        "/v1/settings",
+      {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ times }),
+      },
+    );
+  assert.equal((await put(["07:30", "12:15"])).status, 400);
+  assert.equal((await put(["07:30", "12:15", "18:30"])).status, 400);
+  const one = await put(["08:00"]);
+  assert.equal(one.status, 200);
+  assert.deepEqual((await one.json()).times, ["08:00"]);
+  const off = await put([]);
+  assert.equal(off.status, 200);
+  assert.deepEqual((await off.json()).times, []);
 });
 
 test("inline photos are authenticated, revision-bound and resolved only from stored media", async (t) => {

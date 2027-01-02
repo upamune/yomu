@@ -20,6 +20,21 @@ const url = 'https://example.org/feed'
 const collector = new Collector(db, async () => ({ url, status: 200, headers: {}, bytes: Buffer.from(feed) }))
 await collector.subscribe({url})
 const translations = mockTranslations(db)
+const article = db.all('articles')[0]
+db.put('issues', {
+  id: 'synthetic-briefing',
+  title: '朝のブリーフィング',
+  at: Date.now(),
+  summary: '朝のテスト概要',
+  topics: [{
+    kind: 'lead',
+    title: '朝のテスト話題',
+    summary: '朝のテスト話題の要約',
+    articleIds: [article.id],
+  }],
+  generated: true,
+  items: [{ articleId: article.id, revision: article.revision, title: article.title }],
+})
 const server = api(db, collector)
 server.listen(0, '127.0.0.1')
 await once(server,'listening')

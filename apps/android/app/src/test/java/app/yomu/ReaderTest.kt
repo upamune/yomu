@@ -10,6 +10,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
 
 class ReaderTest {
     @Test fun pairingIgnoresGroupingAndRejectsUnrelatedScans() {
@@ -312,6 +314,58 @@ class ReaderTest {
         assertFalse(restored.matches(active.copy(model = "other:cloud")))
         assertFalse(restored.matches(active.copy(provider = "plamo")))
         assertFalse(restored.copy(id = "old").matches(null))
+    }
+
+    @Test fun briefingRequiresTopicsAndGenerationFlagAndDecodesTopicLinks() {
+        val base = """{"id":"i","title":"朝のブリーフィング","at":1000,"summary":"概要","items":[{"articleId":"a","revision":2,"title":"見出し"}],"generated":true}"""
+        val full = base.dropLast(1) + ""","topics":[{"kind":"lead","title":"重要","summary":"要約","articleIds":["a"]}]}"""
+        val issue = wire.decodeFromString<Issue>(full)
+        assertEquals("朝のブリーフィング", issue.title)
+        assertTrue(issue.generated)
+        assertEquals(listOf("a"), issue.topics.single().articleIds)
+        assertEquals(2, issue.topicItem("a")?.revision)
+        assertEquals("見出し", issue.topicItem("a")?.title)
+        assertNull(issue.topicItem("missing"))
+        assertTrue(runCatching { wire.decodeFromString<Issue>(base) }.isFailure)
+        assertTrue(runCatching { wire.decodeFromString<Issue>(full.replace(""","generated":true""", "")) }.isFailure)
+        assertTrue(runCatching {
+            wire.decodeFromString<Issue>("""{"id":"old","title":"旧","at":1,"summary":"旧","items":[]}""")
+        }.isFailure)
+        assertEquals(listOf("今日の重要ニュース", "関心のある話題", "続報", "新しい発見"),
+            listOf("lead", "interest", "update", "discover").map(::topicKindLabel))
+    }
+
+    @Test fun staleStoredIssuesAreSkippedWithoutHidingOtherRows() {
+        val old = """{"id":"old","title":"旧","at":1,"summary":"旧","items":[{"articleId":"a","revision":1,"title":"見出し"}]}"""
+        val current = """{"id":"new","title":"朝のブリーフィング","at":2,"summary":"概要","items":[{"articleId":"a","revision":1,"title":"見出し"}],"topics":[{"kind":"discover","title":"発見","summary":"要約","articleIds":["a"]}],"generated":false}"""
+        val issues = decodeStoredIssues(listOf(old, current, "{broken"))
+        assertEquals(listOf("new"), issues.map { it.id })
+        assertFalse(issues.single().generated)
+    }
+
+    @Test fun briefingSelectionPrefersLatestAndFormatsActualDate() {
+        val older = Issue("older", "朝のブリーフィング", 10L, "概要", emptyList(), emptyList(), true)
+        val newer = Issue("newer", "朝のブリーフィング", 20L, "概要", emptyList(), emptyList(), true)
+        val issues = listOf(older, newer)
+        assertEquals("newer", issues.briefingAt(null)?.id)
+        assertEquals("newer", issues.briefingAt("missing")?.id)
+        assertEquals("older", issues.briefingAt("older")?.id)
+        val at = LocalDate.of(2027, 1, 3).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        assertTrue(briefingDate(at).startsWith("2027年1月3日"))
+        assertEquals("日付不明", briefingDate(0))
+    }
+
+    @Test fun issueChatKeepsIssueContextThreadAndDraftReset() {
+        val state = Reading(context = "issue", issueId = "issue0", thread = "t1", draft = "要点は？", webSearch = false)
+        assertTrue(state.hasChatSource(emptyList()))
+        val request = state.chatRequest("mock", emptyList(), null)
+        assertEquals("issue0", request.getValue("issueId").jsonPrimitive.content)
+        assertEquals("t1", request.getValue("thread").jsonPrimitive.content)
+        val next = state.afterChat(state, "t2", fromDraft = true)
+        assertEquals("issue", next.context)
+        assertEquals("issue0", next.issueId)
+        assertEquals("t2", next.thread)
+        assertEquals("", next.draft)
     }
 
     private val item = Article(

@@ -663,7 +663,7 @@ const route = z.strictObject({
   filter: z.enum(["stars", "picks", "all"]),
 });
 const schedule = {
-  times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(48),
+  times: z.array(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)).max(1),
   weekdays: z.array(z.int().min(0).max(6)).max(7),
   zone: z
     .string()

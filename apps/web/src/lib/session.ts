@@ -5,7 +5,12 @@ import type { DBSchema } from "idb";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { syncClient } from "../../../../packages/clients/sync";
-import { commitPage, optimistic, unchanged } from "./library";
+import {
+  commitPage,
+  normalizeSnapshot,
+  optimistic,
+  unchanged,
+} from "./library";
 import type { ArticleOp, LocalCopy, Snapshot, Op } from "./library";
 
 interface Storage extends DBSchema {
@@ -62,7 +67,9 @@ function update(values: Partial<State>) {
 function show(local: LocalCopy) {
   update({
     status: "paired",
-    library: local.snapshot && optimistic(local.snapshot, local.pending),
+    library:
+      local.snapshot &&
+      optimistic(normalizeSnapshot(local.snapshot), local.pending),
     pending: local.pending.length,
     conflicts: local.conflicts,
     deviceId: local.deviceId,

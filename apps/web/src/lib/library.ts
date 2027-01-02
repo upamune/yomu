@@ -1,6 +1,7 @@
 import type {
   Article,
   Highlight,
+  Issue,
   Snapshot,
   Source,
 } from "../../../../packages/contracts/api";
@@ -14,6 +15,35 @@ import type {
 
 export type * from "../../../../packages/contracts/api";
 export type * from "../../../../packages/contracts/operations";
+
+const briefingKinds = new Set<Issue["topics"][number]["kind"]>([
+  "lead",
+  "interest",
+  "update",
+  "discover",
+]);
+function validIssue(issue: Issue) {
+  return (
+    Array.isArray(issue.topics) &&
+    issue.topics.length > 0 &&
+    issue.topics.every(
+      (topic) =>
+        Boolean(topic) &&
+        briefingKinds.has(topic.kind) &&
+        typeof topic.title === "string" &&
+        typeof topic.summary === "string" &&
+        Array.isArray(topic.articleIds) &&
+        topic.articleIds.length > 0 &&
+        topic.articleIds.every((id) => typeof id === "string")
+    )
+  );
+}
+export function normalizeSnapshot(snapshot: Snapshot): Snapshot {
+  const issues = snapshot.issues.filter(validIssue);
+  return issues.length === snapshot.issues.length
+    ? snapshot
+    : { ...snapshot, issues };
+}
 export interface LocalCopy {
   deviceId: string;
   snapshot?: Snapshot;
@@ -345,7 +375,8 @@ export function commitPage(
   conflicts: ArticleOp[]
 ): LocalCopy {
   const fresh = (current.snapshot?.cursor ?? 0) <= delta.cursor || delta.reset;
-  const snapshot = fresh ? merge(current.snapshot, delta) : current.snapshot;
+  const merged = fresh ? merge(current.snapshot, delta) : current.snapshot;
+  const snapshot = merged && normalizeSnapshot(merged);
   // Keep the original operation IDs until the final page is committed.
   if (delta.more) {
     return { ...current, snapshot };

@@ -29,7 +29,7 @@ private val laterTasks = listOf(
     Task("laterSummary", "要約")
 )
 private val editionTasks = listOf(
-    Task("edition", "定時便の要約")
+    Task("edition", "朝のブリーフィング")
 )
 private val manualTasks = listOf(
     Task("translation", "記事の翻訳"),
@@ -94,8 +94,8 @@ internal fun AiSettings(m: ReaderModel) {
                     } else {
                         when (task.id) {
                             "selection" -> Note("Clef は最大 12 件の見出し・抜粋・関心スコア・既読状況を Ollama Cloud に送ります。")
-                            "edition" -> Note("定時便の発行時に先頭の記事を送信します。")
-                            "default" -> Note("記事の選別と定時便には適用されません。")
+                            "edition" -> Note("朝のブリーフィングの発行時に先頭の記事を送信します。")
+                            "default" -> Note("記事の選別と朝のブリーフィングには適用されません。")
                         }
                         if (task.id == "default") ai.forUse(task.id)?.let { profile ->
                             LinkRow(Glyph.Pencil, "デフォルトを編集") { begin(profile) }
@@ -169,7 +169,7 @@ private fun TaskList(m: ReaderModel, select: (String) -> Unit) {
     val summary = if (s.later.provider.isEmpty()) "要約オフ" else "要約オン"
     AutomationRow("自動保存と要約", "$threshold ・ $summary") { m.navigate("laterAI") }
     TaskRows(laterTasks, s, select)
-    Section("定時便")
+    Section("朝のブリーフィング")
     TaskRows(editionTasks, s, select)
 }
 

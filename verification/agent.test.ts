@@ -64,6 +64,26 @@ test("global assistant works without articles and only applies the reviewed chan
   assert.equal(db.settings.days, 7);
   await assert.rejects(plan({ action: "settings", value: "webhook" }));
   await assert.rejects(plan({ action: "times", value: "75:00" }));
+  await assert.rejects(
+    plan({ action: "times", value: "08:00,18:30" }),
+    /HH:mm/,
+  );
+  const view = await plan({ action: "overview" });
+  assert.match(view.agent!.details.join("\n"), /朝のブリーフィング/);
+  const off = await plan({ action: "times", value: "" });
+  assert.equal(off.agent?.state, "review");
+  await decide(off.id);
+  assert.deepEqual(db.settings.times, []);
+});
+test("mock agent recognizes 朝のブリーフィング time changes", async () => {
+  const { db } = fixture();
+  const reply = await planAgent(db, {
+    provider: "mock",
+    question: "朝のブリーフィングの時刻を 08:00 に変更して",
+    web: false,
+  });
+  assert.equal(reply.agent?.state, "review");
+  assert.match(reply.agent!.details[0], /08:00/);
 });
 test("the model cannot supply a URL, and registration is claimed before fetching", async () => {
   const { db, fetched, plan, decide } = fixture();

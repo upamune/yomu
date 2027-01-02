@@ -15,14 +15,7 @@ import { z } from "zod";
 import { operations, folderList } from "../../packages/contracts/operations.ts";
 import { code, pair, authorize } from "./auth.ts";
 import { Store, need, Problem, digest, token } from "./store.ts";
-import {
-  apply,
-  configure,
-  metrics,
-  rescore,
-  sample,
-  schedulePatch,
-} from "./library.ts";
+import { apply, configure, metrics, rescore, sample } from "./library.ts";
 import { Collector, subscription } from "./collector.ts";
 import { parseOPML, opml } from "./parse.ts";
 import { followTranslation } from "../ai/translation-jobs.ts";
@@ -430,37 +423,6 @@ export function api(
         });
         return output(res, { path: "/v1/rss/" + secret });
       }
-      case "GET /v1/series":
-        return output(res, {
-          series: db
-            .rows("SELECT id,config FROM series WHERE config IS NOT NULL")
-            .map((r) => ({ id: r.id, ...JSON.parse(r.config) })),
-        });
-      case "POST /v1/series": {
-        const config = schedulePatch
-          .required()
-          .extend({
-            query: text.default(""),
-            title: id,
-            kind: z.enum(["saved", "new"]),
-            folder: text.optional(),
-          })
-          .parse(body);
-        const seriesId = randomUUID();
-        db.run(
-          "INSERT INTO series VALUES(?,(SELECT coalesce(max(seq),0) FROM events),?,?)",
-          seriesId,
-          db.now(),
-          JSON.stringify(config),
-        );
-        return output(res, { id: seriesId });
-      }
-      case "POST /v1/series/remove":
-        db.run(
-          "DELETE FROM series WHERE id=? AND id!='main'",
-          id.parse(body.id),
-        );
-        break;
       case "GET /v1/metrics":
         return output(res, metrics(db));
       case "GET /v1/sample":

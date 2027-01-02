@@ -116,11 +116,49 @@ private func story(_ id: String, revision: Int = 1) -> Article {
     #expect(old.cite(1, quote: "七時") == nil)
 }
 
-@Test func scheduleInputRejectsBadValuesAndMergesDuplicates() throws {
-    let times = try parseTimes("12:15, 07:30、12:15", zone: "Asia/Tokyo")
-    #expect(times == ["07:30", "12:15"])
-    #expect(throws: Problem.self) { try parseTimes("25:00", zone: "Asia/Tokyo") }
-    #expect(throws: Problem.self) { try parseTimes("08:00", zone: "Yomu/Unknown") }
+@Test func briefingTimeAcceptsOneValueOrPause() throws {
+    #expect(try parseTime(" 07:30 ", zone: "Asia/Tokyo") == ["07:30"])
+    #expect(try parseTime("", zone: "Asia/Tokyo") == [])
+    #expect(throws: Problem.self) { try parseTime("07:30, 12:15", zone: "Asia/Tokyo") }
+    #expect(throws: Problem.self) { try parseTime("25:00", zone: "Asia/Tokyo") }
+    #expect(throws: Problem.self) { try parseTime("08:00", zone: "Yomu/Unknown") }
+}
+
+@Test func briefingTopicsRoundTripAndKindsHaveJapaneseLabels() throws {
+    let issue = Issue(
+        id: "briefing", title: "朝のブリーフィング", at: 1_000, summary: "朝の概要",
+        topics: [
+            .init(kind: "lead", title: "見出し", summary: "要約", articleIds: ["a", "b"]),
+            .init(kind: "interest", title: "関心", summary: "要約", articleIds: ["c"]),
+            .init(kind: "update", title: "続報", summary: "要約", articleIds: ["d"]),
+            .init(kind: "discover", title: "発見", summary: "要約", articleIds: ["e"]),
+        ],
+        generated: false,
+        items: [.init(articleId: "a", revision: 3, title: "代表記事")])
+    let restored = try JSONDecoder().decode(Issue.self, from: JSONEncoder().encode(issue))
+    #expect(restored.title == "朝のブリーフィング")
+    #expect(restored.generated == false)
+    #expect(restored.topics.map(\.label) == ["今日の重要ニュース", "関心のある話題", "続報", "新しい発見"])
+    #expect(restored.topics.first?.articleIds == ["a", "b"])
+    #expect(restored.items.first?.revision == 3)
+}
+
+@Test func staleCachedIssueDoesNotBreakArticlesOrSyncState() throws {
+    let issue = Issue(
+        id: "briefing", title: "朝のブリーフィング", at: 1_000, summary: "概要",
+        topics: [.init(kind: "lead", title: "見出し", summary: "要約", articleIds: ["port"])],
+        generated: true, items: [.init(articleId: "port", revision: 1, title: "フェリー時刻表")])
+    var data = try JSONEncoder().encode(Snapshot(cursor: 12, articles: [story("port")], issues: [issue]))
+    var object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    object["issues"] = [[
+        "id": "legacy", "title": "定時便", "at": 1000, "summary": "古い形式",
+        "items": [["articleId": "port", "revision": 1, "title": "フェリー時刻表"]],
+    ]]
+    data = try JSONSerialization.data(withJSONObject: object)
+    let restored = try JSONDecoder().decode(Snapshot.self, from: data)
+    #expect(restored.cursor == 12)
+    #expect(restored.articles.map(\.id) == ["port"])
+    #expect(restored.issues.isEmpty)
 }
 
 @Test func offlineBatchKeepsOrderAcrossArticlesAndSubscriptions() {

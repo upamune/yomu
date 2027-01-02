@@ -274,7 +274,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
     val scope = when (r.context) {
         "agent" -> "AI アシスタント"
         "article" -> if(m.article?.episode!=null) "番組に質問" else "記事に質問"
-        "issue" -> "定時便に質問"
+        "issue" -> "朝のブリーフィングに質問"
         "compare" -> "記事を比較"
         else -> "一覧に質問"
     }
@@ -331,7 +331,7 @@ private fun Conversation(m: ReaderModel, article: Article?, modifier: Modifier, 
                         Note("記事を探したり、URL を登録したり、設定を変えられます。変更前に内容を確認できます。")
                     }
                 }
-                val suggestions = if (r.context == "agent") listOf("未読の記事を探して", "いまの設定を教えて", "定時便の時刻を 08:00 に変更して")
+                val suggestions = if (r.context == "agent") listOf("未読の記事を探して", "いまの設定を教えて", "朝のブリーフィングを 08:00 に変更して")
                 else if (r.context == "article" && r.selection != null) listOf("ここはどういう意味？", "具体例を挙げて説明して", "やさしく言い換えて")
                 else questions.ifEmpty { listOf("要点を3つにまとめて", "具体例を挙げて説明して", "どんな根拠がある？") }
                 items(suggestions.take(3)) { q ->
@@ -364,7 +364,7 @@ private fun ScopePicker(m: ReaderModel) {
         if (a != null) add("article" to a.title)
         if (a != null && r.compareId != null) add("compare" to "前の記事と比較")
         add("results" to "現在の一覧（最大50件）")
-        if (r.issueId != null) add("issue" to "定時便")
+        if (r.issueId != null) add("issue" to "朝のブリーフィング")
     }
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = Space.lg)) {

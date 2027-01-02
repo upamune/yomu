@@ -23,7 +23,7 @@ PARAGRAPHS = [
     "港から見える島の景色も、冬にはまた違った輪郭を見せます。次の便が着く頃には山の上に朝日が昇っています。",
     "変更は来月の第一月曜日からです。詳しい時間については運航会社の案内をご覧ください。",
 ] * 4
-SETTINGS = dict(days=21, enabled=True, zone="Asia/Tokyo", times=["07:30", "12:15", "18:30"], weekdays=[1,2,3,4,5],
+SETTINGS = dict(days=21, enabled=True, zone="Asia/Tokyo", times=["07:30"], weekdays=[0,1,2,3,4,5,6],
                 email=dict(enabled=False, mode="edition", filter="picks"), webhook=dict(enabled=False, mode="instant", filter="stars"),
                 searches=["冬ダイヤ"], providers=["mock"], models={"mock": ["mock-fast", "mock-long"]},
                 ai=dict(revision=1, profiles=[dict(id="p", name="精読", provider="mock", model="mock-long")],
@@ -54,9 +54,33 @@ def fixture(name):
                              revision=1, tags=["冬", "交通"], read=i > 2, saved=i == 0, muted=False,
                              level=["star", "highlight", "off", "off"][i % 4], manual="inherit", score=86,
                              reason="評価履歴なし", version=1))
+    def topic(kind, title, article_ids, summary):
+        return dict(kind=kind, title=title, summary=summary, articleIds=article_ids)
+
+    def topics_for(group):
+        if not group:
+            return []
+        ids = [a["id"] for a in group]
+        titles = [a["title"] for a in group]
+        overview = "朝のうちに知っておきたい話題を、短くまとめました。"
+        if len(ids) >= 4:
+            return [
+                topic("lead", titles[0], [ids[0], ids[1]], overview),
+                topic("interest", titles[1], [ids[1]], overview),
+                topic("update", titles[2], [ids[2]], overview),
+                topic("discover", titles[3], [ids[3]], overview),
+            ]
+        if len(ids) >= 2:
+            return [
+                topic("lead", titles[0], [ids[0], ids[1]], overview),
+                topic("interest", titles[1], [ids[1]], overview),
+            ]
+        return [topic("lead", titles[0], ids[:1], overview)]
+
     issues = [
-        dict(id=f"issue{i}", title="定時便", at=NOW - i * 86400000, summary="街と暮らしのニュースです。",
-             items=[dict(articleId=a["id"], title=a["title"], revision=a["revision"]) for a in group])
+        dict(id=f"issue{i}", title="朝のブリーフィング", at=NOW - i * 86400000, summary="街と暮らしのニュースです。",
+             items=[dict(articleId=a["id"], title=a["title"], revision=a["revision"]) for a in group],
+             topics=topics_for(group), generated=i == 0)
         for i, group in enumerate([articles[:4], articles[2:3]]) if group
     ]
     return dict(articles=articles, sources=list(sources.values()), settings=SETTINGS.copy(),

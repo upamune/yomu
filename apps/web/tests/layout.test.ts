@@ -5,7 +5,7 @@ async function boundaries(page: Page) {
   const overflow = await page.evaluate(() =>
     [
       ...document.querySelectorAll(
-        ".paper,.shelf,.library-list,.tools,.byline,.list-scroll,.entry,.by,button,.sheet,.reader,.workspace,.test-switch,html"
+        ".paper,.shelf,.library-list,.tools,.byline,.list-scroll,.entry,.by,button,.sheet,.reader,.workspace,.test-switch,.briefing,.briefing-head,.briefing-topic,.briefing-topic-title,.briefing-topic-summary,.briefing-overview,.briefing-sources,.briefing-source,html"
       ),
     ]
       .filter(
@@ -452,7 +452,7 @@ test("swipe a headline to read or save without opening it or blocking scroll", a
     .toBeGreaterThan(0);
 });
 
-test("podcast discovery and issue rows work from the entire preview", async ({
+test("podcast discovery and today's briefing open from the shelf", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 870 });
@@ -469,17 +469,47 @@ test("podcast discovery and issue rows work from the entire preview", async ({
   await expect(page.getByLabel("番組名")).toBeVisible();
 
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "すべての号" }).click();
-  const row = page.locator(".issue-preview").first();
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  const sheet = page.getByRole("dialog");
 
-  await expect(row.locator("strong")).toContainText("フィヨルド");
+  await expect(
+    sheet.getByRole("heading", { name: "朝のブリーフィング", level: 2 })
+  ).toHaveText("朝のブリーフィング");
+  await expect(sheet.locator(".briefing-overview")).toContainText("フィヨルド");
+  await expect(sheet.locator(".briefing-topic")).toHaveCount(3);
+  await expect(sheet.locator(".briefing-topic-kind")).toHaveText([
+    "今日の重要ニュース",
+    "関心のある話題",
+    "新しい発見",
+  ]);
 
   await page.setViewportSize({ width: 320, height: 740 });
   await boundaries(page);
-  await row.locator(".result-image").click();
+  const source = sheet.locator(".briefing-source-open").first();
+  const sourceTitle = await source
+    .locator(".briefing-source-title")
+    .textContent();
+  if (!sourceTitle) {
+    throw new Error("Missing source title");
+  }
 
-  await expect(page.locator(".library-list h2")).toContainText("フィヨルド");
-  await expect(page.locator(".entry").first()).toBeVisible();
+  await source.click();
+
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator(".story h1")).toBeVisible();
+  await expect(page.locator(".story h1")).toContainText(sourceTitle);
+
+  await page.getByRole("button", { name: "一覧に戻る" }).first().click();
+
+  await expect(page.locator(".library-list h2")).toContainText(
+    "朝のブリーフィング"
+  );
+  await expect(
+    page.locator(".entry").filter({ hasText: sourceTitle }).first()
+  ).toBeVisible();
 });
 
 test("shared posts keep the cited author and both texts together across folds", async ({
@@ -625,4 +655,232 @@ test("interview follows the playing cue until the reader takes over", async ({
   await resume.click();
 
   await expect(current).toBeInViewport();
+});
+
+test("today's briefing saves a topic source without marking it read until it is opened", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=demo&view=unread");
+  const count = page.locator(".library-list header small");
+
+  await expect(count).toHaveText("4");
+
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  const sheet = page.getByRole("dialog");
+
+  await expect(
+    sheet.getByRole("heading", { name: "朝のブリーフィング", level: 2 })
+  ).toHaveText("朝のブリーフィング");
+  await expect(sheet.locator(".briefing-overview")).toContainText(
+    "フィヨルドの通勤"
+  );
+  await expect(sheet.locator(".briefing-count")).toContainText(
+    "4件から3つの話題"
+  );
+  await expect(sheet.locator(".briefing-topic")).toHaveCount(3);
+  await expect(count).toHaveText("4");
+
+  const lead = sheet.locator(".briefing-topic").first();
+  const sources = lead.locator(".briefing-source-open");
+
+  await expect(sources).toHaveCount(2);
+  await expect(sources.nth(0)).toContainText("Waveform");
+  await expect(sources.nth(0)).toContainText(
+    "ポッドキャストの無音をどこまで詰めるか"
+  );
+  await expect(sources.nth(1)).toContainText("Stack Notes");
+  await expect(sources.nth(1)).toContainText(
+    "Foldable UI で読書位置を復元する"
+  );
+
+  await lead
+    .getByRole("button", {
+      name: "ポッドキャストの無音をどこまで詰めるかをあとで読む",
+      exact: true,
+    })
+    .click();
+
+  await expect(
+    lead.getByRole("button", {
+      name: "ポッドキャストの無音をどこまで詰めるかを保存を解除",
+      exact: true,
+    })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(count).toHaveText("4");
+
+  await sources.nth(0).click();
+
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/view=issue/u);
+  await expect(page).toHaveURL(/item=a1/u);
+  await expect(page.locator(".story h1")).toContainText(
+    "ポッドキャストの無音をどこまで詰めるか"
+  );
+  await expect(page.locator(".library-list h2")).toHaveText(
+    "朝のブリーフィング"
+  );
+  await expect(
+    page.locator(".entry[title*='ポッドキャスト']").first()
+  ).toHaveAttribute("data-unread", "false");
+});
+
+test("briefing summary, one and empty variants fit narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=empty");
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  let sheet = page.getByRole("dialog");
+
+  await expect(
+    sheet.getByRole("heading", { name: "朝のブリーフィング", level: 2 })
+  ).toHaveText("朝のブリーフィング");
+  await expect(sheet.locator(".briefing-empty")).toBeVisible();
+  await expect(sheet).toContainText("今日の号はまだありません");
+  await expect(sheet.locator(".briefing-overview")).toContainText(
+    "新しい未読の記事が届くと"
+  );
+  await expect(sheet.locator(".briefing-topic")).toHaveCount(0);
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await boundaries(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=one");
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  sheet = page.getByRole("dialog");
+
+  await expect(sheet.locator(".briefing-count")).toHaveText("1件から1つの話題");
+  await expect(sheet.locator(".briefing-topic")).toHaveCount(1);
+  await expect(sheet.locator(".briefing-topic-kind")).toHaveText(
+    "今日の重要ニュース"
+  );
+  await expect(sheet.locator(".briefing-source-open")).toHaveCount(1);
+  await expect(sheet.locator(".briefing-source-open")).toContainText(
+    "フィヨルドを渡る、35分の通勤"
+  );
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await boundaries(page);
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=demo");
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  sheet = page.getByRole("dialog");
+  await page.setViewportSize({ width: 320, height: 740 });
+
+  await expect(sheet.locator(".briefing-overview")).toBeVisible();
+  await expect(sheet.locator(".briefing-overview")).toContainText("フィヨルド");
+  await expect(sheet.locator(".briefing-topic-summary").first()).toBeVisible();
+
+  await boundaries(page);
+});
+
+for (const width of [320, 390, 680, 1440]) {
+  test(`long briefing headings and multiple sources fit at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/?data=worst");
+    await page
+      .locator(".shelf")
+      .getByRole("button", { name: "今日", exact: true })
+      .click();
+    const sheet = page.getByRole("dialog");
+
+    await expect(
+      sheet.getByRole("heading", { name: "朝のブリーフィング", level: 2 })
+    ).toHaveText("朝のブリーフィング");
+    await expect(sheet.locator(".briefing-overview")).toContainText(
+      "bartholomew.fitzgerald@northwind-industries-holdings.example.com"
+    );
+    await expect(sheet.locator(".briefing-topic")).toHaveCount(4);
+    await expect(sheet.locator(".briefing-topic-kind")).toHaveText([
+      "今日の重要ニュース",
+      "関心のある話題",
+      "続報",
+      "新しい発見",
+    ]);
+
+    const lead = sheet.locator(".briefing-topic").first();
+    const sources = lead.locator(".briefing-source-open");
+
+    await expect(lead.locator(".briefing-topic-title")).toContainText(
+      "クラウドネイティブ基盤の移行に伴うデータ同期"
+    );
+    await expect(sources).toHaveCount(4);
+    await expect(sources.nth(0)).toContainText("Science, Technology");
+    await expect(sources.nth(1)).toContainText("J");
+    await expect(sources.nth(2)).toContainText("Đặng Thị Ngọc Hân");
+
+    await page.setViewportSize({ width, height: 900 });
+    await boundaries(page);
+    const fits = await sheet.evaluate((dialog) => {
+      const box = dialog.getBoundingClientRect();
+      return [
+        ...dialog.querySelectorAll<HTMLElement>(".briefing-topic-title"),
+      ].every((title) => {
+        const rect = title.getBoundingClientRect();
+        return rect.left >= box.left && rect.right <= box.right + 1;
+      });
+    });
+
+    expect(fits).toBe(true);
+  });
+}
+
+test("long briefing source opens the reader and returns to the list on phone", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?data=worst");
+  await page
+    .locator(".shelf")
+    .getByRole("button", { name: "今日", exact: true })
+    .click();
+  const sheet = page.getByRole("dialog");
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  const topic = sheet.locator(".briefing-topic").nth(1);
+
+  await expect(topic.locator(".briefing-topic-title")).toBeVisible();
+  await expect(topic.locator(".briefing-topic-summary")).toBeVisible();
+
+  const source = topic.locator(".briefing-source-open").first();
+  const sourceTitle = await source
+    .locator(".briefing-source-title")
+    .textContent();
+  if (!sourceTitle) {
+    throw new Error("Missing source title");
+  }
+
+  await source.click();
+
+  await expect(sheet).toHaveCount(0);
+  await expect(page).toHaveURL(/view=issue/u);
+  await expect(page.locator(".story h1")).toBeVisible();
+  await expect(page.locator(".story h1")).toContainText(sourceTitle);
+
+  await page.getByRole("button", { name: "一覧に戻る" }).first().click();
+
+  await expect(page.locator(".library-list")).toBeVisible();
+  await expect(page.locator(".library-list h2")).toContainText(
+    "朝のブリーフィング"
+  );
+  await expect(
+    page.locator(".entry").filter({ hasText: sourceTitle }).first()
+  ).toBeVisible();
 });

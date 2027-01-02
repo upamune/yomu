@@ -125,9 +125,31 @@ else "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
     val web: WebResearch? = null
 )
 @Serializable data class IssueItem(val articleId: String, val revision: Int, val title: String)
-@Serializable data class Issue(
-    val id: String, val title: String, val at: Long, val summary: String, val items: List<IssueItem>
+@Serializable data class IssueTopic(
+    val kind: String, val title: String, val summary: String, val articleIds: List<String>
 )
+@Serializable data class Issue(
+    val id: String, val title: String, val at: Long, val summary: String, val items: List<IssueItem>,
+    val topics: List<IssueTopic>, val generated: Boolean
+)
+
+internal fun topicKindLabel(kind: String) = when (kind) {
+    "lead" -> "今日の重要ニュース"
+    "interest" -> "関心のある話題"
+    "update" -> "続報"
+    "discover" -> "新しい発見"
+    else -> "話題"
+}
+
+internal fun Issue.topicItem(articleId: String) = items.firstOrNull { it.articleId == articleId }
+
+internal fun decodeStoredIssues(rows: List<String>): List<Issue> =
+    rows.mapNotNull { runCatching { wire.decodeFromString<Issue>(it) }.getOrNull() }
+
+internal fun List<Issue>.briefingAt(issueId: String?): Issue? {
+    val ordered = sortedByDescending { it.at }
+    return ordered.find { it.id == issueId } ?: ordered.firstOrNull()
+}
 @Serializable data class Delivery(val id: String, val channel: String, val status: String, val at: Long, val title: String)
 @Serializable data class Route(val enabled: Boolean = false, val mode: String = "edition", val filter: String = "picks")
 @Serializable data class AiProfile(val id: String, val name: String, val provider: String, val model: String, val reasoning: String? = null) {
@@ -154,7 +176,7 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 
 @Serializable data class Settings(
     val days: Int = 21, val enabled: Boolean = true, val searches: List<String> = emptyList(),
-    val times: List<String> = emptyList(), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
+    val times: List<String> = listOf("07:30"), val weekdays: List<Int> = emptyList(), val zone: String = "Asia/Tokyo",
     val email: Route = Route(), val webhook: Route = Route(), val providers: List<String> = emptyList(),
     val later: LaterOptions = LaterOptions(), val rss: RssOptions = RssOptions(), val ai: AiConfig = AiConfig(),
     val models: Map<String, List<String>> = emptyMap(),
@@ -177,7 +199,6 @@ internal fun Settings.profileFor(use: String) = ai.forUse(use)?.takeIf { it.prov
 @Serializable data class Discovery(val feeds: List<Link>, val links: List<Link>)
 @Serializable data class Device(val id: String, val name: String)
 @Serializable data class Sample(val id: String, val title: String, val source: String)
-@Serializable data class Series(val id: String, val title: String, val kind: String, val query: String, val folder: String? = null, val times: List<String>, val weekdays: List<Int>, val zone: String)
 @Serializable data class Week(val week: String, val count: Int, val precision: Double?, val miss: Double?, val lift: Double?)
 @Serializable data class Login(val origin: String, val token: String, val deviceId: String)
 
