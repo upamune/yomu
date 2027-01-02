@@ -1,4 +1,5 @@
 import { attachSelected, singleSource } from "./join-feed.ts";
+import { theLetterFeed, theLetterHome, latestPosts } from "./theletter.ts";
 import { resolveChannel, youtubeFeed } from "./youtube-channel.ts";
 import { episodePage } from "./podcast.ts";
 import { recognizeSpeech, speechCheckpoint } from "./speech.ts";
@@ -186,7 +187,26 @@ export class Collector {
     });
   }
   private youtubeApi: typeof request;
-  private loadFeed(url: string, headers?: Record<string, string>) {
+  private async resolveFeed(input: URL) {
+    return (
+      theLetterHome(input) ?? resolveChannel(input, this.fetch, this.youtubeApi)
+    );
+  }
+  private async loadFeed(url: string, headers?: Record<string, string>) {
+    const home = theLetterHome(new URL(url));
+    if (home) {
+      const latest = home + latestPosts;
+      const response = await this.fetch(latest, {
+        headers,
+        origin: new URL(home).origin,
+      });
+      need(
+        response.url === latest,
+        "theLetter の新着一覧を確認できませんでした",
+        409,
+      );
+      return response;
+    }
     const endpoint = youtubeFeed(url);
     return endpoint
       ? this.youtubeApi(endpoint, headers)
@@ -579,16 +599,13 @@ export class Collector {
     js = false,
     fromArticleId?: string,
   ): Promise<FeedDiscovery> {
-    const channel = await resolveChannel(
-      validateURL(url),
-      this.fetch,
-      this.youtubeApi,
-    );
-    if (channel) url = channel;
+    const resolved = await this.resolveFeed(validateURL(url));
+    if (resolved) url = resolved;
     const response = await this.loadFeed(url);
     let raw = gate(response);
-    if (channel || !html(raw)) {
-      const feed = parseFeed(raw, response.url);
+    const newsletter = theLetterFeed(raw, response.url);
+    if (newsletter || resolved || !html(raw)) {
+      const feed = newsletter ?? parseFeed(raw, response.url);
       return {
         feeds: [
           {
@@ -646,9 +663,9 @@ export class Collector {
   ) {
     const config = subscription.parse(input);
     const raw = validateURL(config.url);
-    const channel = await resolveChannel(raw, this.fetch, this.youtubeApi);
-    const u = channel ? new URL(channel) : raw;
-    if (channel) config.render = false;
+    const resolved = await this.resolveFeed(raw);
+    const u = resolved ? new URL(resolved) : raw;
+    if (resolved) config.render = false;
     u.hash = "";
     const id = config.sourceId || digest(u.href);
     const prior = this.db.get("sources", id);
@@ -745,6 +762,11 @@ export class Collector {
     previous?: Extract,
     examples?: string[],
   ) {
+    const newsletter = theLetterFeed(raw, url);
+    if (newsletter) {
+      await this.readListing(s, newsletter.items);
+      return { feed: newsletter, rule: undefined };
+    }
     if (!html(raw)) {
       need(
         !previous,
@@ -767,6 +789,11 @@ export class Collector {
       previous ??
       infer(page.links, need(examples, "二つの記事を選んでください"));
     const items: Feed["items"] = extract(page.links, rule);
+    await this.readListing(s, items);
+    const feed: Feed = { title: page.title, items };
+    return { feed, rule };
+  }
+  private async readListing(s: Source, items: Feed["items"]) {
     const existing = this.db.many(
       "articles",
       items.map((item) => digest(s.id + "\0" + item.url)),
@@ -796,6 +823,7 @@ export class Collector {
             return canShareSource(s) && (!latest || canShareSource(latest));
           }),
         );
+        if (!page.paragraphs.length) continue;
         item.paragraphs = page.paragraphs;
         item.inserts = page.inserts;
         item.headings = page.headings;
@@ -806,7 +834,6 @@ export class Collector {
         /* Listing remains readable with a link to the original. */
       }
     }
-    return { feed: { title: page.title, items } as Feed, rule };
   }
   next(s: Source, res: Reply | undefined, errors: number) {
     const retry = res?.headers["retry-after"];

@@ -98,6 +98,12 @@ function layout({ hostname, pathname, searchParams }: URL): Layout | undefined {
       title: "#firstHeading",
       omit: ".mw-editsection, .infobox, .navbox, .reflist, .reference, .mw-references-wrap, .metadata, .sidebar, .toc, .noprint",
     };
+  if (host.endsWith(".theletter.jp") && pathname.startsWith("/posts/"))
+    return {
+      root: ".web-post",
+      title: "main h1",
+      omit: ".gtm-paywall-imp",
+    };
   if (host.endsWith(".substack.com") && pathname.startsWith("/p/"))
     return {
       root: ".body.markup",
